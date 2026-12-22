@@ -4,6 +4,9 @@ import type { ChangeEntry, EntityRef } from '@/domain/entity';
 import { MAX_FILE_BYTES, sha256Hex, type StoredFile } from '@/domain/inbox';
 import { isTextFile, itemMetaSchema, kindForFile, MAX_TEXT_INDEX, normalizeTags, titleFromFile, type ItemMeta, type LibraryCollection, type LibraryItem } from '@/domain/library';
 import { blockFileIds } from '@/domain/notes';
+import { isOpenGoal } from '@/domain/goals';
+import { sameThing } from '@/domain/habitLink';
+import { routeOf, shortName } from '@/domain/route';
 
 export class LibraryRuleError extends Error {
   constructor(public code: 'invalid' | 'not_found' | 'too_large' | 'quota' | 'duplicate') {
@@ -119,6 +122,8 @@ export async function createFromStoredFile(fileId: string, title: string): Promi
 export async function createItem(meta: ItemMeta, refs: EntityRef[] = []): Promise<LibraryItem> {
   const data = cleanMeta(meta);
   const db = getDb();
+  // Livro que já é objetivo ("Ler Hunger Games") nasce ligado a ele.
+  if (data.kind === 'book' && !refs.length) refs = (await db.goals.filter((g) => !g.deletedAt && isOpenGoal(g)).toArray()).filter((g) => routeOf(g).icon === 'book' && sameThing(data.title, g.name, 'book')).map((g) => ({ type: 'goal', id: g.id }));
   return db.transaction('rw', db.libraryItems, db.changelog, async () => {
     if (data.url) {
       const dup = await db.libraryItems.filter((i) => !i.deletedAt && i.url === data.url).first();
@@ -129,6 +134,26 @@ export async function createItem(meta: ItemMeta, refs: EntityRef[] = []): Promis
     await log({ entityType: 'library', entityId: item.id, action: 'create', note: item.origin });
     return item;
   });
+}
+
+/** "Ler Hunger Games até o fim das férias" → "Hunger Games". Sem um título de verdade, devolve vazio. */
+export function bookTitleOf(goal: string): string {
+  const m = /^(?:(?:terminar|acabar|come[çc]ar|continuar|finish|start)\s+(?:de\s+|a\s+|to\s+)?)?(?:ler|read(?:ing)?)\s+(?:o\s+(?:primeiro\s+)?livro\s+(?:d[eo]\s+)?)?(.+)$/i.exec(shortName(goal).trim());
+  const name = m?.[1]?.trim() ?? '';
+  return /^(?:\d|um |uma |mais\b|todo|livros?\b|a |books?\b|the news)/i.test(name) && !/^a [A-ZÀ-Ú]/.test(name) ? '' : name.charAt(0).toLocaleUpperCase() + name.slice(1);
+}
+/** O livro de um objetivo de leitura: acha na Library ou cria, já ligado. Devolve como desfazer. */
+export async function linkBook(goal: { id: string; name: string }): Promise<() => Promise<unknown>> {
+  const title = bookTitleOf(goal.name);
+  if (!title) return async () => {};
+  const ref = { type: 'goal', id: goal.id };
+  const have = await getDb().libraryItems.filter((i) => !i.deletedAt && (i.kind === 'book' || i.kind === 'pdf') && sameThing(i.title, title, 'book')).first();
+  if (have) {
+    await linkItem(have.id, ref);
+    return () => unlinkItem(have.id, ref);
+  }
+  const made = await createItem({ kind: 'book', title: title.slice(0, 200), author: '', url: '', folder: '', category: '', tags: [], collectionIds: [], favorite: false, readStatus: 'reading', notes: '' }, [ref]);
+  return () => softDeleteItem(made.id);
 }
 
 export async function updateItem(id: string, meta: ItemMeta): Promise<LibraryItem> {

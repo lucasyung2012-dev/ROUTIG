@@ -138,6 +138,8 @@ export interface DayInput {
   logs: RouteLog[];
   /** Objetivos que a pessoa pôs a mais neste dia: entram mesmo fora do limite ou com a semana cumprida. */
   extra?: readonly string[];
+  /** A ordem que a pessoa disse para hoje (chaves das paradas): vem antes de qualquer sugestão. */
+  order?: readonly string[];
   /** Parte do dia agora e a de cada objetivo: o que combina com a hora vem primeiro. */
   now?: DayPart;
   parts?: ReadonlyMap<string, DayPart>;
@@ -180,6 +182,10 @@ export function buildDay(o: DayInput): Stop[] {
       return d === 0 ? 0 : d > 0 ? 1 + d : 4;
     };
     flow.sort((a, b) => rank(a) - rank(b));
+  }
+  if (o.order?.length) {
+    const place = (s: Stop) => (o.order!.indexOf(s.key) + 1 || o.order!.length + 1);
+    flow.sort((a, b) => place(a) - place(b));
   }
   const out: Stop[] = [];
   // O que não tem hora se encaixa entre os compromissos, a partir das 10h.

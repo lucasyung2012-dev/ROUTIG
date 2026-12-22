@@ -32,6 +32,8 @@ export interface QuickItem {
   untilSeason?: boolean;
   /** "de manhã", "à noite": quando o objetivo combina mais. */
   when?: DayPart;
+  /** Dito em sequência ("depois…, depois…"): entra na rota nessa ordem. */
+  queue?: boolean;
 }
 
 const WEEKDAYS = ['domingos?|sunday', 'segundas?(?:-feiras?| feiras?)?|monday', 'tercas?(?:-feiras?| feiras?)?|tuesday', 'quartas?(?:-feiras?| feiras?)?|wednesday', 'quintas?(?:-feiras?| feiras?)?|thursday', 'sextas?(?:-feiras?| feiras?)?|friday', 'sabados?|saturday'];

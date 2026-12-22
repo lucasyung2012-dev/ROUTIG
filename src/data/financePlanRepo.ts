@@ -1,3 +1,4 @@
+import type { QuickMoney } from '@/domain/quickMoney';
 import { getDb, touchById } from './db';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
@@ -92,6 +93,12 @@ export async function saveBudgetEntry(id: string | null, date: string, categoryI
     await db.budgetEntries.add(e);
     return e;
   });
+}
+/** "gastei 25 no lanche": acha (ou cria) a categoria e guarda. */
+export async function saveMoney(m: QuickMoney, category: string, date: string, today: string): Promise<BudgetEntry> {
+  const all = await getDb().budgetCategories.filter((c) => !c.deletedAt && c.kind === m.kind).toArray();
+  const cat = all.find((c) => c.name.trim().toLowerCase() === category.toLowerCase()) ?? (await saveBudgetCategory(null, category, m.kind, 0));
+  return saveBudgetEntry(null, date, cat.id, m.amount, m.title, today);
 }
 export const softDeleteBudgetEntry = (id: string) => setDeleted('budgetEntries', 'budgetEntry', id, nowIso());
 export const restoreBudgetEntry = (id: string) => setDeleted('budgetEntries', 'budgetEntry', id, null);

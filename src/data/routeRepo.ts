@@ -16,6 +16,7 @@ import type { QuickItem } from '@/domain/quickParse';
 import { restoreAssessment, softDeleteAssessment } from './academyRepo';
 import { createEvent, restoreEvent, softDeleteEvent } from './eventsRepo';
 import { createGoal, restoreGoal, softDeleteGoal, toggleMilestone } from './goalsRepo';
+import { linkBook } from './libraryRepo';
 import { restoreHabit, setHabitLog, softDeleteHabit, softDeleteHabitLog } from './habitsRepo';
 import { createTask, loadTasksConfig, restoreTask, softDeleteTask, toggleDone } from './tasksRepo';
 
@@ -113,12 +114,26 @@ const readExtra = (raw: unknown, date: DateKey): string[] => {
   const r = raw as { date?: unknown; ids?: unknown } | undefined;
   return r?.date === date && Array.isArray(r.ids) ? r.ids.filter((x): x is string => typeof x === 'string') : [];
 };
+const readOrder = (raw: unknown, date: DateKey): string[] => {
+  const r = raw as { date?: unknown; order?: unknown } | undefined;
+  return r?.date === date && Array.isArray(r.order) ? r.order.filter((x): x is string => typeof x === 'string') : [];
+};
+/** A ordem dita para o dia ("ler, depois violão"). O que for dito depois entra no fim. */
+export async function setRouteOrder(date: DateKey, keys: string[]): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', db.kv, async () => {
+    const cur = (await db.kv.get(EXTRA_KEY))?.value;
+    const order = [...readOrder(cur, date).filter((k) => !keys.includes(k)), ...new Set(keys)];
+    await db.kv.put({ key: EXTRA_KEY, value: { date, ids: readExtra(cur, date), order }, updatedAt: nowIso() });
+  });
+}
 /** Põe (ou tira) um objetivo a mais só neste dia. */
 export async function setExtraStop(goalId: string, date: DateKey, on: boolean): Promise<void> {
   const db = getDb();
   await db.transaction('rw', db.kv, async () => {
-    const ids = readExtra((await db.kv.get(EXTRA_KEY))?.value, date).filter((x) => x !== goalId);
-    await db.kv.put({ key: EXTRA_KEY, value: { date, ids: on ? [...ids, goalId] : ids }, updatedAt: nowIso() });
+    const cur = (await db.kv.get(EXTRA_KEY))?.value;
+    const ids = readExtra(cur, date).filter((x) => x !== goalId);
+    await db.kv.put({ key: EXTRA_KEY, value: { date, ids: on ? [...ids, goalId] : ids, order: readOrder(cur, date) }, updatedAt: nowIso() });
   });
 }
 
@@ -191,7 +206,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   const routed = goals.filter((g) => g.status === 'active' || g.status === 'planned');
   // "Hoje não": sai deste dia, sem apagar de onde veio e sem outra entrar no lugar.
   const skipped = new Set(logs.filter((l) => l.kind === 'skip' && l.date === date).map((l) => `${l.source}:${l.refId}`));
-  const stops = buildDay({ date, mode, goals: routed, weekCount, fixed, logs, extra, now: date === today ? dayPart(now) : undefined, parts }).filter((s) => !(s.done && s.source === 'habit')).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
+  const stops = buildDay({ date, mode, goals: routed, weekCount, fixed, logs, extra, order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts }).filter((s) => !(s.done && s.source === 'habit')).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
   const on = new Set(stops.filter((s) => !s.done && s.source === 'goal').map((s) => s.refId));
   const spare = routed.filter((g) => !on.has(g.id) && !isRouteOver(g)).map((g) => ({ id: g.id, name: g.name, icon: routeOf(g).icon, minutes: routeOf(g).minutes, doneToday: doneRefs.has(`goal:${g.id}`) }));
   return { date, mode, chosen: !!dayRow?.mode && !dayRow.deletedAt, stops, tags, hasGoals: goals.length > 0, spare, habits: dayHabits, parts };
@@ -461,7 +476,7 @@ function categoryOf(i: QuickItem): string {
 }
 
 /** Cria no módulo certo o que a frase pediu. Devolve onde ficou e como desfazer. */
-export async function createQuick(i: QuickItem): Promise<{ path: string; undo: () => Promise<unknown> }> {
+export async function createQuick(i: QuickItem): Promise<{ id: string; path: string; undo: () => Promise<unknown> }> {
   const recurrence = i.repeat.length ? weekly(i.repeat) : null;
   if (i.kind === 'goal') {
     // "até o fim das férias": o prazo sai das férias que já estão no Calendar.
@@ -471,11 +486,12 @@ export async function createQuick(i: QuickItem): Promise<{ path: string; undo: (
     const kind = i.chapters ? 'book' : i.steps ? 'steps' : 'rhythm';
     const g: Goal = await createGoal(emptyGoalInput({ name: i.title, area: AREA[i.icon] ?? 'personal', type: kind === 'steps' ? 'stages' : 'qualitative', status: 'active', deadline: vacation?.endDate ?? null }));
     await setGoalRoute(g.id, { icon: i.icon, kind, minutes: Math.min(180, i.durationMin), perWeek: i.perWeek ?? (i.repeat.length || (kind === 'book' ? 5 : 3)), books: i.chapters ? [{ title: capitalizeFirst(i.title.replace(/^(?:ler|read)\s+/i, '')), chapters: i.chapters, read: 0 }] : [], ...(i.when ? { when: i.when } : {}) });
-    return { path: `/goals/${g.id}`, undo: () => softDeleteGoal(g.id) };
+    const unlink = await linkBook(g);
+    return { id: g.id, path: `/goals/${g.id}`, undo: async () => (await unlink(), softDeleteGoal(g.id)) };
   }
   if (i.kind === 'task') {
     const t = await createTask(emptyTaskInput({ title: i.title, dueDate: i.date, dueTime: i.time, recurrence }));
-    return { path: '/tasks', undo: () => softDeleteTask(t.id) };
+    return { id: t.id, path: '/tasks', undo: () => softDeleteTask(t.id) };
   }
   const span = i.kind === 'span';
   const cat = categoryOf(i);
@@ -495,7 +511,7 @@ export async function createQuick(i: QuickItem): Promise<{ path: string; undo: (
       ...season,
     }),
   );
-  return { path: '/calendar', undo: () => softDeleteEvent(e.id) };
+  return { id: e.id, path: '/calendar', undo: () => softDeleteEvent(e.id) };
 }
 
 /** Troca o tipo do que foi criado como tarefa. A tarefa vai para a Lixeira, e desfazer traz de volta. */

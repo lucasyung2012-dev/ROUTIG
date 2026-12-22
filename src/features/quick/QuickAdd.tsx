@@ -7,18 +7,21 @@ import { getDb } from '@/data/db';
 import { captureFile, captureText, InboxRuleError, softDeleteItem } from '@/data/inboxRepo';
 import { GoalRuleError } from '@/data/goalsRepo';
 import { createNote, emptyNoteInput } from '@/data/notesRepo';
-import { createQuick } from '@/data/routeRepo';
+import { openGoals, planGoal, saveFact, saveOrder, savePlan, usualSleep } from '@/data/dayTalkRepo';
 import { addDays, capitalizeFirst, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { fromMinutes, toMinutes } from '@/domain/events';
-import { parseMany, type QuickItem, type QuickKind } from '@/domain/quickParse';
+import { fillSleep, parseAll, type DayFact } from '@/domain/dayTalk';
+import { type QuickItem, type QuickKind } from '@/domain/quickParse';
 import { isExamTitle, studyDays } from '@/domain/study';
 import { useEventEditor } from '@/features/calendar/EventEditor';
 import { GoalDialog } from '@/features/goals/goalsUi';
 import { HabitDialog } from '@/features/habits/habitsUi';
 import { useAudioRecorder } from '@/features/inbox/useAudioRecorder';
 import { ImportDialog } from '@/features/library/libraryUi';
+import { bookTitleOf } from '@/data/libraryRepo';
 import { useTaskEditor } from '@/features/tasks/TaskEditor';
 import { Confetti } from '@/features/today/Celebrate';
+import { DayFacts, FactIcon, factKey, factText } from './DayFacts';
 import { ROUTE_LOOK, lookStyle } from '@/features/today/routeLook';
 import { playSfx } from '@/services/sfx';
 import { Select } from '@/ui/Field';
@@ -69,7 +72,9 @@ function withKind(i: QuickItem, kind: QuickKind): QuickItem {
 }
 
 interface Saved {
-  items: Array<{ item: QuickItem | null; undo: () => Promise<unknown> }>;
+  items: Array<{ item: QuickItem | null; fact?: DayFact; title?: string; sub?: string; undo: () => Promise<unknown> }>;
+  /** Só coisas que já aconteceram: ficou no caderno. */
+  day?: DateKey;
   kept?: boolean;
   study?: { name: string; count: number };
 }
@@ -80,24 +85,28 @@ const KEPT_IN: Record<QuickKind, 'goals' | 'tasks' | 'calendar'> = { goal: 'goal
 function SavedRoute({ saved, describe, onRemove, onAnother, onClose, onDismiss }: { saved: Saved; describe: (i: QuickItem) => string; onRemove: (n: number) => void; onAnother: () => void; onClose: () => void; onDismiss: () => void }) {
   const { t } = useSettings();
   return (
-    <Dialog open onClose={onDismiss} closeLabel={t('common.close')} title={t('quickAdd.saved')} size="sm" brand>
+    <Dialog open onClose={onDismiss} closeLabel={t('common.close')} title={t(saved.day ? 'dayTalk.saved' : saved.items.some((x) => x.fact) ? 'dayTalk.both' : 'quickAdd.saved')} size="sm" brand>
       <div className="flex flex-col gap-5 pb-4">
         <span className="absolute left-1/2 top-16" aria-hidden>
           <Confetti count={30} reach={190} />
         </span>
         <ol role="status" className="relative flex flex-col gap-3">
           {saved.items.length > 1 && <span className="absolute bottom-8 left-[26px] top-8 w-1.5 rounded-full bg-surface-3" aria-hidden />}
-          {saved.items.map(({ item: i }, n) => {
+          {saved.items.map(({ item: i, fact, title, sub }, n) => {
             const Icon = i ? ROUTE_LOOK[i.icon].icon : Inbox;
-            const name = i?.title ?? t('quickAdd.keptTitle');
+            const name = title ?? i?.title ?? t('quickAdd.keptTitle');
             return (
               <li key={`${n}-${name}`} className="relative flex animate-fade-up items-center gap-3" style={{ animationDelay: `${n * 90}ms` }}>
-                <span style={lookStyle(i?.icon ?? 'task')} className="flex h-14 w-14 shrink-0 animate-pop items-center justify-center rounded-full border-4 border-surface text-white">
-                  <Icon className="h-6 w-6" aria-hidden />
-                </span>
+                {fact ? (
+                  <FactIcon fact={fact} />
+                ) : (
+                  <span style={lookStyle(i?.icon ?? 'task')} className="flex h-14 w-14 shrink-0 animate-pop items-center justify-center rounded-full border-4 border-surface text-white">
+                    <Icon className="h-6 w-6" aria-hidden />
+                  </span>
+                )}
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 font-bold leading-tight text-fg">{name}</span>
-                  <span className="block text-sm leading-snug text-muted">{i ? `${t(`modules.${KEPT_IN[i.kind]}`)} · ${describe(i)}` : t('quickAdd.keptBody')}</span>
+                  <span className="block text-sm leading-snug text-muted">{sub !== undefined ? sub : i ? `${t(`modules.${KEPT_IN[i.kind]}`)} · ${describe(i)}` : t('quickAdd.keptBody')}</span>
                 </span>
                 <button type="button" onClick={() => onRemove(n)} aria-label={t('quickAdd.remove', { title: name })} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-danger/10 hover:text-danger active:scale-90">
                   <Trash2 className="h-5 w-5" aria-hidden />
@@ -132,6 +141,9 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const tasks = useTaskEditor();
   const events = useEventEditor();
   const [text, setText] = useState('');
+  const [chapters, setChapters] = useState<Record<string, number>>({});
+  const [gone, setGone] = useState<string[]>([]);
+  const [sleeps, setSleeps] = useState<Record<string, [number, number]>>({});
   const [kinds, setKinds] = useState<Record<string, QuickKind>>({});
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<Saved | null>(null);
@@ -143,8 +155,14 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   }, [saved]);
 
   const keyOf = (i: QuickItem) => `${i.kind}:${i.title}`;
-  const parsed = useMemo(() => parseMany(text, today).map((i) => (asGoal && i.kind === 'task' && !i.hasDate ? withKind(i, 'goal') : day && !i.hasDate && i.kind !== 'goal' ? { ...i, date: day, endDate: day, hasDate: true } : i)), [text, today, asGoal, day]);
-  const items = parsed.map((i) => withKind(i, kinds[keyOf(i)] ?? i.kind));
+  const over = !!day && day < today;
+  const all = useMemo(() => parseAll(text, today, over ? day! : today), [text, today, over, day]);
+  const parsed = useMemo(() => all.plans.map((i) => (asGoal && i.kind === 'task' && !i.hasDate ? withKind(i, 'goal') : day && !over && !i.hasDate && i.kind !== 'goal' ? { ...i, date: day, endDate: day, hasDate: true } : i)), [all, asGoal, day, over]);
+  const items = parsed.map((i) => withKind(i, kinds[keyOf(i)] ?? i.kind)).map((i) => (i.kind === 'goal' && !i.chapters && chapters[i.title] ? { ...i, chapters: chapters[i.title]! } : i));
+  const goals = useLiveQuery(openGoals, []) ?? [];
+  const usual = useLiveQuery(usualSleep, []) ?? ([23 * 60, 7 * 60] as [number, number]);
+  const facts = all.facts.filter((f) => !gone.includes(factKey(f)));
+  const sleepOf = (f: DayFact): [number, number] => sleeps[factKey(f)] ?? (f.type === 'sleep' ? fillSleep(f, usual) : usual);
 
   const dayName = (d: DateKey) => (d === today ? t('quickAdd.today') : d === addDays(today, 1) ? t('quickAdd.tomorrow') : formatDateKey(d, settings.locale, { weekday: 'long', day: 'numeric', month: 'short' }));
   const describe = (i: QuickItem): string => {
@@ -159,15 +177,28 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   };
 
   const save = async () => {
-    if (!items.length || saving) return;
+    if (!(items.length + facts.length) || saving) return;
     setSaving(true);
     const done: Saved['items'] = [];
     const left: string[] = [];
     let study: { name: string; count: number } | undefined;
+    for (const f of facts) {
+      const about = factText(f, sleepOf(f), { t, locale: settings.locale, today, goals });
+      try {
+        const undo = await saveFact(f, { sleep: sleepOf(f), today, category: f.type === 'money' ? t(`now.finance.cats.${f.money.category}`) : '' });
+        done.push({ item: null, fact: f, title: about.title, sub: about.sub, undo });
+      } catch {
+        left.push(about.title);
+        toast.show(t('quickAdd.failed', { title: about.title }), 'error');
+      }
+    }
+    const order: string[] = [];
     for (const i of items) {
       try {
-        const r = await createQuick(i);
-        done.push({ item: i, undo: r.undo });
+        const goal = planGoal(i, goals, today);
+        const r = await savePlan(i, today);
+        if (r.key && i.queue) order.push(r.key);
+        done.push({ item: i, ...(goal ? { sub: t('dayTalk.fromGoal', { name: goal.name }) } : {}), undo: r.undo });
         const parts = i.kind !== 'goal' && i.kind !== 'span' && !i.repeat.length && isExamTitle(i.title) ? studyDays({ date: i.date, since: today }).length : 0;
         if (parts) study = { name: i.title, count: parts };
       } catch (e) {
@@ -175,13 +206,14 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
         toast.show(t(e instanceof GoalRuleError && e.code === 'duplicate' ? 'quickAdd.duplicate' : 'quickAdd.failed', { title: i.title }), 'error');
       }
     }
+    if (order.length > 1) await saveOrder(today, order);
     setSaving(false);
     // O que não entrou continua escrito, para corrigir.
     setText(left.join('\n'));
     if (done.length && !left.length) {
       navigator.vibrate?.(30);
       playSfx('added');
-      setSaved({ items: done, study });
+      setSaved({ items: done, study, ...(items.length ? {} : { day: facts[0]!.date }) });
     }
   };
 
@@ -232,7 +264,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
           toast.show(t('quickAdd.removed'));
         }}
         onAnother={() => setSaved(null)}
-        onClose={go(() => saved.kept || navigate('/'))}
+        onClose={go(() => saved.kept || navigate(saved.day ? `/journal?d=${saved.day}` : '/'))}
         onDismiss={onClose}
       />
     );
@@ -249,14 +281,23 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
           }}
           rows={3}
           aria-label={t('quickAdd.title')}
-          placeholder={t('quickAdd.placeholder')}
+          placeholder={t(over ? 'dayTalk.phPast' : asGoal ? 'quickAdd.placeholder' : 'dayTalk.ph')}
           className="w-full resize-none rounded-2xl bg-surface-2 px-4 py-3 text-lg leading-snug text-fg outline-none ring-2 ring-inset ring-line transition placeholder:text-muted focus:ring-accent"
         />
-        {items.length > 0 ? (
+        {items.length + facts.length > 0 ? (
           <>
-            <ul aria-label={t('quickAdd.understood')} className="flex flex-col gap-2">
+            {facts.length > 0 && (
+              <>
+                <p className="-mb-2 text-sm font-semibold text-muted">{t('dayTalk.done')}</p>
+                <DayFacts facts={facts} goals={goals} today={today} sleepOf={sleepOf} onSleep={(f, v) => setSleeps((x) => ({ ...x, [factKey(f)]: v }))} onRemove={(f) => setGone((x) => [...x, factKey(f)])} />
+                {items.length > 0 && <p className="-mb-2 text-sm font-semibold text-muted">{t('dayTalk.next')}</p>}
+              </>
+            )}
+            <ul aria-label={t('quickAdd.understood')} className="flex flex-col gap-2 empty:hidden">
               {items.map((i, n) => {
                 const Icon = ROUTE_LOOK[i.icon].icon;
+                const goal = planGoal(i, goals, today);
+                const book = i.kind === 'goal' && !parsed[n]!.chapters ? bookTitleOf(i.title) : '';
                 return (
                   <li key={n} className="flex animate-pop flex-wrap items-center gap-3 rounded-3xl bg-surface-2 p-3">
                     <span key={i.icon} style={lookStyle(i.icon)} className="flex h-12 w-12 shrink-0 animate-pop items-center justify-center rounded-2xl text-white">
@@ -264,9 +305,15 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="line-clamp-2 font-semibold leading-tight text-fg">{i.title}</p>
-                      <p className="text-sm text-muted">{describe(i)}</p>
+                      <p className="text-sm text-muted">{goal ? t('dayTalk.fromGoal', { name: goal.name }) : describe(i)}</p>
                     </div>
-                    {i.kind !== 'span' && (
+                    {book && (
+                      <label className="flex w-full items-center justify-between gap-3 text-sm text-fg">
+                        {t('dayTalk.chapters')}
+                        <input type="number" inputMode="numeric" min={1} max={300} value={chapters[i.title] ?? ''} onChange={(e) => setChapters((x) => ({ ...x, [i.title]: Math.min(300, Math.max(0, Math.round(Number(e.target.value)))) }))} className="h-11 w-20 rounded-xl bg-surface text-center text-lg font-bold text-fg" />
+                      </label>
+                    )}
+                    {i.kind !== 'span' && !goal && (
                       <div className="w-full">
                         <Select compact aria-label={t('quickAdd.kindOf', { title: i.title })} value={i.kind} onChange={(e) => setKinds((x) => ({ ...x, [keyOf(parsed[n]!)]: e.target.value as QuickKind }))}>
                           {KINDS.map((x) => (
@@ -282,14 +329,14 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
               })}
             </ul>
             <Button variant="primary" size="lg" loading={saving} icon={<Sparkles className="h-5 w-5" />} onClick={() => void save()} className="h-14 text-lg">
-              {t('quickAdd.save')}
+              {t(items.length ? 'quickAdd.save' : 'dayTalk.save')}
             </Button>
           </>
         ) : (
           <div>
-            <p className="text-sm font-medium text-muted">{t('quickAdd.examples')}</p>
+            {!over && <p className="text-sm font-medium text-muted">{t('quickAdd.examples')}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
-              {(asGoal ? (['e5', 'e4'] as const) : (['e1', 'e4', 'e5'] as const)).map((e) => (
+              {(over ? [] : asGoal ? (['e5', 'e4'] as const) : (['e0', 'e1', 'e5'] as const)).map((e) => (
                 <button key={e} type="button" onClick={() => setText(t(`quickAdd.ex.${e}`))} className="min-h-11 rounded-2xl bg-accent/10 px-4 py-2 text-left text-sm font-medium text-accent transition active:scale-95">
                   {t(`quickAdd.ex.${e}`)}
                 </button>
@@ -328,7 +375,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
           </button>
         )}
         {/* Prefere preencher? Os formulários, só enquanto nada foi escrito. */}
-        {!text.trim() && (
+        {!text.trim() && !over && (
         <div>
           <p className="text-sm font-medium text-muted">{t('quickAdd.more')}</p>
           <div className="mt-2 grid grid-cols-4 gap-2">

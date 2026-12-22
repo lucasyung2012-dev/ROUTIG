@@ -9,11 +9,11 @@ import { capitalizeFirst, formatDateKey, type DateKey } from '@/domain/dates';
 import { clock, hoursText, PHRASE_MAX, sleepHours, type JournalPatch, type JournalSheet } from '@/domain/journal';
 import { strokePath, strokeWidth } from '@/domain/notes';
 import { isTablet, PaperScreen } from '@/features/today/DayPaper';
-import { ROUTE_LOOK } from '@/features/today/routeLook';
 import { useObjectUrl } from '@/features/files/useObjectUrl';
 import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
 import { useToast } from '@/ui/toast';
+import { DayLines } from './DayLines';
 import { Face, Marker, Ring, Tick } from './ink';
 import { habitColor, Label, PageHead } from './pages';
 import { shrinkPhoto } from './photo';
@@ -71,22 +71,7 @@ export function DayPage({ sheet, habits, today, usual, onPrev, onNext }: Props) 
       <Phrase key={date} initial={entry?.phrase ?? ''} onSave={(phrase) => save({ phrase })} />
 
       <Label>{t('journal.things')}</Label>
-      {sheet.things.length ? (
-        <ul className="px-4 pt-1">
-          {sheet.things.map((x) => {
-            const { icon: Icon, from } = ROUTE_LOOK[x.icon];
-            return (
-              <li key={x.key} className="flex min-h-9 items-center gap-3 text-lg leading-snug">
-                <Icon className="h-5 w-5 shrink-0" style={{ color: from }} aria-hidden />
-                <span className="min-w-0 flex-1 truncate">{x.title}</span>
-                <span className="shrink-0 text-base text-[var(--jsoft)]">{x.time ?? (x.minutes ? `${x.minutes} min` : '')}</span>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="px-4 pt-1 text-lg leading-snug text-[var(--jsoft)]">{t(date === today ? 'journal.nothingYet' : 'journal.nothing')}</p>
-      )}
+      <DayLines date={date} things={sheet.things} empty={t(date === today ? 'journal.nothingYet' : 'journal.nothing')} />
 
       {habits.length > 0 && (
         <>

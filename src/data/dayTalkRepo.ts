@@ -1,0 +1,82 @@
+import { getDb } from './db';
+import { addLine, loadJournalDay, removeLine, saveJournalDay } from './journalRepo';
+import { completeStop, createQuick, setExtraStop, setGoalRoute, setRouteOrder } from './routeRepo';
+import { saveMoney, softDeleteBudgetEntry } from './financePlanRepo';
+import type { DayFact } from '@/domain/dayTalk';
+import type { DateKey } from '@/domain/dates';
+import type { Goal } from '@/domain/goals';
+import { matchGoal, sameThing } from '@/domain/habitLink';
+import { newId } from '@/domain/ids';
+import type { JournalPatch } from '@/domain/journal';
+import type { QuickItem } from '@/domain/quickParse';
+import { currentBook, routeOf, type Stop } from '@/domain/route';
+
+type Undo = () => Promise<unknown>;
+
+export const openGoals = async (): Promise<Goal[]> => getDb().goals.filter((g) => !g.deletedAt && (g.status === 'active' || g.status === 'planned')).toArray();
+
+/** O sono da última folha preenchida. */
+export async function usualSleep(): Promise<[number, number]> {
+  const d = (await getDb().journalDays.filter((x) => !x.deletedAt && x.bed !== null && x.wake !== null).sortBy('date')).at(-1);
+  return d ? [d.bed!, d.wake!] : [23 * 60, 7 * 60];
+}
+
+/** Guarda no caderno uma coisa que já aconteceu e marca o objetivo ou o hábito do mesmo assunto. `sleep` já vem completo. */
+export async function saveFact(f: DayFact, o: { sleep: [number, number]; category: string; today: DateKey }): Promise<Undo> {
+  if (f.type === 'money') {
+    const e = await saveMoney(f.money, o.category, f.date, o.today);
+    return () => softDeleteBudgetEntry(e.id);
+  }
+  if (f.type !== 'did') {
+    const cur = await loadJournalDay(f.date);
+    const patch: JournalPatch = f.type === 'sleep' ? { bed: o.sleep[0], wake: o.sleep[1] } : f.type === 'screen' ? { screen: f.hours } : { mood: f.mood };
+    await saveJournalDay(f.date, patch);
+    return () => saveJournalDay(f.date, Object.fromEntries(Object.keys(patch).map((k) => [k, cur?.[k as keyof JournalPatch] ?? null])) as JournalPatch);
+  }
+  const db = getDb();
+  const undo: Undo[] = [];
+  const goal = f.icon === 'food' ? undefined : matchGoal(await openGoals(), f.title, f.icon, true);
+  let ref: string | undefined;
+  if (goal) {
+    ref = `goal:${goal.id}`;
+    const r = routeOf(goal);
+    const done = await db.routeLogs.where('date').equals(f.date).filter((l) => l.kind === 'done' && l.source === 'goal' && l.refId === goal.id && !l.deletedAt).count();
+    // "short": quantos capítulos ou qual passo, só quando a pessoa disse.
+    if (!done) undo.push(await completeStop({ key: ref, source: 'goal', refId: goal.id, title: goal.name, from: '', icon: r.icon, minutes: f.minutes, at: null, approx: false, done: false, short: true }, f.date));
+    const book = r.kind === 'book' ? currentBook(r) : undefined;
+    if (book && (f.chapters || f.upTo)) {
+      const read = Math.min(book.chapters, f.upTo ? Math.max(book.read, f.upTo) : book.read + f.chapters!);
+      await setGoalRoute(goal.id, { ...r, books: r.books.map((b) => (b === book ? { ...b, read } : b)) });
+      undo.push(() => setGoalRoute(goal.id, r));
+    }
+  } else if (f.icon !== 'food') {
+    for (const h of await db.habits.filter((x) => !x.deletedAt && !x.archived).toArray()) {
+      if (!sameThing(h.name, f.title, f.icon)) continue;
+      ref ??= `habit:${h.id}`;
+      if (await db.habitLogs.where('[habitId+date]').equals([h.id, f.date]).filter((l) => !l.deletedAt && l.value > 0).count()) continue;
+      const stop: Stop = { key: `habit:${h.id}`, source: 'habit', refId: h.id, title: h.name, from: '', icon: f.icon, minutes: f.minutes, at: null, approx: false, done: false, short: false };
+      undo.push(await completeStop(stop, f.date));
+    }
+  }
+  const id = newId('jl');
+  await addLine(f.date, { id, text: f.title, icon: f.icon, at: f.at, approx: f.approx, minutes: f.minutes, ...(ref ? { ref } : {}) });
+  undo.push(() => removeLine(f.date, id));
+  return async () => {
+    for (const u of undo.reverse()) await u();
+  };
+}
+
+/** O objetivo que já existe para isto, quando é coisa de hoje e sem hora: entra ele, e não uma tarefa repetida. */
+export const planGoal = (i: QuickItem, goals: readonly Goal[], today: DateKey): Goal | undefined => (i.kind === 'task' && !i.time && !i.repeat.length && i.date === today ? matchGoal(goals, i.title, i.icon) : undefined);
+
+/** Põe o plano na rota. `key` é a parada criada, para guardar a ordem em que foi dito. */
+export async function savePlan(i: QuickItem, today: DateKey): Promise<{ undo: Undo; key: string | null }> {
+  const goal = planGoal(i, await openGoals(), today);
+  if (goal) {
+    await setExtraStop(goal.id, today, true);
+    return { key: `goal:${goal.id}`, undo: () => setExtraStop(goal.id, today, false) };
+  }
+  const r = await createQuick(i);
+  return { undo: r.undo, key: i.kind === 'task' && !i.time && i.date === today ? `task:${r.id}` : null };
+}
+export const saveOrder = setRouteOrder;

@@ -14,6 +14,25 @@ export interface JournalDay extends BaseEntity {
   screen: number | null;
   phrase: string;
   photoId: string | null;
+  /** O que a pessoa contou do dia, na ordem. */
+  lines?: JournalLine[];
+}
+export interface JournalLine {
+  id: string;
+  text: string;
+  icon: RouteIcon;
+  /** Minutos do dia; null = sem hora. */
+  at: number | null;
+  approx: boolean;
+  minutes: number;
+  /** Objetivo ou hábito que ela marcou ("goal:id"): os dois viram uma linha só. */
+  ref?: string;
+}
+/** Com hora, entra no lugar certo; sem hora, fica depois do que foi contado antes. */
+export function placeLine(lines: readonly JournalLine[], l: JournalLine): JournalLine[] {
+  const rest = lines.filter((x) => x.id !== l.id);
+  const i = l.at === null ? -1 : rest.findIndex((x) => x.at !== null && x.at > l.at!);
+  return i < 0 ? [...rest, l] : [...rest.slice(0, i), l, ...rest.slice(i)];
 }
 export type JournalPatch = Partial<Pick<JournalDay, 'mood' | 'bed' | 'wake' | 'screen' | 'phrase' | 'photoId'>>;
 
@@ -59,6 +78,9 @@ export interface JournalThing {
   done: boolean;
   time: string | null;
   minutes: number;
+  approx?: boolean;
+  /** A linha contada pela pessoa: dá para corrigir. */
+  line?: JournalLine;
 }
 export interface JournalSheet {
   date: DateKey;

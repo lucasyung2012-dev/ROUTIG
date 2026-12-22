@@ -37,6 +37,21 @@ export function sameThing(habit: string, title: string, icon: RouteIcon, strict 
 type G = Pick<Goal, 'id' | 'name' | 'refs' | 'status'> & Parameters<typeof routeOf>[0];
 const linkedByHand = (habitId: string, goals: readonly G[]) => goals.filter((g) => g.refs.some((r) => r.type === 'habit' && r.id === habitId));
 
+const ACT = /^(?:comecar|continuar|continuei|comecei|terminar|terminei|ler|li|tocar|toquei|estudar|estudei|praticar|pratiquei|treinar|treinei|fazer|fiz|ir|fui|jogar|joguei|desenvolver|trabalhar|trabalhei|revisar|revisei|read|play|played|study|studied|practice|do|go|went)$/;
+const BOOKISH = new Set(['livro', 'capitulo', 'capitulos', 'continuar', 'comecei', 'continuei', 'li', 'pouco', 'eu', 'book', 'chapter', 'chapters']);
+/** O único objetivo em aberto do mesmo assunto. "Ler o livro" ou "ler capítulo 5" valem para o livro da vez, se for um só. */
+export function matchGoal<T extends G>(goals: readonly T[], title: string, icon: RouteIcon, past = false): T | undefined {
+  const w = tokens(title);
+  if (!past && !ACT.test(w[0] ?? '')) return undefined;
+  const open = goals.filter((g) => isOpenGoal(g) && !routeOf(g).off);
+  const same = open.filter((g) => sameThing(g.name, title, icon));
+  if (same.length) return same.length === 1 ? same[0] : undefined;
+  if (icon !== 'book' && !w.some((x) => /^(li|livro|capitulos?)$/.test(x))) return undefined;
+  if (w.some((x) => !EMPTY.has(x) && !BOOKISH.has(x))) return undefined;
+  const books = open.filter((g) => routeOf(g).icon === 'book');
+  return books.length === 1 ? books[0] : undefined;
+}
+
 /** Objetivos em aberto que este hábito cumpre: os ligados à mão ou, sem nenhum, os do mesmo assunto. */
 export function goalsOf(habit: { id: string; name: string }, goals: readonly G[]): G[] {
   const open = goals.filter((g) => isOpenGoal(g));

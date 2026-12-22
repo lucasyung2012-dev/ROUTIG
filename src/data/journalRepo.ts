@@ -6,8 +6,8 @@ import { storeNoteFile } from './notesRepo';
 import { nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
 import type { DateKey } from '@/domain/dates';
-import { occurrencesInRange } from '@/domain/events';
-import { cleanPatch, monthDays, type JournalDay, type JournalPatch, type JournalSheet, type JournalThing } from '@/domain/journal';
+import { fromMinutes, occurrencesInRange } from '@/domain/events';
+import { cleanPatch, monthDays, placeLine, type JournalDay, type JournalLine, type JournalPatch, type JournalSheet, type JournalThing } from '@/domain/journal';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { goalsOf } from '@/domain/habitLink';
 import { routeOf, type Stop } from '@/domain/route';
@@ -67,8 +67,22 @@ export async function loadJournalMonth(month: string, today: DateKey): Promise<J
         if (same) same.time = o.startTime;
         else things.push({ key: `plan:${o.event.id}`, title: o.title, icon: iconFor(o.title, 'star'), done: false, time: o.startTime, minutes: o.durationMin });
       }
+      // As linhas contadas entram na ordem delas; a que marcou um objetivo é a mesma coisa que a parada dele.
+      const lines = entries.find((e) => e.date === date)?.lines ?? [];
+      const told: JournalThing[] = lines.map((l) => {
+        const i = l.ref ? things.findIndex((x) => x.done && x.key.startsWith(`${l.ref}:`)) : -1;
+        const twin = i >= 0 ? things.splice(i, 1)[0] : undefined;
+        return { key: `line:${l.id}`, title: l.text, icon: l.icon, done: true, time: l.at === null ? null : fromMinutes(l.at), minutes: l.minutes || (twin?.minutes ?? 0), approx: l.approx, line: l };
+      });
+      const count = things.filter((x) => x.done).length + lines.filter((l) => l.ref?.startsWith('goal:')).length;
+      for (const x of things.splice(0)) {
+        const i = x.time ? told.findIndex((y) => y.time && y.time > x.time!) : -1;
+        if (i < 0) told.push(x);
+        else told.splice(i, 0, x);
+      }
+      things.push(...told);
       const mine = [...new Set(done.filter((d) => d.source === 'habit').map((d) => d.refId))];
-      return { date, entry: entries.find((e) => e.date === date) ?? null, habits: mine, things, count: things.filter((x) => x.done).length + mine.filter((id) => !done.some((d) => d.echo && d.refId === id)).length };
+      return { date, entry: entries.find((e) => e.date === date) ?? null, habits: mine, things, count: count + mine.filter((id) => !done.some((d) => d.echo && d.refId === id)).length };
     }),
   };
 }
@@ -89,6 +103,18 @@ export async function saveJournalDay(date: DateKey, patch: JournalPatch): Promis
     await log({ entityType: 'journal', entityId: idOf(date), action: cur ? 'update' : 'create' });
   });
 }
+
+async function setLines(date: DateKey, change: (l: JournalLine[]) => JournalLine[]): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', db.journalDays, db.changelog, async () => {
+    await saveJournalDay(date, {});
+    const d = (await db.journalDays.get(idOf(date)))!;
+    await db.journalDays.put({ ...d, lines: change(d.lines ?? []) });
+  });
+}
+/** Escreve (ou corrige) uma linha do dia. */
+export const addLine = (date: DateKey, l: JournalLine) => setLines(date, (all) => placeLine(all, l));
+export const removeLine = (date: DateKey, id: string) => setLines(date, (all) => all.filter((x) => x.id !== id));
 
 /** Troca (ou tira) a foto do dia. A antiga só sai do aparelho se nada mais usa ela. */
 export async function setDayPhoto(date: DateKey, photo: Blob | null): Promise<void> {

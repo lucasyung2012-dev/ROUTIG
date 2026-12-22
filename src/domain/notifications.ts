@@ -103,6 +103,8 @@ export interface AlertInput {
   storageUse: number | null;
   /** Hoje é sexta e o Relatório da semana ainda não foi enviado (opcional: sem o campo, sem lembrete). */
   weeklyReportDue?: boolean;
+  /** Domingo e a revisão da semana ainda não foi feita. */
+  weekOpen?: boolean;
   /** Hoje ainda não tem nada feito: dias seguidos até ontem (opcional: sem o campo, sem lembrete). */
   routePending?: { streak: number };
 }
@@ -173,6 +175,7 @@ export function computeAlerts(input: AlertInput, cfg: NotifConfig): Alert[] {
       if (!hhmm) continue;
       out.push({ key: `report:${slot}:${today}`, category: 'report', title: { key: 'notif.a.reportTitle' }, body: { key: slot === 'afternoon' ? 'notif.a.reportAfternoon' : 'notif.a.reportNight' }, at: atTime(today, hhmm), path: '/insights/weekly' });
     }
+  if (on('report') && input.weekOpen) out.push({ key: `week:${today}`, category: 'report', title: { key: 'notif.a.weekTitle' }, body: { key: 'notif.a.weekBody' }, at: atTime(today, cfg.habitTime), path: '/week' });
   if (on('route') && input.routePending) {
     const { streak } = input.routePending;
     const base = `notif.fun.${streak > 0 ? 'streak' : 'start'}.v${pickVariant(today, FUN_VARIANTS)}`;

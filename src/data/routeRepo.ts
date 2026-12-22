@@ -10,6 +10,7 @@ import { emptyEventInput } from '@/domain/events';
 import { buildDay, computeStreak, currentBook, dayMode, routeOf, type DayMode, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
 import { lightest, seasonLoad, SEASON_LOAD, type SeasonKind } from '@/domain/seasons';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
+import { isExamTitle, studyFor, uniqueExams, type Exam } from '@/domain/study';
 import type { QuickItem } from '@/domain/quickParse';
 import { createEvent, softDeleteEvent } from './eventsRepo';
 import { createGoal, softDeleteGoal, toggleMilestone } from './goalsRepo';
@@ -44,6 +45,26 @@ export async function countedDays(today: DateKey): Promise<Set<DateKey>> {
 }
 
 export const loadStreak = async (today: DateKey, weekStartsOn: 0 | 1): Promise<Streak> => computeStreak(await countedDays(today), today, weekStartsOn);
+
+/* ---------- Provas ---------- */
+
+/** Provas a partir de um dia, venham do Calendar, do Tasks ou da Academy. */
+export async function loadExams(from: DateKey): Promise<Exam[]> {
+  const db = getDb();
+  const [events, tasks, cfg, assessments, subjects] = await Promise.all([
+    db.events.filter((e) => !e.deletedAt && !e.recurrence && e.start >= from && e.start === e.endDate && (e.categoryId === 'exam' || isExamTitle(e.title))).toArray(),
+    db.tasks.filter((t) => !t.deletedAt && !t.recurrence && !!t.dueDate && t.dueDate >= from && isExamTitle(t.title)).toArray(),
+    loadTasksConfig(),
+    db.assessments.filter((a) => !a.deletedAt && !!a.date && a.date >= from && a.score === null && (a.type === 'test' || a.type === 'quiz' || isExamTitle(a.name))).toArray(),
+    db.subjects.toArray(),
+  ]);
+  const day = (iso: string) => toDateKey(new Date(iso));
+  return uniqueExams([
+    ...events.map((e) => ({ key: `event:${e.id}`, title: e.title, date: e.start, since: day(e.createdAt) })),
+    ...tasks.filter((t) => !isClosedKind(statusKind(cfg, t.statusId))).map((t) => ({ key: `task:${t.id}`, title: t.title, date: t.dueDate!, since: day(t.createdAt) })),
+    ...assessments.map((a) => ({ key: `assess:${a.id}`, title: `${a.name} · ${subjects.find((s) => s.id === a.subjectId)?.name ?? ''}`, date: a.date!, since: day(a.createdAt) })),
+  ]).sort((a, b) => a.date.localeCompare(b.date));
+}
 
 /* ---------- O dia ---------- */
 
@@ -97,6 +118,15 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   const mode = dayMode(date, { override: dayRow && !dayRow.deletedAt ? dayRow.mode : null, season: lightest(allDayOf(occ).map((o) => seasonLoad(o.event, date))),
     // Viagem com ritmo escolhido segue a escolha.
     away: allDayOf(occ).some((o) => !o.event.load && (o.categoryId === 'travel' || o.categoryId === 'holiday')), busyMin: timed.reduce((n, o) => n + o.durationMin, 0) });
+  // Prova dividida: a parte de estudo que cabe hoje. Dia fora fica livre, e a parte passa para o próximo.
+  const exams = mode === 'away' ? [] : await loadExams(addDays(date, 1));
+  if (exams.length) {
+    const studied = await db.routeLogs.filter((l) => l.kind === 'done' && l.source === 'study' && !l.deletedAt).toArray();
+    for (const e of exams) {
+      const step = studyFor(e, date, studied.filter((l) => l.refId === e.key).map((l) => l.date));
+      if (step) fixed.push({ ...base, key: `study:${e.key}`, source: 'study', refId: e.key, title: e.title, from: `study:${step}`, icon: 'study', minutes: mode === 'busy' ? 15 : 30, at: null, approx: false });
+    }
+  }
   const weekCount = new Map<string, number>();
   for (const l of logs) if (l.kind === 'done' && l.source === 'goal' && l.refId) weekCount.set(l.refId, (weekCount.get(l.refId) ?? 0) + 1);
   const routed = goals.filter((g) => g.status === 'active' || g.status === 'planned');

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChartLine, ChevronLeft, ChevronRight, FileText, Printer, Settings2 } from 'lucide-react';
+import { Clapperboard, ChartLine, ChevronLeft, ChevronRight, FileText, Printer, Settings2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { addDays, capitalizeFirst, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { FOCUS_KINDS } from '@/domain/focus';
@@ -139,6 +139,10 @@ export function InsightsPage({ initialModule }: { initialModule?: InsightsModule
           className="print:hidden"
           actions={
             <>
+              <Link to={`/film/range/${range.from}_${range.to}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-brand px-4 text-[0.9375rem] font-semibold text-white">
+                <Clapperboard className="h-4 w-4" aria-hidden />
+                {t('film.watch')}
+              </Link>
               <Link to="/insights/weekly" className="inline-flex h-11 items-center gap-2 rounded-xl bg-surface-2 px-4 text-[0.9375rem] font-medium text-fg ring-1 ring-inset ring-line hover:bg-surface-3">
                 <FileText className="h-4 w-4" aria-hidden />
                 {t('weeklyReport.title')}

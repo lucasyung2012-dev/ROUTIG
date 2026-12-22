@@ -1,6 +1,6 @@
 import { getDb } from './db';
 import { nowIso } from '@/domain/ids';
-import { addDays, todayKey, type DateKey } from '@/domain/dates';
+import { addDays, todayKey, weekday, type DateKey } from '@/domain/dates';
 import { occurrencesInRange } from '@/domain/events';
 import { isClosedKind, statusKind } from '@/domain/tasks';
 import { todayStatus } from '@/domain/habits';
@@ -11,7 +11,8 @@ import { loadTasksConfig } from './tasksRepo';
 import { currentCounts, listExports, loadBackupPrefs } from './backupRepo';
 import { loadReportPrefs } from './weeklyReportRepo';
 import { loadStreak } from './routeRepo';
-import { reportDueToday } from '@/domain/weeklyReport';
+import { loadWeekPlan } from './historyRepo';
+import { reportDueToday, reportWeek } from '@/domain/weeklyReport';
 
 const CONFIG_KEY = 'notifications';
 const STATE_KEY = 'notifications.state';
@@ -87,6 +88,7 @@ export async function gatherAlertInput(weekStartsOn: 0 | 1, now = new Date()): P
     backupStale: isBackupStale(exports[0]?.at ?? null, backupPrefs, hasUserData(counts), now),
     storageUse,
     weeklyReportDue: reportDueToday(today, reportPrefs),
+    ...(weekday(today) === 0 && (streak.days > 0 || goals.some((g) => isOpenGoal(g))) && (await loadWeekPlan()).closed !== reportWeek(today).to ? { weekOpen: true } : {}),
     // Só lembra quem já usa a rota (tem objetivo ou já concluiu alguma parada).
     ...(!streak.todayCounts && (streak.days > 0 || goals.some((g) => isOpenGoal(g))) ? { routePending: { streak: streak.days } } : {}),
   };

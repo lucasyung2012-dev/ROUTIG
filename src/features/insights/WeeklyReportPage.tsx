@@ -1,17 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight, Copy, FileDown, FileText, Printer, Share2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { getDb } from '@/data/db';
-import { hasFinancePin } from '@/data/financePlanRepo';
-import { loadPrivacy } from '@/data/privacyRepo';
-import { loadTasksConfig } from '@/data/tasksRepo';
-import { loadReportPrefs, saveReportPrefs } from '@/data/weeklyReportRepo';
+import { saveReportPrefs } from '@/data/weeklyReportRepo';
 import { todayKey, weekday } from '@/domain/dates';
 import { buildPdf } from '@/domain/pdf';
-import { COMMENT_MAX, CORE_SECTIONS, OPTIONAL_SECTIONS, REPORT_WEEKDAY, canGoNext, reportRange, type ReportPeriodKind, type ReportPrefs, type ReportSection } from '@/domain/weeklyReport';
-import { isFinanceUnlocked } from '@/features/finance/FinanceLock';
+import { COMMENT_MAX, CORE_SECTIONS, OPTIONAL_SECTIONS, REPORT_WEEKDAY, canGoNext, type ReportPeriodKind, type ReportPrefs, type ReportSection } from '@/domain/weeklyReport';
 import { saveFile } from '@/features/files/saveFile';
 import { useNotifications } from '@/features/notifications/NotificationsProvider';
 import { Button } from '@/ui/Button';
@@ -23,22 +17,8 @@ import { LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
-import { useInsightsData } from './useInsightsData';
-import { buildReport, reportToPdfLines, reportToText, sectionTitle, type ReportModel } from './weeklyReport';
-
-/** Seções que seguem a privacidade do Insights (Settings → Privacidade). O Calendar não está lá. */
-const PRIVACY_OF: Partial<Record<ReportSection, 'habits' | 'tasks' | 'goals' | 'focus' | 'academy' | 'sports' | 'music' | 'languages' | 'projects' | 'finance'>> = {
-  habits: 'habits',
-  tasks: 'tasks',
-  goals: 'goals',
-  focus: 'focus',
-  academy: 'academy',
-  sports: 'sports',
-  music: 'music',
-  languages: 'languages',
-  projects: 'projects',
-  finance: 'finance',
-};
+import { useReport } from './useReport';
+import { reportToPdfLines, reportToText, sectionTitle, type ReportModel } from './weeklyReport';
 
 const HTML_ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => HTML_ESC[c] ?? c);
@@ -85,53 +65,21 @@ export function WeeklyReportPage() {
   const { t, settings } = useSettings();
   const toast = useToast();
   const notif = useNotifications();
-  const raw = useInsightsData();
-  const events = useLiveQuery(() => getDb().events.toArray(), []);
-  const tasksConfig = useLiveQuery(() => loadTasksConfig(), []);
-  const prefs = useLiveQuery(() => loadReportPrefs(), []);
-  const privacy = useLiveQuery(() => loadPrivacy(), []);
-  const financePin = useLiveQuery(() => hasFinancePin(), []);
   const today = todayKey();
   const [kind, setKind] = useState<ReportPeriodKind>('week');
   const [offset, setOffset] = useState(0);
   const [comment, setComment] = useState<string | null>(null);
+
+  const report = useReport(kind, offset, comment);
+  const prefs = report?.prefs;
 
   // O comentário começa com o texto guardado da última vez (o ponto de partida da semana).
   useEffect(() => {
     if (prefs && comment === null) setComment(prefs.comment);
   }, [prefs, comment]);
 
-  const range = reportRange(kind, today, offset);
-  const financeLocked = !!financePin && !isFinanceUnlocked();
-  const locked = useMemo(() => {
-    const out = new Set<ReportSection>();
-    for (const s of [...CORE_SECTIONS, ...OPTIONAL_SECTIONS]) {
-      const p = PRIVACY_OF[s];
-      if (p && privacy?.insightsHidden.includes(p)) out.add(s);
-    }
-    if (financeLocked) out.add('finance');
-    return out;
-  }, [privacy, financeLocked]);
-
-  const model = useMemo(() => {
-    if (!raw || !events || !tasksConfig || !prefs) return null;
-    return buildReport(
-      { ...raw, events, tasksConfig },
-      {
-        kind,
-        range,
-        today,
-        weekStartsOn: settings.weekStartsOn,
-        locale: settings.locale,
-        sections: prefs.sections.filter((s) => !locked.has(s)),
-        name: settings.profile.displayName,
-        comment: prefs.includeComment ? (comment ?? prefs.comment) : null,
-      },
-      t,
-    );
-  }, [raw, events, tasksConfig, prefs, kind, range.from, range.to, today, settings.weekStartsOn, settings.locale, settings.profile.displayName, locked, comment, t]);
-
-  if (!raw || !events || !tasksConfig || !prefs || !privacy || financePin === undefined || !model) return <LoadingState label={t('common.loading')} lines={6} />;
+  if (!report || !prefs) return <LoadingState label={t('common.loading')} lines={6} />;
+  const { model, range, locked, financeLocked } = report;
 
   const save = (p: Partial<ReportPrefs>) => void saveReportPrefs({ ...prefs, ...p });
   const toggleSection = (s: ReportSection, on: boolean) => save({ sections: on ? [...prefs.sections, s] : prefs.sections.filter((x) => x !== s) });

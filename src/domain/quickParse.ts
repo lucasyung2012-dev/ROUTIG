@@ -130,8 +130,13 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   /* ---------- Datas ---------- */
   let date: DateKey | null = null;
   let endDate: DateKey | null = null;
+  // "As férias vão até dia 28/1": o período começa hoje.
+  const until = /\b(ferias|viagem|vacation|holidays|trip)\b/.test(all) && !/\d.*\b(?:ate|until)\b/.test(all) ? x.take(/(?:vao |vai |go |last )?(?:ate|until)(?: o| a)?(?: dia)? (\d{1,2})(?:\/(\d{1,2}))?(?!\d|\s?h|:)/) : null;
   const range = x.take(/(?:de |do |dia )*(\d{1,2})(?:\/(\d{1,2}))? (?:a|ate|to)(?: o)?(?: dia)? (\d{1,2})(?:\/(\d{1,2}))(?!\d)/) ?? x.take(/(?:de |do )?dia (\d{1,2})(?:\/(\d{1,2}))? (?:a|ate)(?: o)?(?: dia)? (\d{1,2})(?:\/(\d{1,2}))?(?!\d|\s?h|:)/);
-  if (range) {
+  if (until) {
+    endDate = dayOf(Number(until[1]), Number(until[2] ?? 0), today);
+    date = endDate && today;
+  } else if (range) {
     const m2 = Number(range[4] ?? range[2] ?? 0);
     endDate = dayOf(Number(range[3]), m2, today);
     // O começo é o último dia assim antes do fim: férias que já começaram continuam valendo.

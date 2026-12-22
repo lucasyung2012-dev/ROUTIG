@@ -1,4 +1,6 @@
+import type { Park } from '@/domain/history';
 import type { Period } from '@/features/home/HomePlaza';
+import { ParkScene } from './Park';
 
 const SKY: Record<Period, [string, string, string]> = {
   morning: ['#4A56D8', '#8E6BF2', '#FFB59A'],
@@ -8,7 +10,7 @@ const SKY: Record<Period, [string, string, string]> = {
 const STARS = [[186, 18], [222, 40], [254, 14], [204, 74], [246, 92], [8, 12], [176, 112], [282, 128], [386, 112], [12, 132], [96, 134], [366, 138]] as const;
 
 /** A paisagem do dia: céu da hora, sol ou lua, nuvens passando e a rota subindo o morro. */
-export function Scenery({ period, className }: { period: Period; className?: string }) {
+export function Scenery({ period, className, park }: { period: Period; className?: string; park?: Park }) {
   const [a, b, c] = SKY[period];
   const night = period === 'night';
   return (
@@ -42,6 +44,7 @@ export function Scenery({ period, className }: { period: Period; className?: str
         </g>
       )}
       <path d="M0 196 Q70 142 150 178 T300 160 T400 178V260H0z" fill={night ? '#3B2A8C' : '#7A4BE6'} opacity="0.75" />
+      {park && <ParkScene park={park} night={night} />}
       <path d="M0 220 Q90 178 190 210 T400 200V260H0z" fill={night ? '#241B63' : '#5B34C9'} />
       <path d="M60 262C110 238 214 246 236 226S196 204 224 190 284 178 288 165" fill="none" stroke="url(#td-road)" strokeWidth="7" strokeLinecap="round" pathLength={1} strokeDasharray="1" className="animate-draw-route" opacity="0.9" />
       <path d="M288 165v-24l15 6-15 7" fill="#EE4B7A" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />

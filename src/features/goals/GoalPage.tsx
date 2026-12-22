@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarClock, Check, ChevronLeft, NotebookPen, PenLine, Plus, Trash2, X } from 'lucide-react';
+import { Clapperboard, CalendarClock, Check, ChevronLeft, NotebookPen, PenLine, Plus, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { addMilestone, goalHistory, linkGoal, restoreCheckin, restoreGoal, setGoalStatus, softDeleteCheckin, softDeleteGoal, toggleMilestone, unlinkGoal } from '@/data/goalsRepo';
@@ -84,13 +84,21 @@ export function GoalPage() {
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Select aria-label={t('goals.fields.status')} value={goal.status} onChange={(e) => void setGoalStatus(goal.id, e.target.value as GoalStatus).then(() => toast.show(t('goals.statusChanged')))} className="h-10 w-44">
+            <Select aria-label={t('goals.fields.status')} value={goal.status} onChange={(e) => {
+              const next = e.target.value as GoalStatus;
+              void setGoalStatus(goal.id, next).then(() => (next === 'done' ? navigate(`/film/goal/${goal.id}`) : toast.show(t('goals.statusChanged'))));
+            }} className="h-10 w-44">
               {GOAL_STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {t(`goals.statuses.${s}`)}
                 </option>
               ))}
             </Select>
+            {goal.status === 'done' && (
+              <Button variant="primary" icon={<Clapperboard className="h-4 w-4" />} onClick={() => navigate(`/film/goal/${goal.id}`)}>
+                {t('film.watch')}
+              </Button>
+            )}
             <IconButton label={t('goals.edit')} icon={<PenLine className="h-4 w-4" />} onClick={() => setEditing(true)} />
             <IconButton label={t('goals.moveToTrash')} icon={<Trash2 className="h-4 w-4" />} onClick={() => void trash()} />
           </div>
@@ -141,7 +149,7 @@ function BackLink() {
 
 function Overview({ goal, data, onCheckin }: { goal: Goal; data: GoalsData; onCheckin: () => void }) {
   const { t, settings } = useSettings();
-  const toast = useToast();
+  const navigate = useNavigate();
   const checkins = data.checkinsOf(goal.id);
   const reached = isOpenGoal(goal) && looksReached(goalProgress(goal, checkins));
   const [msTitle, setMsTitle] = useState('');
@@ -169,7 +177,7 @@ function Overview({ goal, data, onCheckin }: { goal: Goal; data: GoalsData; onCh
           {reached && (
             <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-success/10 p-3 text-sm text-fg ring-1 ring-success/30">
               <span className="min-w-0 flex-1">{t('goals.reachedHint')}</span>
-              <Button size="sm" variant="primary" icon={<Check className="h-4 w-4" />} onClick={() => void setGoalStatus(goal.id, 'done').then(() => toast.show(t('goals.statusChanged')))}>
+              <Button size="sm" variant="primary" icon={<Check className="h-4 w-4" />} onClick={() => void setGoalStatus(goal.id, 'done').then(() => navigate(`/film/goal/${goal.id}`))}>
                 {t('goals.markDone')}
               </Button>
             </div>

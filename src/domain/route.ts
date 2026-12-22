@@ -30,7 +30,7 @@ export interface GoalRoute {
   off?: boolean;
 }
 
-export type StopSource = 'goal' | 'event' | 'task' | 'habit';
+export type StopSource = 'goal' | 'event' | 'task' | 'habit' | 'study';
 
 /** Uma linha por parada concluída (dois aparelhos não se atropelam) e uma por dia com ajuste. */
 export interface RouteLog extends BaseEntity {
@@ -56,7 +56,7 @@ export interface Stop {
   source: StopSource;
   refId: string;
   title: string;
-  /** De onde veio: o nome do objetivo, ou "chapter:n" num livro. */
+  /** De onde veio: o nome do objetivo, "chapter:n" num livro ou "study:parte" antes de uma prova. */
   from: string;
   icon: RouteIcon;
   minutes: number;

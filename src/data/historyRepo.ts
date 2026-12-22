@@ -1,0 +1,142 @@
+import { getDb } from './db';
+import { nowIso } from '@/domain/ids';
+import { startOfWeek, addDays, toDateKey, type DateKey } from '@/domain/dates';
+import { isOpenGoal } from '@/domain/goals';
+import { buildFilm, type Done, type Film } from '@/domain/history';
+import { allIdeas, type Idea } from '@/domain/ideas';
+import { buildMissions, type Mission } from '@/domain/missions';
+import { routeOf } from '@/domain/route';
+import { iconFor } from '@/domain/routeIcons';
+import { completionTimes, isClosedKind, statusKind } from '@/domain/tasks';
+import { countedDays, loadExams } from './routeRepo';
+import { loadTasksConfig } from './tasksRepo';
+
+const live = <T extends { deletedAt: string | null }>(l: T[]) => l.filter((x) => !x.deletedAt);
+
+/** Tudo o que foi feito, desde o começo, de todos os módulos. O que passou pela rota não conta duas vezes. */
+export async function loadHistory(): Promise<Done[]> {
+  const db = getDb();
+  const [logs, tasks, practice, instruments, activities, sports, langs, languages, study, habits, habitLogs, subjects] = await Promise.all([
+    db.routeLogs.filter((l) => l.kind === 'done' && !l.deletedAt).toArray(),
+    db.tasks.toArray().then(live),
+    db.practiceSessions.toArray().then(live),
+    db.instruments.toArray(),
+    db.sportActivities.toArray().then(live),
+    db.sports.toArray(),
+    db.languageSessions.toArray().then(live),
+    db.languages.toArray(),
+    db.studySessions.toArray().then(live),
+    db.habits.toArray(),
+    db.habitLogs.toArray().then(live),
+    db.subjects.toArray(),
+  ]);
+  const out: Done[] = logs.map((l) => ({ date: l.date, title: l.title, icon: l.icon, minutes: l.minutes, source: l.source ?? 'task', refId: l.refId ?? '' }));
+  const seen = new Set(out.map((d) => `${d.source}:${d.refId}:${d.date}`));
+  const push = (d: Done) => !seen.has(`${d.source}:${d.refId}:${d.date}`) && out.push(d);
+  const nameOf = (l: Array<{ id: string; name: string }>, id: string) => l.find((x) => x.id === id)?.name ?? '';
+  for (const t of tasks) for (const at of completionTimes(t)) if (at) push({ date: toDateKey(new Date(at)), title: t.title, icon: iconFor(t.title, 'task'), minutes: 0, source: 'task', refId: t.id });
+  for (const h of habitLogs) if (h.value > 0) push({ date: h.date, title: nameOf(habits, h.habitId), icon: iconFor(nameOf(habits, h.habitId), 'habit'), minutes: 0, source: 'habit', refId: h.habitId });
+  for (const p of practice) out.push({ date: p.date, title: nameOf(instruments, p.instrumentId), icon: 'music', minutes: p.durationMin, source: 'practice', refId: p.instrumentId });
+  for (const a of activities) out.push({ date: a.date, title: nameOf(sports, a.sportId), icon: 'sport', minutes: a.durationMin ?? 0, source: 'sport', refId: a.sportId });
+  for (const s of langs) out.push({ date: s.date, title: nameOf(languages, s.languageId), icon: 'language', minutes: s.durationMin ?? 0, source: 'language', refId: s.languageId });
+  for (const s of study) if (s.completedAt) out.push({ date: s.date, title: nameOf(subjects, s.subjectId), icon: 'study', minutes: s.actualMin ?? s.durationMin, source: 'studySession', refId: s.subjectId });
+  return out.filter((d) => d.title);
+}
+
+/* ---------- Sorteia para mim ---------- */
+
+export async function loadIdeas(today: DateKey, locale: string): Promise<Array<Idea & { weight: number }>> {
+  const db = getDb();
+  const [history, goals, items, songs] = await Promise.all([loadHistory(), db.goals.toArray().then(live), db.libraryItems.toArray().then(live), db.songs.toArray().then(live)]);
+  return allIdeas({
+    today,
+    locale,
+    history: history.filter((d) => d.date <= today),
+    books: [...goals.flatMap((g) => (g.route?.books ?? []).map((b) => ({ title: b.title, finished: b.read >= b.chapters }))), ...items.filter((i) => i.kind === 'book').map((i) => ({ title: i.title, finished: i.readStatus === 'read' }))],
+    songs: songs.map((s) => s.name),
+    goals: goals.filter((g) => isOpenGoal(g) && g.status !== 'paused' && !g.route?.off && routeOf(g).kind !== 'book').map((g) => ({ id: g.id, name: g.name, icon: routeOf(g).icon, minutes: routeOf(g).minutes })),
+  });
+}
+
+/* ---------- Semana: escolhas de domingo e missões ---------- */
+
+export interface WeekPlan {
+  /** Semana (primeiro dia) em que as escolhas valem. */
+  week: DateKey | null;
+  goalIds: string[];
+  /** Última semana revisada (o último dia dela). */
+  closed: DateKey | null;
+  /** Como foi cada semana revisada: 1 a 4. */
+  moods: Record<DateKey, number>;
+}
+const KEY = 'weekPlan';
+const date = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+export async function loadWeekPlan(): Promise<WeekPlan> {
+  const r = ((await getDb().kv.get(KEY))?.value ?? {}) as Partial<Record<keyof WeekPlan, unknown>>;
+  const moods = r.moods && typeof r.moods === 'object' ? Object.fromEntries(Object.entries(r.moods as Record<string, unknown>).filter((e): e is [string, number] => !!date(e[0]) && typeof e[1] === 'number')) : {};
+  return { week: date(r.week), closed: date(r.closed), goalIds: Array.isArray(r.goalIds) ? r.goalIds.filter((x): x is string => typeof x === 'string').slice(0, 3) : [], moods };
+}
+export const saveWeekPlan = async (p: WeekPlan) => void (await getDb().kv.put({ key: KEY, value: p, updatedAt: nowIso() }));
+
+export async function loadMissions(today: DateKey, weekStartsOn: 0 | 1): Promise<Mission[]> {
+  const db = getDb();
+  const week = startOfWeek(today, weekStartsOn);
+  const end = addDays(week, 6);
+  const [goals, plan, logs, exams, tasks, cfg, days] = await Promise.all([
+    db.goals.filter((g) => !g.deletedAt && (g.status === 'active' || g.status === 'planned')).toArray(),
+    loadWeekPlan(),
+    db.routeLogs.filter((l) => l.kind === 'done' && !l.deletedAt).toArray(),
+    loadExams(week),
+    db.tasks.filter((t) => !t.deletedAt && !t.recurrence && !!t.dueDate && t.dueDate >= week && t.dueDate <= end).toArray(),
+    loadTasksConfig(),
+    countedDays(today),
+  ]);
+  const weekCount = new Map<string, number>();
+  for (const l of logs) if (l.source === 'goal' && l.refId && l.date >= week && l.date <= end) weekCount.set(l.refId, (weekCount.get(l.refId) ?? 0) + 1);
+  const inWeek = (from: DateKey) => [...days].filter((d) => d >= from && d <= addDays(from, 6)).length;
+  return buildMissions({
+    week,
+    goals,
+    picks: plan.week === week ? plan.goalIds : [],
+    weekCount,
+    exams: exams.map((exam) => ({ exam, done: logs.filter((l) => l.source === 'study' && l.refId === exam.key).map((l) => l.date) })),
+    tasks: { total: tasks.length, done: tasks.filter((t) => isClosedKind(statusKind(cfg, t.statusId))).length },
+    days: inWeek(week),
+    lastWeekDays: inWeek(addDays(week, -7)),
+  });
+}
+
+/* ---------- Filmes ---------- */
+
+export type FilmKind = 'goal' | 'season' | 'range';
+export interface FilmData {
+  title: string;
+  from: DateKey;
+  to: DateKey;
+  film: Film;
+  /** Objetivos concluídos no período. */
+  goals: string[];
+}
+export async function loadFilm(kind: FilmKind, id: string, today: DateKey): Promise<FilmData | null> {
+  const db = getDb();
+  const [history, goals] = await Promise.all([loadHistory(), db.goals.toArray().then(live)]);
+  const finished = (from: DateKey, to: DateKey) => goals.filter((g) => g.doneAt && toDateKey(new Date(g.doneAt)) >= from && toDateKey(new Date(g.doneAt)) <= to).map((g) => g.name);
+  if (kind === 'goal') {
+    const g = goals.find((x) => x.id === id);
+    if (!g) return null;
+    const done = history.filter((d) => d.source === 'goal' && d.refId === id);
+    const from = [toDateKey(new Date(g.createdAt)), ...done.map((d) => d.date)].sort()[0]!;
+    return { title: g.name, from, to: g.doneAt ? toDateKey(new Date(g.doneAt)) : today, film: buildFilm(done), goals: [] };
+  }
+  let from: DateKey, to: DateKey, title = '';
+  if (kind === 'season') {
+    const e = await db.events.get(id);
+    if (!e || e.deletedAt) return null;
+    [from, to, title] = [e.start, e.endDate, e.title];
+  } else {
+    const m = /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/.exec(id);
+    if (!m) return null;
+    [from, to] = [m[1]!, m[2]!];
+  }
+  return { title, from, to, film: buildFilm(history.filter((d) => d.date >= from && d.date <= to && d.date <= today)), goals: finished(from, to) };
+}

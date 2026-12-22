@@ -11,6 +11,7 @@ import { createQuick } from '@/data/routeRepo';
 import { addDays, capitalizeFirst, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { fromMinutes, toMinutes } from '@/domain/events';
 import { parseMany, type QuickItem, type QuickKind } from '@/domain/quickParse';
+import { isExamTitle, studyDays } from '@/domain/study';
 import { useEventEditor } from '@/features/calendar/EventEditor';
 import { GoalDialog } from '@/features/goals/goalsUi';
 import { HabitDialog } from '@/features/habits/habitsUi';
@@ -75,7 +76,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const [text, setText] = useState('');
   const [kinds, setKinds] = useState<Record<string, QuickKind>>({});
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<{ count: number; path: string; undo: Array<() => Promise<unknown>>; kept?: boolean } | null>(null);
+  const [saved, setSaved] = useState<{ count: number; path: string; undo: Array<() => Promise<unknown>>; kept?: boolean; study?: { name: string; count: number } } | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const today = todayKey();
 
@@ -105,11 +106,14 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     const undo: Array<() => Promise<unknown>> = [];
     const left: string[] = [];
     let path = '/';
+    let study: { name: string; count: number } | undefined;
     for (const i of items) {
       try {
         const r = await createQuick(i);
         undo.push(r.undo);
         path = r.path;
+        const parts = i.kind !== 'goal' && i.kind !== 'span' && !i.repeat.length && isExamTitle(i.title) ? studyDays({ date: i.date, since: today }).length : 0;
+        if (parts) study = { name: i.title, count: parts };
       } catch (e) {
         left.push(i.title);
         toast.show(t(e instanceof GoalRuleError && e.code === 'duplicate' ? 'quickAdd.duplicate' : 'quickAdd.failed', { title: i.title }), 'error');
@@ -121,7 +125,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     if (undo.length && !left.length) {
       navigator.vibrate?.(30);
       playSfx('added');
-      setSaved({ count: undo.length, path: undo.length > 1 ? '/' : path, undo });
+      setSaved({ count: undo.length, path: undo.length > 1 ? '/' : path, undo, study });
     }
   };
 
@@ -171,6 +175,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
             <Confetti />
           </span>
           <p className="text-base text-muted">{saved.kept ? t('quickAdd.keptBody') : t('quickAdd.savedBody', { count: saved.count })}</p>
+          {saved.study && <p className="rounded-2xl bg-accent/10 px-4 py-3 text-base font-semibold text-fg">{t('quickAdd.study', saved.study)}</p>}
           <div className="grid w-full grid-cols-2 gap-2">
             <Button onClick={go(() => navigate(saved.path))}>{t('quickAdd.see')}</Button>
             <Button

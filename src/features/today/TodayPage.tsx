@@ -1,13 +1,23 @@
 import { useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BellRing, Check, ChevronDown, Flag, Flame, Play, Sparkles } from 'lucide-react';
+import { BellRing, CalendarHeart, Check, ChevronDown, Clapperboard, Flag, Flame, Play, Sparkles, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
+import { getDb } from '@/data/db';
+import { setGoalStatus } from '@/data/goalsRepo';
+import { loadHistory, loadWeekPlan } from '@/data/historyRepo';
 import { completeStop, loadRouteDay, loadStreak, setDayMode } from '@/data/routeRepo';
-import { addDays, capitalizeFirst, diffDays, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
+import { createTask, softDeleteTask } from '@/data/tasksRepo';
+import { addDays, capitalizeFirst, diffDays, formatDateKey, todayKey, weekday, type DateKey } from '@/domain/dates';
 import { fromMinutes } from '@/domain/events';
 import type { FocusKind } from '@/domain/focus';
-import { DAY_MODES, feastOf, type Stop, type Streak } from '@/domain/route';
+import { parkOf, type Park } from '@/domain/history';
+import type { Idea } from '@/domain/ideas';
+import { DAY_MODES, feastOf, isRouteOver, routeOf, type Stop, type Streak } from '@/domain/route';
+import { isSeason } from '@/domain/seasons';
+import { emptyTaskInput } from '@/domain/tasks';
+import type { StudyStep } from '@/domain/study';
+import { reportWeek } from '@/domain/weeklyReport';
 import type { RouteIcon } from '@/domain/routeIcons';
 import { useFocus } from '@/features/focus/FocusProvider';
 import { usePeriod } from '@/features/home/period';
@@ -21,7 +31,10 @@ import { LoadingState } from '@/ui/States';
 import { useToast } from '@/ui/toast';
 import { Confetti, StreakCelebration, WeekDots } from './Celebrate';
 import { DayPaper, isTablet } from './DayPaper';
+import { DrawButton, DrawIdea } from './DrawIdea';
 import { FocusJourney } from './FocusJourney';
+import { Missions } from './Missions';
+import { PlaceArt } from './Park';
 import { ROUTE_LOOK, lookStyle } from './routeLook';
 import { Scenery } from './Scenery';
 
@@ -50,6 +63,10 @@ export function TodayPage() {
   const day = useLiveQuery(() => loadRouteDay(today, today, week), [today, week]);
   const next = useLiveQuery(() => loadRouteDay(addDays(today, 1), today, week), [today, week]);
   const streak = useLiveQuery(() => loadStreak(today, week), [today, week]);
+  const park = useLiveQuery(async () => parkOf(await loadHistory()), []);
+  const navigate = useNavigate();
+  const [drawing, setDrawing] = useState(false);
+  const [ended, setEnded] = useState<{ id: string; name: string } | null>(null);
   const [active, setActive] = useState(readActive);
   const [journey, setJourney] = useState(false);
   const [sheet, setSheet] = useState<'mode' | 'streak' | null>(null);
@@ -60,6 +77,7 @@ export function TodayPage() {
   if (!day || !streak) return <LoadingState label={t('common.loading')} lines={5} />;
 
   const titleOf = (s: Stop) => {
+    if (!s.done && s.source === 'study') return t('today.study', { title: s.title, step: t(`today.studySteps.${s.from.slice(6) as StudyStep}`) });
     if (s.done || s.source !== 'goal') return s.title;
     if (s.short) return t('today.shortOf', { title: s.title });
     const chapter = /^chapter:(\d+)$/.exec(s.from);
@@ -87,6 +105,11 @@ export function TodayPage() {
       navigator.vibrate?.(30);
       playSfx('done');
       toast.show(t('today.done', { title: titleOf(stop) }), 'success', { label: t('today.undo'), run: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) });
+      if (stop.source === 'goal' && !stop.short) {
+        const g = await getDb().goals.get(stop.refId);
+        // Último capítulo ou último passo: o objetivo chegou ao fim.
+        if (g && (routeOf(g).kind === 'steps' ? g.milestones.length > 0 && g.milestones.every((m) => m.done) : isRouteOver(g))) setEnded({ id: g.id, name: g.name });
+      }
       if (first) {
         const s = await loadStreak(today, week);
         window.setTimeout(() => {
@@ -118,6 +141,25 @@ export function TodayPage() {
     await complete(stop, minutes, date);
   };
 
+  /** A ideia sorteada vira uma parada de verdade: do objetivo dela, ou uma tarefa de hoje. */
+  const stopOf = async (i: Idea, title: string): Promise<Stop> => {
+    const base = { from: '', icon: i.icon, minutes: i.minutes, at: null, approx: false, done: false, short: false };
+    if (i.goalId) return day.stops.find((s) => !s.done && s.refId === i.goalId) ?? { ...base, key: `goal:${i.goalId}`, source: 'goal', refId: i.goalId, title: i.name };
+    const task = await createTask(emptyTaskInput({ title, dueDate: today }));
+    return { ...base, key: `task:${task.id}`, source: 'task', refId: task.id, title };
+  };
+  const startIdea = (i: Idea, title: string) => {
+    setDrawing(false);
+    void stopOf(i, title).then(begin).catch(() => toast.show(t('today.failed'), 'error'));
+  };
+  const keepIdea = (i: Idea, title: string) => {
+    setDrawing(false);
+    if (i.goalId) return toast.show(t('draw.kept'), 'success');
+    void createTask(emptyTaskInput({ title, dueDate: today }))
+      .then((task) => toast.show(t('draw.kept'), 'success', { label: t('today.undo'), run: () => void softDeleteTask(task.id) }))
+      .catch(() => toast.show(t('today.failed'), 'error'));
+  };
+
   const doneCount = day.stops.filter((s) => s.done).length;
   const total = day.stops.length;
   const nextIndex = day.stops.findIndex((s) => !s.done);
@@ -130,7 +172,7 @@ export function TodayPage() {
     <div className={tablet ? 'min-[1080px]:grid min-[1080px]:grid-cols-2 min-[1080px]:items-start min-[1080px]:gap-6' : undefined}>
     <div className="mx-auto w-full max-w-2xl">
       <section className="relative -mx-4 -mt-6 overflow-hidden rounded-b-[2rem] text-white sm:mx-0 sm:mt-0 sm:rounded-[2rem]">
-        <Scenery period={period} className="absolute inset-0 h-full w-full" />
+        <Scenery period={period} park={park} className="absolute inset-0 h-full w-full" />
         <div className="relative flex min-h-[17rem] flex-col p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -188,6 +230,10 @@ export function TodayPage() {
         <Route stops={day.stops} nextIndex={nextIndex} burst={burst} titleOf={titleOf} activeKey={running ? active!.stop.key : null} onComplete={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void complete(s))} onStart={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void begin(s))} tomorrow={tomorrow ? titleOf(tomorrow) : ''} />
       )}
 
+      <DrawButton onClick={() => setDrawing(true)} />
+      <Missions today={today} />
+      <WeekCard today={today} />
+      <FilmCard today={today} />
       <NotifyCard />
 
       <Dialog open={sheet === 'mode'} onClose={() => setSheet(null)} closeLabel={t('common.close')} title={t('today.modeAsk')} size="sm">
@@ -230,6 +276,7 @@ export function TodayPage() {
           <div className="w-full">
             <WeekDots streak={streak} />
           </div>
+          {park && park.days > 0 && <ParkList park={park} />}
           <p className="text-sm leading-relaxed text-muted">
             {t('today.streak.body')} {streak.rests > 0 ? t('today.streak.rests', { count: streak.rests }) : t('today.streak.noRests')}
           </p>
@@ -247,6 +294,25 @@ export function TodayPage() {
             focus.discard();
           }}
         />
+      )}
+      {drawing && <DrawIdea today={today} onClose={() => setDrawing(false)} onStart={startIdea} onLater={keepIdea} />}
+      {ended && !party && (
+        <Dialog open onClose={() => setEnded(null)} closeLabel={t('common.close')} title={t('film.goalTitle')} size="sm">
+          <div className="flex flex-col items-center gap-4 pb-6 text-center">
+            <span className="relative flex h-24 w-24 animate-pop items-center justify-center rounded-full bg-[linear-gradient(145deg,#FFC24B,#EE4B7A)] text-white">
+              <Confetti count={36} reach={200} />
+              <Clapperboard className="h-12 w-12" aria-hidden />
+            </span>
+            <p className="text-balance text-2xl font-bold tracking-tight text-fg">{ended.name}</p>
+            <p className="text-muted">{t('film.goalBody')}</p>
+            <Button variant="primary" size="lg" className="w-full" onClick={() => void setGoalStatus(ended.id, 'done').then(() => navigate(`/film/goal/${ended.id}`))}>
+              {t('film.goalYes')}
+            </Button>
+            <Button variant="ghost" onClick={() => setEnded(null)}>
+              {t('film.goalNo')}
+            </Button>
+          </div>
+        </Dialog>
       )}
       {party && <StreakCelebration streak={party} onClose={() => setParty(null)} />}
     </div>
@@ -357,6 +423,90 @@ function Route({ stops, nextIndex, burst, titleOf, activeKey, onComplete, onStar
           <p className="text-sm text-muted">{arrived ? (tomorrow ? t('today.tomorrow', { title: tomorrow }) : t('today.arrivedBody')) : t('today.arriveHint')}</p>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Os lugares do parque: o que já existe e quanto falta para o próximo tamanho. */
+function ParkList({ park }: { park: Park }) {
+  const { t } = useSettings();
+  return (
+    <section className="w-full text-left">
+      <h3 className="text-lg font-bold text-fg">{t('park2d.title')}</h3>
+      <p className="text-sm text-muted">{t('park2d.hint')}</p>
+      <ul className="mt-3 grid grid-cols-1 gap-2">
+        {park.places.map((p) => (
+          <li key={p.id} className="flex items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2">
+            <PlaceArt id={p.id} level={p.level} />
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold text-fg">{t(`park2d.places.${p.id}`)}</span>
+              <span className="block text-sm text-muted">{p.next === null ? t('park2d.full') : t(p.level ? 'park2d.next' : `park2d.how.${p.id}`, { count: p.next - p.count })}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const cardClass = 'mt-4 flex w-full animate-fade-up items-center gap-4 rounded-3xl p-4 text-left text-white transition active:scale-[0.98]';
+
+/** De sexta a domingo, até a revisão da semana ser feita. */
+function WeekCard({ today }: { today: DateKey }) {
+  const { t } = useSettings();
+  const plan = useLiveQuery(() => loadWeekPlan(), []);
+  const any = useLiveQuery(async () => (await loadHistory()).length > 0, []);
+  if (!plan || !any || ![5, 6, 0].includes(weekday(today)) || plan.closed === reportWeek(today).to) return null;
+  return (
+    <Link to="/week" className={cn(cardClass, 'bg-[linear-gradient(120deg,#0E8F83,#2F6FCC)]')}>
+      <CalendarHeart className="h-9 w-9 shrink-0 animate-float" aria-hidden />
+      <span>
+        <span className="block text-lg font-bold leading-tight">{t('week.card')}</span>
+        <span className="block text-sm">{t('week.cardSub')}</span>
+      </span>
+    </Link>
+  );
+}
+
+const SEEN_KEY = 'routig.film.seen';
+const readSeen = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]') as string[];
+  } catch {
+    return [];
+  }
+};
+/** Quando uma temporada (férias, viagem) acaba, o filme dela aparece por duas semanas. */
+function FilmCard({ today }: { today: DateKey }) {
+  const { t } = useSettings();
+  const [seen, setSeen] = useState(readSeen);
+  const season = useLiveQuery(async () => {
+    const list = (await getDb().events.toArray()).filter((e) => isSeason(e) && e.endDate < today && diffDays(today, e.endDate) <= 14 && !seen.includes(e.id));
+    const done = list.length ? await loadHistory() : [];
+    return list.sort((a, b) => b.endDate.localeCompare(a.endDate)).find((e) => done.some((d) => d.date >= e.start && d.date <= e.endDate)) ?? null;
+  }, [today, seen]);
+  if (!season) return null;
+  const hide = () => {
+    const next = [season.id, ...seen].slice(0, 30);
+    setSeen(next);
+    try {
+      localStorage.setItem(SEEN_KEY, JSON.stringify(next));
+    } catch {
+      /* sem armazenamento: aparece de novo */
+    }
+  };
+  return (
+    <div className="relative">
+      <Link to={`/film/season/${season.id}`} onClick={hide} className={cn(cardClass, 'bg-[linear-gradient(120deg,#4A22C4,#C93D6E)] pr-14')}>
+        <Clapperboard className="h-9 w-9 shrink-0 animate-float" aria-hidden />
+        <span>
+          <span className="block text-lg font-bold leading-tight">{t('film.card', { name: season.title })}</span>
+          <span className="block text-sm">{t('film.cardSub')}</span>
+        </span>
+      </Link>
+      <button type="button" onClick={hide} aria-label={t('film.dismiss')} className="absolute right-2 top-6 flex h-11 w-11 items-center justify-center rounded-full text-white">
+        <X className="h-5 w-5" aria-hidden />
+      </button>
     </div>
   );
 }

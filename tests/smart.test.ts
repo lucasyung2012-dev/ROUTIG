@@ -1,0 +1,136 @@
+import 'fake-indexeddb/auto';
+import { describe, expect, it } from 'vitest';
+import { addDays } from '@/domain/dates';
+import { buildFilm, parkOf, type Done } from '@/domain/history';
+import { allIdeas, drawIdea, type IdeaInput } from '@/domain/ideas';
+import { buildMissions, type MissionInput } from '@/domain/missions';
+import { parseQuick } from '@/domain/quickParse';
+import type { RouteGoal } from '@/domain/route';
+import { isExamTitle, studyDays, studyFor, uniqueExams } from '@/domain/study';
+import { createQuick, completeStop, loadRouteDay } from '@/data/routeRepo';
+import { loadFilm, loadHistory, loadMissions, loadWeekPlan, saveWeekPlan } from '@/data/historyRepo';
+import { getDb } from '@/data/db';
+
+const T = '2026-12-22';
+const did = (title: string, icon: Done['icon'], back = 0, refId = title, minutes = 20): Done => ({ date: addDays(T, -back), title, icon, minutes, source: 'goal', refId });
+
+describe('prova dividida', () => {
+  const e = { key: 'task:1', title: 'Prova de história', date: '2027-01-01', since: T };
+  it('espalha até 5 partes antes da prova e termina na véspera', () => {
+    expect(studyDays(e)).toEqual(['2026-12-23', '2026-12-26', '2026-12-28', '2026-12-30', '2026-12-31']);
+    expect(studyDays({ ...e, date: '2026-12-24' })).toEqual(['2026-12-22', '2026-12-23']);
+    expect(studyDays({ ...e, date: T })).toEqual([]);
+  });
+  it('um dia perdido passa para o seguinte; em dia, descansa', () => {
+    expect(studyFor(e, T, [])).toBeNull();
+    expect(studyFor(e, '2026-12-23', [])).toBe('read');
+    expect(studyFor(e, '2026-12-24', [])).toBe('read');
+    expect(studyFor(e, '2026-12-24', ['2026-12-23'])).toBeNull();
+    expect(studyFor(e, '2026-12-26', ['2026-12-23'])).toBe('practice');
+    expect(studyFor(e, '2026-12-31', ['2026-12-23'])).toBe('final');
+    expect(studyFor(e, e.date, [])).toBeNull();
+  });
+  it('reconhece provas e não conta a mesma duas vezes', () => {
+    expect(isExamTitle('Prova de História')).toBe(true);
+    expect(isExamTitle('Provar o bolo')).toBe(false);
+    expect(uniqueExams([e, { ...e, key: 'assess:9', title: 'P2 · História' }])).toHaveLength(1);
+    expect(uniqueExams([e, { ...e, key: 'assess:9', title: 'Prova · Física' }])).toHaveLength(2);
+  });
+});
+
+describe('Sorteia para mim', () => {
+  const input = (over: Partial<IdeaInput> = {}): IdeaInput => ({ today: T, locale: 'pt-BR', history: [], books: [], songs: [], goals: [], ...over });
+  const names = (o: Partial<IdeaInput>, kind: string) => allIdeas(input(o)).filter((i) => i.kind === kind).map((i) => i.name);
+  it('livro puxa a continuação e outro do mesmo gênero, nunca um já lido', () => {
+    const books = [{ title: 'Jogos Vorazes', finished: true }];
+    expect(names({ books }, 'nextBook')).toEqual(['Em Chamas']);
+    expect(names({ books }, 'likeBook')).toContain('Divergente');
+    expect(names({ books }, 'film')).toEqual(['Jogos Vorazes']);
+    expect(names({ books: [...books, { title: 'Em Chamas', finished: false }] }, 'nextBook')).toEqual(['A Esperança']);
+  });
+  it('futebol puxa tênis, violão puxa música nova, filme puxa filme', () => {
+    expect(names({ history: [did('Futebol', 'sport', 200)] }, 'sport')).toContain('Tênis');
+    expect(names({ history: [did('Futebol', 'sport'), did('Tênis', 'sport')] }, 'sport')).not.toContain('Tênis');
+    const songs = names({ history: [did('Tocar violão', 'music')], songs: ['Asa Branca'] }, 'song');
+    expect(songs.length).toBeGreaterThan(2);
+    expect(songs).not.toContain('Asa Branca');
+    expect(names({ history: [did('Cinema: Divertida Mente', 'party')] }, 'nextFilm')).toContain('Divertida Mente 2');
+  });
+  it('usa o histórico inteiro e lembra do que está parado', () => {
+    const l = allIdeas(input({ history: [did('Estudar alemão', 'language', 300, 'g1')], goals: [{ id: 'g1', name: 'Estudar alemão', icon: 'language', minutes: 25 }] }));
+    expect(l.find((i) => i.kind === 'resume')).toMatchObject({ goalId: 'g1', why: { kind: 'gap', count: 300 } });
+    expect(l.some((i) => i.kind === 'speak')).toBe(true);
+  });
+  it('sempre tem ideia, e não repete a última', () => {
+    const l = allIdeas(input());
+    const first = drawIdea(l, [], () => 0)!;
+    for (let r = 0; r < 1; r += 0.05) expect(drawIdea(l, [first.id], () => r)!.id).not.toBe(first.id);
+    expect(drawIdea(l, l.map((i) => i.id), () => 0.99)).not.toBeNull();
+  });
+});
+
+describe('missões da semana', () => {
+  const g = (id: string, over: Partial<RouteGoal> = {}): RouteGoal => ({ id, name: id, milestones: [], ...over });
+  const base: MissionInput = { week: '2026-12-21', goals: [], picks: [], weekCount: new Map(), exams: [], tasks: { done: 0, total: 0 }, days: 0, lastWeekDays: 0 };
+  const book = g('l', { route: { icon: 'book', kind: 'book', minutes: 25, perWeek: 5, books: [{ title: 'Um', chapters: 10, read: 7 }] } });
+  it('nada no app, nenhuma missão', () => expect(buildMissions(base)).toEqual([]));
+  it('livro acabando pede só o que falta; a meta não muda enquanto lê', () => {
+    expect(buildMissions({ ...base, goals: [book] })[0]).toMatchObject({ kind: 'chapters', name: 'Um', done: 0, target: 3 });
+    const after = { ...book, route: { ...book.route!, books: [{ title: 'Um', chapters: 10, read: 9 }] } };
+    expect(buildMissions({ ...base, goals: [after], weekCount: new Map([['l', 2]]) })[0]).toMatchObject({ done: 2, target: 3 });
+  });
+  it('as escolhas do domingo vêm primeiro; provas e tarefas entram', () => {
+    const goals = ['a', 'b', 'c', 'd'].map((x) => g(x));
+    expect(buildMissions({ ...base, goals, picks: ['d', 'b'] }).map((m) => m.id)).toEqual(['goal:d', 'goal:b', 'days']);
+    const all = buildMissions({ ...base, goals, exams: [{ exam: { key: 'task:1', title: 'Prova', date: '2026-12-26', since: T }, done: [T] }], tasks: { done: 1, total: 2 } });
+    expect(all[0]).toMatchObject({ kind: 'study', done: 1, target: 3 });
+    expect(all.some((m) => m.kind === 'tasks')).toBe(true);
+  });
+});
+
+describe('parque e filme', () => {
+  it('cada assunto ergue um lugar, que cresce com as vezes', () => {
+    const p = parkOf([...Array.from({ length: 5 }, (_, i) => did('Ler', 'book', i)), did('Futebol', 'sport')]);
+    expect(p.places.find((x) => x.id === 'library')).toMatchObject({ level: 2, next: 15 });
+    expect(p.places.find((x) => x.id === 'court')).toMatchObject({ level: 1 });
+    expect(p.places.find((x) => x.id === 'stage')).toMatchObject({ level: 0, next: 1 });
+    expect(p.trees).toBe(3);
+  });
+  it('junta capítulos do mesmo livro e acha o maior embalo', () => {
+    const f = buildFilm([did('Um: capítulo 1', 'book', 5), did('Um: capítulo 2', 'book', 4), did('Correr', 'sport', 3), did('Correr', 'sport', 0)]);
+    expect(f).toMatchObject({ total: 4, days: 4, minutes: 80, run: 3 });
+    expect(f.top[0]).toMatchObject({ title: 'Um', count: 2 });
+  });
+});
+
+describe('férias até uma data', () => {
+  it('começam hoje e vão até o dia dito', () => {
+    expect(parseQuick('férias até 28/1', T)).toMatchObject({ kind: 'span', title: 'Férias', date: T, endDate: '2027-01-28' });
+    expect(parseQuick('as férias vão até dia 28/1', T)).toMatchObject({ kind: 'span', title: 'Férias', endDate: '2027-01-28' });
+    expect(parseQuick('férias de 20/12 até 31/1', T)).toMatchObject({ kind: 'span', date: '2026-12-20', endDate: '2027-01-31' });
+  });
+});
+
+describe('no banco', () => {
+  it('prova escrita no + vira estudo na rota, conta na missão e entra no filme', async () => {
+    const { todayKey } = await import('@/domain/dates');
+    const today = todayKey();
+    const exam = addDays(today, 2);
+    await createQuick(parseQuick(`prova de história ${Number(exam.slice(8))}/${Number(exam.slice(5, 7))}`, today)!);
+    const db = getDb();
+    await db.routeLogs.put({ id: `rday-${today}`, kind: 'day', date: today, title: '', icon: 'star', minutes: 0, source: null, refId: null, mode: 'free', createdAt: '', updatedAt: '', deletedAt: null, rev: 1 });
+    const stop = (await loadRouteDay(today, today, 1)).stops.find((s) => s.source === 'study')!;
+    expect(stop).toMatchObject({ title: 'Prova de história', from: 'study:read' });
+    await completeStop(stop, today);
+    expect((await loadRouteDay(today, today, 1)).stops.filter((s) => s.source === 'study' && !s.done)).toHaveLength(0);
+    expect((await loadMissions(today, 1)).find((m) => m.kind === 'study')?.done).toBe(1);
+    expect((await loadHistory()).map((d) => d.title)).toContain('Prova de história');
+    expect((await loadFilm('range', `${today}_${today}`, today))?.film.total).toBe(1);
+    expect(await loadFilm('goal', 'nao-existe', today)).toBeNull();
+  });
+  it('as escolhas da semana ficam guardadas', async () => {
+    expect(await loadWeekPlan()).toMatchObject({ goalIds: [], closed: null });
+    await saveWeekPlan({ week: '2026-12-21', goalIds: ['a'], closed: '2026-12-18', moods: { '2026-12-18': 3 } });
+    expect(await loadWeekPlan()).toEqual({ week: '2026-12-21', goalIds: ['a'], closed: '2026-12-18', moods: { '2026-12-18': 3 } });
+  });
+});

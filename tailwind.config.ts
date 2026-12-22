@@ -58,6 +58,7 @@ export default {
         reveal: { from: { clipPath: 'circle(0% at 50% 60%)' }, to: { clipPath: 'circle(150% at 50% 60%)' } },
         spinslow: { to: { transform: 'rotate(360deg)' } },
         shimmer: { from: { backgroundPosition: '-200% 0' }, to: { backgroundPosition: '200% 0' } },
+        'film-bar': { from: { width: '0%' }, to: { width: '100%' } },
         'draw-route': { from: { strokeDashoffset: '1' }, to: { strokeDashoffset: '0' } },
       },
       animation: {
@@ -76,6 +77,7 @@ export default {
         reveal: 'reveal 620ms cubic-bezier(.5,0,.2,1) both',
         spinslow: 'spinslow 40s linear infinite',
         shimmer: 'shimmer 1.6s linear infinite',
+        'film-bar': 'film-bar linear both',
         'draw-route': 'draw-route 1.4s cubic-bezier(.6,.1,.2,1) both',
       },
     },

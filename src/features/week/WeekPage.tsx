@@ -1,0 +1,227 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Check, ChevronLeft, Copy, FileText, Share2 } from 'lucide-react';
+import { useSettings } from '@/app/SettingsProvider';
+import { getDb } from '@/data/db';
+import { loadHistory, loadWeekPlan, saveWeekPlan } from '@/data/historyRepo';
+import { saveReportPrefs } from '@/data/weeklyReportRepo';
+import { addDays, formatDateKey, startOfWeek, todayKey, weekday } from '@/domain/dates';
+import { isOpenGoal } from '@/domain/goals';
+import { buildFilm } from '@/domain/history';
+import { routeOf } from '@/domain/route';
+import { COMMENT_MAX, REPORT_WEEKDAY } from '@/domain/weeklyReport';
+import { useReport } from '@/features/insights/useReport';
+import { reportToText } from '@/features/insights/weeklyReport';
+import { Confetti } from '@/features/today/Celebrate';
+import { ROUTE_LOOK, lookStyle } from '@/features/today/routeLook';
+import { useQuickAdd } from '@/features/quick/QuickAdd';
+import { playSfx } from '@/services/sfx';
+import { Button } from '@/ui/Button';
+import { Field, Textarea } from '@/ui/Field';
+import { IconButton } from '@/ui/IconButton';
+import { LoadingState } from '@/ui/States';
+import { useToast } from '@/ui/toast';
+import { cn } from '@/ui/cn';
+
+const MOODS = ['😣', '😐', '🙂', '🤩'] as const;
+const STEPS = 4;
+
+/** Domingo em 2 minutos: ver a semana, dizer como foi, escolher três coisas e mandar o relatório para a família. */
+export function WeekPage() {
+  const { t, settings } = useSettings();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const quick = useQuickAdd();
+  const today = todayKey();
+  const [step, setStep] = useState(0);
+  const [comment, setComment] = useState('');
+  const [mood, setMood] = useState<number | null>(null);
+  const [picks, setPicks] = useState<string[] | null>(null);
+  const note = [mood ? t(`week.moods.m${mood as 1 | 2 | 3 | 4}`) : '', comment.trim()].filter(Boolean).join(' ');
+  const report = useReport('week', 0, note || null);
+  const plan = useLiveQuery(() => loadWeekPlan(), []);
+  const history = useLiveQuery(() => loadHistory(), []);
+  const goals = useLiveQuery(() => getDb().goals.filter((g) => !g.deletedAt && isOpenGoal(g) && !g.route?.off).toArray(), []);
+  if (!report || !plan || !history || !goals) return <LoadingState label={t('common.loading')} lines={5} />;
+  const { range, model, prefs } = report;
+  const film = buildFilm(history.filter((d) => d.date >= range.from && d.date <= range.to));
+  // As escolhas valem na semana que começa depois deste fim de semana (ou na atual, se a revisão atrasou).
+  const target = startOfWeek(addDays(range.to, 3), settings.weekStartsOn);
+  const chosen = picks ?? (plan.week === target ? plan.goalIds : []);
+  const text = reportToText(model, t);
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  const finish = async () => {
+    await saveWeekPlan({ ...plan, week: target, goalIds: chosen.filter((id) => goals.some((g) => g.id === id)), closed: range.to, moods: mood ? { ...plan.moods, [range.to]: mood } : plan.moods });
+    if (note) await saveReportPrefs({ ...prefs, comment: note });
+    playSfx('streak');
+    setStep(3);
+  };
+  const sent = () => {
+    if (range.to === today && weekday(today) === REPORT_WEEKDAY) void saveReportPrefs({ ...prefs, lastSentFor: today });
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.show(t('weeklyReport.send.copied'), 'success');
+      sent();
+    } catch {
+      toast.show(t('weeklyReport.send.copyFailed'), 'error');
+    }
+  };
+  const share = async () => {
+    try {
+      await navigator.share({ title: model.title, text });
+      sent();
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) toast.show(t('weeklyReport.send.shareFailed'), 'error');
+    }
+  };
+
+  return (
+    <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
+      <div className="flex items-center gap-3">
+        <IconButton label={t('week.back')} icon={<ChevronLeft className="h-5 w-5" />} onClick={() => (step === 0 ? navigate('/') : setStep(step - 1))} />
+        <div role="progressbar" aria-label={t('week.step', { n: step + 1, total: STEPS })} aria-valuemin={1} aria-valuemax={STEPS} aria-valuenow={step + 1} className="flex flex-1 gap-1.5">
+          {Array.from({ length: STEPS }, (_, i) => (
+            <span key={i} className={cn('h-2 flex-1 rounded-full transition-colors duration-500', i <= step ? 'bg-brand' : 'bg-surface-3')} />
+          ))}
+        </div>
+      </div>
+
+      <div key={step} className="flex animate-fade-up flex-col gap-5">
+        {step === 0 && (
+          <>
+            <div>
+              <h1 className="text-3xl font-bold tracking-tight text-fg">{t('week.title')}</h1>
+              <p className="mt-1 text-muted">{model.period}</p>
+            </div>
+            <div className="rounded-3xl bg-[linear-gradient(150deg,#4A22C4,#A045D8_60%,#EE4B7A)] p-6 text-center text-white">
+              <p className="animate-pop text-6xl font-bold tracking-tight">{film.total}</p>
+              <p className="mt-1 text-lg font-semibold">{t('week.done', { count: film.total })}</p>
+              <ul className="mt-5 grid grid-cols-7 gap-1.5">
+                {Array.from({ length: 7 }, (_, i) => addDays(range.from, i)).map((d, i) => {
+                  const n = film.perDay.get(d) ?? 0;
+                  return (
+                    <li key={d} className="flex flex-col items-center gap-1.5 text-xs font-medium" aria-label={`${formatDateKey(d, settings.locale, { weekday: 'long' })}: ${n}`}>
+                      {formatDateKey(d, settings.locale, { weekday: 'narrow' })}
+                      <span className={cn('flex h-9 w-9 animate-pop items-center justify-center rounded-full font-bold tabular', n ? 'bg-white text-[#4A22C4]' : 'bg-white/20 text-white')} style={{ animationDelay: `${150 + i * 70}ms` }}>
+                        {n}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+            {film.top.length > 0 && (
+              <ul className="flex flex-col gap-2">
+                {film.top.slice(0, 4).map((x) => {
+                  const Icon = ROUTE_LOOK[x.icon].icon;
+                  return (
+                    <li key={x.title} className="flex items-center gap-3 rounded-2xl bg-surface p-3 shadow-soft ring-1 ring-line/70">
+                      <span style={lookStyle(x.icon)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white" aria-hidden>
+                        <Icon className="h-5 w-5" />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate font-semibold text-fg">{x.title}</span>
+                      <span className="font-bold tabular text-fg">{x.count}×</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <Button variant="primary" size="lg" onClick={() => setStep(1)}>
+              {t('week.next')}
+            </Button>
+          </>
+        )}
+        {step === 1 && (
+          <>
+            <h1 className="text-3xl font-bold tracking-tight text-fg">{t('week.how')}</h1>
+            <div role="radiogroup" aria-label={t('week.how')} className="grid grid-cols-4 gap-2">
+              {MOODS.map((m, i) => (
+                <button key={m} type="button" role="radio" aria-checked={mood === i + 1} onClick={() => setMood(i + 1)} className={cn('flex flex-col items-center gap-1 rounded-2xl py-4 text-xs font-semibold transition active:scale-90', mood === i + 1 ? 'animate-pop bg-accent/15 text-accent ring-2 ring-accent' : 'bg-surface-2 text-muted')}>
+                  <span className="text-4xl" aria-hidden>
+                    {m}
+                  </span>
+                  {t(`week.moodNames.m${(i + 1) as 1 | 2 | 3 | 4}`)}
+                </button>
+              ))}
+            </div>
+            <Field label={t('week.comment')} hint={t('week.commentHint')}>
+              {(id, d) => <Textarea id={id} aria-describedby={d} rows={3} maxLength={COMMENT_MAX - 100} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={t('week.commentPh')} />}
+            </Field>
+            <Button variant="primary" size="lg" onClick={() => setStep(2)}>
+              {t('week.next')}
+            </Button>
+          </>
+        )}
+        {step === 2 && (
+          <>
+            <div>
+              <h1 className="text-3xl font-bold tracking-tight text-fg">{t('week.pick')}</h1>
+              <p className="mt-1 text-muted">{t(goals.length ? 'week.pickHint' : 'week.noGoals')}</p>
+            </div>
+            <ul className="grid grid-cols-2 gap-2.5">
+              {goals.map((g) => {
+                const on = chosen.includes(g.id);
+                const look = routeOf(g).icon;
+                const Icon = ROUTE_LOOK[look].icon;
+                return (
+                  <li key={g.id}>
+                    <button type="button" aria-pressed={on} disabled={!on && chosen.length >= 3} onClick={() => setPicks(on ? chosen.filter((x) => x !== g.id) : [...chosen, g.id])} style={on ? lookStyle(look) : undefined} className={cn('flex min-h-20 w-full items-center gap-3 rounded-2xl p-3 text-left font-semibold leading-tight transition active:scale-95 disabled:opacity-45', on ? 'text-white' : 'bg-surface text-fg shadow-soft ring-1 ring-line/70')}>
+                      <span style={on ? undefined : lookStyle(look)} className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white', on && 'animate-pop bg-white/25')} aria-hidden>
+                        {on ? <Check className="h-5 w-5" strokeWidth={3} /> : <Icon className="h-5 w-5" />}
+                      </span>
+                      <span className="line-clamp-3 min-w-0">{g.name}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {goals.length < 3 && <Button onClick={() => quick.open('goal')}>{t('now.goals.add')}</Button>}
+            <Button variant="primary" size="lg" onClick={() => void finish()}>
+              {t('week.finish')}
+            </Button>
+          </>
+        )}
+        {step === 3 && (
+          <>
+            <div className="flex flex-col items-center gap-4 pt-4 text-center">
+              <span className="relative flex h-28 w-28 animate-pop items-center justify-center rounded-full bg-brand text-white">
+                <Confetti count={36} reach={210} />
+                <Check className="h-14 w-14" strokeWidth={3} aria-hidden />
+              </span>
+              <h1 className="text-3xl font-bold tracking-tight text-fg">{t('week.ready')}</h1>
+              <p className="max-w-sm text-muted">{t(chosen.length ? 'week.readyBody' : 'week.readyFree')}</p>
+            </div>
+            <section className="flex flex-col gap-3 rounded-3xl bg-surface p-5 shadow-soft ring-1 ring-line/70">
+              <h2 className="text-lg font-bold text-fg">{t('week.family')}</h2>
+              <p className="text-sm text-muted">{t('week.familyHint')}</p>
+              <details className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-fg">
+                <summary className="min-h-6 cursor-pointer font-semibold">{t('week.see')}</summary>
+                <p className="mt-2 whitespace-pre-wrap">{text}</p>
+              </details>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant={canShare ? 'secondary' : 'primary'} icon={<Copy className="h-4 w-4" />} onClick={() => void copy()}>
+                  {t('weeklyReport.send.copy')}
+                </Button>
+                {canShare && (
+                  <Button variant="primary" icon={<Share2 className="h-4 w-4" />} onClick={() => void share()}>
+                    {t('weeklyReport.send.share')}
+                  </Button>
+                )}
+              </div>
+              <Button variant="ghost" icon={<FileText className="h-4 w-4" />} onClick={() => navigate('/insights/weekly')}>
+                {t('week.options')}
+              </Button>
+            </section>
+            <Button size="lg" onClick={() => navigate('/')}>
+              {t('week.home')}
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

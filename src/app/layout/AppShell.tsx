@@ -15,6 +15,7 @@ import { Sidebar } from './Sidebar';
 import { CommandPalette } from './CommandPalette';
 import { TaskEditorProvider } from '@/features/tasks/TaskEditor';
 import { EventEditorProvider } from '@/features/calendar/EventEditor';
+import { AppBadge } from '@/app/AppBadge';
 import { TapSound } from '@/app/TapSound';
 import { BottomNav } from './BottomNav';
 import { QuickAddProvider, useQuickAdd } from '@/features/quick/QuickAdd';
@@ -41,6 +42,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
             <QuickPrivacyProvider>
               <AutoSync />
               <TapSound />
+              <AppBadge />
               <AutoBackup />
               <QuickAddProvider>{children}</QuickAddProvider>
             </QuickPrivacyProvider>

@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { useSettings } from '@/app/SettingsProvider';
+import { badgeOn, badgeSupported, setBadgeOn } from '@/app/AppBadge';
 import { pushSupported } from '@/data/pushRepo';
 import { NOTIF_CATEGORIES, type NotifConfig } from '@/domain/notifications';
 import { Button } from '@/ui/Button';
@@ -127,8 +129,25 @@ export function NotificationsSection() {
             </Button>
           </>
         )}
+        {badgeSupported() && <BadgeSwitch />}
         <Switch checked={c.hideContent} onChange={(v) => set({ hideContent: v })} label={t('notif.cfg.hideContent')} hint={t('notif.cfg.hideContentHint')} />
       </Surface>
     </div>
+  );
+}
+
+function BadgeSwitch() {
+  const { t } = useSettings();
+  const [on, setOn] = useState(badgeOn);
+  return (
+    <Switch
+      checked={on}
+      onChange={(v) => {
+        setOn(v);
+        setBadgeOn(v);
+      }}
+      label={t('notif.cfg.badge')}
+      hint={t('notif.cfg.badgeHint')}
+    />
   );
 }

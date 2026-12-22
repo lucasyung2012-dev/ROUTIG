@@ -28,6 +28,8 @@ export interface LibraryItem extends BaseEntity {
   tags: string[];
   collectionIds: string[];
   favorite: boolean;
+  /** Foto da capa (tabela `files`). */
+  coverId?: string | null;
   /** Livros: quero ler, lendo, lido. */
   readStatus: ReadStatus | null;
   notes: string;
@@ -67,12 +69,13 @@ export const itemMetaSchema = z.object({
   favorite: z.boolean(),
   readStatus: z.enum(READ_STATUSES).nullable(),
   notes: z.string().max(20_000),
+  coverId: z.string().nullable().optional(),
 });
 export type ItemMeta = z.infer<typeof itemMetaSchema>;
 
 export function metaOf(i: LibraryItem): ItemMeta {
-  const { kind, title, author, url, folder, category, tags, collectionIds, favorite, readStatus, notes } = i;
-  return { kind, title, author, url, folder, category, tags, collectionIds, favorite, readStatus, notes };
+  const { kind, title, author, url, folder, category, tags, collectionIds, favorite, readStatus, notes, coverId } = i;
+  return { kind, title, author, url, folder, category, tags, collectionIds, favorite, readStatus, notes, coverId: coverId ?? null };
 }
 
 /** Tipo pelo arquivo: extensão primeiro, depois o tipo MIME. */

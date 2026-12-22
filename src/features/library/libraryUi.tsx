@@ -1,13 +1,18 @@
 import { useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AudioLines, BookOpen, Copy, Download, ExternalLink, FileSpreadsheet, FileText, FileUp, Film, Image as ImageIcon, Link2, Presentation, Quote, Star, Trash2, X } from 'lucide-react';
+import { AudioLines, BookOpen, Camera, Check, Copy, Download, ExternalLink, FileSpreadsheet, FileText, FileUp, Film, Image as ImageIcon, Link2, Plus, Presentation, Quote, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { createItem, importFiles, LibraryRuleError, linkItem, prepareImport, softDeleteItem, restoreItem, unlinkItem, updateItem, type ImportCandidate } from '@/data/libraryRepo';
 import type { EntityRef } from '@/domain/entity';
-import { formatBytes, LIBRARY_KINDS, metaOf, READ_STATUSES, type ItemMeta, type LibraryCollection, type LibraryItem, type LibraryKind } from '@/domain/library';
+import { formatBytes, metaOf, normalizeTags, READ_STATUSES, type ItemMeta, type LibraryCollection, type LibraryItem, type LibraryKind } from '@/domain/library';
 import { isOpenGoal } from '@/domain/goals';
+import { sameThing } from '@/domain/habitLink';
+import { readTitle, suggestTags } from '@/domain/libraryTags';
+import { iconFor } from '@/domain/routeIcons';
+import { storeNoteFile } from '@/data/notesRepo';
+import { shrinkPhoto } from '@/features/journal/photo';
+import { playSfx } from '@/services/sfx';
 import { saveFile } from '@/features/files/saveFile';
 import { useObjectUrl } from '@/features/files/useObjectUrl';
 import { Badge } from '@/ui/Badge';
@@ -88,9 +93,9 @@ export function FileActions({ item }: { item: LibraryItem }) {
   );
 }
 
-/** Miniatura: foto para imagens, ícone para o resto. */
+/** Miniatura: a capa ou a foto; ícone para o resto. */
 export function Thumb({ item, className }: { item: LibraryItem; className?: string }) {
-  const url = useObjectUrl(item.kind === 'image' ? item.fileId : null);
+  const url = useObjectUrl(item.coverId ?? (item.kind === 'image' ? item.fileId : null));
   const Icon = KIND_ICON[item.kind];
   if (url) return <img src={url} alt="" className={cn('object-cover', className)} />;
   return (
@@ -102,19 +107,61 @@ export function Thumb({ item, className }: { item: LibraryItem; className?: stri
 
 /* ---------- Editar material ---------- */
 
-export function ItemDialog({ item, collections, folders, preset, refs, onClose }: { item?: LibraryItem; collections: LibraryCollection[]; folders: string[]; preset?: Partial<ItemMeta>; refs?: EntityRef[]; onClose: () => void }) {
+const LINKABLE = ['goal', 'project', 'subject', 'instrument', 'language', 'sport'] as const;
+const chip = (on: boolean) => cn('inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-[0.95rem] font-medium transition active:scale-95', on ? 'bg-accent text-white' : 'bg-surface-2 text-fg ring-1 ring-inset ring-line');
+
+/** Adicionar ou editar: o nome (ou um link), a foto da capa e o resto o app sugere. */
+export function ItemDialog({ item, collections, preset, refs, onClose }: { item?: LibraryItem; collections: LibraryCollection[]; folders?: string[]; preset?: Partial<ItemMeta>; refs?: EntityRef[]; onClose: () => void }) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const options = useRefOptions();
-  const [meta, setMeta] = useState<ItemMeta>(() => (item ? metaOf(item) : { kind: 'link', title: '', author: '', url: '', folder: '', category: '', tags: [], collectionIds: [], favorite: false, readStatus: null, notes: '', ...preset }));
-  const [tags, setTags] = useState(() => meta.tags.join(', '));
+  const all = useLiveQuery(() => getDb().libraryItems.filter((i) => !i.deletedAt).toArray(), []);
+  const [meta, setMeta] = useState<ItemMeta>(() => (item ? metaOf(item) : { kind: 'book', title: '', author: '', url: '', folder: '', category: '', tags: [], collectionIds: [], favorite: false, readStatus: 'reading', notes: '', coverId: null, ...preset }));
+  const [links, setLinks] = useState<EntityRef[]>(() => item?.refs ?? refs ?? []);
+  const [touched, setTouched] = useState(false);
+  const [tag, setTag] = useState('');
+  const [busy, setBusy] = useState(false);
+  const photo = useRef<HTMLInputElement>(null);
+  const cover = useObjectUrl(meta.coverId ?? (item?.kind === 'image' ? item.fileId : null));
   const set = (p: Partial<ItemMeta>) => setMeta((m) => ({ ...m, ...p }));
-  const live = useLiveQuery(() => (item ? getDb().libraryItems.get(item.id) : undefined), [item?.id]);
-  const save = async () => {
-    const data = { ...meta, tags: tags.split(',').map((x) => x.trim()) };
+  const read = item ? { title: meta.title, url: '' } : readTitle(meta.title);
+  const isLink = !item && !!read.url;
+  const kind: LibraryKind = isLink ? 'link' : meta.kind;
+  const title = read.title.trim();
+
+  const known = useMemo(() => LINKABLE.flatMap((type) => (options?.[type] ?? []).map((o) => ({ type, ...o }))), [options]);
+  const has = (list: EntityRef[], o: { type: string; id: string }) => list.some((r) => r.type === o.type && r.id === o.id);
+  // "Hunger Games" já vem ligado a "Ler Hunger Games até o fim das férias", até a pessoa mexer.
+  const guess = useMemo(() => (item || touched || !title ? [] : known.filter((o) => sameThing(title, o.name, iconFor(o.name)))), [item, touched, title, known]);
+  const linked = touched || item ? links : [...links, ...guess.filter((o) => !has(links, o)).map(({ type, id }) => ({ type, id }))];
+  const names = known.filter((o) => has(linked, o)).map((o) => o.name);
+  const shown = [...known].sort((a, b) => Number(has(linked, b)) - Number(has(linked, a))).slice(0, Math.max(10, linked.length));
+  const ideas = suggestTags({ title, url: read.url || meta.url, kind, author: meta.author, tags: meta.tags, linked: names, pt: settings.locale === 'pt-BR' }, all ?? []);
+  const addTag = (raw: string) => {
+    const next = normalizeTags([...meta.tags, ...raw.split(',')]);
+    set({ tags: next });
+    setTag('');
+  };
+
+  const pick = async (f: File) => {
+    setBusy(true);
     try {
-      if (item) await updateItem(item.id, data);
-      else await createItem(data, refs);
+      set({ coverId: (await storeNoteFile(await shrinkPhoto(f), f.name || 'capa.jpg')).id });
+    } catch {
+      toast.show(t('journal.photoFailed'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = async () => {
+    const data: ItemMeta = { ...meta, title, kind, url: read.url || meta.url, readStatus: kind === 'book' ? meta.readStatus : null, tags: normalizeTags([...meta.tags, ...tag.split(',')]) };
+    try {
+      if (item) {
+        await updateItem(item.id, data);
+        for (const r of item.refs) if (!has(links, r)) await unlinkItem(item.id, r);
+        for (const r of links) if (!has(item.refs, r)) await linkItem(item.id, r);
+      } else await createItem(data, linked);
+      playSfx('added');
       toast.show(t('library.saved'));
       onClose();
     } catch (e) {
@@ -128,169 +175,167 @@ export function ItemDialog({ item, collections, folders, preset, refs, onClose }
     toast.show(t('library.moved'), 'success', { label: t('notes.undo'), run: () => void restoreItem(item.id) });
     onClose();
   };
-  const withFile = !!item?.fileId;
+  const head = 'text-base font-bold text-fg';
   return (
     <Dialog
       open
       onClose={onClose}
       closeLabel={t('common.close')}
       size="lg"
-      title={item ? t('library.edit') : t(`library.newOf.${meta.kind === 'book' || meta.kind === 'reference' ? meta.kind : 'link'}`)}
+      title={item ? item.title : t('library.add')}
       description={item?.fileId ? `${item.fileName} · ${formatBytes(item.size, settings.locale)}` : undefined}
       footer={
         <>
           {item && (
             <Button variant="danger" className="mr-auto" icon={<Trash2 className="h-4 w-4" />} onClick={() => void remove()}>
-              {t('library.moveToTrash')}
+              {t('library.delete')}
             </Button>
           )}
-          <Button variant="secondary" onClick={onClose}>
-            {t('common.cancel')}
-          </Button>
-          <Button variant="primary" disabled={!meta.title.trim()} onClick={() => void save()}>
+          <Button variant="primary" disabled={!title || busy} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>
       }
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-6">
         {item && <FileActions item={item} />}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label={t('library.fields.title')}>{(id) => <Input id={id} autoFocus={!item} value={meta.title} maxLength={200} onChange={(e) => set({ title: e.target.value })} />}</Field>
-          <Field label={t('library.fields.kind')}>
-            {(id) => (
-              <Select id={id} value={meta.kind} onChange={(e) => set({ kind: e.target.value as LibraryKind })}>
-                {LIBRARY_KINDS.filter((k) => (withFile ? k !== 'link' : ['link', 'book', 'reference', 'video', 'audio', 'document'].includes(k) || k === meta.kind)).map((k) => (
-                  <option key={k} value={k}>
-                    {t(`library.kinds.${k}`)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          {(meta.kind === 'book' || meta.kind === 'reference') && (
-            <Field label={t('library.fields.author')} optionalLabel={t('common.optional')}>
-              {(id) => <Input id={id} value={meta.author} maxLength={200} onChange={(e) => set({ author: e.target.value })} />}
-            </Field>
-          )}
-          {meta.kind === 'book' && (
-            <Field label={t('library.fields.readStatus')}>
-              {(id) => (
-                <Select id={id} value={meta.readStatus ?? ''} onChange={(e) => set({ readStatus: (e.target.value || null) as ItemMeta['readStatus'] })}>
-                  <option value="">—</option>
-                  {READ_STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {t(`library.readStatuses.${s}`)}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-          )}
-          {!withFile && (
-            <Field label={t('library.fields.url')} optionalLabel={meta.kind === 'link' ? undefined : t('common.optional')}>
-              {(id) => <Input id={id} type="url" inputMode="url" value={meta.url} placeholder="https://" onChange={(e) => set({ url: e.target.value.trim() })} />}
-            </Field>
-          )}
-          <Field label={t('library.fields.folder')} optionalLabel={t('common.optional')} hint={t('library.folderHint')}>
-            {(id, d) => (
+        <Field label={t('library.fields.title')}>{(id) => <Input id={id} autoFocus={!item} value={meta.title} maxLength={item ? 200 : 1000} placeholder={t('library.titleHint')} onChange={(e) => set({ title: e.target.value })} />}</Field>
+        <div className="flex items-start gap-4">
+          <input
+            ref={photo}
+            type="file"
+            accept="image/*"
+            aria-label={t('library.coverPick')}
+            className="sr-only"
+            tabIndex={-1}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) void pick(f);
+            }}
+          />
+          <button type="button" onClick={() => photo.current?.click()} aria-label={t(cover ? 'library.coverChange' : 'library.coverAdd')} className={cn('relative flex aspect-[3/4] w-24 shrink-0 flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl text-sm font-semibold transition active:scale-95', cover ? 'shadow-lift' : 'border-2 border-dashed border-accent/50 bg-accent/10 text-accent')}>
+            {cover ? (
               <>
-                <Input id={id} aria-describedby={d} list={`${id}-folders`} value={meta.folder} maxLength={120} placeholder={t('library.folderPlaceholder')} onChange={(e) => set({ folder: e.target.value })} />
-                <datalist id={`${id}-folders`}>
-                  {folders.map((f) => (
-                    <option key={f} value={f} />
-                  ))}
-                </datalist>
+                <img src={cover} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                <span className="absolute bottom-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white">
+                  <Camera className="h-4 w-4" aria-hidden />
+                </span>
+              </>
+            ) : (
+              <>
+                <Camera className={cn('h-7 w-7', busy && 'animate-pulse')} aria-hidden />
+                <span className="px-2 leading-tight">{t('library.coverAdd')}</span>
               </>
             )}
-          </Field>
-          <Field label={t('library.fields.category')} optionalLabel={t('common.optional')}>
-            {(id) => <Input id={id} value={meta.category} maxLength={60} onChange={(e) => set({ category: e.target.value })} />}
-          </Field>
-          <Field label={t('library.fields.tags')} optionalLabel={t('common.optional')} hint={t('library.tagsHint')}>
-            {(id, d) => <Input id={id} aria-describedby={d} value={tags} onChange={(e) => setTags(e.target.value)} />}
-          </Field>
+          </button>
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            {isLink ? (
+              <p className="flex items-center gap-2 text-sm text-muted">
+                <Link2 className="h-4 w-4 shrink-0 text-accent" aria-hidden />
+                {t('library.asLink', { title })}
+              </p>
+            ) : kind === 'book' ? (
+              <Field label={t('library.fields.author')} optionalLabel={t('common.optional')}>
+                {(id) => <Input id={id} value={meta.author} maxLength={200} onChange={(e) => set({ author: e.target.value })} />}
+              </Field>
+            ) : null}
+            {item && item.kind === 'link' && <Field label={t('library.fields.url')}>{(id) => <Input id={id} type="url" inputMode="url" value={meta.url} onChange={(e) => set({ url: e.target.value.trim() })} />}</Field>}
+          </div>
         </div>
+        {item?.url && (
+          <a href={item.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 w-fit items-center gap-2 rounded-2xl bg-accent px-4 font-semibold text-white">
+            <ExternalLink className="h-4 w-4" aria-hidden />
+            {t('library.open')}
+          </a>
+        )}
+
+        {kind === 'book' && (
+          <div role="group" aria-label={t('library.fields.readStatus')} className="grid grid-cols-3 gap-2">
+            {READ_STATUSES.map((s) => (
+              <button key={s} type="button" aria-pressed={meta.readStatus === s} onClick={() => set({ readStatus: s })} className={cn(chip(meta.readStatus === s), 'justify-center whitespace-nowrap px-1')}>
+                {t(`library.readStatuses.${s}`)}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {shown.length > 0 && (
+          <section className="flex flex-col gap-2">
+            <h3 className={head}>{t('library.partOf')}</h3>
+            <div className="flex flex-wrap gap-2">
+              {shown.map((o) => {
+                const on = has(linked, o);
+                return (
+                  <button
+                    key={`${o.type}:${o.id}`}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => {
+                      setTouched(true);
+                      setLinks(on ? linked.filter((r) => !(r.type === o.type && r.id === o.id)) : [...linked, { type: o.type, id: o.id }]);
+                    }}
+                    className={chip(on)}
+                  >
+                    {on && <Check className="h-4 w-4" aria-hidden />}
+                    {o.name}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        <section className="flex flex-col gap-2">
+          <h3 className={head}>{t('library.fields.tags')}</h3>
+          <div className="flex flex-wrap gap-2">
+            {meta.tags.map((x) => (
+              <button key={x} type="button" aria-label={t('library.tagRemove', { tag: x })} onClick={() => set({ tags: meta.tags.filter((y) => y !== x) })} className={chip(true)}>
+                {x}
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            ))}
+            {ideas.map((x) => (
+              <button key={x} type="button" aria-label={t('library.tagAdd', { tag: x })} onClick={() => addTag(x)} className={cn(chip(false), 'text-muted')}>
+                <Plus className="h-4 w-4" aria-hidden />
+                {x}
+              </button>
+            ))}
+          </div>
+          <Input
+            aria-label={t('library.tagNew')}
+            placeholder={t('library.tagNew')}
+            value={tag}
+            maxLength={40}
+            enterKeyHint="done"
+            onChange={(e) => (e.target.value.endsWith(',') ? addTag(e.target.value) : setTag(e.target.value))}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || !tag.trim()) return;
+              e.preventDefault();
+              addTag(tag);
+            }}
+          />
+        </section>
+
         {collections.length > 0 && (
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium text-fg">{t('library.fields.collections')}</span>
-            <div className="flex flex-wrap gap-1.5">
+          <section className="flex flex-col gap-2">
+            <h3 className={head}>{t('library.fields.collections')}</h3>
+            <div className="flex flex-wrap gap-2">
               {collections.map((c) => {
                 const on = meta.collectionIds.includes(c.id);
                 return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => set({ collectionIds: on ? meta.collectionIds.filter((x) => x !== c.id) : [...meta.collectionIds, c.id] })}
-                    className={cn('inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm ring-1 ring-inset', on ? 'bg-accent/15 text-accent ring-accent/40' : 'bg-surface-2 text-muted ring-line')}
-                  >
-                    <span className="h-2 w-2 rounded-full" style={{ background: c.color }} aria-hidden />
+                  <button key={c.id} type="button" aria-pressed={on} onClick={() => set({ collectionIds: on ? meta.collectionIds.filter((x) => x !== c.id) : [...meta.collectionIds, c.id] })} className={chip(on)}>
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: c.color }} aria-hidden />
                     {c.name}
                   </button>
                 );
               })}
             </div>
-          </div>
-        )}
-        <label className="inline-flex w-fit items-center gap-2 text-sm text-fg">
-          <input type="checkbox" checked={meta.favorite} onChange={(e) => set({ favorite: e.target.checked })} className="h-4 w-4 accent-[rgb(var(--accent))]" />
-          <Star className="h-4 w-4 text-warning" aria-hidden />
-          {t('library.fields.favorite')}
-        </label>
-        <Field label={t('library.fields.notes')} optionalLabel={t('common.optional')}>
-          {(id) => <Textarea id={id} rows={3} maxLength={20000} value={meta.notes} onChange={(e) => set({ notes: e.target.value })} />}
-        </Field>
-        {item && live && (
-          <section className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-fg">{t('library.usedIn')}</span>
-            <p className="text-xs text-muted">{t('library.usedInHint')}</p>
-            <div className="flex flex-wrap gap-1.5">
-              {live.refs.map((r) => {
-                const type = r.type as LibRefType;
-                const name = options?.[type]?.find((o) => o.id === r.id)?.name;
-                return (
-                  <span key={`${r.type}:${r.id}`} className="inline-flex items-center gap-1 rounded-full bg-surface-2 py-1 pl-3 pr-1 text-sm ring-1 ring-line">
-                    {name ? (
-                      <Link to={`${LIB_REF_PATH[type] ?? '/'}${r.id}`} className="hover:text-accent">
-                        {name}
-                      </Link>
-                    ) : (
-                      <span className="text-muted">{t('library.refMissing')}</span>
-                    )}
-                    <span className="text-xs text-subtle">{t(`library.refTypes.${type}`)}</span>
-                    <IconButton label={t('library.unlink')} icon={<X className="h-3.5 w-3.5" />} onClick={() => void unlinkItem(item.id, r)} className="h-7 w-7" />
-                  </span>
-                );
-              })}
-            </div>
-            <Select
-              aria-label={t('library.linkTo')}
-              value=""
-              onChange={(e) => {
-                const [type, id] = e.target.value.split('|');
-                if (type && id) void linkItem(item.id, { type, id });
-              }}
-              className="h-9 max-w-80"
-            >
-              <option value="">{t('library.linkTo')}</option>
-              {LIB_REF_TYPES.map((type) =>
-                options?.[type]?.length ? (
-                  <optgroup key={type} label={t(`library.refTypes.${type}`)}>
-                    {options[type]
-                      .filter((o) => !live.refs.some((r) => r.type === type && r.id === o.id))
-                      .map((o) => (
-                        <option key={o.id} value={`${type}|${o.id}`}>
-                          {o.name}
-                        </option>
-                      ))}
-                  </optgroup>
-                ) : null,
-              )}
-            </Select>
           </section>
         )}
-        {item && <p className="text-xs text-subtle">{t('library.originLine', { origin: t(`library.origins.${item.origin}`), date: new Intl.DateTimeFormat(settings.locale, { dateStyle: 'medium' }).format(new Date(item.importedAt)) })}</p>}
+        <Field label={t('library.fields.notes')} optionalLabel={t('common.optional')}>
+          {(id) => <Textarea id={id} rows={2} maxLength={20000} value={meta.notes} onChange={(e) => set({ notes: e.target.value })} />}
+        </Field>
       </div>
     </Dialog>
   );
@@ -298,14 +343,13 @@ export function ItemDialog({ item, collections, folders, preset, refs, onClose }
 
 /* ---------- Importação com prévia (Parte 18.3) ---------- */
 
-export function ImportDialog({ collections, folders, onClose, refs }: { collections: LibraryCollection[]; folders: string[]; onClose: () => void; refs?: EntityRef }) {
+export function ImportDialog({ collections, onClose, refs }: { collections: LibraryCollection[]; folders?: string[]; onClose: () => void; refs?: EntityRef }) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [cands, setCands] = useState<ImportCandidate[] | null>(null);
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [folder, setFolder] = useState('');
   const [collectionIds, setCollectionIds] = useState<string[]>([]);
   const [tags, setTags] = useState('');
   const pick = async (files: FileList | null) => {
@@ -323,7 +367,7 @@ export function ImportDialog({ collections, folders, onClose, refs }: { collecti
     setBusy(true);
     try {
       const before = new Set((await getDb().libraryItems.toCollection().primaryKeys()) as string[]);
-      const n = await importFiles(cands, { folder, collectionIds, tags: tags.split(',').map((x) => x.trim()).filter(Boolean) });
+      const n = await importFiles(cands, { folder: '', collectionIds, tags: tags.split(',').map((x) => x.trim()).filter(Boolean) });
       if (refs) for (const id of (await getDb().libraryItems.toCollection().primaryKeys()) as string[]) if (!before.has(id)) await linkItem(id, refs);
       toast.show(t('library.imported', { count: n }));
       onClose();
@@ -387,18 +431,6 @@ export function ImportDialog({ collections, folders, onClose, refs }: { collecti
           </ul>
           {cands.some((c) => c.duplicateOf) && <p className="text-xs text-muted">{t('library.duplicateHint')}</p>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label={t('library.fields.folder')} optionalLabel={t('common.optional')}>
-              {(id) => (
-                <>
-                  <Input id={id} list={`${id}-f`} value={folder} maxLength={120} placeholder={t('library.folderPlaceholder')} onChange={(e) => setFolder(e.target.value)} />
-                  <datalist id={`${id}-f`}>
-                    {folders.map((f) => (
-                      <option key={f} value={f} />
-                    ))}
-                  </datalist>
-                </>
-              )}
-            </Field>
             <Field label={t('library.fields.tags')} optionalLabel={t('common.optional')}>
               {(id) => <Input id={id} value={tags} placeholder={t('library.tagsHint')} onChange={(e) => setTags(e.target.value)} />}
             </Field>
@@ -415,7 +447,6 @@ export function ImportDialog({ collections, folders, onClose, refs }: { collecti
               })}
             </div>
           )}
-          <p className="text-xs text-subtle">{t('library.originNote')}</p>
         </div>
       )}
     </Dialog>

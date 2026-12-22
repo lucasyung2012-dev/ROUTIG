@@ -2,17 +2,19 @@ import { useMemo, useState } from 'react';
 import { purgeForever } from '@/data/trashRepo';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useSearchParams } from 'react-router-dom';
-import { BookOpen, FileUp, FolderTree, Library, Link2, Plus, Quote, RotateCcw, Star, Trash2 } from 'lucide-react';
+import { BookOpen, FileUp, Folder, Library, Plus, RotateCcw, Star, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { deleteCollection, restoreItem, saveCollection, toggleFavorite } from '@/data/libraryRepo';
-import { EMPTY_LIBRARY_FILTER, folderTree, LIBRARY_KINDS, matchesLibrary, type ItemMeta, type LibraryCollection, type LibraryFilter, type LibraryItem, type LibraryKind } from '@/domain/library';
-import { Badge } from '@/ui/Badge';
+import { EMPTY_LIBRARY_FILTER, folderTree, matchesLibrary, type LibraryCollection, type LibraryFilter, type LibraryItem, type LibraryKind } from '@/domain/library';
+import type { Goal } from '@/domain/goals';
+import { sameThing } from '@/domain/habitLink';
+import { routeOf } from '@/domain/route';
 import { Button } from '@/ui/Button';
 import { ColorPicker, PALETTE } from '@/ui/ColorPicker';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Dialog } from '@/ui/Dialog';
-import { Field, Input, Select } from '@/ui/Field';
+import { Field, Input } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
@@ -28,7 +30,9 @@ export function LibraryPage() {
   const collections = (useLiveQuery(() => getDb().libraryCollections.toArray(), []) ?? []).filter((c) => !c.deletedAt).sort((a, b) => a.name.localeCompare(b.name));
   const [params] = useSearchParams();
   const [filter, setFilter] = useState<LibraryFilter>(() => ({ ...EMPTY_LIBRARY_FILTER, text: params.get('q') ?? '' }));
-  const [editing, setEditing] = useState<{ item?: LibraryItem; preset?: Partial<ItemMeta> } | null>(null);
+  const [group, setGroup] = useState<(typeof GROUPS)[number]['id'] | null>(null);
+  const goals = useLiveQuery(() => getDb().goals.filter((g) => !g.deletedAt).toArray(), []) ?? [];
+  const [editing, setEditing] = useState<{ item?: LibraryItem } | null>(null);
   const [importing, setImporting] = useState(false);
   const [collectionDialog, setCollectionDialog] = useState<{ c?: LibraryCollection } | null>(null);
   const live = useMemo(() => (all ?? []).filter((i) => !i.deletedAt), [all]);
@@ -40,159 +44,168 @@ export function LibraryPage() {
   const set = (p: Partial<LibraryFilter>) => setFilter((f) => ({ ...f, ...p }));
   const filtered = JSON.stringify(filter) !== JSON.stringify(EMPTY_LIBRARY_FILTER);
 
+  const groups = GROUPS.filter((g) => live.some((i) => g.kinds.includes(i.kind)));
+  const pill = (on: boolean) => cn('inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-[0.95rem] font-medium transition active:scale-95', on ? 'bg-accent text-white' : 'bg-surface text-fg ring-1 ring-inset ring-line');
+  const reading = filtered || group ? [] : live.filter((i) => i.kind === 'book' && i.readStatus === 'reading').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const rest = shown.filter((i) => !reading.includes(i) && (!group || GROUPS.find((g) => g.id === group)!.kinds.includes(i.kind)));
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        eyebrow={t('modules.library')}
         title={t('modules.library')}
-        description={t('moduleSummary.library')}
         icon={<Library className="h-7 w-7" aria-hidden />}
         actions={
           <>
-            <Button variant="primary" size="sm" icon={<FileUp className="h-4 w-4" />} onClick={() => setImporting(true)}>
-              {t('library.import')}
+            <Button variant="primary" icon={<Plus className="h-5 w-5" />} onClick={() => setEditing({})}>
+              {t('library.add')}
             </Button>
-            <Button variant="secondary" size="sm" icon={<Link2 className="h-4 w-4" />} onClick={() => setEditing({ preset: { kind: 'link' } })}>
-              {t('library.newOf.link')}
-            </Button>
-            <Button variant="secondary" size="sm" icon={<BookOpen className="h-4 w-4" />} onClick={() => setEditing({ preset: { kind: 'book', readStatus: 'want' } })}>
-              {t('library.newOf.book')}
-            </Button>
-            <Button variant="secondary" size="sm" icon={<Quote className="h-4 w-4" />} onClick={() => setEditing({ preset: { kind: 'reference' } })}>
-              {t('library.newOf.reference')}
+            <Button variant="secondary" icon={<FileUp className="h-5 w-5" />} onClick={() => setImporting(true)}>
+              {t('library.files')}
             </Button>
           </>
         }
       />
 
-      {(live.length > 3 || collections.length > 0 || filtered) && (
-      <section className="flex flex-col gap-4">
-              <h2 className="text-lg font-bold tracking-tight text-fg">{t('library.organize')}</h2>
-      <Surface className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Input aria-label={t('library.search')} placeholder={t('library.search')} value={filter.text} onChange={(e) => set({ text: e.target.value })} className="h-10 min-w-48 flex-1" />
-          <Select aria-label={t('library.fields.kind')} value={filter.kind ?? ''} onChange={(e) => set({ kind: (e.target.value || null) as LibraryKind | null })} className="h-10 w-auto">
-            <option value="">{t('library.allKinds')}</option>
-            {LIBRARY_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {t(`library.kinds.${k}`)}
-              </option>
-            ))}
-          </Select>
-          {folders.length > 0 && (
-            <Select aria-label={t('library.fields.folder')} value={filter.folder ?? ''} onChange={(e) => set({ folder: e.target.value || null })} className="h-10 w-auto max-w-48">
-              <option value="">{t('library.allFolders')}</option>
-              {folders.map((f) => (
-                <option key={f} value={f}>
-                  {'  '.repeat(f.split('/').length - 1)}
-                  {f.split('/').pop()}
-                </option>
-              ))}
-            </Select>
-          )}
-          {tags.length > 0 && (
-            <Select aria-label={t('library.fields.tags')} value={filter.tag ?? ''} onChange={(e) => set({ tag: e.target.value || null })} className="h-10 w-auto max-w-40">
-              <option value="">{t('library.allTags')}</option>
-              {tags.map((x) => (
-                <option key={x} value={x}>
-                  #{x}
-                </option>
-              ))}
-            </Select>
-          )}
-          <button type="button" aria-pressed={filter.favorites} onClick={() => set({ favorites: !filter.favorites })} className={cn('inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm ring-1 ring-inset', filter.favorites ? 'bg-warning/15 text-warning ring-warning/40' : 'bg-surface-2 text-muted ring-line')}>
-            <Star className="h-4 w-4" aria-hidden />
-            {t('library.favorites')}
-          </button>
-          {filtered && (
-            <Button size="sm" variant="ghost" onClick={() => setFilter(EMPTY_LIBRARY_FILTER)}>
-              {t('library.clearFilters')}
-            </Button>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-subtle">{t('library.collections')}:</span>
-          {collections.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              aria-pressed={filter.collectionId === c.id}
-              onClick={() => set({ collectionId: filter.collectionId === c.id ? null : c.id })}
-              onDoubleClick={() => setCollectionDialog({ c })}
-              className={cn('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm ring-1 ring-inset', filter.collectionId === c.id ? 'bg-accent/15 text-accent ring-accent/40' : 'bg-surface-2 text-muted ring-line hover:text-fg')}
-            >
-              <span className="h-2 w-2 rounded-full" style={{ background: c.color }} aria-hidden />
-              {c.name}
+      {(live.length > 3 || filtered) && (
+        <div className="flex flex-col gap-3">
+          <Input aria-label={t('library.search')} placeholder={t('library.search')} value={filter.text} onChange={(e) => set({ text: e.target.value })} />
+          <div role="group" aria-label={t('library.show')} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+            <button type="button" aria-pressed={!group && !filtered} onClick={() => { setGroup(null); setFilter(EMPTY_LIBRARY_FILTER); }} className={pill(!group && !filtered)}>
+              {t('library.all')}
             </button>
-          ))}
-          <Button size="sm" variant="ghost" icon={<Plus className="h-4 w-4" />} onClick={() => setCollectionDialog({})}>
-            {t('library.newCollection')}
-          </Button>
+            {groups.length > 1 && groups.map((g) => (
+              <button key={g.id} type="button" aria-pressed={group === g.id} onClick={() => setGroup(group === g.id ? null : g.id)} className={pill(group === g.id)}>
+                {t(`library.groups.${g.id}`)}
+              </button>
+            ))}
+            {live.some((i) => i.favorite) && (
+              <button type="button" aria-pressed={filter.favorites} onClick={() => set({ favorites: !filter.favorites })} className={pill(filter.favorites)}>
+                <Star className="h-4 w-4" aria-hidden />
+                {t('library.favorites')}
+              </button>
+            )}
+            {tags.map((x) => (
+              <button key={x} type="button" aria-pressed={filter.tag === x} onClick={() => set({ tag: filter.tag === x ? null : x })} className={pill(filter.tag === x)}>
+                {x}
+              </button>
+            ))}
+            {folders.map((x) => (
+              <button key={x} type="button" aria-pressed={filter.folder === x} onClick={() => set({ folder: filter.folder === x ? null : x })} className={pill(filter.folder === x)}>
+                <Folder className="h-4 w-4" aria-hidden />
+                {x}
+              </button>
+            ))}
+            {collections.map((c) => (
+              <button key={c.id} type="button" aria-pressed={filter.collectionId === c.id} onClick={() => set({ collectionId: filter.collectionId === c.id ? null : c.id })} className={pill(filter.collectionId === c.id)}>
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: c.color }} aria-hidden />
+                {c.name}
+              </button>
+            ))}
+          </div>
           {filter.collectionId && (
-            <Button size="sm" variant="ghost" onClick={() => setCollectionDialog({ c: collections.find((c) => c.id === filter.collectionId) })}>
+            <Button size="sm" variant="ghost" className="self-start" onClick={() => setCollectionDialog({ c: collections.find((c) => c.id === filter.collectionId) })}>
               {t('library.editCollection')}
             </Button>
           )}
         </div>
-      </Surface>
-      </section>
+      )}
+
+      {reading.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-xl font-bold tracking-tight text-fg">{t('library.reading')}</h2>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {reading.map((i) => (
+              <li key={i.id}>
+                <Reading item={i} goals={goals} onOpen={() => setEditing({ item: i })} />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {live.length === 0 ? (
-        <Surface tone="flat">
-          <EmptyState icon={<Library className="h-6 w-6" />} title={t('library.emptyTitle')} body={t('library.empty')} />
-        </Surface>
-      ) : shown.length === 0 ? (
-        <Surface tone="flat">
-          <EmptyState title={t('library.noMatch')} />
-        </Surface>
+        <button type="button" onClick={() => setEditing({})} className="flex flex-col items-center gap-3 rounded-[2rem] border-2 border-dashed border-line p-8 text-center transition active:scale-[0.98]">
+          <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent text-white">
+            <BookOpen className="h-8 w-8" aria-hidden />
+          </span>
+          <span className="text-lg font-bold text-fg">{t('library.emptyTitle')}</span>
+          <span className="text-muted">{t('library.empty')}</span>
+        </button>
+      ) : rest.length === 0 ? (
+        !reading.length && (
+          <Surface tone="flat">
+            <EmptyState title={t('library.noMatch')} />
+          </Surface>
+        )
       ) : (
         <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-4 lg:grid-cols-5">
-          {shown.map((i) => (
+          {rest.map((i) => (
             <li key={i.id} className="relative animate-pop">
               <button type="button" onClick={() => setEditing({ item: i })} className="group flex w-full flex-col gap-2 text-left transition active:scale-95">
                 <Cover item={i} />
                 <span className="line-clamp-2 font-semibold leading-tight text-fg">{i.title}</span>
-                <span className="-mt-1 block w-full truncate text-xs text-muted">{[t(`library.kinds.${i.kind}`), i.author || i.folder].filter(Boolean).join(' · ')}</span>
-                {(i.readStatus || i.refs.length > 0) && (
-                  <span className="flex flex-wrap gap-1">
-                    {i.readStatus && <Badge tone={i.readStatus === 'read' ? 'success' : i.readStatus === 'reading' ? 'accent' : 'neutral'}>{t(`library.readStatuses.${i.readStatus}`)}</Badge>}
-                    {i.refs.length > 0 && <Badge tone="info">{t('library.usedInCount', { count: i.refs.length })}</Badge>}
-                  </span>
-                )}
+                <span className="-mt-1 block w-full truncate text-sm text-muted">{[i.readStatus ? t(`library.readStatuses.${i.readStatus}`) : t(`library.kinds.${i.kind}`), i.author].filter(Boolean).join(' · ')}</span>
               </button>
-              <IconButton label={i.favorite ? t('library.unfavorite') : t('library.favorite')} icon={<Star className={cn('h-4 w-4', i.favorite && 'fill-current')} />} onClick={() => void toggleFavorite(i.id)} className="absolute right-1.5 top-1.5 bg-black/30 text-white hover:bg-black/45 hover:text-white" />
+              <IconButton label={i.favorite ? t('library.unfavorite') : t('library.favorite')} icon={<Star className={cn('h-4 w-4', i.favorite && 'fill-current')} />} onClick={() => void toggleFavorite(i.id)} className="absolute right-1.5 top-1.5 bg-black/40 text-white hover:bg-black/50 hover:text-white" />
             </li>
           ))}
         </ul>
       )}
 
-      {folders.length > 0 && !filter.folder && (
-        <p className="flex items-center gap-1.5 text-xs text-subtle">
-          <FolderTree className="h-3.5 w-3.5" aria-hidden />
-          {t('library.foldersLine', { count: folders.length })}
-        </p>
-      )}
-
       {trash.length > 0 && <Trash items={trash} />}
 
-      {editing && <ItemDialog item={editing.item} preset={editing.preset} collections={collections} folders={folders} onClose={() => setEditing(null)} />}
-      {importing && <ImportDialog collections={collections} folders={folders} onClose={() => setImporting(false)} />}
+      {editing && <ItemDialog item={editing.item} collections={collections} onClose={() => setEditing(null)} />}
+      {importing && <ImportDialog collections={collections} onClose={() => setImporting(false)} />}
       {collectionDialog && <CollectionDialog collection={collectionDialog.c} used={collections.length} onClose={() => setCollectionDialog(null)} onDeleted={() => set({ collectionId: null })} />}
     </div>
   );
 }
 
-/** Cor de capa para o que não tem imagem: sempre a mesma para o mesmo material. */
+const GROUPS: Array<{ id: 'books' | 'files' | 'links' | 'media'; kinds: LibraryKind[] }> = [
+  { id: 'books', kinds: ['book', 'reference'] },
+  { id: 'files', kinds: ['pdf', 'document', 'presentation', 'spreadsheet'] },
+  { id: 'links', kinds: ['link'] },
+  { id: 'media', kinds: ['image', 'video', 'audio'] },
+];
+
+/** O livro da vez, com os capítulos que o objetivo já contou. */
+function Reading({ item, goals, onOpen }: { item: LibraryItem; goals: Goal[]; onOpen: () => void }) {
+  const { t } = useSettings();
+  const goal = goals.find((g) => item.refs.some((r) => r.type === 'goal' && r.id === g.id));
+  const books = goal ? routeOf(goal).books : [];
+  const book = books.find((b) => sameThing(item.title, b.title, 'book')) ?? (books.length === 1 ? books[0] : undefined);
+  return (
+    <button type="button" onClick={onOpen} className="flex w-full items-center gap-4 rounded-[1.75rem] bg-surface p-3 text-left shadow-soft ring-1 ring-line/70 transition active:scale-[0.98]">
+      <span className="w-20 shrink-0">
+        <Cover item={item} small />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 text-lg font-bold leading-tight text-fg">{item.title}</span>
+        {item.author && <span className="block truncate text-sm text-muted">{item.author}</span>}
+        {book && book.chapters > 0 && (
+          <>
+            <span className="mt-2.5 block h-2.5 overflow-hidden rounded-full bg-surface-3">
+              <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.min(100, (book.read / book.chapters) * 100)}%` }} />
+            </span>
+            <span className="mt-1 block text-sm text-muted">{t('goals.chapters', { read: book.read, total: book.chapters })}</span>
+          </>
+        )}
+        {!book && goal && <span className="mt-1 block truncate text-sm font-medium text-accent">{goal.name}</span>}
+      </span>
+    </button>
+  );
+}
+
+/** Cor de capa para o que não tem foto: sempre a mesma para o mesmo material. */
 const COVERS = ['#7340F5,#3A1C9C', '#D2600F,#7A2C05', '#0E8F83,#064A52', '#C93D6E,#6B1746', '#2F6FCC,#173A85', '#5B3FE0,#A045D8'];
-function Cover({ item }: { item: LibraryItem }) {
-  if (item.kind === 'image') return <Thumb item={item} className="aspect-[3/4] w-full rounded-2xl shadow-soft" />;
+function Cover({ item, small }: { item: LibraryItem; small?: boolean }) {
+  if (item.kind === 'image' || item.coverId) return <Thumb item={item} className="aspect-[3/4] w-full rounded-2xl shadow-soft" />;
   const n = [...item.id].reduce((a, c) => a + c.charCodeAt(0), 0) % COVERS.length;
   return (
-    <span className="relative flex aspect-[3/4] w-full flex-col justify-end overflow-hidden rounded-2xl p-3 text-white shadow-soft" style={{ backgroundImage: `linear-gradient(155deg, ${COVERS[n]})` }} aria-hidden>
+    <span className={cn('relative flex aspect-[3/4] w-full flex-col justify-end overflow-hidden rounded-2xl text-white shadow-soft', small ? 'p-2' : 'p-3')} style={{ backgroundImage: `linear-gradient(155deg, ${COVERS[n]})` }} aria-hidden>
       <span className="absolute inset-y-0 left-0 w-2 bg-black/20" />
-      <Thumb item={item} className="absolute right-3 top-12 h-10 w-10 rounded-xl !bg-white/20 !text-white" />
-      <span className="line-clamp-4 pl-1.5 text-lg font-bold leading-tight">{item.title}</span>
+      <Thumb item={item} className={cn('absolute rounded-xl !bg-white/20 !text-white', small ? 'inset-x-0 mx-auto top-1/2 h-10 w-10 -translate-y-1/2' : 'right-3 top-16 h-10 w-10')} />
+      {!small && <span className="line-clamp-4 pl-1.5 text-lg font-bold leading-tight">{item.title}</span>}
     </span>
   );
 }

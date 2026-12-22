@@ -4,10 +4,11 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { loadMotto, saveMotto, type JournalMonth } from '@/data/journalRepo';
 import { capitalizeFirst, formatDateKey, type DateKey } from '@/domain/dates';
-import { findings, sleepHours, type Finding, type JournalSheet } from '@/domain/journal';
+import { findings, type Finding } from '@/domain/journal';
 import { dayMoods } from '@/domain/moods';
 import { habitColor } from '@/features/today/routeLook';
 import { cn } from '@/ui/cn';
+import { Charts, HabitTotals } from './Charts';
 import { Phrase } from './DayPage';
 import { Face } from './ink';
 
@@ -60,51 +61,14 @@ export function MonthPage({ data, today, onDay, onPrev, onNext }: Props) {
     <div className="jn-grid">
       <PageHead title={capitalizeFirst(formatDateKey(`${data.month}-01`, settings.locale, { month: 'long' }))} prev={t('journal.prevMonth')} next={t('journal.nextMonth')} onPrev={onPrev} onNext={onNext} />
       {motto !== undefined && <Phrase key={data.month} motto initial={motto} onSave={(v) => void saveMotto(data.month, v)} />}
-      <Lines days={data.days.filter((d) => d.date <= today)} total={data.days.length} />
+      <Charts data={data} today={today} />
       <Tracker data={data} today={today} onDay={onDay} />
+      <Charts only="screen" data={data} today={today} />
+      <HabitTotals data={data} today={today} />
 
       <Label>{t('journal.foundTitle')}</Label>
       <ul className="flex flex-col gap-2 px-4 pt-1 text-lg leading-snug">{found.length ? found.map((f) => <li key={f.kind}>{say(f)}</li>) : <li>{t('journal.noFound')}</li>}</ul>
 
-    </div>
-  );
-}
-
-/** O gráfico do caderno: hábitos por dia em cima, horas de sono embaixo, cada um na sua escala. */
-function Lines({ days, total }: { days: JournalSheet[]; total: number }) {
-  const { t } = useSettings();
-  // Antes do primeiro hábito não há o que contar.
-  const began = days.findIndex((d) => d.habits.length > 0);
-  const rows = [
-    { key: 'habits', color: '#e0355f', name: t('journal.lineHabits'), of: days.map((d, i): number | null => (i < began ? null : d.habits.length)) },
-    { key: 'sleep', color: '#6a7cf0', name: t('journal.lineSleep'), of: days.map((d) => sleepHours(d.entry)) },
-  ].filter((r) => r.of.filter((v) => v !== null && v > 0).length >= 2);
-  if (!rows.length) return null;
-  const x = (i: number) => 5 + (i / Math.max(1, total - 1)) * 150;
-  return (
-    <div className={cn('mt-2 grid gap-4 px-4', rows.length > 1 && 'grid-cols-2')}>
-      {rows.map((r) => {
-        const known = r.of.filter((v): v is number => v !== null);
-        const [lo, hi] = [r.key === 'sleep' ? Math.max(0, Math.min(...known) - 1) : 0, Math.max(...known, 1)];
-        const y = (v: number) => 38 - ((v - lo) / (hi - lo || 1)) * 32;
-        // Dia sem sono marcado: a linha para e recomeça.
-        let pen = false;
-        const d = r.of.map((v, i) => ((v === null ? (pen = false) : true) ? `${pen ? 'L' : ((pen = true), 'M')}${x(i).toFixed(1)} ${y(v!).toFixed(1)}` : '')).join('');
-        const last = r.of.reduce<number>((n, v, i) => (v === null ? n : i), 0);
-        return (
-          <figure key={r.key}>
-            <svg viewBox="0 0 160 44" className="block w-full" role="img" aria-label={`${r.name}: ${known.map((v) => +v.toFixed(1)).join(', ')}`}>
-              <path d="M2 42H158" className="jn-ink" stroke="var(--jsoft)" strokeWidth="1" />
-              <path d={d} className="jn-ink" stroke={r.color} strokeWidth="2.2" />
-              <circle cx={x(last)} cy={y(r.of[last]!)} r="4" fill={r.color} stroke="var(--paper)" strokeWidth="1.5" />
-            </svg>
-            <figcaption className="flex items-center gap-1 whitespace-nowrap text-[0.95rem] leading-tight text-[var(--jsoft)]">
-              <i className="h-1 w-3 shrink-0 rounded-full" style={{ background: r.color }} aria-hidden />
-              {r.name}
-            </figcaption>
-          </figure>
-        );
-      })}
     </div>
   );
 }

@@ -108,6 +108,23 @@ export async function loadMissions(today: DateKey, weekStartsOn: 0 | 1): Promise
   });
 }
 
+/** Troca o objetivo de uma missão pelo próximo que não está na lista. Devolve se havia outro. */
+export async function swapMission(id: string, today: DateKey, weekStartsOn: 0 | 1): Promise<boolean> {
+  const week = startOfWeek(today, weekStartsOn);
+  const [plan, list, goals] = await Promise.all([loadWeekPlan(), loadMissions(today, weekStartsOn), getDb().goals.filter((g) => !g.deletedAt && (g.status === 'active' || g.status === 'planned')).toArray()]);
+  const cur = list.filter((m) => m.id.startsWith('goal:')).map((m) => m.id.slice(5));
+  if (!cur.includes(id)) return false;
+  const all = goals.map((g) => g.id).sort();
+  const at = all.indexOf(id);
+  for (const next of [...all.slice(at + 1), ...all.slice(0, at)].filter((x) => !cur.includes(x))) {
+    await saveWeekPlan({ ...plan, week, goalIds: cur.map((x) => (x === id ? next : x)) });
+    // Objetivo pronto ou parado não vira missão: tenta o seguinte.
+    if ((await loadMissions(today, weekStartsOn)).some((m) => m.id === `goal:${next}`)) return true;
+  }
+  await saveWeekPlan(plan);
+  return false;
+}
+
 /* ---------- Filmes ---------- */
 
 export type FilmKind = 'goal' | 'season' | 'range';

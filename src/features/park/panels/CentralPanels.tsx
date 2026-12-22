@@ -123,7 +123,7 @@ export function ProfilePanel({ id }: { id: ProfileSector }) {
     );
   return (
     <div className="flex flex-col gap-6">
-      <SectionBody id="profile" />
+      <SectionBody id="account" />
       <SectionBody id="privacy" />
     </div>
   );
@@ -179,7 +179,7 @@ function Achievements() {
 /* ---------- Settings — pavilhões de setor ---------- */
 
 export const SETTINGS_ROOM_SECTIONS: Record<SettingsRoom, SettingsSectionId[]> = {
-  identity: ['profile', 'language', 'region'],
+  identity: ['account', 'language', 'region'],
   appearance: ['appearance', 'navigation', 'accessibility'],
   modules: ['modules', 'notifications'],
   privacy: ['privacy', 'security'],

@@ -24,7 +24,7 @@ const KNOWN_ERRORS = ['no-client-id', 'no-app-key', 'key-exists', 'bad-code', 'w
  * Os dados vão criptografados para a pasta do app no Google Drive ou no Dropbox.
  */
 export function SyncSection() {
-  const { t, settings } = useSettings();
+  const { t, settings, update: updateSettings } = useSettings();
   const toast = useToast();
   const [s, setS] = useState<SyncState>(loadSyncState);
   const [hasKey, setHasKey] = useState<boolean | null>(null);
@@ -60,6 +60,11 @@ export function SyncSection() {
     saveSyncState(next);
     setS(next);
   };
+  // Sem nome escolhido, vale o da conta. Depois a pessoa muda quando quiser.
+  useEffect(() => {
+    if (s.name && !settings.profile.displayName.trim()) void updateSettings((x) => (x.profile.displayName.trim() ? x : { ...x, profile: { ...x.profile, displayName: s.name.slice(0, 60) } }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.name]);
   const finishDropbox = (c: string) =>
     run(async () => {
       const r = await connectDropbox(s, c);
@@ -94,16 +99,12 @@ export function SyncSection() {
   const dropbox = s.provider === 'dropbox';
 
   return (
-    <div className="flex max-w-2xl flex-col gap-5">
-      <Surface>
-        <div className="flex items-start gap-3">
-          <Cloud className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden />
-          <div className="text-sm leading-relaxed text-muted">
-            <p>{t('settings.sync.intro')}</p>
-            <p className="mt-2">{t(dropbox ? 'settings.sync.privacyDropbox' : 'settings.sync.privacy')}</p>
-          </div>
-        </div>
-      </Surface>
+    <div className="flex flex-col gap-5">
+      <h2 className="mt-3 flex items-center gap-2 text-xl font-bold tracking-tight text-fg">
+        <Cloud className="h-6 w-6 text-accent" aria-hidden />
+        {t('settings.sync.title')}
+      </h2>
+      {!s.key && <p className="-mt-3 text-[0.9375rem] leading-relaxed text-muted">{t('settings.sync.intro')}</p>}
 
       {/* Onde guardar: só antes de conectar (cada provedor tem a sua chave e os seus arquivos). */}
       {!connected && (
@@ -200,7 +201,7 @@ export function SyncSection() {
           )}
 
           {/* 2. Entrar com o Google */}
-          <Surface className="flex flex-col gap-3">
+          {(!s.key || googleNeedsLogin(s.clientId)) && <Surface className="flex flex-col gap-3">
             <h2 className="text-[0.9375rem] font-semibold text-fg">{t('settings.sync.step2')}</h2>
             {connected ? (
               <>
@@ -229,7 +230,7 @@ export function SyncSection() {
                 <p className="text-xs text-subtle">{t(robotRenews() ? 'settings.sync.googleSignInRobot' : 'settings.sync.googleSignInHint')}</p>
               </>
             )}
-          </Surface>
+          </Surface>}
         </>
       )}
 
@@ -292,7 +293,7 @@ export function SyncSection() {
       {/* 4. Sincronizar */}
       {s.key && (
         <Surface className="flex flex-col gap-4">
-          <h2 className="text-[0.9375rem] font-semibold text-fg">{t('settings.sync.step4')}</h2>
+          <h2 className="break-words text-base font-semibold text-fg">{t('settings.sync.signedAs', { email: s.email })}</h2>
           <p className="text-sm text-muted">{t('settings.sync.last', { when: fmt(s.lastSync), count: s.lastChanged })}</p>
           <label className="flex flex-col gap-1 text-sm text-fg">
             {t('settings.sync.deviceName')}
@@ -318,7 +319,7 @@ export function SyncSection() {
               {t('settings.sync.disconnect')}
             </Button>
           </div>
-          <p className="text-xs text-subtle">{t('settings.sync.limits')}</p>
+          <p className="text-sm text-muted">{t(dropbox ? 'settings.sync.privacyDropbox' : 'settings.sync.privacy')}</p>
         </Surface>
       )}
 

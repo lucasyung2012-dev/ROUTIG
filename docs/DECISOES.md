@@ -75,3 +75,10 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 - **Humor** (`domain/moods.ts`): a pessoa escreve ou dita como está, ou toca em até duas de dez carinhas. Cada vez fica guardada com a hora (`JournalDay.feels`). `mood` (0 a 4) passa a sair daí e serve só para comparar dias. Palavra desconhecida: o app pergunta a carinha uma vez e aprende (`kv journalMoodWords`).
 - **Mês:** uma linha por dia, com os quadradinhos dos hábitos, a carinha e a frase inteira. Com mais de 3 hábitos ou frase comprida, a frase desce uma linha. Em cima, a frase do mês e os gráficos de hábitos e sono, cada um na sua escala.
 - **Hoje:** o cartão do caderno mostra a folha do dia e a semana em carinhas.
+
+## Perfil e conta juntos, Library simples, gráficos e missões (22/12/2026)
+
+- **Perfil e conta:** uma tela só (`/settings/account`; `/settings/profile` leva para lá). O nome vem do Google quando está vazio e pode ser mudado.
+- **Library:** "Livro ou link" (um link colado vira link sozinho) e "Arquivos". Referência, pasta e categoria saíram dos formulários; o que já existia continua guardado e aparece nos filtros. `LibraryItem.coverId` é a foto da capa. O app liga ao objetivo de mesmo nome e sugere tags (`domain/libraryTags.ts`).
+- **Gráficos do caderno** (`journal/Charts.tsx`): hábitos empilhados nas cores de cada um, sono com a faixa de 8 a 9 h e tela, com média e um toque por dia. Embaixo, quantos dias cada hábito teve.
+- **Missões:** a mais perto do fim vem destacada, com o ritmo por dia; dá para trocar por outro objetivo; completar todas vale uma muda a mais.

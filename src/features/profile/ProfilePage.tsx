@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { purgeForever } from '@/data/trashRepo';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Camera, CheckCircle2, EyeOff, Eye, History, Lock, PenLine, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { CheckCircle2, Cloud, CloudOff, EyeOff, Eye, History, PenLine, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import {
@@ -16,11 +16,11 @@ import {
   setOverride,
   updateHistoryEntry,
 } from '@/data/interestsRepo';
-import { storeNoteFile } from '@/data/notesRepo';
+import { loadSyncState } from '@/data/syncRepo';
+import { Avatar } from './Avatar';
 import { formatDateKey, toDateKey, todayKey } from '@/domain/dates';
 import { countByWeek, emptyInterestInput, INTEREST_STATUSES, moduleEvolution, type Interest, type InterestStatus, type TimelineItem, type WeekBucket } from '@/domain/interests';
 import { completionTimes } from '@/domain/tasks';
-import { useObjectUrl } from '@/features/files/useObjectUrl';
 import { useTasksData } from '@/features/tasks/useTasksData';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
@@ -75,49 +75,20 @@ export function ProfilePage() {
 
 export function ProfileCard() {
   const { settings, t, update } = useSettings();
-  const toast = useToast();
-  const input = useRef<HTMLInputElement>(null);
-  const url = useObjectUrl(settings.profile.avatarFileId);
+  const [sync] = useState(loadSyncState);
+  const url = settings.profile.avatarFileId;
   const name = settings.profile.displayName.trim();
-  const initial = (name[0] ?? 'R').toUpperCase();
   const setAvatar = (avatarFileId: string | null) => update((s) => ({ ...s, profile: { ...s.profile, avatarFileId } }));
 
   return (
     <Surface className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
-      <div className="relative shrink-0">
-        {url ? (
-          <img src={url} alt={t('profile.avatar.alt')} className="h-20 w-20 rounded-3xl object-cover shadow-soft" />
-        ) : (
-          <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-brand text-3xl font-semibold text-white shadow-glow" aria-hidden>
-            {initial}
-          </div>
-        )}
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = '';
-            if (f) void storeNoteFile(f, f.name).then((s) => setAvatar(s.id), () => toast.show(t('errors.saveFailed'), 'error'));
-          }}
-        />
-        <button
-          type="button"
-          onClick={() => input.current?.click()}
-          className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full bg-surface text-fg shadow-lift ring-1 ring-line hover:bg-surface-2"
-          aria-label={url ? t('profile.avatar.change') : t('profile.avatar.add')}
-        >
-          <Camera className="h-4 w-4" aria-hidden />
-        </button>
-      </div>
+      <Avatar />
       <div className="min-w-0 flex-1">
         <div className="text-xl font-semibold tracking-tight text-fg">{name || t('profile.noName')}</div>
         {settings.profile.bio && <p className="mt-1 max-w-prose text-[0.9375rem] leading-relaxed text-muted">{settings.profile.bio}</p>}
-        <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-subtle">
-          <Lock className="h-3.5 w-3.5" aria-hidden />
-          {t('profile.private')}
+        <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-muted">
+          {sync.email ? <Cloud className="h-4 w-4 shrink-0 text-success" aria-hidden /> : <CloudOff className="h-4 w-4 shrink-0" aria-hidden />}
+          <span className="min-w-0 break-words">{sync.email ? (sync.key ? t('profile.synced', { email: sync.email }) : t('profile.almost')) : t('profile.offline')}</span>
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -127,7 +98,7 @@ export function ProfileCard() {
           </Button>
         )}
         <Link
-          to="/settings/profile"
+          to="/settings/account"
           className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-surface-2 px-3 text-sm font-medium text-fg ring-1 ring-inset ring-line transition hover:bg-surface-3"
         >
           <PenLine className="h-4 w-4" aria-hidden />

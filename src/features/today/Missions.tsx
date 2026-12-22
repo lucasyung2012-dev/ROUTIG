@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, Play, Plus, Sprout, Trophy } from 'lucide-react';
+import { Check, Play, Plus, Shuffle, Sprout, Trophy } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { loadMissions } from '@/data/historyRepo';
+import { loadMissions, swapMission } from '@/data/historyRepo';
 import { changePlan, loadPlan } from '@/data/myParkRepo';
 import { addDays, diffDays, startOfWeek, type DateKey } from '@/domain/dates';
 import type { Mission } from '@/domain/missions';
@@ -18,6 +18,9 @@ export function useMissionText() {
   return (m: Mission) => t(`missions.kinds.${m.kind}`, { name: m.name, count: m.target });
 }
 
+/** A muda a mais de quem completa todas. */
+const BONUS = 'all';
+
 /** Missões da semana, feitas do que a pessoa já colocou no app. Cada uma completa dá uma muda para o parque, uma vez só. */
 export function Missions({ today, onStart }: { today: DateKey; onStart: (m: Mission) => void }) {
   const { t, settings } = useSettings();
@@ -28,14 +31,15 @@ export function Missions({ today, onStart }: { today: DateKey; onStart: (m: Miss
   const week = startOfWeek(today, settings.weekStartsOn);
   const [fresh, setFresh] = useState<string[]>([]);
   const first = useRef(true);
-  const say = useRef(() => {});
-  say.current = () => toast.show(t('missions.won'), 'success');
+  const say = useRef((_all: boolean) => {});
+  say.current = (all) => toast.show(t(all ? 'missions.wonAll' : 'missions.won'), 'success');
   useEffect(() => {
     if (!list) return;
     const opening = first.current;
     first.current = false;
     const done = list.filter((m) => m.done >= m.target).map((m) => m.id);
     if (!done.length) return;
+    if (list.length > 1 && done.length === list.length) done.push(BONUS);
     let alive = true;
     let timer = 0;
     void loadPlan()
@@ -48,7 +52,7 @@ export function Missions({ today, onStart }: { today: DateKey; onStart: (m: Miss
         setFresh(news);
         timer = window.setTimeout(() => {
           playSfx('finish');
-          say.current();
+          say.current(news.includes(BONUS));
         }, 900);
         window.setTimeout(() => alive && setFresh([]), 2600);
       })
@@ -64,6 +68,18 @@ export function Missions({ today, onStart }: { today: DateKey; onStart: (m: Miss
   const doneCount = list.filter((m) => m.done >= m.target).length;
   const all = doneCount === list.length;
   const days = diffDays(addDays(week, 6), today) + 1;
+  // A próxima: a que está mais perto do fim entre as que dá para fazer agora.
+  const next = list.filter((m) => m.done < m.target && m.kind !== 'days').sort((a, b) => b.done / b.target - a.done / a.target)[0];
+  const rows = next ? [next, ...list.filter((m) => m !== next)] : list;
+  const pace = (m: Mission) => {
+    const left = m.target - m.done;
+    const per = Math.ceil(left / days);
+    return m.kind === 'days' ? '' : per > 1 || left === days ? t('missions.perDay', { count: per }) : t('missions.easy');
+  };
+  const swap = async (m: Mission) => {
+    playSfx('tap');
+    if (!(await swapMission(m.id.slice(5), today, settings.weekStartsOn).catch(() => false))) toast.show(t('missions.noSwap'), 'info');
+  };
   return (
     <section className="mt-8" aria-labelledby="missions-title">
       <div className={cn('relative flex items-center gap-4 rounded-t-[2rem] p-5 text-white', all ? 'bg-[linear-gradient(120deg,#F0702F,#EE4B7A)]' : 'bg-[linear-gradient(120deg,#4A22C4,#A045D8)]')}>
@@ -90,19 +106,20 @@ export function Missions({ today, onStart }: { today: DateKey; onStart: (m: Miss
         </div>
       </div>
       <ul className="flex flex-col divide-y divide-line/60 rounded-b-[2rem] bg-surface px-4 shadow-soft ring-1 ring-line/70">
-        {list.map((m) => {
+        {rows.map((m) => {
           const ok = m.done >= m.target;
           const canGo = !ok && m.kind !== 'days';
           return (
-            <li key={m.id} className={cn('flex items-center gap-3.5 py-3.5', fresh.includes(m.id) && 'animate-pop')}>
+            <li key={m.id} className={cn('flex flex-wrap items-center gap-x-3.5 gap-y-3 py-3.5', m === next && '-mx-4 bg-accent/10 px-4 py-5', fresh.includes(m.id) && 'animate-pop')}>
+              {m === next && <span className="-mb-1 w-full text-sm font-bold text-accent">{t('missions.next')}</span>}
               <Ring mission={m} />
               <span className="min-w-0 flex-1">
-                <span className={cn('line-clamp-2 font-semibold leading-snug', ok ? 'text-muted' : 'text-fg')}>{text(m)}</span>
+                <span className={cn('line-clamp-3 font-semibold leading-snug', m === next && 'text-lg', ok ? 'text-muted' : 'text-fg')}>{text(m)}</span>
                 <span className="mt-0.5 block text-sm text-muted" aria-label={t('missions.of', { done: m.done, total: m.target })}>
-                  {ok ? t('missions.complete') : t('missions.left', { count: m.target - m.done })}
+                  {ok ? t('missions.complete') : [t('missions.left', { count: m.target - m.done }), pace(m)].filter(Boolean).join(' · ')}
                 </span>
               </span>
-              {canGo ? (
+              {m === next ? null : canGo ? (
                 <button type="button" onClick={() => onStart(m)} aria-label={t('missions.goLabel', { name: text(m) })} className="flex h-11 shrink-0 items-center gap-1.5 rounded-2xl bg-accent px-4 text-sm font-bold text-white transition active:scale-90">
                   <Play className="h-4 w-4 fill-current" aria-hidden />
                   {t('missions.go')}
@@ -111,6 +128,20 @@ export function Missions({ today, onStart }: { today: DateKey; onStart: (m: Miss
                 <span className={cn('flex h-10 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-bold', ok ? 'bg-success/15 text-success' : 'bg-surface-2 text-muted')} aria-hidden>
                   +1
                   <Sprout className="h-4 w-4" />
+                </span>
+              )}
+              {m === next && (
+                <span className="flex w-full gap-2">
+                  <button type="button" onClick={() => onStart(m)} aria-label={t('missions.goLabel', { name: text(m) })} className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-accent text-base font-bold text-white transition active:scale-95">
+                    <Play className="h-4 w-4 fill-current" aria-hidden />
+                    {t('missions.go')}
+                  </button>
+                  {m.id.startsWith('goal:') && (
+                    <button type="button" onClick={() => void swap(m)} aria-label={t('missions.swapLabel', { name: text(m) })} className="flex min-h-12 items-center gap-2 rounded-2xl bg-surface px-4 font-semibold text-fg ring-1 ring-inset ring-line transition active:scale-95">
+                      <Shuffle className="h-4 w-4" aria-hidden />
+                      {t('missions.swap')}
+                    </button>
+                  )}
                 </span>
               )}
             </li>

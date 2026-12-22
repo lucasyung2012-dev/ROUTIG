@@ -222,7 +222,7 @@ export async function isFileUsed(fileId: string, exceptLibraryId?: string): Prom
   const db = getDb();
   const avatar = ((await db.kv.get('settings'))?.value as { profile?: { avatarFileId?: string | null } } | undefined)?.profile?.avatarFileId;
   if (avatar === fileId) return true;
-  if ((await db.libraryItems.where('fileId').equals(fileId).filter((i) => i.id !== exceptLibraryId).count()) > 0) return true;
+  if ((await db.libraryItems.filter((i) => i.id !== exceptLibraryId && (i.fileId === fileId || i.coverId === fileId)).count()) > 0) return true;
   if ((await db.notes.filter((n) => blockFileIds(n.blocks).includes(fileId)).count()) > 0) return true;
   if ((await db.inbox.filter((i) => i.fileId === fileId).count()) > 0) return true;
   if ((await db.journalDays.filter((d) => d.photoId === fileId).count()) > 0) return true;
@@ -245,6 +245,7 @@ export async function purgeItem(id: string): Promise<{ fileRemoved: boolean }> {
       await db.files.delete(cur.fileId);
       fileRemoved = true;
     }
+    if (cur.coverId && cur.coverId !== cur.fileId && !(await isFileUsed(cur.coverId, id))) await db.files.delete(cur.coverId);
     await log({ entityType: 'library', entityId: id, action: 'purge' });
     return { fileRemoved };
   });

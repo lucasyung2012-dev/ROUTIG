@@ -1,6 +1,7 @@
 import { NotificationsSection } from '@/features/notifications/NotificationsSection';
 import { ParkSettingsSection } from '@/features/park/ParkSettingsSection';
 import { TrashSection } from '@/features/trash/TrashSection';
+import { Avatar } from '@/features/profile/Avatar';
 import { SyncSection } from './SyncSection';
 import { ReplayIntro } from '@/features/onboarding/ReplayIntro';
 import { StartOver } from './StartOver';
@@ -88,7 +89,10 @@ export function SettingsIndexPage() {
 export function SettingsSectionPage() {
   const { section } = useParams();
   const { t } = useSettings();
+  // Perfil e conta são uma tela só.
+  if (section === 'profile') return <Navigate to="/settings/account" replace />;
   if (!isSettingsSection(section)) return <Navigate to="/settings" replace />;
+
 
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-[220px_1fr]">
@@ -125,8 +129,13 @@ export function SettingsSectionPage() {
 
 export function SectionBody({ id }: { id: SettingsSectionId }) {
   switch (id) {
-    case 'profile':
-      return <ProfileSection />;
+    case 'account':
+      return (
+        <div className="flex max-w-2xl flex-col gap-5">
+          <ProfileSection />
+          <SyncSection />
+        </div>
+      );
     case 'appearance':
       return <AppearanceSection />;
     case 'language':
@@ -135,8 +144,6 @@ export function SectionBody({ id }: { id: SettingsSectionId }) {
       return <RegionSection />;
     case 'navigation':
       return <NavigationSection />;
-    case 'account':
-      return <SyncSection />;
     case 'park':
       return <ParkSettingsSection />;
     case 'sounds':
@@ -198,14 +205,24 @@ function ProfileSection() {
     return () => window.clearTimeout(timer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [name, bio]);
+  // O nome chegou do Google com o campo ainda vazio.
+  useEffect(() => {
+    if (!name && settings.profile.displayName) setName(settings.profile.displayName);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.profile.displayName]);
 
   return (
     <Surface className="flex flex-col gap-5">
-      <Field label={t('settings.profile.displayName')}>
-        {(id, d) => <Input id={id} aria-describedby={d} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder={t('onboarding.displayNamePlaceholder')} />}
-      </Field>
+      <div className="flex items-end gap-5">
+        <Avatar />
+        <div className="min-w-0 flex-1">
+          <Field label={t('settings.profile.displayName')}>
+            {(id, d) => <Input id={id} aria-describedby={d} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder={t('onboarding.displayNamePlaceholder')} />}
+          </Field>
+        </div>
+      </div>
       <Field label={t('settings.profile.bio')} optionalLabel={t('common.optional')}>
-        {(id, d) => <Textarea id={id} aria-describedby={d} value={bio} maxLength={280} onChange={(e) => setBio(e.target.value)} placeholder={t('settings.profile.bioPlaceholder')} />}
+        {(id, d) => <Textarea id={id} aria-describedby={d} rows={2} value={bio} maxLength={280} onChange={(e) => setBio(e.target.value)} placeholder={t('settings.profile.bioPlaceholder')} />}
       </Field>
       <div className="flex items-center justify-between text-xs text-subtle">
         <span>{t('profile.private')}</span>

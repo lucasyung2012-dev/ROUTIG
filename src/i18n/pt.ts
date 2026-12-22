@@ -1188,6 +1188,9 @@ export const pt = {
     removed: '{name} saiu do calendário',
   },
   calendar: {
+    until: 'até {time}',
+    dayShort: 'dia todo',
+    freeDay: 'Livre',
     options: 'Opções do calendário',
     add: 'Adicionar',
     itemCount: '{count} itens',
@@ -2144,6 +2147,7 @@ export const pt = {
         steps: 'Passos',
         book: 'Livro',
       },
+      color: 'Cor (vale no hábito, na rota, no calendário e no caderno)',
       kindHints: {
         rhythm: 'Repete toda semana.',
         steps: 'Mostra um marco por vez, na ordem da lista.',

@@ -1,13 +1,11 @@
 import type { ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import type { JournalHabit, JournalMonth } from '@/data/journalRepo';
+import type { JournalMonth } from '@/data/journalRepo';
 import { capitalizeFirst, formatDateKey, weekday, type DateKey } from '@/domain/dates';
 import { findings, type Finding } from '@/domain/journal';
-import { ROUTE_LOOK } from '@/features/today/routeLook';
+import { habitColor } from '@/features/today/routeLook';
 import { Face } from './ink';
-
-export const habitColor = (h: JournalHabit) => (h.goalIcon ? ROUTE_LOOK[h.goalIcon].from : h.color);
 
 /** O nome da folha com as setas que a viram. Sem para onde ir, a seta some e o espaço fica. */
 export function PageHead({ title, prev, next, onPrev, onNext }: { title: string; prev: string; next: string; onPrev?: () => void; onNext?: () => void }) {

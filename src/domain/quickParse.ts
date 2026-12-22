@@ -215,12 +215,21 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
       .replace(/^(?:[,.;:-]|(?:e|de|do|da|no|na|às|as|em|um|uma)(?=\s))\s*/i, '')
       .replace(/(?:[\s,.;:-]+(?:e|de|do|da|no|na|às|as|em|até|a|o|das|dos|por|at|on))$|[\s,.;:-]+$/i, '')
       .trim();
+  // "Comemoração à noite dia 24": sem hora dita, vale uma aproximada.
+  if (date && !endDate && start === null && !wantsGoal) {
+    const part = /,?\s+(?:de|pela|à|a|in the|at)\s+(manh[ãa]|tarde|noite|morning|afternoon|evening|night)$/i.exec(title);
+    if (part && !/^(?:natal|ano[- ]novo|v[ée]spera)/i.test(title)) {
+      title = title.slice(0, part.index).trim();
+      start = /^m/i.test(part[1]!) ? 9 * 60 : /^(?:t|a)/i.test(part[1]!) ? 15 * 60 : 20 * 60;
+      approx = true;
+    }
+  }
   title = title.charAt(0).toLocaleUpperCase() + title.slice(1);
   if (!title) return null;
 
   const icon = iconFor(input);
   const vacation = /\b(ferias|vacation|holidays)\b/.test(all);
-  const away = vacation || icon === 'trip' || /\b(feriado|natal|ano novo|ano-novo)\b/.test(all);
+  const away = vacation || icon === 'trip' || /\b(feriado|natal|ano novo|ano-novo|reveillon)\b/.test(all);
   const social = icon === 'food' || icon === 'party' || icon === 'health';
   const kind: QuickKind = wantsGoal && start === null && !date ? 'goal' : endDate || (away && start === null && date) ? 'span' : start !== null || (social && !!date) ? 'event' : 'task';
   if (kind === 'event' && start === null) start = icon === 'health' ? 9 * 60 : evening ? 20 * 60 : /almoco|lunch/.test(all) ? 12 * 60 + 30 : 15 * 60;

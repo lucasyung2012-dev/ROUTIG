@@ -28,6 +28,8 @@ export interface GoalRoute {
   books: RouteBook[];
   /** Parte do dia em que combina mais. Só muda a ordem das sugestões: nada é fixo. */
   when?: DayPart;
+  /** Cor escolhida. Sem ela, vale a do assunto. */
+  color?: string;
   /** Fora da rota (o objetivo continua existindo). */
   off?: boolean;
 }

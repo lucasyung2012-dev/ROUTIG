@@ -1190,6 +1190,9 @@ export const en: Messages = {
     removed: '{name} left the calendar',
   },
   calendar: {
+    until: 'until {time}',
+    dayShort: 'all day',
+    freeDay: 'Free',
     options: 'Calendar options',
     add: 'Add',
     itemCount: '{count} items',
@@ -2146,6 +2149,7 @@ export const en: Messages = {
         steps: 'Steps',
         book: 'Book',
       },
+      color: 'Color (used in the habit, route, calendar and notebook)',
       kindHints: {
         rhythm: 'Repeats every week.',
         steps: 'Shows one milestone at a time, in list order.',

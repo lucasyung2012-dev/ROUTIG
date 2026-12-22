@@ -9,6 +9,7 @@ import { isOpenGoal } from '@/domain/goals';
 import { findConflicts, occurrencesInRange, toMinutes, type CalendarEvent, type EventCategory, type EventOccurrence, type EventTone } from '@/domain/events';
 import { isClosedKind, statusKind, type Task } from '@/domain/tasks';
 import { useTasksData, type TasksData } from '@/features/tasks/useTasksData';
+import { habitColor } from '@/features/today/routeLook';
 import { focusCalendarItems, languageCalendarItems, sportCalendarItems } from './moduleItems';
 
 /** Um item no calendário: ocorrência de evento ou tarefa com prazo (o registro original, nunca uma cópia). */
@@ -237,7 +238,7 @@ export function useCalendarData(range?: { from: DateKey; to: DateKey }): Calenda
               title: `↻ ${h.name}`,
               location: '',
               tone: 'teal',
-              color: h.color,
+              color: habitColor(h),
               categoryId: null,
               done: doneDays.has(key) && logMeets(h.method, s, logValue.get(key) ?? 0),
               habitId: h.id,

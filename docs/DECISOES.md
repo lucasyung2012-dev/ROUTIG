@@ -62,3 +62,9 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 | 2026-12-22 | **O "+" entende o dia contado** (`domain/dayTalk.ts`, `data/dayTalkRepo.ts`): o que já passou vira sono, tela, humor, gasto ou linha do caderno (`JournalDay.lines`) e marca o objetivo ou hábito do mesmo assunto; o que falta entra na rota na ordem dita (`routeExtra.order`), usando o objetivo que já existe em vez de criar tarefa repetida. Capítulos só avançam quando a pessoa diz quantos. Tudo aparece antes de guardar e pode ser desfeito. |
 | 2026-12-22 | **Objetivo de leitura cria o livro na Library**, já ligado (`linkBook`); se o livro existe, só liga. |
 | 2026-12-22 | **Mais de 300 desenhos pelas palavras** (`domain/glyphs.ts` e `ui/glyphIcons.ts`): cada linha é um desenho e as palavras que o chamam, em português e inglês. É só visual, calculado na hora pelo nome (`lookFor`), então vale para o que já existia e não muda dados; `RouteIcon` continua mandando nas ligações. Parada de livro fica sempre com o livro, porque o título engana. Desenhos Lucide e Lucide Lab (ISC). |
+
+## Várias datas, calendário curto e uma cor por assunto (22/12/2026)
+
+- **"+" com várias datas** (`domain/manyDates.ts`): cada data da frase vira uma coisa. Data comemorativa ocupa o dia todo; o que vem junto ("comemoração à noite") vira compromisso, com hora aproximada (manhã 9h, tarde 15h, noite 20h).
+- **Calendário no celular** (`PhoneViews.tsx`): Dia, Semana, Mês, Ano e Agenda sempre à vista. A semana cabe numa tela, e tocar num dia abre ele. As temporadas ficam embaixo do mês.
+- **Uma cor por assunto** (`domain/tints.ts`): a cor escolhida no hábito vale no objetivo, na parada, no calendário e no caderno. Sem cor no hábito, vale a do objetivo; sem nenhuma, a do assunto.

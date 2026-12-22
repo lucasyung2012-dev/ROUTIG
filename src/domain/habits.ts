@@ -105,8 +105,10 @@ export function defaultFrequency(): HabitFrequency {
   return { period: 'day', times: 1, weekdays: [], intervalDays: 2, target: null };
 }
 
+/** Cor de quem ainda não escolheu: aí vale a cor do assunto. */
+export const DEFAULT_HABIT_COLOR = '#7C5CFC';
 export function emptyHabitInput(today: DateKey, over: Partial<HabitInput> = {}): HabitInput {
-  return { name: '', description: '', color: '#7C5CFC', category: '', method: 'check', unit: '', scaleMax: 5, startDate: today, showInCalendar: false, time: null, notes: '', frequency: defaultFrequency(), ...over };
+  return { name: '', description: '', color: DEFAULT_HABIT_COLOR, category: '', method: 'check', unit: '', scaleMax: 5, startDate: today, showInCalendar: false, time: null, notes: '', frequency: defaultFrequency(), ...over };
 }
 
 export function currentFrequency(h: Pick<Habit, 'schedule'>): HabitFrequency {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { CalendarDays, Check, Gauge, Minus, NotebookPen, Palette, Plus, Trash2 } from 'lucide-react';
+import { habitColor } from '@/features/today/routeLook';
 import { useSettings } from '@/app/SettingsProvider';
 import { createHabit, HabitRuleError, restoreHabitLog, setHabitLog, softDeleteHabitLog, updateHabit } from '@/data/habitsRepo';
 import { toggleHabitOn } from '@/data/journalRepo';
@@ -153,7 +154,7 @@ export function Heatmap({ habit, logs, from, to, onPick }: { habit: Habit; logs:
               if (d < from || d > to) return <span key={d} className="h-[11px] w-[11px]" />;
               const log = logs.get(d);
               const state = dayState(habit, log, d, today);
-              const look = dayLook(state, habit.color);
+              const look = dayLook(state, habitColor(habit));
               const title = `${formatDateKey(d, settings.locale)}${log ? ` · ${label(habit, log.value)}` : ''}`;
               return onPick && d <= today && d >= habit.startDate ? (
                 <button key={d} type="button" title={title} aria-label={title} className={cn('h-[11px] w-[11px] rounded-[3px] transition hover:scale-125', look.className)} style={look.style} onClick={() => onPick(d)} />
@@ -206,7 +207,7 @@ export function QuickLog({ habit, log, date, onOpen }: { habit: Habit; log: Habi
             type="button"
             aria-pressed={log?.value === n}
             className={cn('h-9 min-w-9 rounded-lg px-2 text-sm font-medium ring-1 ring-inset transition', log?.value === n ? 'text-white ring-transparent' : 'bg-surface-2 text-fg ring-line hover:bg-surface-3')}
-            style={log?.value === n ? { background: habit.color } : undefined}
+            style={log?.value === n ? { background: habitColor(habit) } : undefined}
             onClick={() => void setHabitLog(habit.id, date, n, log?.note ?? '').catch(fail)}
           >
             {n}
@@ -316,7 +317,7 @@ export function LogDialog({ habit, date: initialDate, log: initialLog, logs, onC
                     type="button"
                     aria-pressed={value === n}
                     className={cn('h-11 min-w-11 rounded-xl px-3 font-semibold ring-1 ring-inset transition', value === n ? 'text-white ring-transparent' : 'bg-surface-2 text-fg ring-line hover:bg-surface-3')}
-                    style={value === n ? { background: habit.color } : undefined}
+                    style={value === n ? { background: habitColor(habit) } : undefined}
                     onClick={() => setValue(n)}
                   >
                     {n}

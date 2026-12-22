@@ -1,6 +1,7 @@
 import { BookOpen, Car, CodeXml, Dumbbell, Gamepad2, GraduationCap, HeartPulse, Languages, ListTodo, Music, PartyPopper, Pencil, Repeat, Star, Utensils, type LucideIcon } from 'lucide-react';
 import { glyphOf } from '@/domain/glyphs';
-import type { RouteIcon } from '@/domain/routeIcons';
+import { iconFor, type RouteIcon } from '@/domain/routeIcons';
+import { tintOf } from '@/domain/tints';
 import { GLYPH_ICONS } from '@/ui/glyphIcons';
 
 /** Desenho e cor de cada tipo de parada: dá para reconhecer o dia só pelas cores. */
@@ -33,9 +34,22 @@ export interface Look {
   icon: LucideIcon;
   from: string;
   to: string;
+  /** Cor clara: o desenho fica escuro para aparecer. */
+  ink?: string;
 }
-/** O desenho e a cor desta coisa: pelo nome dela e, se o nome não disser nada, pelo tipo. */
-export function lookFor(title: string, icon: RouteIcon): Look {
+/** O mesmo desenho pintado com a cor que a pessoa escolheu. */
+export function dye(look: Look, color: string | undefined): Look {
+  if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return look;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)) as [number, number, number];
+  const to = `#${[r, g, b].map((v) => Math.round(v * 0.72).toString(16).padStart(2, '0')).join('')}`;
+  return { icon: look.icon, from: color, to, ...(0.299 * r + 0.587 * g + 0.114 * b > 190 ? { ink: '#1B1B2B' } : {}) };
+}
+/** O desenho e a cor desta coisa. A cor que a pessoa escolheu para o assunto vem antes de tudo. */
+export const lookFor = (title: string, icon: RouteIcon): Look => dye(plainLook(title, icon), tintOf(title, icon));
+/** A cor de um hábito: a escolhida ou, sem escolha, a do assunto. */
+export const habitColor = (h: { name: string }) => lookFor(h.name, iconFor(h.name, 'habit')).from;
+/** Pelo nome e, se o nome não disser nada, pelo tipo. */
+function plainLook(title: string, icon: RouteIcon): Look {
   const base = ROUTE_LOOK[icon] ?? ROUTE_LOOK.star;
   const g = glyphOf(title, icon);
   const general = icon === 'star' || icon === 'task' || icon === 'habit';
@@ -44,4 +58,4 @@ export function lookFor(title: string, icon: RouteIcon): Look {
   const color = general ? GROUP[g.group] : undefined;
   return { icon: GLYPH_ICONS[g.name] ?? base.icon, from: color?.[0] ?? base.from, to: color?.[1] ?? base.to };
 }
-export const paint = (l: Look) => ({ backgroundImage: `linear-gradient(145deg, ${l.from}, ${l.to})` });
+export const paint = (l: Look) => ({ backgroundImage: `linear-gradient(145deg, ${l.from}, ${l.to})`, ...(l.ink ? { color: l.ink } : {}) });

@@ -1,9 +1,11 @@
 import { Minus, Plus, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { setGoalRoute } from '@/data/routeRepo';
+import { setGoalColor, setGoalRoute } from '@/data/routeRepo';
 import type { Goal } from '@/domain/goals';
 import { DAY_PARTS, routeOf, type DayPart, type GoalRoute } from '@/domain/route';
+import { lookFor } from '@/features/today/routeLook';
 import { Button } from '@/ui/Button';
+import { ColorPicker } from '@/ui/ColorPicker';
 import { Input } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { Segmented } from '@/ui/Segmented';
@@ -22,6 +24,7 @@ export function GoalRouteCard({ goal }: { goal: Goal }) {
         <h2 className="text-lg font-semibold text-fg">{t('today.goal.title')}</h2>
         <p className="text-sm text-muted">{t('today.goal.hint')}</p>
       </div>
+      <ColorPicker value={lookFor(goal.name, r.icon).from} onChange={(c) => void setGoalColor(goal.id, c)} label={t('today.goal.color')} showLabel />
       <Switch label={t('today.goal.on')} checked={!r.off} onChange={(on) => set({ off: !on })} />
       {!r.off && (
         <>

@@ -17,6 +17,7 @@ import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { CalendarConfigDialog, CalendarTrashDialog } from './CalendarDialogs';
 import { AgendaView, MonthView, TimeGridView, YearView, type ViewHandlers } from './CalendarViews';
 import { MonthPlan } from './MonthPlan';
+import { PhoneDay, PhoneWeek } from './PhoneViews';
 import { Seasons } from './Seasons';
 import { useEventEditor } from './EventEditor';
 import { toneLook, useCalendarData, useCategoryName, type CalendarItem } from './useCalendarData';
@@ -152,18 +153,28 @@ export function CalendarPage({ initialView }: { initialView?: CalendarView } = {
   })();
 
   const filtered = !!categoryId || !showTasks;
+  /** No celular, trocar a visão leva junto o dia que estava aberto no mês. */
   const pickView = (id: ViewId) => {
+    if (phone && view === 'month') setAnchor(selected);
+    if (phone && id === 'month') setSelected(anchor);
     setView(id);
-    setOptions(false);
   };
+  const phoneTitle = (() => {
+    const loc = settings.locale;
+    const year = anchor.slice(0, 4) === todayKey().slice(0, 4) ? '' : ` ${anchor.slice(0, 4)}`;
+    if (view === 'year') return anchor.slice(0, 4);
+    if (view === 'week') return `${Number(range.from.slice(8))}${range.from.slice(0, 7) === range.to.slice(0, 7) ? '' : ` ${formatDateKey(range.from, loc, { month: 'short' })}`} – ${formatDateKey(range.to, loc, { day: 'numeric', month: 'short' })}`;
+    return formatDateKey(anchor, loc, { month: year ? 'short' : 'long' }) + year;
+  })();
   const addOn = (d: DateKey) => quick.openOn(d);
+  const phoneView = { date: anchor, items, events: cal.events, onOpen: handlers.onOpen, onDay: handlers.onPickDay, onAdd: addOn, onMove: move };
 
   return (
     <div className="flex flex-col gap-5">
       <header className="flex items-center gap-2 max-sm:-mt-2">
-        <h1 className="mr-auto min-w-0 text-2xl font-bold tracking-tight text-fg sm:text-3xl" aria-live="polite">
+        <h1 className="mr-auto min-w-0 text-2xl font-bold max-sm:whitespace-nowrap max-[380px]:text-xl tracking-tight text-fg sm:text-3xl" aria-live="polite">
           <span className="sr-only">{t('modules.calendar')}: </span>
-          {capitalizeFirst(phone && view === 'month' ? formatDateKey(anchor, settings.locale, anchor.slice(0, 4) === todayKey().slice(0, 4) ? { month: 'long' } : { month: 'short', year: 'numeric' }) : title)}
+          {capitalizeFirst(phone ? phoneTitle : title)}
         </h1>
         <div className="flex shrink-0 items-center">
           {!(todayKey() >= range.from && todayKey() <= range.to && (view !== 'month' || todayKey().slice(0, 7) === anchor.slice(0, 7))) && (
@@ -191,11 +202,9 @@ export function CalendarPage({ initialView }: { initialView?: CalendarView } = {
         </div>
       </header>
 
-      <Seasons events={cal.events} />
+      <Segmented fill label={t('calendar.viewLabel')} value={view} onChange={pickView} className="self-start max-sm:-mt-2" options={VIEWS.map(({ id, icon: Icon }) => ({ value: id, label: t(`calendar.views.${id}`), icon: phone ? undefined : <Icon className="h-4 w-4" aria-hidden /> }))} />
 
-      {!phone && (
-        <Segmented label={t('calendar.viewLabel')} value={view} onChange={setView} className="self-start" options={VIEWS.map(({ id, icon: Icon }) => ({ value: id, label: t(`calendar.views.${id}`), icon: <Icon className="h-4 w-4" aria-hidden /> }))} />
-      )}
+      {!phone && <Seasons events={cal.events} />}
 
       {cal.loading ? (
         <LoadingState label={t('common.loading')} lines={5} />
@@ -203,6 +212,8 @@ export function CalendarPage({ initialView }: { initialView?: CalendarView } = {
         <MonthPlan anchor={anchor} selected={selected} items={items} events={cal.events} onSelect={select} onMonth={move} onOpen={handlers.onOpen} onAdd={addOn} />
       ) : view === 'month' ? (
         <MonthView anchor={anchor} items={items} handlers={handlers} />
+      ) : phone && (view === 'day' || view === 'week') ? (
+        view === 'day' ? <PhoneDay {...phoneView} /> : <PhoneWeek {...phoneView} />
       ) : view === 'week' ? (
         <TimeGridView days={Array.from({ length: 7 }, (_, i) => addDays(range.from, i))} items={items} handlers={handlers} />
       ) : view === 'day' ? (
@@ -216,18 +227,10 @@ export function CalendarPage({ initialView }: { initialView?: CalendarView } = {
         <AgendaView from={range.from} items={items} handlers={handlers} />
       )}
 
+      {phone && view === 'month' && <Seasons events={cal.events} />}
+
       <Dialog open={options} onClose={() => setOptions(false)} closeLabel={t('common.close')} title={t('calendar.options')} size="sm">
         <div className="flex flex-col gap-6 pb-4">
-          {phone && (
-            <div className="grid grid-cols-5 gap-2" role="radiogroup" aria-label={t('calendar.viewLabel')}>
-              {VIEWS.map(({ id, icon: Icon }) => (
-                <button key={id} type="button" role="radio" aria-checked={view === id} onClick={() => pickView(id)} className={cn('flex h-16 flex-col items-center justify-center gap-1 rounded-2xl text-xs font-semibold transition active:scale-95', view === id ? 'bg-brand text-white' : 'bg-surface-2 text-fg')}>
-                  <Icon className="h-5 w-5" aria-hidden />
-                  {t(`calendar.views.${id}`)}
-                </button>
-              ))}
-            </div>
-          )}
           <Switch label={t('calendar.showTasks')} checked={showTasks} onChange={setShowTasks} />
           <div role="radiogroup" aria-label={t('calendar.filterCategory')} className="flex flex-wrap gap-2">
             {[null, ...cal.config.categories].map((c) => (

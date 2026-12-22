@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Archive, ChevronLeft, PenLine, Pause, Play, Plus, Trash2, X } from 'lucide-react';
+import { habitColor } from '@/features/today/routeLook';
 import { useSettings } from '@/app/SettingsProvider';
 import { addPause, habitHistory, pauseHabit, removePause, restoreHabit, resumeHabit, setHabitArchived, softDeleteHabit } from '@/data/habitsRepo';
 import { addDays, capitalizeFirst, formatDateKey, monthGrid, startOfMonth, todayKey, type DateKey } from '@/domain/dates';
@@ -61,7 +62,7 @@ export function HabitPage() {
     <div className="flex flex-col gap-5">
       <BackLink />
       <div className="overflow-hidden rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
-        <div className="h-2" style={{ background: habit.color }} aria-hidden />
+        <div className="h-2" style={{ background: habitColor(habit) }} aria-hidden />
         <div className="flex flex-wrap items-center gap-3 p-5 sm:p-6">
           <div className="min-w-0 flex-1 basis-56">
             <h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">{habit.name}</h1>
@@ -249,7 +250,7 @@ function CalendarTab({ habit, data, onPick }: { habit: Habit; data: HabitsData; 
           if (d.slice(0, 7) !== month.slice(0, 7)) return <span key={d} />;
           const log = logs.get(d);
           const state = dayState(habit, log, d, today);
-          const look = dayLook(state, habit.color);
+          const look = dayLook(state, habitColor(habit));
           const can = d <= today && d >= habit.startDate;
           const strong = state === 'met' || state === 'partial';
           const inner = (
@@ -285,7 +286,7 @@ function Bars({ buckets, habit, max, format, labelOf }: { buckets: HabitBucket[]
       {buckets.map((b) => (
         <div key={b.start} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
           <span className="text-[0.625rem] tabular text-muted">{b.value ? format(b.value) : ''}</span>
-          <span className="w-full rounded-t-md" style={{ height: `${((b.value ?? 0) / top) * 100}%`, minHeight: b.value ? 3 : 0, background: habit.color }} />
+          <span className="w-full rounded-t-md" style={{ height: `${((b.value ?? 0) / top) * 100}%`, minHeight: b.value ? 3 : 0, background: habitColor(habit) }} />
           <span className="w-full truncate text-center text-[0.625rem] text-subtle">{labelOf(b)}</span>
         </div>
       ))}
@@ -331,7 +332,7 @@ function ChartsTab({ habit, data }: { habit: Habit; data: HabitsData }) {
                 <li key={i} className="flex items-center gap-2 text-sm">
                   <span className="w-6 text-right font-medium tabular text-fg">{i + 1}</span>
                   <span className="h-2 flex-1 overflow-hidden rounded-full bg-surface-3">
-                    <span className="block h-full rounded-full" style={{ width: `${(n / Math.max(1, ...dist)) * 100}%`, background: habit.color }} />
+                    <span className="block h-full rounded-full" style={{ width: `${(n / Math.max(1, ...dist)) * 100}%`, background: habitColor(habit) }} />
                   </span>
                   <span className="w-8 text-xs tabular text-muted">{n}</span>
                 </li>

@@ -11,7 +11,7 @@ import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
 import { useToast } from '@/ui/toast';
 import { Confetti } from './Celebrate';
-import { lookFor, ROUTE_LOOK } from './routeLook';
+import { habitColor, lookFor } from './routeLook';
 
 const iconOf = (name: string): LucideIcon => lookFor(name, iconFor(name, 'habit')).icon;
 
@@ -102,7 +102,7 @@ function Bubble({ habit: h, onDone, onShort }: { habit: DayHabit; onDone: () => 
     }, HOLD);
   };
   const Icon = iconOf(h.name);
-  const color = h.goalIcon ? ROUTE_LOOK[h.goalIcon].from : h.color;
+  const color = habitColor(h);
   const len = 2 * Math.PI * R;
   return (
     <li className="w-[4.75rem] shrink-0">

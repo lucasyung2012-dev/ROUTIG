@@ -5,7 +5,7 @@ import { capitalizeFirst, addDays, diffDays, startOfWeek, toDateKey, todayKey, t
 import { coversDay, occurrencesInRange, toMinutes, type EventOccurrence } from '@/domain/events';
 import { isOpenGoal, emptyGoalInput, type Goal, type GoalArea } from '@/domain/goals';
 import { goalsOf, habitsFedBy, sameThing } from '@/domain/habitLink';
-import { scheduleAt, todayStatus, type Habit } from '@/domain/habits';
+import { habitInputOf, scheduleAt, todayStatus, type Habit } from '@/domain/habits';
 import { completionTimes, isClosedKind, statusKind, emptyTaskInput, type Recurrence } from '@/domain/tasks';
 import { emptyEventInput } from '@/domain/events';
 import { buildDay, computeStreak, currentBook, dayMode, dayPart, isRouteOver, routeOf, usualPart, type DayMode, type DayPart, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
@@ -17,7 +17,7 @@ import { restoreAssessment, softDeleteAssessment } from './academyRepo';
 import { createEvent, restoreEvent, softDeleteEvent } from './eventsRepo';
 import { createGoal, restoreGoal, softDeleteGoal, toggleMilestone } from './goalsRepo';
 import { linkBook } from './libraryRepo';
-import { restoreHabit, setHabitLog, softDeleteHabit, softDeleteHabitLog } from './habitsRepo';
+import { restoreHabit, setHabitLog, softDeleteHabit, softDeleteHabitLog, updateHabit } from './habitsRepo';
 import { createTask, loadTasksConfig, restoreTask, softDeleteTask, toggleDone } from './tasksRepo';
 
 async function log(entry: Omit<ChangeEntry, 'at' | 'seq'>): Promise<void> {
@@ -236,6 +236,19 @@ export async function setGoalRoute(id: string, route: GoalRoute): Promise<void> 
     await db.goals.put(g);
     await log({ entityType: 'goal', entityId: id, action: 'update', note: 'route' });
   });
+}
+
+/** A cor do objetivo. O hábito que é a mesma coisa muda junto: é uma cor só. */
+export async function setGoalColor(id: string, color: string): Promise<void> {
+  const db = getDb();
+  const g = await db.goals.get(id);
+  if (!g) return;
+  const [habits, goals] = await Promise.all([db.habits.filter((h) => !h.deletedAt).toArray(), db.goals.filter((x) => !x.deletedAt).toArray()]);
+  await setGoalRoute(id, { ...routeOf(g), color });
+  for (const h of habits) {
+    const own = goalsOf(h, goals);
+    if (own.length === 1 && own[0]!.id === id) await updateHabit(h.id, { ...habitInputOf(h), color });
+  }
 }
 
 /* ---------- Concluir ---------- */

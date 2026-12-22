@@ -1,5 +1,6 @@
 import { addDays, weekday, type DateKey } from './dates';
 import { iconFor, plain, type RouteIcon } from './routeIcons';
+import { splitDates } from './manyDates';
 import { parseMoney, type QuickMoney } from './quickMoney';
 import { parseQuick, type QuickItem } from './quickParse';
 
@@ -226,6 +227,12 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today): 
   const out: DayTalk = { facts: [], plans: [] };
   for (const l of input.split(/\n+/)) {
     if (!l.trim()) continue;
+    // Várias datas de uma vez viram várias coisas, cada uma no seu dia.
+    const many = date < today || clauses(l).some((c) => isPast(bare(c))) ? null : splitDates(l);
+    if (many) {
+      out.plans.push(...many.map((s) => parseQuick(s, today)).filter((q): q is QuickItem => !!q));
+      continue;
+    }
     const talk = parseTalk(l, today, date);
     if (talk) {
       out.facts.push(...talk.facts);

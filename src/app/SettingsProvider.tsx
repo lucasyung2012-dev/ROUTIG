@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { liveQuery } from 'dexie';
 import { getDb } from '@/data/db';
 import { saveSettings, SETTINGS_KEY } from '@/data/settingsRepo';
+import { buildTints, setTints } from '@/domain/tints';
 import { defaultSettings, migrateSettings, type Settings } from '@/domain/settings';
 import { applyAppearance } from '@/services/theme';
 import { translate, translateList, type ListKey, type MessageKey } from '@/i18n';
@@ -40,6 +41,16 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     return () => sub.unsubscribe();
   }, []);
 
+  /** As cores escolhidas nos hábitos e objetivos valem no app inteiro: mudou uma, as telas se redesenham. */
+  const [tintRev, setTintRev] = useState(0);
+  useEffect(() => {
+    const sub = liveQuery(async () => {
+      const db = getDb();
+      return buildTints(await db.habits.filter((h) => !h.deletedAt).toArray(), await db.goals.filter((g) => !g.deletedAt).toArray());
+    }).subscribe({ next: (m) => setTints(m) && setTintRev((n) => n + 1), error: () => undefined });
+    return () => sub.unsubscribe();
+  }, []);
+
   useEffect(() => {
     applyAppearance(settings);
   }, [settings]);
@@ -64,7 +75,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       t: (key, vars) => translate(settings.locale, key, vars),
       tl: (key) => translateList(settings.locale, key),
     }),
-    [status, settings, update],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [status, settings, update, tintRev],
   );
 
   useEffect(() => {

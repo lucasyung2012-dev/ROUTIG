@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { PurgeButton } from '@/features/trash/PurgeButton';
 import { Link } from 'react-router-dom';
 import { Archive, ChevronLeft, ChevronRight, Pause, Plus, Repeat, RotateCcw, Sparkles } from 'lucide-react';
+import { habitColor } from '@/features/today/routeLook';
 import { useSettings } from '@/app/SettingsProvider';
 import { restoreHabit, setHabitArchived } from '@/data/habitsRepo';
 import { addDays, capitalizeFirst, formatDateKey, monthGrid, startOfMonth, startOfWeek, todayKey, weekday, type DateKey } from '@/domain/dates';
@@ -124,7 +125,7 @@ export function HabitsPage({ initialView }: { initialView?: HabitsView } = {}) {
           {showArchived &&
             data.archived.map((h) => (
               <div key={h.id} className="flex items-center gap-2 text-sm">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: h.color }} aria-hidden />
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: habitColor(h) }} aria-hidden />
                 <Link to={`/habits/${h.id}`} className="min-w-0 flex-1 truncate text-fg hover:text-accent">
                   {h.name}
                 </Link>
@@ -172,7 +173,7 @@ function TodayView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Dat
     const f = currentFrequency(h);
     return (
       <li key={h.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface p-4 shadow-soft ring-1 ring-line/70">
-        <span className="h-10 w-1.5 shrink-0 rounded-full" style={{ background: h.color }} aria-hidden />
+        <span className="h-10 w-1.5 shrink-0 rounded-full" style={{ background: habitColor(h) }} aria-hidden />
         <div className="min-w-0 flex-1 basis-48">
           <Link to={`/habits/${h.id}`} className="block truncate font-medium text-fg hover:text-accent">
             {h.name}
@@ -185,7 +186,7 @@ function TodayView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Dat
           </div>
         </div>
         {!paused && <QuickLog habit={h} log={data.logsOf(h.id).get(today)} date={today} onOpen={() => onLog(h, today)} />}
-        <WeekStrip color={h.color} className="w-full" days={new Set([...data.logsOf(h.id)].filter(([, l]) => l.value > 0).map(([d]) => d))} />
+        <WeekStrip color={habitColor(h)} className="w-full" days={new Set([...data.logsOf(h.id)].filter(([, l]) => l.value > 0).map(([d]) => d))} />
       </li>
     );
   };
@@ -235,7 +236,7 @@ function Cell({ habit, date, data, onLog, size = 'md' }: { habit: Habit; date: D
   const today = todayKey();
   const log = data.logsOf(habit.id).get(date);
   const state = dayState(habit, log, date, today);
-  const look = dayLook(state, habit.color);
+  const look = dayLook(state, habitColor(habit));
   const clickable = date <= today && date >= habit.startDate;
   const label = `${habit.name} · ${formatDateKey(date, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' })}`;
   const cls = cn('flex items-center justify-center rounded-lg text-[0.6875rem] font-semibold text-white transition', size === 'md' ? 'h-10 w-full' : 'aspect-square w-full', look.className, clickable && 'hover:ring-2 hover:ring-accent/50');
@@ -317,7 +318,7 @@ function MonthView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Dat
           <li key={h.id}>
             <Surface className="flex flex-col gap-3">
               <Link to={`/habits/${h.id}`} className="flex items-center gap-2 font-medium text-fg hover:text-accent">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ background: h.color }} aria-hidden />
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: habitColor(h) }} aria-hidden />
                 <span className="truncate">{h.name}</span>
               </Link>
               <div className="grid grid-cols-7 gap-1">
@@ -360,7 +361,7 @@ function YearView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Date
           <li key={h.id}>
             <Surface className="flex flex-col gap-2">
               <Link to={`/habits/${h.id}`} className="flex items-center gap-2 font-medium text-fg hover:text-accent">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ background: h.color }} aria-hidden />
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: habitColor(h) }} aria-hidden />
                 <span className="truncate">{h.name}</span>
               </Link>
               <Heatmap habit={h} logs={data.logsOf(h.id)} from={from} to={to} onPick={(d) => onLog(h, d)} />

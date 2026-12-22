@@ -15,7 +15,8 @@ import { cn } from '@/ui/cn';
 import { useToast } from '@/ui/toast';
 import { DayLines } from './DayLines';
 import { Face, Marker, Ring, Tick } from './ink';
-import { habitColor, Label, PageHead } from './pages';
+import { Label, PageHead } from './pages';
+import { habitColor } from '@/features/today/routeLook';
 import { shrinkPhoto } from './photo';
 
 const HOLD = 450;

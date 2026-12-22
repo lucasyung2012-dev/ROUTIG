@@ -129,7 +129,12 @@ describe('caderno: telas', () => {
     await user.click(screen.getByRole('button', { name: 'Ver o mês' }));
     expect(await screen.findByRole('heading', { name: 'Descobertas' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Ver o dia' }));
-    expect(await screen.findByRole('textbox', { name: 'Frase do dia' })).toHaveValue('Acorde novo');
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Frase do dia' })).toHaveValue('Acorde novo'));
+    // A frase que chega depois (outro aparelho) aparece na folha já aberta.
+    await saveJournalDay(T, { phrase: 'Veio do iPad' });
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Frase do dia' })).toHaveValue('Veio do iPad'));
+    await saveJournalDay(T, { phrase: 'Acorde novo' });
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Frase do dia' })).toHaveValue('Acorde novo'));
     await user.click(screen.getByRole('button', { name: 'Dia anterior' }));
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Frase do dia' })).toHaveValue(''));
     await user.click(screen.getByRole('button', { name: 'Próximo dia' }));

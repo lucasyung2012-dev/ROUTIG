@@ -242,6 +242,11 @@ function Phrase({ initial, onSave }: { initial: string; onSave: (v: string) => v
   };
   const ref = useRef(flush);
   ref.current = flush;
+  const box = useRef<HTMLTextAreaElement>(null);
+  // A frase guardada pode chegar depois da folha (troca rápida ou outro aparelho). Nunca por cima de quem está escrevendo.
+  useEffect(() => {
+    if (dirty.current === null && document.activeElement !== box.current) setText(initial);
+  }, [initial]);
   useEffect(() => {
     const f = () => ref.current();
     window.addEventListener('pagehide', f);
@@ -254,6 +259,7 @@ function Phrase({ initial, onSave }: { initial: string; onSave: (v: string) => v
     <>
       <Label>{t('journal.phrase')}</Label>
       <textarea
+        ref={box}
         className="jn-write px-4"
         rows={2}
         maxLength={PHRASE_MAX}

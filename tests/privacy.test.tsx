@@ -58,7 +58,10 @@ describe('segurança (Parte 26.2 e 26.3)', () => {
     await expect(setAppPin('12')).rejects.toBeInstanceOf(PinError);
     await setAppPin('2468');
     const cfg = await loadSecurity();
-    expect(JSON.stringify(cfg)).not.toContain('2468');
+    // Salt e hash são sorteados e podem conter "2468" por acaso: confere o formato deles e procura o PIN no resto.
+    expect(cfg.pin?.salt).toMatch(/^[0-9a-f]{32}$/);
+    expect(cfg.pin?.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify({ ...cfg, pin: { ...cfg.pin, salt: '', hash: '' } })).not.toContain('2468');
     expect(cfg.pin?.iterations).toBeGreaterThanOrEqual(100_000);
     await expect(setAppPin('1357', '0000')).rejects.toMatchObject({ code: 'wrong' });
     await setAppPin('1357', '2468');

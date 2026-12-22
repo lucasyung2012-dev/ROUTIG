@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Lightbulb, X } from 'lucide-react';
 import { MODULES, type ModuleId } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { Button } from '@/ui/Button';
-import { IconButton } from '@/ui/IconButton';
 import { ModuleGuide } from './ModuleGuide';
 
 const IDS = Object.keys(MODULES) as ModuleId[];
@@ -15,34 +14,45 @@ export function tipModuleFor(pathname: string): ModuleId | null {
 }
 
 /**
- * Tutorial contextual (Parte 29.4): três passos e um exemplo na tela inicial de cada módulo.
- * "Entendi" esconde aquela; "Não mostrar dicas" desliga todas (dá para ligar de novo na Ajuda).
+ * A dica no topo da tela: grande na primeira visita, uma linha nas próximas, e some se a pessoa esconder.
+ * Todas voltam em Ajuda.
  */
 export function ModuleTip({ pathname }: { pathname: string }) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => setOpen(false), [pathname]);
   const { t, settings, update } = useSettings();
   const id = tipModuleFor(pathname);
-  if (!id || !settings.tips.enabled || settings.tips.dismissed.includes(id)) return null;
-  const dismiss = () => void update((s) => ({ ...s, tips: { ...s.tips, dismissed: [...new Set([...s.tips.dismissed, id])] } }));
-  // Fechada, é só um botão pequeno: a tela abre no que dá para fazer, não na explicação.
+  const seen = !!id && settings.tips.seen.includes(id);
+  // A visita em que ela aparece grande continua grande até "Entendi", mesmo já marcada como vista.
+  const [open, setOpen] = useState(!seen);
+  const marked = useRef(false);
+  const on = !!id && settings.tips.enabled && !settings.tips.dismissed.includes(id);
+  useEffect(() => {
+    if (!on || seen || marked.current) return;
+    marked.current = true;
+    void update((s) => ({ ...s, tips: { ...s.tips, seen: [...new Set([...s.tips.seen, id])] } }));
+  }, [on, seen, id, update]);
+  if (!on) return null;
+  const hide = () => void update((s) => ({ ...s, tips: { ...s.tips, dismissed: [...new Set([...s.tips.dismissed, id])] } }));
   if (!open)
     return (
-      <button type="button" onClick={() => setOpen(true)} className="mb-3 ml-auto flex h-9 items-center gap-1.5 rounded-full bg-accent/10 px-3 text-sm font-medium text-accent transition active:scale-95">
-        <Lightbulb className="h-4 w-4" aria-hidden />
-        {t('hub.how')}
-      </button>
+      <aside aria-label={t('tips.label')} className="mb-4 flex min-h-12 animate-fade-up items-center gap-2.5 rounded-2xl bg-accent/10 pl-3.5">
+        <Lightbulb className="h-5 w-5 shrink-0 text-accent" aria-hidden />
+        <button type="button" onClick={() => setOpen(true)} className="min-h-12 min-w-0 flex-1 py-2 text-left text-sm font-semibold leading-tight text-fg">
+          {t(`tips.modules.${id}.title`)} <span className="text-accent">{t('tips.see')}</span>
+        </button>
+        <button type="button" onClick={hide} aria-label={t('tips.hide')} className="flex h-12 w-12 shrink-0 items-center justify-center text-muted transition active:scale-90">
+          <X className="h-5 w-5" aria-hidden />
+        </button>
+      </aside>
     );
   return (
-    <aside aria-label={t('tips.label')} className="relative mb-6 animate-sheet rounded-3xl bg-surface p-4 shadow-soft ring-1 ring-line/70 sm:max-w-xl">
-      <IconButton size="sm" label={t('common.close')} icon={<X className="h-4 w-4 text-white" />} onClick={() => setOpen(false)} className="absolute right-6 top-6 z-10 bg-black/20 hover:bg-black/30" />
+    <aside aria-label={t('tips.label')} className="mb-6 animate-pop rounded-[2rem] bg-surface p-4 shadow-lift ring-2 ring-accent/40 sm:max-w-xl">
       <ModuleGuide id={id} />
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button variant="primary" onClick={dismiss}>
+      <div className="mt-4 flex gap-2">
+        <Button variant="primary" size="lg" className="flex-1" onClick={() => setOpen(false)}>
           {t('tips.gotIt')}
         </Button>
-        <Button variant="ghost" onClick={() => void update((s) => ({ ...s, tips: { ...s.tips, enabled: false } }))}>
-          {t('tips.turnOff')}
+        <Button variant="ghost" size="lg" onClick={hide}>
+          {t('tips.hide')}
         </Button>
       </div>
     </aside>

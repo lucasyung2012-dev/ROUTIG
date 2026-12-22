@@ -94,6 +94,61 @@ body,
 #root {
   height: 100%;
 }
+.screen-fill { height: 100%; }
+/* App instalado no iPhone: a área útil vem menor que a tela e sobrava uma faixa vazia embaixo. */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    html,
+    body,
+    #root,
+    .screen-fill { height: 100vh; }
+  }
+}
+
+/* No toque, segurar o dedo não seleciona texto nem abre a lupa. Onde se escreve ou se copia, sim. */
+@media (pointer: coarse) {
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  input,
+  textarea,
+  [contenteditable],
+  .select-text {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+}
+
+/* O iPhone dá largura própria aos campos de data e hora: sem isto, um passa por cima do outro. */
+input[type='date'],
+input[type='time'],
+input[type='datetime-local'],
+input[type='month'] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+}
+::-webkit-date-and-time-value { text-align: left; }
+
+/* O nome da coisa é o primeiro campo, grande: o resto vem depois. */
+.dialog-body .title-field input {
+  height: 3.75rem;
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* Rodapé no celular: o botão principal ocupa a linha de cima; os outros dividem a de baixo. */
+@media (max-width: 639px) {
+  .dialog-footer div { display: contents; }
+  .dialog-footer button,
+  .dialog-footer a { flex: 1 1 auto; justify-content: center; min-height: 2.75rem; }
+  .dialog-footer .btn-primary { order: -1; flex-basis: 100%; min-height: 3.25rem; font-size: 1.0625rem; }
+}
 
 body {
   @apply bg-bg font-sans text-fg antialiased;
@@ -202,4 +257,11 @@ body {
 :root[data-theme='dark'] .home-dim { opacity: 0.22; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .home-dim { opacity: 0.22; }
+}
+
+/* Trocar de quadradinho dentro de uma janela não pode fazer a janela pular de tamanho. */
+@media (max-width: 639px) {
+  .dialog-body [role='tabpanel']:not([hidden]) {
+    min-height: 24rem;
+  }
 }

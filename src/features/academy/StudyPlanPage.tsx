@@ -120,7 +120,7 @@ export function StudyPlanPage() {
           ) : (
             [...byDay.entries()].map(([day, items]) => (
               <Surface key={day} className="flex flex-col gap-2">
-                <h2 className="text-sm font-semibold capitalize text-fg">
+                <h2 className="text-sm font-semibold inline-block first-letter:uppercase text-fg">
                   {day === today ? t('tasks.due.today') : formatDateKey(day, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' })}
                   <span className="ml-2 text-xs font-normal text-muted">{t('academy.plan.dayTotal', { min: items.reduce((a, s) => a + s.durationMin, 0) })}</span>
                 </h2>
@@ -397,7 +397,7 @@ export function DistributeDialog({ data, onClose, examId: initialExamId }: { dat
                 <li key={d}>
                   <label className="flex items-center gap-2 text-sm text-fg">
                     <input type="checkbox" className="h-4 w-4 accent-[rgb(var(--accent))]" checked={!skip.includes(d)} onChange={(e) => setSkip(e.target.checked ? skip.filter((x) => x !== d) : [...skip, d])} />
-                    <span className="capitalize">{formatDateKey(d, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+                    <span className="inline-block first-letter:uppercase">{formatDateKey(d, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
                   </label>
                 </li>
               ))}

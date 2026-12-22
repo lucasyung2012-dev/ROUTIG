@@ -34,7 +34,8 @@ export type StopSource = 'goal' | 'event' | 'task' | 'habit' | 'study';
 
 /** Uma linha por parada concluída (dois aparelhos não se atropelam) e uma por dia com ajuste. */
 export interface RouteLog extends BaseEntity {
-  kind: 'done' | 'day';
+  /** 'skip': a parada foi tirada só deste dia. */
+  kind: 'done' | 'day' | 'skip';
   date: DateKey;
   title: string;
   icon: RouteIcon;

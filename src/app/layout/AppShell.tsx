@@ -132,7 +132,7 @@ function Shell() {
             <kbd className="ml-auto hidden rounded-md bg-surface px-1.5 py-0.5 text-[0.7rem] ring-1 ring-line md:block">{t('search.hint')}</kbd>
           </button>
 
-          <div className="ml-auto flex items-center gap-1">
+          <div className="flex items-center gap-1 sm:ml-auto">
             <AddButton />
             <FocusPill />
             <NotificationBell />
@@ -160,19 +160,13 @@ function Shell() {
           </div>
         </header>
 
-        <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto focus:outline-none">
+        <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto overscroll-contain focus:outline-none">
           <div key={location.pathname} className="mx-auto w-full max-w-6xl animate-fade-up px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
-            {!phone && <ModuleTip pathname={location.pathname} />}
+            <ModuleTip key={location.pathname} pathname={location.pathname} />
             <ModuleNow pathname={location.pathname} />
             <HeaderCompact.Provider value={phone && tipModuleFor(location.pathname) !== null}>
               <Outlet />
             </HeaderCompact.Provider>
-            {/* No celular a explicação fica no fim: a tela abre no que dá para fazer. */}
-            {phone && (
-              <div className="mt-8">
-                <ModuleTip pathname={location.pathname} />
-              </div>
-            )}
           </div>
         </main>
         <BottomNav />

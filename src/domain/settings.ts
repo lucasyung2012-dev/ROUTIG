@@ -35,6 +35,8 @@ export const settingsSchema = z.object({
   tips: z.object({
     enabled: z.boolean(),
     dismissed: z.array(z.string()),
+    /** Dicas que já apareceram grandes uma vez. */
+    seen: z.array(z.string()).default([]),
   }),
 });
 
@@ -54,7 +56,7 @@ export function defaultSettings(): Settings {
     profile: { displayName: '', bio: '', avatarFileId: null },
     nav: { order: [...NAV_MODULE_IDS], hidden: [], favorites: [], collapsed: false },
     brand: { vectorApproved: false, approvedAt: null },
-    tips: { enabled: true, dismissed: [] },
+    tips: { enabled: true, dismissed: [], seen: [] },
   };
 }
 

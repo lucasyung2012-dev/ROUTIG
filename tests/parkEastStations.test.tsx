@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ReactNode } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { SettingsProvider } from '@/app/SettingsProvider';
@@ -49,7 +49,7 @@ describe('Centro de Operações (Tasks)', () => {
     const user = userEvent.setup();
     show(<TasksPanel id="capture" />);
     await user.type(await screen.findByRole('textbox', { name: 'Título' }), 'Ler capítulo 3');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Prioridade' }), 'high');
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Prioridade' })).getByRole('radio', { name: 'Alta' }));
     await user.click(screen.getByRole('button', { name: 'Hoje' }));
     await user.click(screen.getByRole('button', { name: 'Nova tarefa' }));
     await waitFor(async () => {

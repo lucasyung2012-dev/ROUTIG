@@ -293,9 +293,9 @@ function Studio({ data }: { data: ProjectsData }) {
       >
         <Input aria-label={t('projects.fields.name')} placeholder={t('projects.namePlaceholder')} value={draft.name} maxLength={200} onChange={(e) => set({ name: e.target.value })} />
         <div className="grid grid-cols-2 gap-2">
-          <label className="flex flex-col gap-1 text-xs text-muted">
+          <div className="flex flex-col gap-1 text-xs text-muted">
             {t('projects.fields.category')}
-            <Select value={draft.category} onChange={(e) => set({ category: e.target.value })}>
+            <Select aria-label={t('projects.fields.category')} value={draft.category} onChange={(e) => set({ category: e.target.value })}>
               <option value="">—</option>
               {PROJECT_CATEGORIES.map((c) => (
                 <option key={c} value={c}>
@@ -303,17 +303,17 @@ function Studio({ data }: { data: ProjectsData }) {
                 </option>
               ))}
             </Select>
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-muted">
+          </div>
+          <div className="flex flex-col gap-1 text-xs text-muted">
             {t('projects.fields.status')}
-            <Select value={draft.status} onChange={(e) => set({ status: e.target.value as ProjectStatus })}>
+            <Select aria-label={t('projects.fields.status')} value={draft.status} onChange={(e) => set({ status: e.target.value as ProjectStatus })}>
               {PROJECT_STATUSES.filter((s) => !isClosedProject(s)).map((s) => (
                 <option key={s} value={s}>
                   {t(`projects.status.${s}`)}
                 </option>
               ))}
             </Select>
-          </label>
+          </div>
           <label className="flex flex-col gap-1 text-xs text-muted">
             {t('projects.fields.due')}
             <Input type="date" value={draft.due} onChange={(e) => set({ due: e.target.value })} />

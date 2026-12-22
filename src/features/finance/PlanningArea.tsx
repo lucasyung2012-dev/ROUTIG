@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Eye, Plus, ShieldCheck, Target, Trash2 } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, Eye, Plus, ShieldCheck, Target, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { financeHistory, loadPlanPrefs, restoreBudgetCategory, restoreBudgetEntry, saveBudgetCategory, saveBudgetEntry, savePlanPrefs, softDeleteBudgetCategory, softDeleteBudgetEntry, type PlanPrefs } from '@/data/financePlanRepo';
@@ -258,11 +258,8 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
         </Surface>
       )}
 
-      <details className="group rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
-        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-5 font-semibold text-fg [&::-webkit-details-marker]:hidden">
-          <span className="flex-1">{t('finance.month.setup')}</span>
-          <ChevronDown className="h-5 w-5 text-muted transition-transform duration-300 group-open:rotate-180" aria-hidden />
-        </summary>
+      <section className="rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
+        <h2 className="px-5 pt-5 text-lg font-bold tracking-tight text-fg">{t('finance.month.setup')}</h2>
         <div className="flex flex-col gap-3 px-5 pb-5">
           <p className="text-sm text-muted">{t('finance.month.setupHint')}</p>
           <ul className="flex flex-wrap gap-2">
@@ -299,7 +296,7 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
             </Select>
           </div>
         </div>
-      </details>
+      </section>
       {catDialog && <CategoryDialog cat={catDialog.cat} onClose={() => setCatDialog(null)} />}
       {entryDialog && <EntryDialog cats={cats} onClose={() => setEntryDialog(false)} />}
     </div>

@@ -6,6 +6,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { updateTask } from '@/data/tasksRepo';
 import { addMonths, capitalizeFirst, formatDateKey, monthGrid, startOfMonth, todayKey, type DateKey } from '@/domain/dates';
 import { DUE_BUCKETS, dueBucket, PRIORITIES, PRIORITY_RANK, type Task } from '@/domain/tasks';
+import { Select } from '@/ui/Field';
 import { Button } from '@/ui/Button';
 import { IconButton } from '@/ui/IconButton';
 import { cn } from '@/ui/cn';
@@ -135,9 +136,9 @@ export function BoardView({ tasks, data, onOpen, onToggle, onNew, showClosed }: 
                   >
                     <TaskRow task={task} data={data} onOpen={onOpen} onToggle={onToggle} compact />
                     <div className="border-t border-line/50 px-3 py-1.5">
-                      <label className="flex items-center gap-2 text-xs text-subtle">
+                      <div className="flex items-center gap-2 text-xs text-subtle">
                         {t('tasks.moveTo')}
-                        <select
+                        <Select aria-label={t('tasks.moveTo')} compact
                           value={task.statusId}
                           onChange={(e) => move(task.id, e.target.value)}
                           className="min-w-0 flex-1 rounded-md bg-transparent py-1 text-xs text-muted focus:outline-none"
@@ -147,8 +148,8 @@ export function BoardView({ tasks, data, onOpen, onToggle, onNew, showClosed }: 
                               {statusName(s)}
                             </option>
                           ))}
-                        </select>
-                      </label>
+                        </Select>
+                      </div>
                     </div>
                   </li>
                 ))}

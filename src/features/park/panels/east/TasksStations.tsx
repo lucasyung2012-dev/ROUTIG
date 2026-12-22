@@ -156,16 +156,16 @@ function Capture({ data, toggle, onError }: { data: TasksData; toggle: Toggle; o
             {t('tasks.editor.dueDate')}
             <Input type="date" value={draft.due} onChange={(e) => set({ due: e.target.value })} />
           </label>
-          <label className="flex flex-col gap-1 text-xs text-muted">
+          <div className="flex flex-col gap-1 text-xs text-muted">
             {t('tasks.editor.priority')}
-            <Select value={draft.priority} onChange={(e) => set({ priority: e.target.value as Priority })}>
+            <Select aria-label={t('tasks.editor.priority')} value={draft.priority} onChange={(e) => set({ priority: e.target.value as Priority })}>
               {PRIORITIES.map((p) => (
                 <option key={p} value={p}>
                   {t(`tasks.priority.${p}`)}
                 </option>
               ))}
             </Select>
-          </label>
+          </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {(['today', 'tomorrow'] as const).map((d) => {

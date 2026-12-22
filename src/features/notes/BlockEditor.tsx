@@ -26,7 +26,7 @@ import { useObjectUrl } from '@/features/files/useObjectUrl';
 import { formatBytes } from '@/services/storage';
 import { Button } from '@/ui/Button';
 import { IconButton } from '@/ui/IconButton';
-import { Input } from '@/ui/Field';
+import { Input, Select } from '@/ui/Field';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { DrawingBlock } from './DrawingBlock';
@@ -346,7 +346,7 @@ function BlockBody({
     case 'heading':
       return (
         <div className="flex items-start gap-2">
-          <select
+          <Select compact
             aria-label={t('notes.blocks.headingLevel')}
             value={b.level}
             onChange={(e) => onChange({ ...b, level: Number(e.target.value) as 1 | 2 | 3 })}
@@ -355,7 +355,7 @@ function BlockBody({
             <option value={1}>H1</option>
             <option value={2}>H2</option>
             <option value={3}>H3</option>
-          </select>
+          </Select>
           <AutoTextarea
             {...textProps(
               b,

@@ -206,10 +206,7 @@ function GrammarDialog({ lang, rule, onClose }: { lang: Language; rule: GrammarR
                     <IconButton size="sm" label={t('languages.grammar.removeExercise')} icon={<X className="h-4 w-4" />} onClick={() => set({ exercises: input.exercises.filter((y) => y.id !== x.id) })} />
                   </div>
                   {x.answer && (
-                    <details className="text-sm text-muted">
-                      <summary className="cursor-pointer text-accent">{t('languages.grammar.showAnswer')}</summary>
-                      <p className="mt-1 whitespace-pre-wrap text-fg">{x.answer}</p>
-                    </details>
+                    <Answer text={x.answer} />
                   )}
                   <div className="flex gap-2">
                     <Button size="sm" variant={x.result === 'right' ? 'primary' : 'secondary'} icon={<CheckCircle2 className="h-4 w-4" />} onClick={() => mark(x.id, 'right')}>
@@ -235,5 +232,18 @@ function GrammarDialog({ lang, rule, onClose }: { lang: Language; rule: GrammarR
         <Field label={t('languages.notes')}>{(id) => <Textarea id={id} rows={2} value={input.notes} onChange={(e) => set({ notes: e.target.value })} />}</Field>
       </div>
     </Dialog>
+  );
+}
+
+/** A resposta fica coberta até a pessoa tentar. */
+function Answer({ text }: { text: string }) {
+  const { t } = useSettings();
+  const [on, setOn] = useState(false);
+  return on ? (
+    <p className="animate-fade-up whitespace-pre-wrap rounded-xl bg-accent/10 px-3 py-2 text-sm text-fg">{text}</p>
+  ) : (
+    <Button size="sm" className="w-fit" onClick={() => setOn(true)}>
+      {t('languages.grammar.showAnswer')}
+    </Button>
   );
 }

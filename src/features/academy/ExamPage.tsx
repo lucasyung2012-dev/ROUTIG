@@ -186,7 +186,7 @@ function PrepTab({ assessment, prep, data, contents, contentById }: { assessment
           <ul className="flex flex-col gap-1">
             {mySessions.map((s) => (
               <li key={s.id} className="flex items-center gap-2 text-sm">
-                <span className="w-28 shrink-0 capitalize text-muted">{formatDateKey(s.date, settings.locale, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+                <span className="w-28 shrink-0 inline-block first-letter:uppercase text-muted">{formatDateKey(s.date, settings.locale, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
                 <span className="min-w-0 flex-1 text-fg">
                   {t(`academy.plan.kinds.${s.kind}`)} · {t('academy.plan.minutes', { min: s.durationMin })}
                 </span>

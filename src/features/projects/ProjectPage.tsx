@@ -427,7 +427,7 @@ function Work({ project, draft, change, data }: { project: Project; draft: Proje
                         <TaskRow task={task} data={data.tasks} onOpen={editor.openTask} onToggle={actions.toggle} />
                       </div>
                       {draft.phases.length > 0 && (
-                        <select
+                        <Select compact
                           aria-label={`${t('projects.phaseOf')}: ${task.title}`}
                           value={draft.taskPhases[task.id] ?? ''}
                           onChange={(e) => {
@@ -444,7 +444,7 @@ function Work({ project, draft, change, data }: { project: Project; draft: Proje
                               {p.name}
                             </option>
                           ))}
-                        </select>
+                        </Select>
                       )}
                     </li>
                   ))}

@@ -13,7 +13,6 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
-import { More } from '@/ui/More';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
@@ -66,7 +65,8 @@ export function LibraryPage() {
       />
 
       {(live.length > 3 || collections.length > 0 || filtered) && (
-      <More title={t('library.organize')} hint={t('library.organizeHint')}>
+      <section className="flex flex-col gap-4">
+              <h2 className="text-lg font-bold tracking-tight text-fg">{t('library.organize')}</h2>
       <Surface className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <Input aria-label={t('library.search')} placeholder={t('library.search')} value={filter.text} onChange={(e) => set({ text: e.target.value })} className="h-10 min-w-48 flex-1" />
@@ -134,7 +134,7 @@ export function LibraryPage() {
           )}
         </div>
       </Surface>
-      </More>
+      </section>
       )}
 
       {live.length === 0 ? (

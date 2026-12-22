@@ -139,7 +139,7 @@ export function ContentsTab({ subject, data, extras }: { subject: Subject; data:
                 />
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                <select
+                <Select compact
                   aria-label={t('academy.contents.status')}
                   value={c.status}
                   onChange={(e) => void updateContent(c.id, { status: e.target.value as ContentStatus }).catch(fail)}
@@ -150,8 +150,8 @@ export function ContentsTab({ subject, data, extras }: { subject: Subject; data:
                       {t(`academy.contents.statuses.${s}`)}
                     </option>
                   ))}
-                </select>
-                <select
+                </Select>
+                <Select compact
                   aria-label={t('academy.contents.mastery')}
                   value={c.mastery ?? ''}
                   onChange={(e) => void updateContent(c.id, { mastery: e.target.value === '' ? null : Number(e.target.value) }).catch(fail)}
@@ -163,7 +163,7 @@ export function ContentsTab({ subject, data, extras }: { subject: Subject; data:
                       {t('academy.contents.masteryValue', { level: l })}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <IconButton size="sm" label={t('academy.contents.addInside', { title: c.title })} icon={<Plus className="h-4 w-4" />} onClick={() => setAddingUnder(c)} />
                 <IconButton size="sm" label={t('common.moveUp')} icon={<ArrowUp className="h-4 w-4" />} onClick={() => void moveContent(c.id, -1)} />
                 <IconButton size="sm" label={t('common.moveDown')} icon={<ArrowDown className="h-4 w-4" />} onClick={() => void moveContent(c.id, 1)} />
@@ -245,7 +245,7 @@ export function LessonsTab({ subject, data, extras }: { subject: Subject; data: 
             return (
               <li key={l.id}>
                 <button type="button" onClick={() => setEditing(l)} className="flex w-full flex-col gap-1 rounded-2xl bg-surface p-4 text-left shadow-soft ring-1 ring-line/70 transition hover:bg-surface-2">
-                  <span className="text-xs font-medium capitalize text-muted">{formatDateKey(l.date, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+                  <span className="text-xs font-medium inline-block first-letter:uppercase text-muted">{formatDateKey(l.date, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
                   <span className="font-medium text-fg">{[l.topic, ...contents].filter(Boolean).join(' · ') || t('academy.lessons.noTopic')}</span>
                   {l.difficulties && <span className="text-sm text-warning">{t('academy.lessons.difficultiesShort', { text: l.difficulties })}</span>}
                   {l.notes && <span className="line-clamp-2 text-sm text-muted">{l.notes}</span>}

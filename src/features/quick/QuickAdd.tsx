@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Camera, CalendarPlus, Check, ChevronRight, FileUp, FolderKanban, Inbox, ListTodo, Mic, NotebookPen, Repeat, Sparkles, Square, Target, Timer } from 'lucide-react';
+import { CalendarPlus, Camera, ChevronRight, FileUp, FolderKanban, GraduationCap, Inbox, ListTodo, Mic, NotebookPen, Repeat, Sparkles, Square, Target, Timer, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { captureFile, captureText, InboxRuleError, softDeleteItem } from '@/data/inboxRepo';
@@ -21,6 +21,7 @@ import { useTaskEditor } from '@/features/tasks/TaskEditor';
 import { Confetti } from '@/features/today/Celebrate';
 import { ROUTE_LOOK, lookStyle } from '@/features/today/routeLook';
 import { playSfx } from '@/services/sfx';
+import { Select } from '@/ui/Field';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { useToast } from '@/ui/toast';
@@ -67,6 +68,63 @@ function withKind(i: QuickItem, kind: QuickKind): QuickItem {
   return { ...i, kind, time: kind === 'event' ? (i.time ?? '15:00') : kind === 'goal' ? null : i.time, durationMin: kind === 'goal' ? Math.min(i.durationMin, 60) : i.durationMin };
 }
 
+interface Saved {
+  items: Array<{ item: QuickItem | null; undo: () => Promise<unknown> }>;
+  kept?: boolean;
+  study?: { name: string; count: number };
+}
+
+const KEPT_IN: Record<QuickKind, 'goals' | 'tasks' | 'calendar'> = { goal: 'goals', task: 'tasks', event: 'calendar', span: 'calendar' };
+
+/** O que entrou aparece como um pedaço da rota. Cada parada diz onde ficou e tem a sua lixeira. */
+function SavedRoute({ saved, describe, onRemove, onAnother, onClose, onDismiss }: { saved: Saved; describe: (i: QuickItem) => string; onRemove: (n: number) => void; onAnother: () => void; onClose: () => void; onDismiss: () => void }) {
+  const { t } = useSettings();
+  return (
+    <Dialog open onClose={onDismiss} closeLabel={t('common.close')} title={t('quickAdd.saved')} size="sm" brand>
+      <div className="flex flex-col gap-5 pb-4">
+        <span className="absolute left-1/2 top-16" aria-hidden>
+          <Confetti count={30} reach={190} />
+        </span>
+        <ol role="status" className="relative flex flex-col gap-3">
+          {saved.items.length > 1 && <span className="absolute bottom-8 left-[26px] top-8 w-1.5 rounded-full bg-surface-3" aria-hidden />}
+          {saved.items.map(({ item: i }, n) => {
+            const Icon = i ? ROUTE_LOOK[i.icon].icon : Inbox;
+            const name = i?.title ?? t('quickAdd.keptTitle');
+            return (
+              <li key={`${n}-${name}`} className="relative flex animate-fade-up items-center gap-3" style={{ animationDelay: `${n * 90}ms` }}>
+                <span style={lookStyle(i?.icon ?? 'task')} className="flex h-14 w-14 shrink-0 animate-pop items-center justify-center rounded-full border-4 border-surface text-white">
+                  <Icon className="h-6 w-6" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 font-bold leading-tight text-fg">{name}</span>
+                  <span className="block text-sm leading-snug text-muted">{i ? `${t(`modules.${KEPT_IN[i.kind]}`)} · ${describe(i)}` : t('quickAdd.keptBody')}</span>
+                </span>
+                <button type="button" onClick={() => onRemove(n)} aria-label={t('quickAdd.remove', { title: name })} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-danger/10 hover:text-danger active:scale-90">
+                  <Trash2 className="h-5 w-5" aria-hidden />
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+        {saved.study && (
+          <p className="flex items-center gap-3 rounded-2xl bg-accent/10 px-4 py-3 text-sm font-semibold text-fg">
+            <GraduationCap className="h-6 w-6 shrink-0 text-accent" aria-hidden />
+            {t('quickAdd.study', saved.study)}
+          </p>
+        )}
+        <div className="flex flex-col gap-1">
+          <Button variant="primary" size="lg" onClick={onClose}>
+            {t('quickAdd.ok')}
+          </Button>
+          <Button variant="ghost" onClick={onAnother}>
+            {t('quickAdd.another')}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
 function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: DateKey | null; onClose: () => void; onForm: (f: FormDialog) => void }) {
   const { t, settings } = useSettings();
   const toast = useToast();
@@ -76,7 +134,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const [text, setText] = useState('');
   const [kinds, setKinds] = useState<Record<string, QuickKind>>({});
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<{ count: number; path: string; undo: Array<() => Promise<unknown>>; kept?: boolean; study?: { name: string; count: number } } | null>(null);
+  const [saved, setSaved] = useState<Saved | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const today = todayKey();
 
@@ -103,15 +161,13 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const save = async () => {
     if (!items.length || saving) return;
     setSaving(true);
-    const undo: Array<() => Promise<unknown>> = [];
+    const done: Saved['items'] = [];
     const left: string[] = [];
-    let path = '/';
     let study: { name: string; count: number } | undefined;
     for (const i of items) {
       try {
         const r = await createQuick(i);
-        undo.push(r.undo);
-        path = r.path;
+        done.push({ item: i, undo: r.undo });
         const parts = i.kind !== 'goal' && i.kind !== 'span' && !i.repeat.length && isExamTitle(i.title) ? studyDays({ date: i.date, since: today }).length : 0;
         if (parts) study = { name: i.title, count: parts };
       } catch (e) {
@@ -122,10 +178,10 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     setSaving(false);
     // O que não entrou continua escrito, para corrigir.
     setText(left.join('\n'));
-    if (undo.length && !left.length) {
+    if (done.length && !left.length) {
       navigator.vibrate?.(30);
       playSfx('added');
-      setSaved({ count: undo.length, path: undo.length > 1 ? '/' : path, undo, study });
+      setSaved({ items: done, study });
     }
   };
 
@@ -138,7 +194,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
       const id = await run();
       setText('');
       playSfx('added');
-      setSaved({ count: 1, path: '/inbox', undo: [() => softDeleteItem(id)], kept: true });
+      setSaved({ items: [{ item: null, undo: () => softDeleteItem(id) }], kept: true });
     } catch (e) {
       const code = e instanceof InboxRuleError ? e.code : '';
       toast.show(t(code === 'too_large' ? 'inbox.fileTooLarge' : code === 'quota' ? 'inbox.quota' : 'errors.saveFailed'), 'error');
@@ -166,37 +222,23 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
 
   if (saved)
     return (
-      <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('quickAdd.saved')} size="sm">
-        <div className="flex flex-col items-center gap-4 pb-6 text-center" role="status">
-          <span className="relative">
-            <span className="flex h-24 w-24 animate-pop items-center justify-center rounded-full bg-brand text-white">
-              <Check className="h-12 w-12" strokeWidth={3} aria-hidden />
-            </span>
-            <Confetti />
-          </span>
-          <p className="text-base text-muted">{saved.kept ? t('quickAdd.keptBody') : t('quickAdd.savedBody', { count: saved.count })}</p>
-          {saved.study && <p className="rounded-2xl bg-accent/10 px-4 py-3 text-base font-semibold text-fg">{t('quickAdd.study', saved.study)}</p>}
-          <div className="grid w-full grid-cols-2 gap-2">
-            <Button onClick={go(() => navigate(saved.path))}>{t('quickAdd.see')}</Button>
-            <Button
-              onClick={() => {
-                void Promise.all(saved.undo.map((u) => u()));
-                onClose();
-              }}
-            >
-              {t('today.undo')}
-            </Button>
-            <Button onClick={() => setSaved(null)}>{t('quickAdd.another')}</Button>
-            <Button variant="primary" onClick={onClose}>
-              {t('quickAdd.ok')}
-            </Button>
-          </div>
-        </div>
-      </Dialog>
+      <SavedRoute
+        saved={saved}
+        describe={describe}
+        onRemove={(n) => {
+          void saved.items[n]!.undo();
+          const items = saved.items.filter((_, k) => k !== n);
+          setSaved(items.length ? { ...saved, items } : null);
+          toast.show(t('quickAdd.removed'));
+        }}
+        onAnother={() => setSaved(null)}
+        onClose={go(() => saved.kept || navigate('/'))}
+        onDismiss={onClose}
+      />
     );
 
   return (
-    <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('quickAdd.title')} description={day ? capitalizeFirst(formatDateKey(day, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' })) : t('quickAdd.hint')}>
+    <Dialog open brand onClose={onClose} closeLabel={t('common.close')} title={t('quickAdd.title')} description={day ? capitalizeFirst(formatDateKey(day, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' })) : t('quickAdd.hint')}>
       <div className="flex flex-col gap-4 pb-4">
         <textarea
           ref={area}
@@ -216,7 +258,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
               {items.map((i, n) => {
                 const Icon = ROUTE_LOOK[i.icon].icon;
                 return (
-                  <li key={n} className="flex animate-pop items-center gap-3 rounded-2xl bg-surface-2 p-3">
+                  <li key={n} className="flex animate-pop flex-wrap items-center gap-3 rounded-3xl bg-surface-2 p-3">
                     <span key={i.icon} style={lookStyle(i.icon)} className="flex h-12 w-12 shrink-0 animate-pop items-center justify-center rounded-2xl text-white">
                       <Icon className="h-6 w-6" aria-hidden />
                     </span>
@@ -224,21 +266,16 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                       <p className="line-clamp-2 font-semibold leading-tight text-fg">{i.title}</p>
                       <p className="text-sm text-muted">{describe(i)}</p>
                     </div>
-                    {i.kind === 'span' ? (
-                      <span className="shrink-0 text-sm font-semibold text-accent">{t('quickAdd.kinds.span')}</span>
-                    ) : (
-                      <select
-                        aria-label={t('quickAdd.kindOf', { title: i.title })}
-                        value={i.kind}
-                        onChange={(e) => setKinds((k) => ({ ...k, [keyOf(parsed[n]!)]: e.target.value as QuickKind }))}
-                        className="h-11 shrink-0 rounded-xl bg-accent/10 px-2 text-sm font-semibold text-accent"
-                      >
-                        {KINDS.map((k) => (
-                          <option key={k} value={k}>
-                            {t(`quickAdd.kinds.${k}`)}
-                          </option>
-                        ))}
-                      </select>
+                    {i.kind !== 'span' && (
+                      <div className="w-full">
+                        <Select compact aria-label={t('quickAdd.kindOf', { title: i.title })} value={i.kind} onChange={(e) => setKinds((x) => ({ ...x, [keyOf(parsed[n]!)]: e.target.value as QuickKind }))}>
+                          {KINDS.map((x) => (
+                            <option key={x} value={x}>
+                              {t(`quickAdd.kinds.${x}`)}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
                     )}
                   </li>
                 );
@@ -252,7 +289,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
           <div>
             <p className="text-sm font-medium text-muted">{t('quickAdd.examples')}</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              {(asGoal ? (['e5', 'e4'] as const) : (['e1', 'e2', 'e3', 'e4', 'e5'] as const)).map((e) => (
+              {(asGoal ? (['e5', 'e4'] as const) : (['e1', 'e4', 'e5'] as const)).map((e) => (
                 <button key={e} type="button" onClick={() => setText(t(`quickAdd.ex.${e}`))} className="min-h-11 rounded-2xl bg-accent/10 px-4 py-2 text-left text-sm font-medium text-accent transition active:scale-95">
                   {t(`quickAdd.ex.${e}`)}
                 </button>
@@ -290,9 +327,11 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
             <ChevronRight className="h-4 w-4" aria-hidden />
           </button>
         )}
-        <details className="group">
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-muted">{t('quickAdd.more')}</summary>
-          <div className="mt-1 grid grid-cols-4 gap-2">
+        {/* Prefere preencher? Os formulários, só enquanto nada foi escrito. */}
+        {!text.trim() && (
+        <div>
+          <p className="text-sm font-medium text-muted">{t('quickAdd.more')}</p>
+          <div className="mt-2 grid grid-cols-4 gap-2">
             {more.map(({ label, icon: Icon, run }) => (
               <button key={label} type="button" onClick={go(run)} className="flex min-h-[4.5rem] flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-2 p-1 text-center text-xs font-medium text-fg transition active:scale-95">
                 <Icon className="h-5 w-5 text-accent" aria-hidden />
@@ -300,7 +339,8 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
               </button>
             ))}
           </div>
-        </details>
+        </div>
+        )}
       </div>
     </Dialog>
   );

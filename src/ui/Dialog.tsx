@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { Sparkles, X } from 'lucide-react';
+import { MODULE_COLORS } from '@/app/moduleColors';
+import { MODULES, type NavModuleId } from '@/app/modules';
 import { IconButton } from './IconButton';
 import { cn } from './cn';
 
@@ -13,12 +15,25 @@ interface DialogProps {
   footer?: ReactNode;
   closeLabel: string;
   size?: 'sm' | 'md' | 'lg';
+  /** De que módulo é a janela: dá a cor e o desenho do topo. Sem isso, vale a tela de onde ela abriu. */
+  module?: NavModuleId;
+  /** Topo simples, sem cor (confirmações). */
+  plain?: boolean;
+  /** Topo nas cores do ROUTIG (o "+"). */
+  brand?: boolean;
+}
+
+/** O módulo da tela aberta agora (o app usa o endereço depois do #). */
+function moduleHere(): NavModuleId | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const first = window.location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
+  return (Object.keys(MODULE_COLORS) as NavModuleId[]).find((m) => MODULES[m].path === `/${first}`);
 }
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 /** Janela modal acessível: foco preso, Esc fecha, foco volta ao elemento de origem. */
-export function Dialog({ open, onClose, title, description, children, footer, closeLabel, size = 'md' }: DialogProps) {
+export function Dialog({ open, onClose, title, description, children, footer, closeLabel, size = 'md', module, plain, brand }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
@@ -62,10 +77,15 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
     };
   }, [open]);
 
+  const [look] = useState(moduleHere);
   if (!open) return null;
+  // Janela de preencher (tem botões embaixo) ganha o topo colorido do módulo.
+  const id = plain || brand ? undefined : (module ?? (footer ? look : undefined));
+  const Icon = brand ? Sparkles : id && MODULES[id].icon;
+  const color = brand || !!id;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-6">
+    <div className="screen-fill fixed inset-x-0 top-0 z-50 flex items-end justify-center p-0 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:items-center sm:p-6">
       <div className="absolute inset-0 animate-[fade_200ms_ease-out_both] bg-bg/70 backdrop-blur-sm" onClick={onClose} aria-hidden />
       <div
         ref={panel}
@@ -74,23 +94,31 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cn(
-          'relative flex max-h-[92vh] w-full animate-sheet flex-col overflow-hidden rounded-t-3xl bg-surface shadow-lift ring-1 ring-line sm:rounded-3xl',
+          'relative flex max-h-full w-full animate-sheet flex-col overflow-hidden rounded-t-3xl bg-surface shadow-lift ring-1 ring-line sm:rounded-3xl',
           size === 'sm' && 'sm:max-w-md',
           size === 'md' && 'sm:max-w-lg',
           size === 'lg' && 'sm:max-w-3xl',
         )}
       >
-        <div className="flex items-start gap-3 px-6 pb-2 pt-6">
-          <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="text-lg font-semibold tracking-tight text-fg">
+        <div className={cn('relative flex shrink-0 items-center gap-3 overflow-hidden px-5 sm:px-6', color ? 'py-4 text-white' : 'items-start pb-2 pt-6')} style={brand ? { backgroundImage: 'var(--grad-brand)' } : id ? { backgroundImage: `linear-gradient(130deg, ${MODULE_COLORS[id][0]}, ${MODULE_COLORS[id][1]})` } : undefined}>
+          {Icon && (
+            <>
+              <Icon className="absolute -right-3 -top-4 h-28 w-28 rotate-12 opacity-15" strokeWidth={1.5} aria-hidden />
+              <span className="relative flex h-12 w-12 shrink-0 animate-pop items-center justify-center rounded-2xl bg-white/20">
+                <Icon className="h-6 w-6" aria-hidden />
+              </span>
+            </>
+          )}
+          <div className="relative min-w-0 flex-1">
+            <h2 id={titleId} className={cn('tracking-tight', color ? 'text-xl font-bold leading-tight' : 'text-lg font-semibold text-fg')}>
               {title}
             </h2>
-            {description && <div className="mt-1 text-sm leading-relaxed text-muted">{description}</div>}
+            {description && <div className={cn('mt-1 text-sm leading-relaxed', color ? 'text-white' : 'text-muted')}>{description}</div>}
           </div>
-          <IconButton label={closeLabel} icon={<X className="h-5 w-5" />} size="sm" onClick={onClose} />
+          <IconButton label={closeLabel} icon={<X className="h-5 w-5" />} onClick={onClose} className={cn('relative', color && 'bg-black/20 text-white hover:bg-black/30 hover:text-white')} />
         </div>
-        {children && <div className="overflow-y-auto px-6 py-4">{children}</div>}
-        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line/70 px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">{footer}</div>}
+        {children && <div className="dialog-body overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">{children}</div>}
+        {footer && <div className="dialog-footer flex shrink-0 flex-wrap justify-end gap-2 border-t border-line/70 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-6">{footer}</div>}
       </div>
     </div>,
     document.body,

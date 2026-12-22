@@ -67,7 +67,7 @@ export function RecurrenceFields({ value, start, onChange }: { value: Recurrence
                 type="button"
                 aria-pressed={on}
                 onClick={() => onChange({ ...r, weekdays: on ? r.weekdays.filter((x) => x !== d) : [...r.weekdays, d] })}
-                className={cn('h-9 min-w-[2.75rem] rounded-lg px-2 text-sm font-medium capitalize ring-1 transition', on ? 'bg-accent/15 text-accent ring-accent/40' : 'bg-surface-2 text-muted ring-line')}
+                className={cn('h-9 min-w-[2.75rem] rounded-lg px-2 text-sm font-medium inline-block first-letter:uppercase ring-1 transition', on ? 'bg-accent/15 text-accent ring-accent/40' : 'bg-surface-2 text-muted ring-line')}
               >
                 {weekdayName(d)}
               </button>

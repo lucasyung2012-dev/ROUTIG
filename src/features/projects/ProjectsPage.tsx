@@ -254,16 +254,16 @@ function ProjectsKanban({ data }: { data: ProjectsData }) {
                   <Link to={`/projects/${p.id}`} draggable={false} className="block px-3 pb-1 pt-2 font-medium text-fg hover:text-accent">
                     {p.name}
                   </Link>
-                  <label className="flex items-center gap-2 px-3 pb-2 text-xs text-subtle">
+                  <div className="flex items-center gap-2 px-3 pb-2 text-xs text-subtle">
                     {t('tasks.moveTo')}
-                    <select value={p.status} onChange={(e) => move(p, e.target.value as ProjectStatus)} className="min-w-0 flex-1 rounded-md bg-transparent py-1 text-xs text-muted focus:outline-none">
+                    <Select aria-label={t('tasks.moveTo')} compact value={p.status} onChange={(e) => move(p, e.target.value as ProjectStatus)} className="min-w-0 flex-1 rounded-md bg-transparent py-1 text-xs text-muted focus:outline-none">
                       {PROJECT_STATUSES.map((x) => (
                         <option key={x} value={x}>
                           {t(`projects.status.${x}`)}
                         </option>
                       ))}
-                    </select>
-                  </label>
+                    </Select>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -288,7 +288,7 @@ function ProjectsTimeline({ projects }: { projects: Project[] }) {
       <div className="relative min-w-[640px]">
         <div className="relative mb-2 h-6 border-b border-line/60 text-[0.7rem] text-subtle">
           {months.map((m) => (
-            <span key={m} className="absolute top-0 -translate-x-0 capitalize" style={{ left: `${positionOf(m < range.from ? range.from : m, range)}%` }}>
+            <span key={m} className="absolute top-0 -translate-x-0 inline-block first-letter:uppercase" style={{ left: `${positionOf(m < range.from ? range.from : m, range)}%` }}>
               {formatDateKey(m, settings.locale, { month: 'short', year: '2-digit' })}
             </span>
           ))}
@@ -408,10 +408,12 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
         </>
       }
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-5">
+        <div className="title-field">
         <Field label={t('projects.fields.name')}>
           {(id) => <Input id={id} autoFocus value={input.name} maxLength={200} placeholder={t('projects.namePlaceholder')} onChange={(e) => setInput({ ...input, name: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && void create()} />}
         </Field>
+        </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label={t('projects.fields.category')}>
             {(id) => (

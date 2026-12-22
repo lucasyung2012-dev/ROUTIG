@@ -43,6 +43,7 @@ import {
 } from '@/domain/notes';
 import { useObjectUrl } from '@/features/files/useObjectUrl';
 import { saveFile } from '@/features/files/saveFile';
+import { Select } from '@/ui/Field';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { IconButton } from '@/ui/IconButton';
 import { useToast } from '@/ui/toast';
@@ -441,7 +442,7 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
         </button>
         <IconButton size="sm" label={t('notes.draw.zoomIn')} icon={<ZoomIn className="h-4 w-4" />} disabled={zoomIndex >= ZOOMS.length - 1} onClick={() => setZoomKeepingCenter(ZOOMS[Math.min(ZOOMS.length - 1, zoomIndex + 1)]!)} />
         <span className="mx-1 h-6 w-px bg-line" aria-hidden />
-        <select
+        <Select compact
           aria-label={t('notes.draw.background')}
           value={background}
           onChange={(e) => onPatch({ background: e.target.value as DrawingBackground })}
@@ -452,7 +453,7 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
               {t(`notes.draw.backgrounds.${b}`)}
             </option>
           ))}
-        </select>
+        </Select>
         <input
           ref={imageInput}
           type="file"

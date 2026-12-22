@@ -1,6 +1,7 @@
 import { NotificationsSection } from '@/features/notifications/NotificationsSection';
 import { ParkSettingsSection } from '@/features/park/ParkSettingsSection';
 import { SyncSection } from './SyncSection';
+import { ReplayIntro } from '@/features/onboarding/ReplayIntro';
 import { StartOver } from './StartOver';
 import { PrivacySection } from './PrivacySection';
 import { SecuritySection } from '@/features/security/securityUi';
@@ -77,6 +78,7 @@ export function SettingsIndexPage() {
           </section>
         ))}
       </div>
+      <ReplayIntro />
       <StartOver />
     </div>
   );

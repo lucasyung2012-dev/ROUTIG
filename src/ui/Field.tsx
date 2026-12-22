@@ -1,9 +1,8 @@
-import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { cn } from './cn';
 
 const control =
-  'w-full rounded-xl bg-surface-2 px-3.5 text-[0.9375rem] text-fg ring-1 ring-inset ring-line placeholder:text-subtle ' +
+  'w-full min-w-0 rounded-2xl bg-surface-2 px-4 text-base text-fg ring-1 ring-inset ring-line placeholder:text-subtle ' +
   'transition focus:bg-surface focus:outline-none focus:ring-2 focus:ring-accent/60 disabled:opacity-50';
 
 interface FieldProps {
@@ -21,8 +20,8 @@ export function Field({ label, hint, error, optionalLabel, children }: FieldProp
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-fg">
+    <div className="flex min-w-0 flex-col gap-2">
+      <label id={`${id}-label`} htmlFor={id} className="text-sm font-semibold text-fg">
         {label}
         {optionalLabel && <span className="ml-1.5 font-normal text-subtle">({optionalLabel})</span>}
       </label>
@@ -42,7 +41,7 @@ export function Field({ label, hint, error, optionalLabel, children }: FieldProp
 }
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...rest }, ref) {
-  return <input ref={ref} className={cn(control, 'h-11', className)} {...rest} />;
+  return <input ref={ref} className={cn(control, 'h-12', className)} {...rest} />;
 });
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea(
@@ -52,16 +51,4 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
   return <textarea ref={ref} rows={rows} className={cn(control, 'resize-y py-2.5 leading-relaxed', className)} {...rest} />;
 });
 
-export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select(
-  { className, children, ...rest },
-  ref,
-) {
-  return (
-    <div className="relative">
-      <select ref={ref} className={cn(control, 'h-11 appearance-none pr-10', className)} {...rest}>
-        {children}
-      </select>
-      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" aria-hidden />
-    </div>
-  );
-});
+export { Select } from './Choice';

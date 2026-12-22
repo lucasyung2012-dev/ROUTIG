@@ -21,7 +21,6 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Dialog } from '@/ui/Dialog';
 import { Input } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
-import { More } from '@/ui/More';
 import { useMedia } from '@/ui/useMedia';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
@@ -105,13 +104,14 @@ export function NotesPage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[13rem_18rem_1fr]">
         {/* Filtros: no iPad em pé e no celular somem quando uma nota está aberta. */}
-        <aside className={cn('flex flex-col gap-5', current && 'hidden lg:flex')}>
+        <aside className={cn('order-last flex flex-col gap-5 lg:order-none', current && 'hidden lg:flex')}>
           {wide ? (
             <Sidebar data={data} filter={filter} onFilter={setFilter} />
           ) : (
-            <More title={t('notes.organize')} hint={t('notes.organizeHint')}>
+            <section className="flex flex-col gap-4">
+              <h2 className="text-lg font-bold tracking-tight text-fg">{t('notes.organize')}</h2>
               <Sidebar data={data} filter={filter} onFilter={setFilter} />
-            </More>
+            </section>
           )}
         </aside>
 

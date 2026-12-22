@@ -16,6 +16,7 @@ interface ConfirmDialogProps {
 export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel, danger = false, onConfirm, onCancel }: ConfirmDialogProps) {
   return (
     <Dialog
+      plain
       open={open}
       onClose={onCancel}
       title={title}

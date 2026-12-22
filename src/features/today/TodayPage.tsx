@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BellRing, CalendarHeart, Check, ChevronDown, Clapperboard, Flag, Flame, Play, Sparkles, X } from 'lucide-react';
+import { BellRing, CalendarHeart, Check, Clapperboard, Flag, Flame, MoreHorizontal, Play, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { setGoalStatus } from '@/data/goalsRepo';
 import { loadHistory, loadWeekPlan } from '@/data/historyRepo';
-import { completeStop, loadRouteDay, loadStreak, setDayMode } from '@/data/routeRepo';
+import { completeStop, loadRouteDay, loadStreak, removeStop, setDayMode, skipStop, uncheckStop } from '@/data/routeRepo';
 import { createTask, softDeleteTask } from '@/data/tasksRepo';
 import { addDays, capitalizeFirst, diffDays, formatDateKey, todayKey, weekday, type DateKey } from '@/domain/dates';
 import { fromMinutes } from '@/domain/events';
@@ -35,6 +35,9 @@ import { DrawButton, DrawIdea } from './DrawIdea';
 import { FocusJourney } from './FocusJourney';
 import { Missions } from './Missions';
 import { PlaceArt } from './Park';
+import { HOME_OF, StopSheet, useHold } from './StopSheet';
+import { useEventEditor } from '@/features/calendar/EventEditor';
+import { useTaskEditor } from '@/features/tasks/TaskEditor';
 import { ROUTE_LOOK, lookStyle } from './routeLook';
 import { Scenery } from './Scenery';
 
@@ -65,6 +68,9 @@ export function TodayPage() {
   const streak = useLiveQuery(() => loadStreak(today, week), [today, week]);
   const park = useLiveQuery(async () => parkOf(await loadHistory()), []);
   const navigate = useNavigate();
+  const taskEditor = useTaskEditor();
+  const eventEditor = useEventEditor();
+  const [picked, setPicked] = useState<Stop | null>(null);
   const [drawing, setDrawing] = useState(false);
   const [ended, setEnded] = useState<{ id: string; name: string } | null>(null);
   const [active, setActive] = useState(readActive);
@@ -160,6 +166,28 @@ export function TodayPage() {
       .catch(() => toast.show(t('today.failed'), 'error'));
   };
 
+  const change = (message: string, run: () => Promise<(() => Promise<unknown>) | void>) => {
+    setPicked(null);
+    run()
+      .then((undo) => toast.show(message, 'success', undo ? { label: t('today.undo'), run: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) } : undefined))
+      .catch(() => toast.show(t('today.failed'), 'error'));
+  };
+  const dropActive = async (s: Stop) => {
+    if (!active || active.stop.key !== s.key) return;
+    setJourney(false);
+    remember(null);
+    if (focus.timer) await focus.finish('');
+  };
+  const edit = (s: Stop) => {
+    setPicked(null);
+    const [kind, id] = s.source === 'study' ? (s.refId.split(':') as [string, string]) : [s.source, s.refId.split(':')[0]!];
+    if (kind === 'task') taskEditor.openTask(id);
+    else if (kind === 'event') {
+      if (s.source === 'event') eventEditor.openEvent(id, s.refId.slice(id.length + 1));
+      else void getDb().events.get(id).then((e) => e && eventEditor.openEvent(id, e.start));
+    } else navigate(kind === 'goal' ? `/goals/${id}` : kind === 'habit' ? `/habits/${id}` : `/academy/assessments/${id}`);
+  };
+
   const doneCount = day.stops.filter((s) => s.done).length;
   const total = day.stops.length;
   const nextIndex = day.stops.findIndex((s) => !s.done);
@@ -191,9 +219,9 @@ export function TodayPage() {
             </button>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={() => setSheet('mode')} aria-label={`${t(`today.modes.${day.mode}`)}. ${t('today.modeChange')}`} className="flex h-10 items-center gap-1 rounded-full bg-[#0B1030]/45 pl-4 pr-3 text-sm font-semibold backdrop-blur transition active:scale-95">
+            <button type="button" onClick={() => setSheet('mode')} aria-label={`${t(`today.modes.${day.mode}`)}. ${t('today.modeChange')}`} className="flex h-10 items-center gap-2 rounded-full bg-[#0B1030]/45 pl-4 pr-3 text-sm font-semibold backdrop-blur transition active:scale-95">
               {t(`today.modes.${day.mode}`)}
-              <ChevronDown className="h-4 w-4" aria-hidden />
+              <SlidersHorizontal className="h-4 w-4" aria-hidden />
             </button>
             {day.tags.map((g) => (
               <Link key={g.id} to="/calendar" className="flex h-10 items-center rounded-full bg-white px-4 text-sm font-semibold text-[#4A22C4] transition active:scale-95">
@@ -227,7 +255,7 @@ export function TodayPage() {
           )}
         </div>
       ) : (
-        <Route stops={day.stops} nextIndex={nextIndex} burst={burst} titleOf={titleOf} activeKey={running ? active!.stop.key : null} onComplete={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void complete(s))} onStart={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void begin(s))} tomorrow={tomorrow ? titleOf(tomorrow) : ''} />
+        <Route stops={day.stops} nextIndex={nextIndex} burst={burst} titleOf={titleOf} onMore={setPicked} activeKey={running ? active!.stop.key : null} onComplete={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void complete(s))} onStart={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void begin(s))} tomorrow={tomorrow ? titleOf(tomorrow) : ''} />
       )}
 
       <DrawButton onClick={() => setDrawing(true)} />
@@ -283,6 +311,17 @@ export function TodayPage() {
         </div>
       </Dialog>
 
+      {picked && (
+        <StopSheet
+          stop={picked}
+          title={titleOf(picked)}
+          onClose={() => setPicked(null)}
+          onSkip={() => change(t('stop.skipped', { title: titleOf(picked) }), async () => (await dropActive(picked), skipStop(picked, today)))}
+          onEdit={() => edit(picked)}
+          onRemove={() => change(t('stop.removed', { title: picked.title, name: t(`modules.${HOME_OF(picked)}`) }), async () => (await dropActive(picked), removeStop(picked)))}
+          onUncheck={() => change(t('stop.unchecked', { title: picked.title }), () => uncheckStop(picked, today))}
+        />
+      )}
       {journey && running && (
         <FocusJourney
           stop={{ ...active!.stop, title: titleOf(active!.stop) }}
@@ -326,9 +365,13 @@ const NEXT_ROW = 156;
 const END_ROW = 96;
 
 /** A rota desenhada: o caminho aceso avança até a próxima parada. */
-function Route({ stops, nextIndex, burst, titleOf, activeKey, onComplete, onStart, tomorrow }: { stops: Stop[]; nextIndex: number; burst: string | null; titleOf: (s: Stop) => string; activeKey: string | null; onComplete: (s: Stop) => void; onStart: (s: Stop) => void; tomorrow: string }) {
+function Route({ stops, nextIndex, burst, titleOf, activeKey, onComplete, onStart, onMore, tomorrow }: { onMore: (s: Stop) => void; stops: Stop[]; nextIndex: number; burst: string | null; titleOf: (s: Stop) => string; activeKey: string | null; onComplete: (s: Stop) => void; onStart: (s: Stop) => void; tomorrow: string }) {
   const { t } = useSettings();
   const arrived = nextIndex < 0;
+  const hold = useHold((key) => {
+    const s = stops.find((x) => x.key === key);
+    if (s) onMore(s);
+  });
   const { d, height, lit, points } = useMemo(() => {
     let y = 0;
     const pts = stops.map((_, i) => {
@@ -374,9 +417,9 @@ function Route({ stops, nextIndex, burst, titleOf, activeKey, onComplete, onStar
           const p = points[i]!;
           const top = p.y - points.slice(0, i).reduce((n, _, k) => n + (k === nextIndex ? NEXT_ROW : ROW), 0);
           const title = titleOf(s);
-          const meta = [s.done ? t('today.doneLabel') : s.at !== null ? `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.from && !s.from.startsWith('chapter:') ? s.from : '', !s.done ? t('today.minutes', { count: s.minutes }) : ''].filter(Boolean).join(' · ');
+          const meta = [s.done ? t('today.doneLabel') : s.at !== null ? `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', !s.done ? t('today.minutes', { count: s.minutes }) : ''].filter(Boolean).join(' · ');
           return (
-            <li key={s.key} className="relative animate-fade-up pl-[104px]" style={{ height: isNext ? NEXT_ROW : ROW, animationDelay: `${Math.min(i, 7) * 55}ms` }}>
+            <li key={s.key} {...hold(s.key)} className="relative animate-fade-up pl-[104px] pr-12 [-webkit-touch-callout:none] [touch-action:pan-y] select-none" style={{ height: isNext ? NEXT_ROW : ROW, animationDelay: `${Math.min(i, 7) * 55}ms` }}>
               <button
                 type="button"
                 disabled={s.done}
@@ -405,6 +448,9 @@ function Route({ stops, nextIndex, burst, titleOf, activeKey, onComplete, onStar
                   </button>
                 )}
               </div>
+              <button type="button" onClick={() => onMore(s)} aria-label={t('stop.more', { title })} className="absolute right-0 flex h-11 w-11 items-center justify-center rounded-full text-muted transition hover:bg-surface-2 active:scale-90" style={{ top: isNext ? 18 : ROW / 2 - 22 }}>
+                <MoreHorizontal className="h-5 w-5" aria-hidden />
+              </button>
             </li>
           );
         })}

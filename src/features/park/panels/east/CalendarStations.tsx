@@ -172,32 +172,32 @@ function QuickEvent({ cal, date, onDate }: { cal: CalendarData; date: DateKey; o
           {t('calendar.editor.date')}
           <Input type="date" required value={date} onChange={(e) => e.target.value && onDate(e.target.value)} />
         </label>
-        <label className="flex flex-col gap-1 text-xs text-muted">
+        <div className="flex flex-col gap-1 text-xs text-muted">
           {t('calendar.editor.category')}
-          <Select value={categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
+          <Select aria-label={t('calendar.editor.category')} value={categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {categoryName(c)}
               </option>
             ))}
           </Select>
-        </label>
+        </div>
         {!draft.allDay && (
           <>
             <label className="flex flex-col gap-1 text-xs text-muted">
               {t('calendar.editor.startTime')}
               <Input type="time" required value={draft.time} onChange={(e) => e.target.value && set({ time: e.target.value })} />
             </label>
-            <label className="flex flex-col gap-1 text-xs text-muted">
+            <div className="flex flex-col gap-1 text-xs text-muted">
               {t('park.native.east.calendar.duration')}
-              <Select value={draft.duration} onChange={(e) => set({ duration: Number(e.target.value) })}>
+              <Select aria-label={t('park.native.east.calendar.duration')} value={draft.duration} onChange={(e) => set({ duration: Number(e.target.value) })}>
                 {DURATIONS.map((m) => (
                   <option key={m} value={m}>
                     {m < 60 ? `${m} min` : `${m / 60} h`}
                   </option>
                 ))}
               </Select>
-            </label>
+            </div>
           </>
         )}
       </div>

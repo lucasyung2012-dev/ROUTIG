@@ -920,16 +920,16 @@ export default function ParkPage() {
               }}
             />
           ))}
-          <label className="flex items-center justify-between gap-3 text-sm text-fg">
+          <div className="flex items-center justify-between gap-3 text-sm text-fg">
             <span>{t('park.season')}</span>
-            <Select value={seasonMode} onChange={(e) => setSeasonMode(e.target.value as Season | 'auto')} className="h-9 w-40">
+            <Select aria-label={t('park.season')} value={seasonMode} onChange={(e) => setSeasonMode(e.target.value as Season | 'auto')} className="h-9 w-40">
               {(['auto', 'spring', 'summer', 'autumn', 'winter'] as const).map((v) => (
                 <option key={v} value={v}>
                   {t(`park.seasons.${v}`)}
                 </option>
               ))}
             </Select>
-          </label>
+          </div>
           <h3 className="pt-1 text-xs font-semibold uppercase tracking-wide text-muted">{t('park.audio')}</h3>
           <Switch
             label={t('park.sound')}

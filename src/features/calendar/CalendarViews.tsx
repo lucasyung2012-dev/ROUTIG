@@ -259,7 +259,7 @@ export function YearView({ year, items, handlers }: { year: number; items: Calen
         const days = monthGrid(anchor, settings.weekStartsOn);
         return (
           <section key={m} className="rounded-2xl bg-surface p-3 ring-1 ring-line/70">
-            <h3 className="mb-2 px-1 text-sm font-semibold capitalize text-fg">{formatDateKey(anchor, settings.locale, { month: 'long' })}</h3>
+            <h3 className="mb-2 px-1 text-sm font-semibold inline-block first-letter:uppercase text-fg">{formatDateKey(anchor, settings.locale, { month: 'long' })}</h3>
             <div className="grid grid-cols-7 gap-0.5">
               {days.slice(0, 7).map((d) => (
                 <span key={d} className="text-center text-[0.6rem] font-semibold uppercase text-subtle">
@@ -311,7 +311,7 @@ export function AgendaView({ from, items, handlers }: { from: DateKey; items: Ca
           <li key={d} className="grid grid-cols-1 gap-3 sm:grid-cols-[8rem_1fr]">
             <button type="button" onClick={() => handlers.onPickDay(d)} className="flex items-baseline gap-2 text-left sm:flex-col sm:gap-0">
               <span className={cn('text-2xl font-semibold tabular tracking-tight', d === today ? 'text-accent' : 'text-fg')}>{Number(d.slice(8))}</span>
-              <span className="text-xs font-medium capitalize text-muted">{formatDateKey(d, settings.locale, { weekday: 'long', month: 'short' })}</span>
+              <span className="text-xs font-medium inline-block first-letter:uppercase text-muted">{formatDateKey(d, settings.locale, { weekday: 'long', month: 'short' })}</span>
             </button>
             <ul className="flex flex-col gap-1.5">
               {list.map((i) => {

@@ -13,7 +13,7 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Field } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { LoadingState } from '@/ui/States';
-import { TabsMore } from '@/ui/TabsMore';
+import { TabGrid } from '@/ui/TabGrid';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { AssessmentRow, currentPeriodId } from './AcademyPage';
@@ -124,7 +124,7 @@ function SubjectDetail({ subject, data }: { subject: Subject; data: AcademyData 
         </div>
       </div>
 
-      <TabsMore label={subject.name} moreLabel={t('common.more')} tabs={TABS} main={['overview', 'assessments', 'contents']} value={tab} onChange={setTab} name={(id) => t(`academy.subject.tabs.${id}`)} />
+      <TabGrid label={subject.name} tabs={TABS} value={tab} onChange={setTab} name={(id) => t(`academy.subject.tabs.${id}`)} />
 
       {tab === 'overview' && (
         <div className="flex flex-col gap-4">

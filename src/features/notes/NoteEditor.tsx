@@ -138,8 +138,6 @@ export function NoteEditor({ note, data, onDeleted }: { note: Note; data: NotesD
         className="text-2xl font-semibold tracking-tight text-fg placeholder:text-subtle sm:text-3xl"
       />
 
-      <MetaRow draft={draft} data={data} onChange={change} />
-
       <div className="min-h-[16rem] rounded-2xl bg-surface p-3 ring-1 ring-line/60 sm:p-5">
         {draft.mode === 'quick' ? (
           <div className="flex flex-col gap-4">
@@ -174,6 +172,8 @@ export function NoteEditor({ note, data, onDeleted }: { note: Note; data: NotesD
           <BlockEditor blocks={draft.blocks} onChange={(blocks: Block[]) => change({ blocks })} />
         )}
       </div>
+
+      <MetaRow draft={draft} data={data} onChange={change} />
 
       <p className="text-xs text-subtle">{t('notes.updatedAt', { date: new Intl.DateTimeFormat(settings.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(note.updatedAt)) })}</p>
 
@@ -228,19 +228,9 @@ function MetaRow({ draft, data, onChange }: { draft: NoteInput; data: NotesData;
   };
 
   return (
-    <details className="group rounded-2xl bg-surface-2/50 ring-1 ring-line/60 open:bg-surface-2/70">
-      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-4 py-3 text-sm text-muted">
-        <span className="font-medium text-fg">{data.notebooks.find((n) => n.id === draft.notebookId)?.name ?? t('notes.noNotebook')}</span>
-        {draft.category && <span>· {draft.category}</span>}
-        {draft.tags.map((tag) => (
-          <span key={tag} className="rounded-md bg-surface-3 px-1.5 py-0.5 text-xs">
-            #{tag}
-          </span>
-        ))}
-        {draft.links.length > 0 && <span>· {t('notes.links')}: {draft.links.length}</span>}
-        <span className="ml-auto text-xs text-accent group-open:hidden">▾</span>
-      </summary>
-      <div className="grid grid-cols-1 gap-4 border-t border-line/60 p-4 sm:grid-cols-2">
+    <section className="rounded-3xl bg-surface-2/50 ring-1 ring-line/60">
+      <h2 className="px-4 pt-4 text-base font-bold text-fg">{t('notes.organize')}</h2>
+      <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2">
         <Field label={t('notes.notebook')}>
           {(id) => (
             <Select id={id} value={draft.notebookId ?? ''} onChange={(e) => onChange({ notebookId: e.target.value || null })}>
@@ -375,7 +365,7 @@ function MetaRow({ draft, data, onChange }: { draft: NoteInput; data: NotesData;
           <p className="text-xs text-subtle">{t('notes.linksLater')}</p>
         </div>
       </div>
-    </details>
+    </section>
   );
 }
 

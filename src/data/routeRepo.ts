@@ -12,10 +12,11 @@ import { lightest, seasonLoad, SEASON_LOAD, type SeasonKind } from '@/domain/sea
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { isExamTitle, studyFor, uniqueExams, type Exam } from '@/domain/study';
 import type { QuickItem } from '@/domain/quickParse';
-import { createEvent, softDeleteEvent } from './eventsRepo';
-import { createGoal, softDeleteGoal, toggleMilestone } from './goalsRepo';
-import { setHabitLog, softDeleteHabitLog } from './habitsRepo';
-import { createTask, loadTasksConfig, softDeleteTask, toggleDone } from './tasksRepo';
+import { restoreAssessment, softDeleteAssessment } from './academyRepo';
+import { createEvent, restoreEvent, softDeleteEvent } from './eventsRepo';
+import { createGoal, restoreGoal, softDeleteGoal, toggleMilestone } from './goalsRepo';
+import { restoreHabit, setHabitLog, softDeleteHabit, softDeleteHabitLog } from './habitsRepo';
+import { createTask, loadTasksConfig, restoreTask, softDeleteTask, toggleDone } from './tasksRepo';
 
 async function log(entry: Omit<ChangeEntry, 'at' | 'seq'>): Promise<void> {
   await getDb().changelog.add({ at: nowIso(), ...entry });
@@ -130,7 +131,10 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   const weekCount = new Map<string, number>();
   for (const l of logs) if (l.kind === 'done' && l.source === 'goal' && l.refId) weekCount.set(l.refId, (weekCount.get(l.refId) ?? 0) + 1);
   const routed = goals.filter((g) => g.status === 'active' || g.status === 'planned');
-  return { date, mode, chosen: !!dayRow?.mode && !dayRow.deletedAt, stops: buildDay({ date, mode, goals: routed, weekCount, fixed, logs }), tags, hasGoals: goals.length > 0 };
+  // "Hoje não": sai deste dia, sem apagar de onde veio e sem outra entrar no lugar.
+  const skipped = new Set(logs.filter((l) => l.kind === 'skip' && l.date === date).map((l) => `${l.source}:${l.refId}`));
+  const stops = buildDay({ date, mode, goals: routed, weekCount, fixed, logs }).filter((s) => s.done || !skipped.has(`${s.source}:${s.refId}`));
+  return { date, mode, chosen: !!dayRow?.mode && !dayRow.deletedAt, stops, tags, hasGoals: goals.length > 0 };
 }
 
 /** Troca o tipo do dia (null volta ao automático). */
@@ -211,6 +215,65 @@ export async function completeStop(stop: Stop, date: DateKey, minutes = stop.min
       await log({ entityType: 'route', entityId: row.id, action: 'delete' });
     });
   };
+}
+
+/* ---------- Tirar da rota ---------- */
+
+/** Tira uma parada só deste dia. Devolve como desfazer. */
+export async function skipStop(stop: Stop, date: DateKey): Promise<() => Promise<unknown>> {
+  const db = getDb();
+  const at = nowIso();
+  const row: RouteLog = { id: newId('rlog'), kind: 'skip', date, title: stop.title, icon: stop.icon, minutes: 0, source: stop.source, refId: stop.refId, mode: null, createdAt: at, updatedAt: at, deletedAt: null, rev: 1 };
+  await db.transaction('rw', db.routeLogs, db.changelog, async () => {
+    await db.routeLogs.add(row);
+    await log({ entityType: 'route', entityId: row.id, action: 'update', note: 'skip' });
+  });
+  return () => dropLog(row.id);
+}
+
+async function dropLog(id: string): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', db.routeLogs, db.changelog, async () => {
+    const row = await db.routeLogs.get(id);
+    if (!row) return;
+    touch(row);
+    row.deletedAt = nowIso();
+    await db.routeLogs.put(row);
+    await log({ entityType: 'route', entityId: id, action: 'delete' });
+  });
+}
+
+/** Apaga de onde a parada veio (vai para a Lixeira do módulo). Na prova dividida, apaga a prova. */
+export async function removeStop(stop: Stop): Promise<() => Promise<unknown>> {
+  const [kind, id] = stop.source === 'study' ? (stop.refId.split(':') as [string, string]) : [stop.source, stop.source === 'event' ? stop.refId.split(':')[0]! : stop.refId];
+  if (kind === 'goal') return await softDeleteGoal(id), () => restoreGoal(id);
+  if (kind === 'habit') return await softDeleteHabit(id), () => restoreHabit(id);
+  if (kind === 'event') return await softDeleteEvent(id), () => restoreEvent(id);
+  if (kind === 'assess') return await softDeleteAssessment(id), () => restoreAssessment(id);
+  return await softDeleteTask(id), () => restoreTask(id);
+}
+
+/** Desmarca uma parada concluída por engano e volta atrás no módulo dela. */
+export async function uncheckStop(stop: Stop, date: DateKey): Promise<void> {
+  const db = getDb();
+  if (stop.source === 'task') {
+    const t = await db.tasks.get(stop.refId);
+    if (t && isClosedKind(statusKind(await loadTasksConfig(), t.statusId))) await toggleDone(t.id);
+  } else if (stop.source === 'habit') {
+    const l = await db.habitLogs.where('date').equals(date).filter((x) => x.habitId === stop.refId && !x.deletedAt).first();
+    if (l) await softDeleteHabitLog(l.id);
+  } else if (stop.source === 'goal') {
+    const g = await db.goals.get(stop.refId);
+    const r = g && routeOf(g);
+    if (g && r?.kind === 'book') {
+      const n = Number(/(\d+)\D*$/.exec(stop.title)?.[1]);
+      const i = r.books.findIndex((b) => b.read === n && stop.title.startsWith(b.title));
+      if (i >= 0) await setGoalRoute(g.id, { ...r, books: r.books.map((b, k) => (k === i ? { ...b, read: b.read - 1 } : b)) });
+    }
+    const step = r?.kind === 'steps' ? g!.milestones.find((m) => m.done && m.title === stop.title) : undefined;
+    if (g && step) await toggleMilestone(g.id, step.id);
+  }
+  await dropLog(stop.key);
 }
 
 /* ---------- Adicionar por frase ---------- */

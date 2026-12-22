@@ -250,9 +250,9 @@ function Journal() {
       >
         <Input aria-label={t('finance.journal.fields.decision')} placeholder={t('finance.journal.placeholders.decision')} value={draft.decision} maxLength={500} onChange={(e) => setDraft((d) => ({ ...d, decision: e.target.value }))} />
         <div className="grid grid-cols-2 gap-2">
-          <label className="flex flex-col gap-1 text-xs text-muted">
+          <div className="flex flex-col gap-1 text-xs text-muted">
             {t('finance.journal.fields.asset')}
-            <Select value={draft.assetId} onChange={(e) => setDraft((d) => ({ ...d, assetId: e.target.value }))}>
+            <Select aria-label={t('finance.journal.fields.asset')} value={draft.assetId} onChange={(e) => setDraft((d) => ({ ...d, assetId: e.target.value }))}>
               <option value="">—</option>
               {data.assets.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -260,7 +260,7 @@ function Journal() {
                 </option>
               ))}
             </Select>
-          </label>
+          </div>
           <label className="flex flex-col gap-1 text-xs text-muted">
             {t('finance.journal.fields.reviewOn')}
             <Input type="date" min={today} value={draft.reviewOn} onChange={(e) => setDraft((d) => ({ ...d, reviewOn: e.target.value }))} />

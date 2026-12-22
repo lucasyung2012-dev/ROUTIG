@@ -241,7 +241,7 @@ function CalendarTab({ habit, data, onPick }: { habit: Habit; data: HabitsData; 
       </div>
       <div className="grid grid-cols-7 gap-1.5">
         {Array.from({ length: 7 }, (_, i) => (
-          <span key={i} className="text-center text-xs capitalize text-subtle">
+          <span key={i} className="text-center text-xs inline-block first-letter:uppercase text-subtle">
             {names[(i + settings.weekStartsOn) % 7]}
           </span>
         ))}

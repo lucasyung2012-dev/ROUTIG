@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AlertTriangle, Bell, ListTodo, Trash2 } from 'lucide-react';
+import { AlertTriangle, Bell, CalendarDays, ListTodo, MapPin, NotebookPen, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import {
   createEvent,
@@ -21,12 +21,14 @@ import { useTaskEditor } from '@/features/tasks/TaskEditor';
 import { Button } from '@/ui/Button';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Dialog } from '@/ui/Dialog';
+import { DayPick } from '@/ui/DayPick';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
+import { SquareTabs } from '@/ui/SquareTabs';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { RecurrenceFields } from './RecurrenceFields';
-import { toneLook, useCalendarData, useCategoryName } from './useCalendarData';
+import { useCalendarData, useCategoryName } from './useCalendarData';
 
 /* ---------- Contexto ---------- */
 
@@ -225,6 +227,7 @@ function EventEditorForm({ target, onClose, cal }: { target: EditorTarget; onClo
     <>
       <Dialog
         open
+        module="calendar"
         size="lg"
         onClose={tryClose}
         closeLabel={t('common.close')}
@@ -262,7 +265,7 @@ function EventEditorForm({ target, onClose, cal }: { target: EditorTarget; onClo
               maxLength={300}
               placeholder={t('calendar.editor.titlePlaceholder')}
               onChange={(e) => change({ title: e.target.value })}
-              className="w-full rounded-xl bg-transparent px-1 py-1.5 text-xl font-semibold tracking-tight text-fg placeholder:text-subtle focus:bg-surface-2 focus:outline-none"
+              className="h-[3.75rem] w-full rounded-2xl bg-surface-2 px-4 text-[1.375rem] font-bold ring-1 ring-inset ring-line focus:ring-2 focus:ring-accent/60 tracking-tight text-fg placeholder:text-subtle focus:bg-surface-2 focus:outline-none"
             />
           </div>
 
@@ -272,10 +275,22 @@ function EventEditorForm({ target, onClose, cal }: { target: EditorTarget; onClo
             </p>
           )}
 
-          <Switch label={t('calendar.editor.allDay')} hint={t('calendar.editor.allDayHint')} checked={draft.allDay} onChange={(allDay) => change({ allDay, startTime: allDay ? null : draft.startTime ?? '09:00' })} />
-          {!draft.allDay && <Switch label={t('calendar.editor.approx')} hint={t('calendar.editor.approxHint')} checked={!!draft.approx} onChange={(approx) => change({ approx })} />}
+          {conflicts.length > 0 && (
+            <div role="status" className="flex items-start gap-2.5 rounded-xl bg-warning/10 px-3 py-2.5 text-sm text-fg ring-1 ring-warning/30">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
+              <div>
+                <div className="font-medium">{t('calendar.conflictWith', { titles: conflicts.join(', ') })}</div>
+                <div className="text-xs text-muted">{t('calendar.conflictHint')}</div>
+              </div>
+            </div>
+          )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <SquareTabs
+            label={t('forms.parts')}
+            tabs={[
+              { id: 'when', label: t('forms.when'), icon: CalendarDays, body: (<>
+          <DayPick required value={draft.start} onChange={(d) => d && change({ start: d })} />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 [&>:first-child]:col-span-2 sm:[&>:first-child]:col-span-1">
             <Field label={t('calendar.editor.date')}>
               {(id) => <Input id={id} type="date" value={draft.start} onChange={(e) => e.target.value && change({ start: e.target.value })} />}
             </Field>
@@ -307,16 +322,11 @@ function EventEditorForm({ target, onClose, cal }: { target: EditorTarget; onClo
             )}
           </div>
 
-          {conflicts.length > 0 && (
-            <div role="status" className="flex items-start gap-2.5 rounded-xl bg-warning/10 px-3 py-2.5 text-sm text-fg ring-1 ring-warning/30">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
-              <div>
-                <div className="font-medium">{t('calendar.conflictWith', { titles: conflicts.join(', ') })}</div>
-                <div className="text-xs text-muted">{t('calendar.conflictHint')}</div>
-              </div>
-            </div>
-          )}
+          <Switch label={t('calendar.editor.allDay')} hint={t('calendar.editor.allDayHint')} checked={draft.allDay} onChange={(allDay) => change({ allDay, startTime: allDay ? null : draft.startTime ?? '09:00' })} />
+          {!draft.allDay && <Switch label={t('calendar.editor.approx')} hint={t('calendar.editor.approxHint')} checked={!!draft.approx} onChange={(approx) => change({ approx })} />}
 
+              </>) },
+              { id: 'where', label: t('forms.kind'), icon: MapPin, filled: !!draft.location, body: (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label={t('calendar.editor.category')}>
               {(id) => (
@@ -333,26 +343,8 @@ function EventEditorForm({ target, onClose, cal }: { target: EditorTarget; onClo
               {(id) => <Input id={id} value={draft.location} maxLength={300} placeholder={t('calendar.editor.locationPlaceholder')} onChange={(e) => change({ location: e.target.value })} />}
             </Field>
           </div>
-
-          <div className="flex flex-wrap gap-1.5" aria-hidden>
-            {cal.config.categories.map((c) => (
-              <span key={c.id} className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[0.7rem] text-muted', c.id === draft.categoryId && 'bg-surface-2 text-fg')}>
-                <span className={cn('h-2 w-2 rounded-full', toneLook(c.tone, c.color).dot.className)} style={toneLook(c.tone, c.color).dot.style} />
-                {categoryName(c)}
-              </span>
-            ))}
-          </div>
-
-          <Field label={t('calendar.editor.description')}>
-            {(id) => <Textarea id={id} rows={3} value={draft.description} onChange={(e) => change({ description: e.target.value })} />}
-          </Field>
-
-          <section className="flex flex-col gap-2">
-            <h3 className="text-sm font-semibold text-fg">{t('tasks.editor.recurrence')}</h3>
-            {recurring && seriesDate && <p className="text-xs text-subtle">{t('calendar.editor.occurrenceOf', { date: formatDateKey(seriesDate, settings.locale) })}</p>}
-            <RecurrenceFields value={draft.recurrence} start={draft.start} onChange={(recurrence) => change({ recurrence })} />
-          </section>
-
+              ) },
+              { id: 'alerts', label: t('forms.alerts'), icon: Bell, filled: draft.reminders.length > 0 || !!draft.recurrence, body: (<>
           <section className="flex flex-col gap-2">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-fg">
               <Bell className="h-4 w-4 text-muted" aria-hidden />
@@ -376,6 +368,18 @@ function EventEditorForm({ target, onClose, cal }: { target: EditorTarget; onClo
             </div>
             <p className="text-xs text-subtle">{t('calendar.editor.remindersLater')}</p>
           </section>
+
+          <section className="flex flex-col gap-2">
+            <h3 className="text-sm font-semibold text-fg">{t('tasks.editor.recurrence')}</h3>
+            {recurring && seriesDate && <p className="text-xs text-subtle">{t('calendar.editor.occurrenceOf', { date: formatDateKey(seriesDate, settings.locale) })}</p>}
+            <RecurrenceFields value={draft.recurrence} start={draft.start} onChange={(recurrence) => change({ recurrence })} />
+          </section>
+
+              </>) },
+              { id: 'more', label: t('forms.more'), icon: NotebookPen, filled: !!(draft.description || draft.notes || draft.moduleRef), body: (<>
+          <Field label={t('calendar.editor.description')}>
+            {(id) => <Textarea id={id} rows={3} value={draft.description} onChange={(e) => change({ description: e.target.value })} />}
+          </Field>
 
           <section className="flex flex-col gap-2">
             <h3 className="text-sm font-semibold text-fg">{t('calendar.editor.link')}</h3>
@@ -415,6 +419,9 @@ function EventEditorForm({ target, onClose, cal }: { target: EditorTarget; onClo
           </Field>
 
           {event && <EventHistory eventId={event.id} rev={event.rev} />}
+              </>) },
+            ]}
+          />
         </div>
       </Dialog>
 

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
-import { Plus, Trash2 } from 'lucide-react';
+import { BookOpen, CalendarDays, GraduationCap, Palette, Plus, Star, Trash2, UserRound } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import {
   AcademyRuleError,
@@ -42,7 +42,9 @@ import { Button } from '@/ui/Button';
 import { ColorPicker, PALETTE } from '@/ui/ColorPicker';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Dialog } from '@/ui/Dialog';
+import { DayPick } from '@/ui/DayPick';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
+import { SquareTabs } from '@/ui/SquareTabs';
 import { IconButton } from '@/ui/IconButton';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
@@ -92,6 +94,7 @@ export function YearDialog({ year, onClose }: { year: AcademicYear | null; onClo
       closeLabel={t('common.cancel')}
       title={year ? t('academy.year.edit') : t('academy.year.new')}
       size="lg"
+      module="academy"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -204,6 +207,7 @@ export function SubjectDialog({ data, subject, onClose, onCreated }: { data: Aca
       closeLabel={t('common.cancel')}
       title={subject ? t('academy.subject.edit') : t('academy.subject.new')}
       size="lg"
+      module="academy"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -215,11 +219,17 @@ export function SubjectDialog({ data, subject, onClose, onCreated }: { data: Aca
         </>
       }
     >
-      <div className="flex flex-col gap-4">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="flex flex-col gap-5">
+        <div className="title-field">
           <Field label={t('academy.subject.name')} error={error ?? undefined}>
             {(id) => <Input id={id} autoFocus={!subject} value={name} maxLength={80} placeholder={t('academy.subject.namePlaceholder')} onChange={(e) => (setName(e.target.value), setError(null))} />}
           </Field>
+        </div>
+        <SquareTabs
+          label={t('forms.parts')}
+          tabs={[
+            { id: 'look', label: t('forms.look'), icon: Palette, body: (<>
+        <ColorPicker value={color} onChange={setColor} label={t('projects.fields.color')} showLabel />
           <Field label={t('academy.subject.kind')} hint={t('academy.subject.kindHint')}>
             {(id, d) => (
               <Select id={id} aria-describedby={d} value={kind} onChange={(e) => setKind(e.target.value as SubjectKind)}>
@@ -231,6 +241,8 @@ export function SubjectDialog({ data, subject, onClose, onCreated }: { data: Aca
               </Select>
             )}
           </Field>
+            </>) },
+            { id: 'teacher', label: t('forms.teacher'), icon: UserRound, filled: !!teacherId, body: (<>
           <Field label={t('academy.subject.teacher')}>
             {(id) => (
               <Select id={id} value={teacherId ?? ''} onChange={(e) => setTeacherId(e.target.value || null)}>
@@ -243,15 +255,18 @@ export function SubjectDialog({ data, subject, onClose, onCreated }: { data: Aca
               </Select>
             )}
           </Field>
-        </div>
         <Field label={kind === 'subject' ? t('academy.subject.notes') : t('academy.subject.pathNotes')} hint={kind === 'subject' ? undefined : t('academy.subject.pathNotesHint')} optionalLabel={t('common.optional')}>
           {(id, d) => <Textarea id={id} aria-describedby={d} rows={kind === 'subject' ? 2 : 4} value={notes} maxLength={4000} onChange={(e) => setNotes(e.target.value)} />}
         </Field>
-        <ColorPicker value={color} onChange={setColor} label={t('projects.fields.color')} showLabel />
+            </>) },
+            { id: 'grade', label: t('forms.grade'), icon: Star, filled: ownModel, body: (
         <div className="flex flex-col gap-3 rounded-2xl bg-surface-2/50 p-3">
           <Switch label={t('academy.subject.ownModel')} hint={t('academy.subject.ownModelHint')} checked={ownModel} onChange={setOwnModel} />
           {ownModel && <ModelEditor value={model} onChange={setModel} />}
         </div>
+            ) },
+          ]}
+        />
       </div>
     </Dialog>
   );
@@ -345,6 +360,7 @@ export function AssessmentDialog({ data, assessment, subjectId, periodId, onClos
       closeLabel={t('common.cancel')}
       title={assessment ? t('academy.assessment.edit') : t('academy.assessment.new')}
       size="lg"
+      module="academy"
       footer={
         <>
           {assessment && (
@@ -366,11 +382,16 @@ export function AssessmentDialog({ data, assessment, subjectId, periodId, onClos
         </>
       }
     >
-      <div className="flex flex-col gap-4">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="flex flex-col gap-5">
+        <div className="title-field">
           <Field label={t('academy.assessment.name')} error={error ?? undefined}>
             {(id) => <Input id={id} autoFocus={!assessment} value={input.name} maxLength={120} placeholder={t('academy.assessment.namePlaceholder')} onChange={(e) => set({ name: e.target.value })} />}
           </Field>
+        </div>
+        <SquareTabs
+          label={t('forms.parts')}
+          tabs={[
+            { id: 'what', label: t('forms.what'), icon: GraduationCap, body: (<>
           <Field label={t('academy.assessment.subject')}>
             {(id) => (
               <Select id={id} value={input.subjectId} onChange={(e) => set({ subjectId: e.target.value, componentId: null })}>
@@ -393,32 +414,9 @@ export function AssessmentDialog({ data, assessment, subjectId, periodId, onClos
               </Select>
             )}
           </Field>
-          <Field label={t('academy.assessment.period')}>
-            {(id) => (
-              <Select id={id} value={input.periodId ?? ''} onChange={(e) => set({ periodId: e.target.value || null })}>
-                <option value="">{t('academy.assessment.noPeriod')}</option>
-                {data.year?.periods.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          {model?.method === 'sum' && (
-            <Field label={t('academy.assessment.component')} hint={t('academy.assessment.componentHint')}>
-              {(id, d) => (
-                <Select id={id} aria-describedby={d} value={input.componentId ?? ''} onChange={(e) => set({ componentId: e.target.value || null })}>
-                  <option value="">{t('academy.assessment.noComponent')}</option>
-                  {model.components.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.code} {c.name ? `· ${c.name}` : ''} ({c.max})
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-          )}
+            </>) },
+            { id: 'when', label: t('forms.when'), icon: CalendarDays, filled: !!input.date, body: (<>
+          <DayPick value={input.date} onChange={(date) => set({ date, periodId: (data.year ? periodForDate(data.year.periods, date) : null) ?? input.periodId })} />
           <div className="grid grid-cols-2 gap-3">
             <Field label={t('academy.assessment.date')}>
               {(id) => (
@@ -437,7 +435,20 @@ export function AssessmentDialog({ data, assessment, subjectId, periodId, onClos
             </Field>
             <Field label={t('academy.assessment.time')}>{(id) => <Input id={id} type="time" value={input.time ?? ''} onChange={(e) => set({ time: e.target.value || null })} />}</Field>
           </div>
-        </div>
+          <Field label={t('academy.assessment.period')}>
+            {(id) => (
+              <Select id={id} value={input.periodId ?? ''} onChange={(e) => set({ periodId: e.target.value || null })}>
+                <option value="">{t('academy.assessment.noPeriod')}</option>
+                {data.year?.periods.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+            </>) },
+            { id: 'grade', label: t('forms.grade'), icon: Star, filled: input.score !== null, body: (<>
         <div className="grid grid-cols-3 gap-3">
           <Field label={t('academy.assessment.score')} error={scoreBad ? t('academy.assessment.scoreAboveMax') : undefined}>
             {(id) => <DecimalInput id={id} value={input.score} placeholder="—" onChange={(score) => set({ score })} />}
@@ -445,6 +456,22 @@ export function AssessmentDialog({ data, assessment, subjectId, periodId, onClos
           <Field label={t('academy.assessment.maxScore')}>{(id) => <DecimalInput id={id} value={input.maxScore} allowEmpty={false} onChange={(v) => v !== null && v > 0 && set({ maxScore: v })} />}</Field>
           <Field label={t('academy.assessment.weight')}>{(id) => <DecimalInput id={id} value={input.weight} allowEmpty={false} onChange={(v) => v !== null && set({ weight: v })} />}</Field>
         </div>
+          {model?.method === 'sum' && (
+            <Field label={t('academy.assessment.component')} hint={t('academy.assessment.componentHint')}>
+              {(id, d) => (
+                <Select id={id} aria-describedby={d} value={input.componentId ?? ''} onChange={(e) => set({ componentId: e.target.value || null })}>
+                  <option value="">{t('academy.assessment.noComponent')}</option>
+                  {model.components.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.code} {c.name ? `· ${c.name}` : ''} ({c.max})
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+            </>) },
+            { id: 'more', label: t('forms.study'), icon: BookOpen, filled: !!(input.topics || input.notes || input.noteIds.length), body: (<>
         <Field label={t('academy.assessment.topics')} optionalLabel={t('common.optional')}>
           {(id) => <Textarea id={id} value={input.topics} maxLength={4000} placeholder={t('academy.assessment.topicsPlaceholder')} onChange={(e) => set({ topics: e.target.value })} />}
         </Field>
@@ -454,6 +481,9 @@ export function AssessmentDialog({ data, assessment, subjectId, periodId, onClos
         <Field label={t('academy.assessment.materials')} hint={t('academy.assessment.materialsHint')}>
           {(id) => <NoteLinker id={id} ids={input.noteIds} onChange={(noteIds) => set({ noteIds })} />}
         </Field>
+            </>) },
+          ]}
+        />
       </div>
     </Dialog>
   );

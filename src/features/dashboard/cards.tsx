@@ -121,7 +121,7 @@ export function EventsCard() {
                 className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition hover:bg-surface-2/70"
               >
                 <span className={cn('h-9 w-1 shrink-0 rounded-full', toneLook(i.tone, i.color).bar.className)} style={toneLook(i.tone, i.color).bar.style} aria-hidden />
-                <span className="w-16 shrink-0 text-xs font-medium capitalize text-muted">{i.date === today ? t('tasks.due.today') : formatDateKey(i.date, settings.locale, { weekday: 'short', day: 'numeric' })}</span>
+                <span className="w-16 shrink-0 text-xs font-medium inline-block first-letter:uppercase text-muted">{i.date === today ? t('tasks.due.today') : formatDateKey(i.date, settings.locale, { weekday: 'short', day: 'numeric' })}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[0.9375rem] font-medium text-fg">{i.title}</span>
                   <span className="block text-xs tabular text-muted">{i.allDay ? t('calendar.allDay') : fromMinutes(i.start!)}</span>
@@ -528,7 +528,7 @@ export function AcademyCard() {
                   <li key={a.id}>
                     <Link to={`/academy/subjects/${a.subjectId}`} className="flex items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-surface-2/70">
                       <span className="h-9 w-1 shrink-0 rounded-full ring-1 ring-line/60" style={{ background: s?.color }} aria-hidden />
-                      <span className="w-16 shrink-0 text-xs font-medium capitalize text-muted">{a.date === today ? t('tasks.due.today') : formatDateKey(a.date!, settings.locale, { weekday: 'short', day: 'numeric' })}</span>
+                      <span className="w-16 shrink-0 text-xs font-medium inline-block first-letter:uppercase text-muted">{a.date === today ? t('tasks.due.today') : formatDateKey(a.date!, settings.locale, { weekday: 'short', day: 'numeric' })}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-fg">{a.name}</span>
                         <span className="block truncate text-xs text-muted">{s?.name}</span>

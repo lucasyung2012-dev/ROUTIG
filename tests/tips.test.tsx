@@ -21,18 +21,21 @@ describe('dicas nas telas (Parte 29.4)', () => {
     expect(tipModuleFor('/settings/privacy')).toBeNull();
   });
 
-  it('fica fechada num botão pequeno; aberta, "Entendi" esconde e fica guardado; desligar some com todas', async () => {
+  it('grande na primeira visita, uma linha na segunda, e some ao esconder', async () => {
     const s = defaultSettings();
     s.onboarding.completed = true;
     await saveSettings(s);
     const user = userEvent.setup();
+    const first = render(<App />);
+    expect(await screen.findByRole('complementary', { name: 'Dica' })).toHaveTextContent('a tecla N já abre o campo');
+    await waitFor(async () => expect((await loadSettings()).tips.seen).toEqual(['tasks']));
+    await user.click(screen.getByRole('button', { name: 'Entendi' }));
+    expect(screen.getByRole('complementary', { name: 'Dica' })).not.toHaveTextContent('a tecla N já abre o campo');
+    first.unmount();
     render(<App />);
-    await user.click(await screen.findByRole('button', { name: 'Como funciona' }));
-    const tip = await screen.findByRole('complementary', { name: 'Dica' });
-    expect(tip).toHaveTextContent('a tecla N já abre o campo');
-    await user.click(screen.getAllByRole('button', { name: 'Entendi' })[0]!);
+    expect(await screen.findByRole('complementary', { name: 'Dica' })).toHaveTextContent('Ver dica');
+    await user.click(screen.getByRole('button', { name: 'Esconder' }));
     await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Dica' })).not.toBeInTheDocument());
-    expect(screen.queryByRole('button', { name: 'Como funciona' })).not.toBeInTheDocument();
     expect((await loadSettings()).tips.dismissed).toEqual(['tasks']);
   });
 });

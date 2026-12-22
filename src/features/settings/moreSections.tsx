@@ -139,7 +139,7 @@ export function HelpSection() {
         <h2 className="text-[0.9375rem] font-semibold text-fg">{t('tips.settingsTitle')}</h2>
         <Switch label={t('tips.show')} hint={t('tips.showHint')} checked={settings.tips.enabled} onChange={(enabled) => void update((s) => ({ ...s, tips: { ...s.tips, enabled } }))} />
         {settings.tips.dismissed.length > 0 && (
-          <Button size="sm" variant="secondary" className="w-fit" onClick={() => void update((s) => ({ ...s, tips: { enabled: true, dismissed: [] } }))}>
+          <Button size="sm" variant="secondary" className="w-fit" onClick={() => void update((s) => ({ ...s, tips: { enabled: true, dismissed: [], seen: [] } }))}>
             {t('tips.reset', { count: settings.tips.dismissed.length })}
           </Button>
         )}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, ListChecks, NotebookPen, Plus, Target, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useSettings } from '@/app/SettingsProvider';
 import { addCheckin, createGoal, GoalRuleError, updateGoal } from '@/data/goalsRepo';
@@ -25,6 +25,7 @@ import { Badge, type BadgeTone } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
+import { SquareTabs } from '@/ui/SquareTabs';
 import { IconButton } from '@/ui/IconButton';
 import { Segmented } from '@/ui/Segmented';
 import { Surface } from '@/ui/Surface';
@@ -135,6 +136,7 @@ export function GoalDialog({ goal, preset, refs, onClose, onSaved }: { goal?: Go
   return (
     <Dialog
       open
+      module="goals"
       onClose={onClose}
       closeLabel={t('common.close')}
       size="lg"
@@ -151,11 +153,24 @@ export function GoalDialog({ goal, preset, refs, onClose, onSaved }: { goal?: Go
       }
     >
       <div className="flex flex-col gap-5">
+        <div className="title-field">
         <Field label={t('goals.fields.name')}>{(id) => <Input id={id} autoFocus value={input.name} maxLength={160} placeholder={t('goals.namePlaceholder')} onChange={(e) => set({ name: e.target.value })} />}</Field>
-        <Field label={t('goals.fields.description')} optionalLabel={t('common.optional')}>
-          {(id) => <Textarea id={id} rows={2} maxLength={4000} value={input.description} placeholder={t('goals.descriptionPlaceholder')} onChange={(e) => set({ description: e.target.value })} />}
-        </Field>
-
+        </div>
+        <SquareTabs
+          label={t('forms.parts')}
+          tabs={[
+            { id: 'what', label: t('forms.what'), icon: Target, body: (<>
+          <Field label={t('goals.fields.area')}>
+            {(id) => (
+              <Select id={id} value={input.area} onChange={(e) => set({ area: e.target.value as GoalInput['area'] })}>
+                {GOAL_AREAS.map((a) => (
+                  <option key={a} value={a}>
+                    {t(`goals.areas.${a}`)}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold text-fg">{t('goals.fields.type')}</h3>
           <Segmented<GoalType> label={t('goals.fields.type')} value={input.type} onChange={(type) => set({ type })} options={GOAL_TYPES.map((ty) => ({ value: ty, label: t(`goals.types.${ty}`) }))} />
@@ -207,17 +222,10 @@ export function GoalDialog({ goal, preset, refs, onClose, onSaved }: { goal?: Go
           )}
         </section>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label={t('goals.fields.area')}>
-            {(id) => (
-              <Select id={id} value={input.area} onChange={(e) => set({ area: e.target.value as GoalInput['area'] })}>
-                {GOAL_AREAS.map((a) => (
-                  <option key={a} value={a}>
-                    {t(`goals.areas.${a}`)}
-                  </option>
-                ))}
-              </Select>
-            )}
+            </>) },
+            { id: 'when', label: t('forms.when'), icon: CalendarDays, filled: !!input.deadline, body: (<>
+          <Field label={t('goals.fields.deadline')} optionalLabel={t('common.optional')}>
+            {(id) => <Input id={id} type="date" value={input.deadline ?? ''} onChange={(e) => set({ deadline: e.target.value || null })} />}
           </Field>
           <Field label={t('goals.fields.horizon')}>
             {(id) => (
@@ -226,17 +234,6 @@ export function GoalDialog({ goal, preset, refs, onClose, onSaved }: { goal?: Go
                 {GOAL_HORIZONS.map((h) => (
                   <option key={h} value={h}>
                     {t(`goals.horizons.${h}`)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field label={t('goals.fields.status')}>
-            {(id) => (
-              <Select id={id} value={input.status} onChange={(e) => set({ status: e.target.value as GoalStatus })}>
-                {GOAL_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {t(`goals.statuses.${s}`)}
                   </option>
                 ))}
               </Select>
@@ -253,11 +250,8 @@ export function GoalDialog({ goal, preset, refs, onClose, onSaved }: { goal?: Go
               </Select>
             )}
           </Field>
-          <Field label={t('goals.fields.deadline')} optionalLabel={t('common.optional')}>
-            {(id) => <Input id={id} type="date" value={input.deadline ?? ''} onChange={(e) => set({ deadline: e.target.value || null })} />}
-          </Field>
-        </div>
-
+            </>) },
+            { id: 'steps', label: t('forms.steps'), icon: ListChecks, filled: input.milestones.length > 0, body: (
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold text-fg">{input.type === 'stages' ? t('goals.fields.stages') : t('goals.fields.milestones')}</h3>
           {input.type === 'stages' && <p className="text-xs text-muted">{t('goals.stagesHint')}</p>}
@@ -281,10 +275,29 @@ export function GoalDialog({ goal, preset, refs, onClose, onSaved }: { goal?: Go
             </Button>
           </div>
         </section>
+            ) },
+            { id: 'more', label: t('forms.more'), icon: NotebookPen, filled: !!(input.description || input.notes), body: (<>
+          <Field label={t('goals.fields.status')}>
+            {(id) => (
+              <Select id={id} value={input.status} onChange={(e) => set({ status: e.target.value as GoalStatus })}>
+                {GOAL_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {t(`goals.statuses.${s}`)}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        <Field label={t('goals.fields.description')} optionalLabel={t('common.optional')}>
+          {(id) => <Textarea id={id} rows={2} maxLength={4000} value={input.description} placeholder={t('goals.descriptionPlaceholder')} onChange={(e) => set({ description: e.target.value })} />}
+        </Field>
 
         <Field label={t('goals.fields.notes')} optionalLabel={t('common.optional')}>
           {(id) => <Textarea id={id} rows={3} maxLength={20000} value={input.notes} onChange={(e) => set({ notes: e.target.value })} />}
         </Field>
+            </>) },
+          ]}
+        />
       </div>
     </Dialog>
   );

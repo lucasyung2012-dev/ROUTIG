@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { BookOpenCheck, CalendarClock, CalendarRange, CircleHelp, ClipboardList, FileUp, GraduationCap, History, Layers, NotebookPen, PenLine, Plus, Settings2, Users } from 'lucide-react';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { CalendarDays, BookOpenCheck, CalendarClock, CalendarRange, CircleHelp, ClipboardList, FileUp, GraduationCap, History, Layers, NotebookPen, PenLine, Plus, Settings2, Users } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { setCurrentYear } from '@/data/academyRepo';
 import { addDays, formatDateKey, todayKey } from '@/domain/dates';
@@ -10,7 +10,7 @@ import { Button } from '@/ui/Button';
 import { Select } from '@/ui/Field';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
-import { More } from '@/ui/More';
+import { SquareTabs } from '@/ui/SquareTabs';
 import { Surface } from '@/ui/Surface';
 import { cn } from '@/ui/cn';
 import { GradeBadge } from './academyUi';
@@ -36,6 +36,7 @@ export function currentPeriodId(year: AcademicYear | null): string | null {
 export function AcademyPage() {
   const { t } = useSettings();
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const data = useAcademyData(params.get('year'));
   const [yearDialog, setYearDialog] = useState<'new' | 'edit' | null>(null);
   const [subjectDialog, setSubjectDialog] = useState(false);
@@ -55,50 +56,47 @@ export function AcademyPage() {
         icon={<GraduationCap className="h-7 w-7" aria-hidden />}
         actions={
           year && (
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="w-36">
-                <Select
-                  aria-label={t('academy.year.select')}
-                  value={year.id}
-                  onChange={(e) => {
-                    if (e.target.value === '__new') return setYearDialog('new');
-                    setParams({ year: e.target.value });
-                    void setCurrentYear(e.target.value);
-                  }}
-                >
-                  {data.years.map((y) => (
-                    <option key={y.id} value={y.id}>
-                      {y.label}
-                      {y.grade ? ` · ${y.grade}` : ''}
-                    </option>
-                  ))}
-                  <option value="__new">{t('academy.year.new')}…</option>
-                </Select>
-              </div>
-              <Button variant="secondary" size="sm" icon={<Settings2 className="h-4 w-4" />} onClick={() => setYearDialog('edit')}>
-                {t('academy.year.settings')}
-              </Button>
-              <Link to="/academy/plan" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-surface-2 px-3 text-sm font-medium text-fg ring-1 ring-inset ring-line transition hover:bg-surface-3">
-                <CalendarRange className="h-4 w-4" aria-hidden />
-                {t('academy.plan.title')}
-              </Link>
-              <Link to="/academy/review" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-surface-2 px-3 text-sm font-medium text-fg ring-1 ring-inset ring-line transition hover:bg-surface-3">
-                <Layers className="h-4 w-4" aria-hidden />
-                {t('academy.review.title')}
-              </Link>
-              <Button variant="secondary" size="sm" icon={<Users className="h-4 w-4" />} onClick={() => setTeachersOpen(true)}>
-                {t('academy.teachers.title')}
-              </Button>
-              <Button variant="secondary" size="sm" icon={<FileUp className="h-4 w-4" />} disabled={data.subjects.length === 0} onClick={() => setImporting(true)}>
-                {t('academy.import.open')}
-              </Button>
-              <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} disabled={data.subjects.length === 0} onClick={() => setNewAssessment(true)}>
-                {t('academy.assessment.new')}
-              </Button>
-            </div>
+            <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} disabled={data.subjects.length === 0} onClick={() => setNewAssessment(true)}>
+              {t('academy.assessment.new')}
+            </Button>
           )
         }
       />
+
+      {data.years.length > 1 && year && (
+        <Select
+          aria-label={t('academy.year.select')}
+          value={year.id}
+          onChange={(e) => {
+            setParams({ year: e.target.value });
+            void setCurrentYear(e.target.value);
+          }}
+        >
+          {data.years.map((y) => (
+            <option key={y.id} value={y.id}>
+              {y.label}
+              {y.grade ? ` · ${y.grade}` : ''}
+            </option>
+          ))}
+        </Select>
+      )}
+      {year && (
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+          {[
+            { label: t('academy.plan.title'), icon: CalendarRange, run: () => navigate('/academy/plan') },
+            { label: t('academy.review.title'), icon: Layers, run: () => navigate('/academy/review') },
+            { label: t('academy.teachers.title'), icon: Users, run: () => setTeachersOpen(true) },
+            { label: t('academy.import.open'), icon: FileUp, run: () => setImporting(true), off: data.subjects.length === 0 },
+            { label: t('academy.year.settings'), icon: Settings2, run: () => setYearDialog('edit') },
+            { label: t('academy.year.new'), icon: Plus, run: () => setYearDialog('new') },
+          ].map(({ label, icon: Icon, run, off }) => (
+            <button key={label} type="button" disabled={off} onClick={run} className="flex min-h-[4.5rem] min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-2 px-1.5 py-2 text-center text-[0.8125rem] font-semibold leading-tight text-fg transition active:scale-95 disabled:opacity-45">
+              <Icon className="h-5 w-5 text-accent" aria-hidden />
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {!year ? (
         <Surface tone="flat">
@@ -253,11 +251,12 @@ function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: ()
         </Surface>
       </div>
 
-      <More title={t('academy.dash.more')} hint={t('academy.dash.moreHint')}>
-      <PlanPanel data={data} />
-      <LearningPanels data={data} />
-
-      {/* Histórico acadêmico */}
+      <SquareTabs
+        label={t('academy.dash.more')}
+        tabs={[
+          { id: 'plan', label: t('academy.dash.tabPlan'), icon: CalendarDays, body: <PlanPanel data={data} /> },
+          { id: 'progress', label: t('academy.dash.tabProgress'), icon: BookOpenCheck, body: <LearningPanels data={data} /> },
+          { id: 'years', label: t('academy.dash.tabYears'), icon: History, body: (
       <Surface className="flex flex-col gap-3">
         <h2 className="flex items-center gap-2 text-base font-semibold text-fg">
           <History className="h-5 w-5 text-violet" aria-hidden />
@@ -274,7 +273,9 @@ function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: ()
           ))}
         </ul>
       </Surface>
-      </More>
+          ) },
+        ]}
+      />
 
       {editing && <AssessmentDialog data={data} assessment={editing} subjectId={editing.subjectId} periodId={editing.periodId} onClose={() => setEditing(null)} />}
     </div>
@@ -288,7 +289,7 @@ export function AssessmentRow({ a, data, label, onOpen, warn = false }: { a: Ass
     <li>
       <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition hover:bg-surface-2/70">
         <span className="h-9 w-1 shrink-0 rounded-full ring-1 ring-line/60" style={{ background: s?.color }} aria-hidden />
-        <span className={cn('w-20 shrink-0 text-xs font-medium capitalize', warn ? 'text-warning' : 'text-muted')}>{label}</span>
+        <span className={cn('w-20 shrink-0 text-xs font-medium inline-block first-letter:uppercase', warn ? 'text-warning' : 'text-muted')}>{label}</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium text-fg">{a.name}</span>
           <span className="block truncate text-xs text-muted">
@@ -431,7 +432,7 @@ function PlanPanel({ data }: { data: AcademyData }) {
             return (
               <li key={s.id} className="flex items-center gap-3 rounded-xl px-2 py-1.5 text-sm">
                 <span className="h-8 w-1 shrink-0 rounded-full ring-1 ring-line/60" style={{ background: sub?.color }} aria-hidden />
-                <span className="w-20 shrink-0 text-xs font-medium capitalize text-muted">{s.date === today ? t('tasks.due.today') : formatDateKey(s.date, settings.locale, { weekday: 'short', day: 'numeric' })}</span>
+                <span className="w-20 shrink-0 text-xs font-medium inline-block first-letter:uppercase text-muted">{s.date === today ? t('tasks.due.today') : formatDateKey(s.date, settings.locale, { weekday: 'short', day: 'numeric' })}</span>
                 <span className="min-w-0 flex-1 truncate text-fg">
                   {sub?.name} · {t(`academy.plan.kinds.${s.kind}`)}
                 </span>

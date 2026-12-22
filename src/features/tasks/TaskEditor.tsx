@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getDb } from '@/data/db';
-import { Check, Link2, Lock, Plus, Repeat, SkipForward, Timer, Trash2, X } from 'lucide-react';
+import { CalendarDays, Check, FolderKanban, Link2, ListChecks, Paperclip, Lock, Plus, SkipForward, Timer, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useSettings } from '@/app/SettingsProvider';
 import { createTask, restoreTask, skipOccurrence, softDeleteTask, taskHistory, updateTask } from '@/data/tasksRepo';
@@ -22,7 +22,9 @@ import {
 } from '@/domain/tasks';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
+import { DayPick } from '@/ui/DayPick';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
+import { SquareTabs } from '@/ui/SquareTabs';
 import { IconButton } from '@/ui/IconButton';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
@@ -189,6 +191,7 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
   return (
     <Dialog
       open
+      module="tasks"
       size="lg"
       onClose={close}
       closeLabel={t('common.close')}
@@ -251,7 +254,7 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
                 if (e.key === 'Enter' && isNew) void create();
               }}
               aria-invalid={titleError || undefined}
-              className="w-full rounded-xl bg-transparent px-1 py-1.5 text-xl font-semibold tracking-tight text-fg placeholder:text-subtle focus:bg-surface-2 focus:outline-none"
+              className="h-[3.75rem] w-full rounded-2xl bg-surface-2 px-4 text-[1.375rem] font-bold ring-1 ring-inset ring-line focus:ring-2 focus:ring-accent/60 tracking-tight text-fg placeholder:text-subtle focus:bg-surface-2 focus:outline-none"
             />
             {titleError && (
               <p role="alert" className="px-1 text-xs font-medium text-danger">
@@ -261,18 +264,19 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label={t('tasks.editor.status')}>
-            {(id) => (
-              <Select id={id} value={draft.statusId} onChange={(e) => change({ statusId: e.target.value })}>
-                {data.config.statuses.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {statusName(s)}
-                  </option>
-                ))}
-              </Select>
-            )}
+        <SquareTabs
+          label={t('forms.parts')}
+          tabs={[
+            { id: 'when', label: t('forms.when'), icon: CalendarDays, filled: !!draft.dueDate, body: (<>
+          <DayPick value={draft.dueDate} onChange={(dueDate) => change({ dueDate })} />
+          <div className="grid grid-cols-2 gap-3">
+          <Field label={t('tasks.editor.dueDate')}>
+            {(id) => <Input id={id} type="date" value={draft.dueDate ?? ''} onChange={(e) => change({ dueDate: e.target.value || null })} />}
           </Field>
+          <Field label={t('tasks.editor.dueTime')}>
+            {(id) => <Input id={id} type="time" value={draft.dueTime ?? ''} disabled={!draft.dueDate} onChange={(e) => change({ dueTime: e.target.value || null })} />}
+          </Field>
+          </div>
           <Field label={t('tasks.editor.priority')}>
             {(id) => (
               <Select id={id} value={draft.priority} onChange={(e) => change({ priority: e.target.value as TaskInput['priority'] })}>
@@ -284,6 +288,22 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
               </Select>
             )}
           </Field>
+        <RecurrenceEditor draft={draft} onChange={(recurrence) => change({ recurrence })} task={task} onSkip={() => taskId && void skipOccurrence(taskId).then((r) => {
+          const occ = r.completedOccurrence;
+          if (occ?.next) toast.show(t('tasks.occurrenceSkipped', { date: formatDateKey(occ.date, settings.locale), next: formatDateKey(occ.next, settings.locale) }));
+        }, actions.reportError)} />
+
+            </>) },
+            { id: 'steps', label: t('forms.steps'), icon: ListChecks, filled: draft.checklist.length > 0, body: (<>
+        <ChecklistEditor items={draft.checklist} onChange={(checklist) => change({ checklist })} />
+
+        {task && <SubtasksEditor parent={task} data={data} onOpen={onOpenOther} onToggle={actions.toggle} />}
+
+        <Field label={t('tasks.editor.description')}>
+          {(id) => <Textarea id={id} rows={3} value={draft.description} onChange={(e) => change({ description: e.target.value })} />}
+        </Field>
+            </>) },
+            { id: 'where', label: t('forms.where'), icon: FolderKanban, filled: !!(draft.projectId || draft.subjectId || draft.goalId || draft.listId || draft.tags.length), body: (<>
           <Field label={t('tasks.editor.list')}>
             {(id) => (
               <Select id={id} value={draft.listId ?? ''} onChange={(e) => change({ listId: e.target.value || null })}>
@@ -296,12 +316,13 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
               </Select>
             )}
           </Field>
-          <Field label={t('tasks.editor.dueDate')}>
-            {(id) => <Input id={id} type="date" value={draft.dueDate ?? ''} onChange={(e) => change({ dueDate: e.target.value || null })} />}
-          </Field>
-          <Field label={t('tasks.editor.dueTime')}>
-            {(id) => <Input id={id} type="time" value={draft.dueTime ?? ''} disabled={!draft.dueDate} onChange={(e) => change({ dueTime: e.target.value || null })} />}
-          </Field>
+        <Section title={t('tasks.editor.links')}>
+          <ProjectField value={draft.projectId} onChange={(projectId) => change({ projectId })} />
+          <SubjectField value={draft.subjectId ?? null} onChange={(subjectId) => change({ subjectId })} />
+          <GoalField value={draft.goalId} onChange={(goalId) => change({ goalId })} />
+          <p className="text-xs text-subtle">{t('tasks.editor.linkLater')}</p>
+        </Section>
+
           <Field label={t('tasks.editor.category')}>
             {(id) => (
               <>
@@ -314,39 +335,32 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
               </>
             )}
           </Field>
-        </div>
-
         <TagsInput tags={draft.tags} suggestions={data.tags} onChange={(tags) => change({ tags })} />
 
-        <Field label={t('tasks.editor.description')}>
-          {(id) => <Textarea id={id} rows={3} value={draft.description} onChange={(e) => change({ description: e.target.value })} />}
-        </Field>
-
-        <ChecklistEditor items={draft.checklist} onChange={(checklist) => change({ checklist })} />
-
-        {task && <SubtasksEditor parent={task} data={data} onOpen={onOpenOther} onToggle={actions.toggle} />}
-
-        <DependenciesEditor taskId={taskId} value={draft.dependsOn} data={data} onChange={(dependsOn) => change({ dependsOn })} />
-
-        <RecurrenceEditor draft={draft} onChange={(recurrence) => change({ recurrence })} task={task} onSkip={() => taskId && void skipOccurrence(taskId).then((r) => {
-          const occ = r.completedOccurrence;
-          if (occ?.next) toast.show(t('tasks.occurrenceSkipped', { date: formatDateKey(occ.date, settings.locale), next: formatDateKey(occ.next, settings.locale) }));
-        }, actions.reportError)} />
-
-        <AttachmentsEditor items={draft.attachments} onChange={(attachments) => change({ attachments })} />
-
+            </>) },
+            { id: 'more', label: t('forms.more'), icon: Paperclip, filled: !!(draft.notes || draft.attachments.length || draft.dependsOn.length), body: (<>
+          <Field label={t('tasks.editor.status')}>
+            {(id) => (
+              <Select id={id} value={draft.statusId} onChange={(e) => change({ statusId: e.target.value })}>
+                {data.config.statuses.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {statusName(s)}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
         <Field label={t('tasks.editor.notes')}>
           {(id) => <Textarea id={id} rows={3} value={draft.notes} onChange={(e) => change({ notes: e.target.value })} />}
         </Field>
+        <AttachmentsEditor items={draft.attachments} onChange={(attachments) => change({ attachments })} />
 
-        <Section title={t('tasks.editor.links')}>
-          <ProjectField value={draft.projectId} onChange={(projectId) => change({ projectId })} />
-          <SubjectField value={draft.subjectId ?? null} onChange={(subjectId) => change({ subjectId })} />
-          <GoalField value={draft.goalId} onChange={(goalId) => change({ goalId })} />
-          <p className="text-xs text-subtle">{t('tasks.editor.linkLater')}</p>
-        </Section>
+        <DependenciesEditor taskId={taskId} value={draft.dependsOn} data={data} onChange={(dependsOn) => change({ dependsOn })} />
 
-        {task && <HistoryList taskId={task.id} rev={task.rev} />}
+b''              {task && <HistoryList taskId={task.id} rev={task.rev} />}
+            </>) },
+          ]}
+        />
       </div>
       {actions.dialogs}
     </Dialog>
@@ -654,7 +668,7 @@ function RecurrenceEditor({ draft, onChange, task, onSkip }: { draft: TaskInput;
   const upcoming = r && draft.dueDate ? upcomingOccurrences({ dueDate: draft.dueDate, recurrence: r }, 5) : [];
 
   return (
-    <Section title={t('tasks.editor.recurrence')} aside={r && <Repeat className="h-4 w-4 text-accent" aria-hidden />}>
+    <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-end gap-3">
         <Field label={t('tasks.editor.recurrence')}>
           {(id) => (
@@ -696,7 +710,7 @@ function RecurrenceEditor({ draft, onChange, task, onSkip }: { draft: TaskInput;
                 type="button"
                 aria-pressed={on}
                 onClick={() => onChange({ ...r, weekdays: on ? r.weekdays.filter((x) => x !== d) : [...r.weekdays, d] })}
-                className={cn('h-9 min-w-[2.75rem] rounded-lg px-2 text-sm font-medium capitalize ring-1 transition', on ? 'bg-accent/15 text-accent ring-accent/40' : 'bg-surface-2 text-muted ring-line')}
+                className={cn('h-9 min-w-[2.75rem] rounded-lg px-2 text-sm font-medium inline-block first-letter:uppercase ring-1 transition', on ? 'bg-accent/15 text-accent ring-accent/40' : 'bg-surface-2 text-muted ring-line')}
               >
                 {weekdayName(d)}
               </button>
@@ -757,7 +771,7 @@ function RecurrenceEditor({ draft, onChange, task, onSkip }: { draft: TaskInput;
           )}
         </div>
       )}
-    </Section>
+    </div>
   );
 }
 

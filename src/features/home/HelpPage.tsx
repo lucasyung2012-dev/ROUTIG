@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, Flag, MessageCircle, Play } from 'lucide-react';
+import { Flag, MessageCircle, Play } from 'lucide-react';
 import { MODULE_COLORS } from '@/app/moduleColors';
 import { MODULES } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
@@ -11,6 +11,7 @@ import { Scenery } from '@/features/today/Scenery';
 import { Dialog } from '@/ui/Dialog';
 import type { NavModuleId } from '@/app/modules';
 import { usePeriod } from './period';
+import { ReplayIntro } from '@/features/onboarding/ReplayIntro';
 
 const START = [
   { id: 'tell', icon: MessageCircle, bg: 'linear-gradient(145deg,#8B7BFF,#5B3FE0)' },
@@ -40,7 +41,8 @@ export function HelpPage() {
       </header>
 
       <section aria-label={t('guide.start')}>
-        <ol className="grid gap-3 sm:grid-cols-3">
+        <ReplayIntro />
+        <ol className="mt-3 grid gap-3 sm:grid-cols-3">
           {START.map(({ id, icon: Icon, bg }, i) => (
             <li key={id} className="flex animate-pop items-center gap-4 rounded-3xl bg-surface p-4 shadow-soft ring-1 ring-line/70 sm:flex-col sm:items-start" style={{ animationDelay: `${i * 90}ms` }}>
               <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-white" style={{ backgroundImage: bg }}>
@@ -78,16 +80,13 @@ export function HelpPage() {
 
       <section>
         <h2 className="text-xl font-bold tracking-tight text-fg">{t('guide.questions')}</h2>
-        <div className="mt-3 flex flex-col gap-2">
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {QUESTIONS.map((q) => {
             const link = LINKS[q];
             return (
-              <details key={q} className="group rounded-2xl bg-surface shadow-soft ring-1 ring-line/70">
-                <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 font-semibold text-fg [&::-webkit-details-marker]:hidden">
-                  <span className="flex-1">{t(`guide.faq.${q}.q`)}</span>
-                  <ChevronDown className="h-5 w-5 shrink-0 text-muted transition-transform duration-300 group-open:rotate-180" aria-hidden />
-                </summary>
-                <div className="animate-fade-up px-4 pb-4 leading-relaxed text-muted">
+              <article key={q} className="rounded-2xl bg-surface shadow-soft ring-1 ring-line/70">
+                <h3 className="px-4 pt-4 font-bold text-fg">{t(`guide.faq.${q}.q`)}</h3>
+                <div className="px-4 pb-4 pt-1 leading-relaxed text-muted">
                   <p>{t(`guide.faq.${q}.a`)}</p>
                   {link && (
                     <Link to={link.to} className="mt-3 inline-flex h-11 items-center rounded-xl bg-accent/10 px-4 font-semibold text-accent">
@@ -95,18 +94,16 @@ export function HelpPage() {
                     </Link>
                   )}
                 </div>
-              </details>
+              </article>
             );
           })}
         </div>
       </section>
 
-      <details className="group">
-        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-muted">{t('guide.extra')}</summary>
-        <div className="mt-3">
-          <SectionBody id="help" />
-        </div>
-      </details>
+      <section>
+        <h2 className="mb-3 text-xl font-bold tracking-tight text-fg">{t('guide.extra')}</h2>
+        <SectionBody id="help" />
+      </section>
 
       {guide && (
         <Dialog open onClose={() => setGuide(null)} closeLabel={t('common.close')} title={t(`modules.${guide}`)} size="sm">

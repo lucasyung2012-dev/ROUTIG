@@ -14,7 +14,7 @@ import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { EmptyState, LoadingState } from '@/ui/States';
-import { TabsMore } from '@/ui/TabsMore';
+import { TabGrid } from '@/ui/TabGrid';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
@@ -110,7 +110,7 @@ function LanguageDetail({ lang, data }: { lang: Language; data: LanguagesData })
         </div>
       </div>
 
-      <TabsMore label={lang.name} moreLabel={t('common.more')} tabs={TABS} main={['overview', 'reviews', 'vocab']} value={tab} onChange={setTab} name={(id) => t(`languages.tabs.${id}`)} />
+      <TabGrid label={lang.name} tabs={TABS} value={tab} onChange={setTab} name={(id) => t(`languages.tabs.${id}`)} />
 
       {tab === 'overview' && <Overview lang={lang} data={data} onTab={setTab} />}
       {tab === 'vocab' && <VocabTab lang={lang} />}
@@ -215,7 +215,7 @@ function Overview({ lang, data, onTab }: { lang: Language; data: LanguagesData; 
           <ul className="flex flex-col gap-1">
             {all.slice(0, 5).map((s) => (
               <li key={s.id} className="flex items-baseline gap-3 text-sm">
-                <span className="w-24 shrink-0 text-xs capitalize text-muted">{formatDateKey(s.date, settings.locale, { weekday: 'short', day: 'numeric' })}</span>
+                <span className="w-24 shrink-0 text-xs inline-block first-letter:uppercase text-muted">{formatDateKey(s.date, settings.locale, { weekday: 'short', day: 'numeric' })}</span>
                 <span className="min-w-0 flex-1 truncate text-fg">
                   {t(`languages.activities.${s.activity}`)}
                   {s.content ? ` · ${s.content}` : ''}
@@ -308,7 +308,7 @@ function SessionsTab({ lang, data }: { lang: Language; data: LanguagesData }) {
             <li key={s.id}>
               <button type="button" onClick={() => setEditing(s)} className="flex w-full flex-col gap-1 rounded-2xl bg-surface p-4 text-left shadow-soft ring-1 ring-line/70 transition hover:bg-surface-2">
                 <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-fg">
-                  <span className="capitalize text-muted">{formatDateKey(s.date, settings.locale, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+                  <span className="inline-block first-letter:uppercase text-muted">{formatDateKey(s.date, settings.locale, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
                   <Badge>{t(`languages.activities.${s.activity}`)}</Badge>
                   <span className="text-xs text-muted">{t('languages.minutes', { min: s.durationMin })}</span>
                 </span>

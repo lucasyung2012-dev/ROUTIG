@@ -7,7 +7,7 @@ import { buildMissions, type MissionInput } from '@/domain/missions';
 import { parseQuick } from '@/domain/quickParse';
 import type { RouteGoal } from '@/domain/route';
 import { isExamTitle, studyDays, studyFor, uniqueExams } from '@/domain/study';
-import { createQuick, completeStop, loadRouteDay } from '@/data/routeRepo';
+import { createQuick, completeStop, loadRouteDay, removeStop, skipStop, uncheckStop } from '@/data/routeRepo';
 import { loadFilm, loadHistory, loadMissions, loadWeekPlan, saveWeekPlan } from '@/data/historyRepo';
 import { getDb } from '@/data/db';
 
@@ -132,5 +132,29 @@ describe('no banco', () => {
     expect(await loadWeekPlan()).toMatchObject({ goalIds: [], closed: null });
     await saveWeekPlan({ week: '2026-12-21', goalIds: ['a'], closed: '2026-12-18', moods: { '2026-12-18': 3 } });
     expect(await loadWeekPlan()).toEqual({ week: '2026-12-21', goalIds: ['a'], closed: '2026-12-18', moods: { '2026-12-18': 3 } });
+  });
+  it('tirar da rota: só hoje, apagar de vez e desmarcar, sempre com volta', async () => {
+    const { todayKey } = await import('@/domain/dates');
+    const today = todayKey();
+    const db = getDb();
+    const goal = await createQuick(parseQuick('ler Um 10 capítulos', today)!);
+    const find = async () => (await loadRouteDay(today, today, 1)).stops.find((s) => s.source === 'goal' && !s.done);
+    const stop = (await find())!;
+    const back = await skipStop(stop, today);
+    expect(await find()).toBeUndefined();
+    expect((await db.goals.get(stop.refId))!.deletedAt).toBeNull();
+    expect((await loadHistory()).some((d) => d.refId === stop.refId)).toBe(false);
+    await back();
+    const restore = await removeStop((await find())!);
+    expect(await find()).toBeUndefined();
+    expect((await db.goals.get(stop.refId))!.deletedAt).not.toBeNull();
+    await restore();
+    await completeStop({ ...(await find())!, title: 'Um: capítulo 1' }, today);
+    expect((await db.goals.get(stop.refId))!.route!.books[0]!.read).toBe(1);
+    const done = (await loadRouteDay(today, today, 1)).stops.find((s) => s.done && s.refId === stop.refId)!;
+    await uncheckStop(done, today);
+    expect((await db.goals.get(stop.refId))!.route!.books[0]!.read).toBe(0);
+    expect(await find()).toBeDefined();
+    await goal.undo();
   });
 });

@@ -263,7 +263,7 @@ function WeekView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Date
             <tr>
               <th className="w-24 text-left text-xs font-medium text-subtle lg:w-36">{t('habits.habit')}</th>
               {days.map((d) => (
-                <th key={d} className={cn('text-center text-xs font-medium capitalize', d === today ? 'text-accent' : 'text-subtle')}>
+                <th key={d} className={cn('text-center text-xs font-medium inline-block first-letter:uppercase', d === today ? 'text-accent' : 'text-subtle')}>
                   {names[weekday(d)]}
                   <span className="block tabular">{d.slice(8)}</span>
                 </th>
@@ -320,7 +320,7 @@ function MonthView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Dat
               </Link>
               <div className="grid grid-cols-7 gap-1">
                 {Array.from({ length: 7 }, (_, i) => (
-                  <span key={i} className="text-center text-[0.625rem] capitalize text-subtle">
+                  <span key={i} className="text-center text-[0.625rem] inline-block first-letter:uppercase text-subtle">
                     {names[(i + settings.weekStartsOn) % 7]}
                   </span>
                 ))}

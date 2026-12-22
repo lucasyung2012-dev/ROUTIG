@@ -198,11 +198,8 @@ export function WeekPage() {
             <section className="flex flex-col gap-3 rounded-3xl bg-surface p-5 shadow-soft ring-1 ring-line/70">
               <h2 className="text-lg font-bold text-fg">{t('week.family')}</h2>
               <p className="text-sm text-muted">{t('week.familyHint')}</p>
-              <details className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-fg">
-                <summary className="min-h-6 cursor-pointer font-semibold">{t('week.see')}</summary>
-                <p className="mt-2 whitespace-pre-wrap">{text}</p>
-              </details>
-              <div className="grid grid-cols-2 gap-2">
+              <p className="select-text max-h-56 overflow-y-auto whitespace-pre-wrap rounded-2xl bg-surface-2 px-4 py-3 text-sm text-fg">{text}</p>
+              <div className="flex gap-2 [&>button]:flex-1">
                 <Button variant={canShare ? 'secondary' : 'primary'} icon={<Copy className="h-4 w-4" />} onClick={() => void copy()}>
                   {t('weeklyReport.send.copy')}
                 </Button>

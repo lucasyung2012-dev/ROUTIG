@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Check, Minus, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, Check, Gauge, Minus, NotebookPen, Palette, Plus, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { createHabit, HabitRuleError, restoreHabitLog, setHabitLog, softDeleteHabitLog, updateHabit } from '@/data/habitsRepo';
 import { addDays, formatDateKey, parseDateKey, startOfWeek, todayKey, type DateKey } from '@/domain/dates';
@@ -23,6 +23,7 @@ import { Button } from '@/ui/Button';
 import { ColorPicker } from '@/ui/ColorPicker';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
+import { SquareTabs } from '@/ui/SquareTabs';
 import { Segmented } from '@/ui/Segmented';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
@@ -368,6 +369,7 @@ export function HabitDialog({ habit, preset, hasLogs, categories, onClose, onSav
   return (
     <Dialog
       open
+      module="habits"
       onClose={onClose}
       closeLabel={t('common.close')}
       size="lg"
@@ -384,60 +386,13 @@ export function HabitDialog({ habit, preset, hasLogs, categories, onClose, onSav
       }
     >
       <div className="flex flex-col gap-5">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="title-field">
           <Field label={t('habits.fields.name')}>{(id) => <Input id={id} autoFocus value={input.name} maxLength={120} placeholder={t('habits.namePlaceholder')} onChange={(e) => set({ name: e.target.value })} />}</Field>
-          <Field label={t('habits.fields.category')} optionalLabel={t('common.optional')}>
-            {(id) => (
-              <>
-                <Input id={id} list={`${id}-cats`} value={input.category} maxLength={60} placeholder={t('habits.categoryPlaceholder')} onChange={(e) => set({ category: e.target.value })} />
-                <datalist id={`${id}-cats`}>
-                  {categories.map((c) => (
-                    <option key={c} value={c} />
-                  ))}
-                </datalist>
-              </>
-            )}
-          </Field>
         </div>
-        <Field label={t('habits.fields.description')} optionalLabel={t('common.optional')}>
-          {(id) => <Textarea id={id} rows={2} maxLength={2000} value={input.description} placeholder={t('habits.descriptionPlaceholder')} onChange={(e) => set({ description: e.target.value })} />}
-        </Field>
-
-        <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold text-fg">{t('habits.fields.method')}</h3>
-          <Segmented<HabitMethod>
-            label={t('habits.fields.method')}
-            value={input.method}
-            onChange={(method) => (habit && hasLogs ? toast.show(t('habits.errors.methodLocked'), 'error') : set({ method }))}
-            options={HABIT_METHODS.map((m) => ({ value: m, label: t(`habits.methods.${m}`) }))}
-          />
-          <p className="text-xs text-muted">{t(`habits.methodHints.${input.method}`)}</p>
-          {habit && hasLogs && <p className="text-xs text-muted">{t('habits.methodLockedHint')}</p>}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {input.method === 'quantity' && (
-              <Field label={t('habits.fields.unit')}>{(id) => <Input id={id} value={input.unit} maxLength={30} placeholder={t('habits.unitPlaceholder')} onChange={(e) => set({ unit: e.target.value })} />}</Field>
-            )}
-            {(input.method === 'quantity' || input.method === 'duration') && (
-              <Field label={input.method === 'duration' ? t('habits.fields.targetMinutes') : t('habits.fields.target')} optionalLabel={t('common.optional')} hint={t('habits.targetFieldHint')}>
-                {(id, d) => <Input id={id} aria-describedby={d} type="number" inputMode="decimal" min={0} step="any" value={f.target ?? ''} onChange={(e) => setFreq({ target: e.target.value ? Number(e.target.value) : null })} />}
-              </Field>
-            )}
-            {input.method === 'scale' && (
-              <Field label={t('habits.fields.scaleMax')}>
-                {(id) => (
-                  <Select id={id} value={input.scaleMax} onChange={(e) => set({ scaleMax: Number(e.target.value) })}>
-                    {[3, 4, 5, 7, 10].map((n) => (
-                      <option key={n} value={n}>
-                        {t('habits.scaleOption', { max: n })}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-            )}
-          </div>
-        </section>
-
+        <SquareTabs
+          label={t('forms.parts')}
+          tabs={[
+            { id: 'when', label: t('forms.when'), icon: CalendarDays, body: (<>
         <section className="flex flex-col gap-3">
           <h3 className="text-sm font-semibold text-fg">{t('habits.fields.frequency')}</h3>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -474,7 +429,7 @@ export function HabitDialog({ habit, preset, hasLogs, categories, onClose, onSav
                       key={d}
                       type="button"
                       aria-pressed={on}
-                      className={cn('h-10 min-w-12 rounded-xl px-3 text-sm font-medium capitalize ring-1 ring-inset transition', on ? 'bg-accent/15 text-accent ring-accent/40' : 'bg-surface-2 text-muted ring-line')}
+                      className={cn('h-10 min-w-12 rounded-xl px-3 text-sm font-medium inline-block first-letter:uppercase ring-1 ring-inset transition', on ? 'bg-accent/15 text-accent ring-accent/40' : 'bg-surface-2 text-muted ring-line')}
                       onClick={() => {
                         const cur = f.weekdays.length === 0 ? [0, 1, 2, 3, 4, 5, 6] : f.weekdays;
                         const next = on ? cur.filter((x) => x !== d) : [...cur, d];
@@ -501,12 +456,71 @@ export function HabitDialog({ habit, preset, hasLogs, categories, onClose, onSav
               {(id) => <Input id={id} type="time" value={input.time ?? ''} onChange={(e) => set({ time: e.target.value || null })} className="w-40" />}
             </Field>
           )}
-          <ColorPicker value={input.color} onChange={(color) => set({ color })} label={t('habits.fields.color')} showLabel />
         </section>
+
+            </>) },
+            { id: 'how', label: t('forms.measure'), icon: Gauge, body: (
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-semibold text-fg">{t('habits.fields.method')}</h3>
+          <Segmented<HabitMethod>
+            label={t('habits.fields.method')}
+            value={input.method}
+            onChange={(method) => (habit && hasLogs ? toast.show(t('habits.errors.methodLocked'), 'error') : set({ method }))}
+            options={HABIT_METHODS.map((m) => ({ value: m, label: t(`habits.methods.${m}`) }))}
+          />
+          <p className="text-xs text-muted">{t(`habits.methodHints.${input.method}`)}</p>
+          {habit && hasLogs && <p className="text-xs text-muted">{t('habits.methodLockedHint')}</p>}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {input.method === 'quantity' && (
+              <Field label={t('habits.fields.unit')}>{(id) => <Input id={id} value={input.unit} maxLength={30} placeholder={t('habits.unitPlaceholder')} onChange={(e) => set({ unit: e.target.value })} />}</Field>
+            )}
+            {(input.method === 'quantity' || input.method === 'duration') && (
+              <Field label={input.method === 'duration' ? t('habits.fields.targetMinutes') : t('habits.fields.target')} optionalLabel={t('common.optional')} hint={t('habits.targetFieldHint')}>
+                {(id, d) => <Input id={id} aria-describedby={d} type="number" inputMode="decimal" min={0} step="any" value={f.target ?? ''} onChange={(e) => setFreq({ target: e.target.value ? Number(e.target.value) : null })} />}
+              </Field>
+            )}
+            {input.method === 'scale' && (
+              <Field label={t('habits.fields.scaleMax')}>
+                {(id) => (
+                  <Select id={id} value={input.scaleMax} onChange={(e) => set({ scaleMax: Number(e.target.value) })}>
+                    {[3, 4, 5, 7, 10].map((n) => (
+                      <option key={n} value={n}>
+                        {t('habits.scaleOption', { max: n })}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            )}
+          </div>
+        </section>
+            ) },
+            { id: 'look', label: t('forms.look'), icon: Palette, body: (<>
+          <ColorPicker value={input.color} onChange={(color) => set({ color })} label={t('habits.fields.color')} showLabel />
+          <Field label={t('habits.fields.category')} optionalLabel={t('common.optional')}>
+            {(id) => (
+              <>
+                <Input id={id} list={`${id}-cats`} value={input.category} maxLength={60} placeholder={t('habits.categoryPlaceholder')} onChange={(e) => set({ category: e.target.value })} />
+                <datalist id={`${id}-cats`}>
+                  {categories.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+              </>
+            )}
+          </Field>
+            </>) },
+            { id: 'more', label: t('forms.more'), icon: NotebookPen, filled: !!(input.description || input.notes), body: (<>
+        <Field label={t('habits.fields.description')} optionalLabel={t('common.optional')}>
+          {(id) => <Textarea id={id} rows={2} maxLength={2000} value={input.description} placeholder={t('habits.descriptionPlaceholder')} onChange={(e) => set({ description: e.target.value })} />}
+        </Field>
 
         <Field label={t('habits.fields.notes')} optionalLabel={t('common.optional')}>
           {(id) => <Textarea id={id} rows={3} maxLength={20000} value={input.notes} onChange={(e) => set({ notes: e.target.value })} />}
         </Field>
+            </>) },
+          ]}
+        />
       </div>
     </Dialog>
   );

@@ -4,6 +4,13 @@ Leia este arquivo no começo de toda conversa nova sobre o ROUTIG. A especifica�
 
 **Atualizado:** 2026-12-22 (V3: Calendar, temporadas, caneta no iPad e cartões de ação nos módulos)
 
+
+## V3 — telas sem menus e rota editável (2026-12-22)
+
+- Sorteia para mim, missões da semana, prova dividida, revisão da semana (`/week`), filme do objetivo ou das férias (`/film/:kind/:id`), parque em 2D na tela Hoje e número no ícone.
+- Paradas com "Hoje não", "Editar", "Apagar" e "Desmarcar"; tela "Está na rota!" com uma lixeira por item.
+- Falta confirmar em aparelho real: faixa vazia no pé da tela do iPhone, segurar botões sem selecionar texto, número no ícone.
+
 ## Situação do app (2026-12-22, noite)
 
 - **Entrada:** introdução em 3 telas que já cria objetivos (`features/onboarding`), dicas em três passos (`ModuleGuide`) e Ajuda visual.

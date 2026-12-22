@@ -411,13 +411,13 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                       <input aria-label={t('finance.columns.ticker')} value={r.ticker} onChange={(e) => setRow(i, { ticker: e.target.value.toUpperCase() })} className="w-24 rounded-lg bg-surface-2 px-2 py-1 ring-1 ring-inset ring-line" />
                     </td>
                     <td className="p-1">
-                      <select aria-label={t('finance.columns.type')} value={r.type} onChange={(e) => setRow(i, { type: e.target.value as TxType })} className="rounded-lg bg-surface-2 px-2 py-1 ring-1 ring-inset ring-line">
+                      <Select compact aria-label={t('finance.columns.type')} value={r.type} onChange={(e) => setRow(i, { type: e.target.value as TxType })} className="rounded-lg bg-surface-2 px-2 py-1 ring-1 ring-inset ring-line">
                         {TX_TYPES.map((x) => (
                           <option key={x} value={x}>
                             {t(`finance.txTypes.${x}`)}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </td>
                     <td className="p-1">
                       <input aria-label={t('finance.columns.quantity')} inputMode="decimal" value={r.quantity || ''} onChange={(e) => setRow(i, { quantity: num(e.target.value) })} className="w-20 rounded-lg bg-surface-2 px-2 py-1 ring-1 ring-inset ring-line" />

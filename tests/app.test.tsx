@@ -67,7 +67,7 @@ describe('navegação (Parte 4)', () => {
     render(<App />);
     const nav = await screen.findByRole('navigation', { name: 'Menu principal' });
     expect(within(nav).getAllByRole('link')).toHaveLength(17);
-    expect(screen.getAllByRole('link', { name: 'Profile' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'Perfil' }).length).toBeGreaterThan(0);
     expect(screen.getByRole('link', { name: 'Mundo 3D' })).toHaveAttribute('href', '#/world');
     // O seletor Control Room ↔ Campus só aparece para quem veio do Campus.
     expect(screen.queryByRole('navigation', { name: 'Trocar de ambiente' })).not.toBeInTheDocument();

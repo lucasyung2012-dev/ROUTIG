@@ -8,7 +8,7 @@ import { visibleModules } from '@/domain/settings';
 import { Scenery } from '@/features/today/Scenery';
 import { usePeriod } from '@/features/home/period';
 
-/** Todos os módulos numa tela só, com a conta logo abaixo e o mundo 3D por último. */
+/** Todos os módulos numa tela só, com Configurações, perfil e ajuda no topo e o mundo 3D por último. */
 export function ModulesPage() {
   const { t, settings } = useSettings();
   const period = usePeriod();
@@ -23,6 +23,21 @@ export function ModulesPage() {
         <h1 className="text-3xl font-bold tracking-tight text-fg">{t('hub.title')}</h1>
         <p className="mt-1 text-muted">{t('hub.hint')}</p>
       </header>
+      <section aria-labelledby="hub-you">
+        <h2 id="hub-you" className="sr-only">
+          {t('hub.you')}
+        </h2>
+        <ul className="grid grid-cols-3 gap-3">
+          {account.map(({ to, label, icon: Icon, spin }) => (
+            <li key={to}>
+              <Link to={to} className="group flex h-24 flex-col items-center justify-center gap-2 rounded-3xl bg-surface-2 px-1 text-center text-sm font-semibold text-fg transition active:scale-95">
+                <Icon className={spin ? 'h-6 w-6 text-accent transition-transform duration-500 group-hover:rotate-90 group-active:rotate-180' : 'h-6 w-6 text-accent transition-transform group-active:scale-125'} aria-hidden />
+                {label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {visibleModules(settings).map((id, i) => {
           const Icon = MODULES[id].icon;
@@ -38,21 +53,6 @@ export function ModulesPage() {
           );
         })}
       </ul>
-      <section aria-labelledby="hub-you">
-        <h2 id="hub-you" className="mb-3 text-lg font-semibold text-fg">
-          {t('hub.you')}
-        </h2>
-        <ul className="grid grid-cols-3 gap-3">
-          {account.map(({ to, label, icon: Icon, spin }) => (
-            <li key={to}>
-              <Link to={to} className="group flex h-24 flex-col items-center justify-center gap-2 rounded-3xl bg-surface-2 px-1 text-center text-sm font-semibold text-fg transition active:scale-95">
-                <Icon className={spin ? 'h-6 w-6 text-accent transition-transform duration-500 group-hover:rotate-90 group-active:rotate-180' : 'h-6 w-6 text-accent transition-transform group-active:scale-125'} aria-hidden />
-                {label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
       <Link to={WORLD_PATH} className="group flex items-center gap-4 rounded-3xl bg-surface-2 p-3 transition active:scale-[0.98]">
         <Scenery period={period} className="h-16 w-24 shrink-0 rounded-2xl" />
         <span className="min-w-0 flex-1">

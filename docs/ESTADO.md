@@ -16,6 +16,7 @@ Leia este arquivo no começo de toda conversa nova sobre o ROUTIG. A especifica�
   - Colar boletim (`domain/reportCard.ts`, `data/reportCardRepo.ts`).
   - Cartão de ação no topo de 13 módulos (`features/now/ModuleNow.tsx`). No celular, os botões do cabeçalho ficam atrás de "Mais opções" (`HeaderCompact`).
   - Três versões de cada som; abas em silêncio.
+- **Auditoria de todas as telas:** [AUDITORIA-V3.md](AUDITORIA-V3.md), com a ordem proposta. "Recomeçar do zero" em `features/settings/StartOver.tsx`.
 - **Próximo:** ligar Google e Cloudflare, uso real no iPhone e no iPad, e limpar o miolo de cada módulo (Finanças e Focus são os mais carregados).
 
 ## Estado da conversa (2026-11-14: Campus temático, relevo e terreno)

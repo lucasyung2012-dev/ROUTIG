@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { deviceSupport, gatherAlertInput, loadNotifConfig, loadNotifState, requestDevicePermission, saveNotifConfig, saveNotifState, showDeviceNotification, type DeviceSupport, type NotifState } from '@/data/notificationsRepo';
+import { pushSupported, robotHandles, stopPush, testPush, upcomingAlerts, updatePush } from '@/data/pushRepo';
 import { todayKey } from '@/domain/dates';
 import { canDeliver, computeAlerts, DEFAULT_NOTIF_CONFIG, localIso, type Alert, type NotifConfig } from '@/domain/notifications';
 import { useFocus } from '@/features/focus/FocusProvider';
@@ -26,7 +27,8 @@ const Ctx = createContext<NotificationsApi | null>(null);
 
 /**
  * Central de notificações (Parte 23): calcula os avisos com os dados reais, mostra no sino e,
- * se você permitir, avisa pelo aparelho. Roda só no aparelho, sem nuvem (Parte 23.4).
+ * se você permitir, avisa pelo aparelho. Com o robô ligado, os próximos dias também chegam com o
+ * app fechado (data/pushRepo.ts); sem ele, tudo roda só no aparelho (Parte 23.4).
  */
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { t, settings } = useSettings();
@@ -82,11 +84,26 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       const delivered = { ...stateRef.current.delivered };
       for (const a of fresh.slice(0, 5)) {
         const { title, body } = textOf(a, true);
-        if (await showDeviceNotification(title, body, a.key)) delivered[a.key] = today;
+        // O robô já mandou este: mostrar de novo repetiria o aviso.
+        if (robotHandles(a.key) || (await showDeviceNotification(title, body, a.key))) delivered[a.key] = today;
       }
       persist({ ...stateRef.current, delivered });
     })();
   }, [active, config, now, focusRunning, support, textOf, persist]);
+
+  // Com o robô: deixa agendados os avisos dos próximos dias (o texto fica no aparelho).
+  const robot = pushSupported() && support === 'granted';
+  useEffect(() => {
+    if (!robot || !input) return;
+    // Espera curta: quem conclui algo e já fecha o app também cancela o lembrete.
+    const id = window.setTimeout(() => {
+      const test = { title: 'ROUTIG', body: t('notif.testBody'), tag: 'test', path: '/' };
+      const run = config.system ? upcomingAlerts(config, settings.weekStartsOn).then((list) => updatePush(list, (a) => textOf(a, true), test)) : localStorage.getItem('routig.push') ? stopPush() : null;
+      // Sem internet: tenta de novo na próxima mudança ou em até 10 minutos.
+      void run?.catch(() => undefined);
+    }, 1200);
+    return () => window.clearTimeout(id);
+  }, [robot, input, config, settings.weekStartsOn, t, textOf]);
 
   const api = useMemo<NotificationsApi>(
     () => ({
@@ -105,10 +122,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         setSupport(s);
         return s;
       },
-      sendTest: () => showDeviceNotification('ROUTIG', config.hideContent ? t('notif.hidden') : t('notif.testBody'), `test:${Date.now()}`),
+      sendTest: async () => (robot && config.system ? testPush() : showDeviceNotification('ROUTIG', config.hideContent ? t('notif.hidden') : t('notif.testBody'), `test:${Date.now()}`)),
       textOf,
     }),
-    [config, active, unread, support, persist, t, textOf],
+    [config, active, unread, support, robot, persist, t, textOf],
   );
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;

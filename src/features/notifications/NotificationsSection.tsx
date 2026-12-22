@@ -1,4 +1,5 @@
 import { useSettings } from '@/app/SettingsProvider';
+import { pushSupported } from '@/data/pushRepo';
 import { NOTIF_CATEGORIES, type NotifConfig } from '@/domain/notifications';
 import { Button } from '@/ui/Button';
 import { Field, Input, Select } from '@/ui/Field';
@@ -110,8 +111,8 @@ export function NotificationsSection() {
         <p className="text-sm text-muted">{t(`notif.support.${n.support}`)}</p>
         <div className="flex flex-col gap-2 rounded-2xl bg-surface-2/60 p-3 text-sm text-fg">
           <p>{t('notif.cfg.limitsIos')}</p>
-          <p>{t('notif.cfg.limitsOpen')}</p>
-          <p className="text-muted">{t('notif.cfg.limitsCloud')}</p>
+          <p>{t(pushSupported() ? 'notif.cfg.robotOn' : 'notif.cfg.limitsOpen')}</p>
+          <p className="text-muted">{t(pushSupported() ? 'notif.cfg.robotPrivacy' : 'notif.cfg.limitsCloud')}</p>
         </div>
         {n.support === 'default' && (
           <Button variant="primary" className="w-fit" onClick={() => void n.requestPermission().then((s) => s === 'granted' && set({ system: true }))}>

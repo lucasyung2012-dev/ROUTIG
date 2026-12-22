@@ -1,9 +1,12 @@
 /**
- * Conta Google no navegador, sem servidor (V2, decisões D10 e D11): Google Identity Services
- * dá um token de acesso de ~1 hora; o app usa só a pasta oculta do próprio app no Drive do
- * usuário (escopo `drive.appdata`): não enxerga nenhum outro arquivo do Drive.
+ * Conta Google no navegador (V2, decisões D10 e D11). O app usa só a pasta oculta do próprio app
+ * no Drive do usuário (escopo `drive.appdata`): não enxerga nenhum outro arquivo do Drive.
+ * O acesso do Google dura ~1 hora. Com o robô (worker/robo.js), o aparelho guarda também uma
+ * renovação e pega um acesso novo sozinho; sem o robô, a pessoa toca em Reconectar.
  * O ID do cliente OAuth é criado pelo dono no Google Cloud (docs/GOOGLE-CLOUD.md).
  */
+
+import { askRobot, hasRobot, RobotError } from './robot';
 
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 export const SCOPES = 'https://www.googleapis.com/auth/drive.appdata openid email profile';
@@ -44,6 +47,9 @@ function loadGis(): Promise<GoogleNs> {
 const TOKEN_KEY = 'routig.google.token';
 const PENDING = 'routig.google.pending';
 const RETURNED = 'routig.google.returned';
+/** Renovação que dura (só com o robô) e o código da volta do login, ainda não trocado. */
+const RENEW_KEY = 'routig.google.renew';
+const CODE_KEY = 'routig.google.code';
 
 interface StoredToken {
   value: string;
@@ -76,16 +82,63 @@ function validToken(clientId: string): StoredToken | null {
   return t && t.clientId === clientId && Date.now() < t.until - 60_000 ? t : null;
 }
 
+interface Renewal {
+  value: string;
+  clientId: string;
+}
+interface LoginCode {
+  code: string;
+  verifier: string;
+  clientId: string;
+}
+interface RobotAccess {
+  access: string;
+  dura: number;
+  renovar: string;
+  escopo: string;
+}
+
+let renewing: Promise<string> | null = null;
+
+/** Pega um acesso novo pelo robô, sem janela. Pedidos ao mesmo tempo usam a mesma ida. */
+function renew(clientId: string): Promise<string> {
+  renewing ??= (async () => {
+    const login = readJson<LoginCode>(localStorage, CODE_KEY);
+    const saved = readJson<Renewal>(localStorage, RENEW_KEY);
+    try {
+      let r: RobotAccess;
+      if (login?.clientId === clientId) {
+        r = await askRobot<RobotAccess>('/google/entrar', { codigo: login.code, prova: login.verifier, volta: googleRedirectUri() });
+        localStorage.removeItem(CODE_KEY);
+        if (!r.escopo.includes('drive.appdata')) throw new Error('google-scope');
+      } else r = await askRobot<RobotAccess>('/google/renovar', { renovar: saved?.value ?? '' });
+      if (r.renovar) localStorage.setItem(RENEW_KEY, JSON.stringify({ value: r.renovar, clientId } satisfies Renewal));
+      saveToken({ value: r.access, until: Date.now() + r.dura * 1000, clientId });
+      return r.access;
+    } catch (e) {
+      // Só esquece a renovação quando o Google diz que ela não vale mais; sem internet, tenta depois.
+      if (!(e instanceof RobotError) || e.code !== 'entrar-de-novo') throw e;
+      localStorage.removeItem(login ? CODE_KEY : RENEW_KEY);
+      throw new Error('google-expired');
+    }
+  })().finally(() => (renewing = null));
+  return renewing;
+}
+
 /** Precisa entrar de novo? (Sem janela: só olha o que está guardado.) */
 export function googleNeedsLogin(clientId: string): boolean {
-  return !validToken(clientId);
+  return !validToken(clientId) && !canRenew(clientId);
 }
+
+const canRenew = (clientId: string) => hasRobot() && (readJson<Renewal>(localStorage, RENEW_KEY)?.clientId === clientId || readJson<LoginCode>(localStorage, CODE_KEY)?.clientId === clientId);
 
 /** Esquece o acesso deste aparelho. Não revoga na conta: isso desligaria também os outros aparelhos. */
 export function forgetGoogleToken(): void {
   try {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(PENDING);
+    localStorage.removeItem(RENEW_KEY);
+    localStorage.removeItem(CODE_KEY);
   } catch {
     /* sem armazenamento */
   }
@@ -99,7 +152,9 @@ export function forgetGoogleToken(): void {
 export async function getToken(clientId: string, interactive: boolean, email = ''): Promise<string> {
   const saved = validToken(clientId);
   if (saved) return saved.value;
-  if (!interactive) throw new Error('google-expired');
+  if (canRenew(clientId)) return renew(clientId);
+  // Com o robô, o login é sempre pela página do Google: a janela daria um acesso de só 1 hora.
+  if (!interactive || hasRobot()) throw new Error('google-expired');
   const g = await loadGis();
   return new Promise((resolve, reject) => {
     const client = g.accounts.oauth2.initTokenClient({
@@ -134,6 +189,8 @@ interface Pending {
   clientId: string;
   /** Tela em que a pessoa estava, para voltar a ela. */
   back: string;
+  /** Prova do login pelo robô (PKCE). */
+  verifier?: string;
   /** Primeiro login (termina na tela de sincronização) ou só renovar o acesso. */
   connect: boolean;
 }
@@ -144,26 +201,58 @@ export function googleRedirectUri(): string {
 }
 
 /** Endereço do login do Google. Exportado para os testes. */
-export function googleLoginUrl(clientId: string, state: string, email = ''): string {
-  const q = new URLSearchParams({ client_id: clientId, redirect_uri: googleRedirectUri(), response_type: 'token', scope: SCOPES, state, include_granted_scopes: 'true' });
-  if (email) q.set('login_hint', email);
+export function googleLoginUrl(clientId: string, state: string, email = '', challenge = ''): string {
+  const q = new URLSearchParams({ client_id: clientId, redirect_uri: googleRedirectUri(), response_type: challenge ? 'code' : 'token', scope: SCOPES, state, include_granted_scopes: 'true' });
+  if (challenge) {
+    // "offline" + "consent": o Google só entrega a renovação quando a tela de permissão aparece.
+    q.set('access_type', 'offline');
+    q.set('prompt', email ? 'consent' : 'select_account consent');
+    q.set('code_challenge', challenge);
+    q.set('code_challenge_method', 'S256');
+    if (email) q.set('login_hint', email);
+  } else if (email) q.set('login_hint', email);
   else q.set('prompt', 'select_account');
   return `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
 }
 
+const randomHex = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
+
 export function startGoogleLogin(clientId: string, email = '', go: (url: string) => void = (u) => location.assign(u)): void {
-  const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+  const state = randomHex(16);
   const p: Pending = { state, clientId, back: email ? location.hash : '#/settings/account', connect: !email };
+  if (hasRobot()) {
+    const verifier = randomHex(32);
+    localStorage.setItem(PENDING, JSON.stringify({ ...p, verifier } satisfies Pending));
+    void crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)).then((h) => {
+      const challenge = btoa(String.fromCharCode(...new Uint8Array(h))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      go(googleLoginUrl(clientId, state, email, challenge));
+    });
+    return;
+  }
   localStorage.setItem(PENDING, JSON.stringify(p));
   go(googleLoginUrl(clientId, state, email));
 }
 
 /**
  * Chamado ao abrir o app, antes do roteador: se a página voltou do Google com o acesso no endereço,
- * guarda, limpa o endereço e volta para a tela em que a pessoa estava.
+ * guarda, limpa o endereço e volta para a tela em que a pessoa estava. Com o robô, a volta traz um
+ * código (?code=…), trocado pelo acesso no primeiro uso.
  */
 export function captureGoogleReturn(): void {
   try {
+    const back = new URLSearchParams(location.search);
+    const pending = readJson<Pending>(localStorage, PENDING);
+    if (pending?.verifier && back.get('state') === pending.state) {
+      const code = back.get('code');
+      history.replaceState(null, '', `${location.pathname}${pending.back}`);
+      localStorage.removeItem(PENDING);
+      if (code) {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.setItem(CODE_KEY, JSON.stringify({ code, verifier: pending.verifier, clientId: pending.clientId } satisfies LoginCode));
+      }
+      if (pending.connect || !code) sessionStorage.setItem(RETURNED, JSON.stringify({ error: code ? '' : 'google-denied' }));
+      return;
+    }
     const q = new URLSearchParams(location.hash.replace(/^#/, ''));
     const access = q.get('access_token');
     const error = q.get('error');

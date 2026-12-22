@@ -1,0 +1,52 @@
+# Robô do ROUTIG: como colocar no ar
+
+O robô é um programa pequeno na Cloudflare. Ele faz duas coisas: **renova o acesso do Google Drive** sozinho e **manda os avisos na hora certa com o ROUTIG fechado**.
+
+- É gratuito e não precisa de cartão. Se o site pedir cartão, pare.
+- Os seus dados não passam por ele. Ele guarda só a hora de cada aviso e um código. O texto fica no aparelho.
+- **Nunca mande a chave secreta do Google no chat.** Ela vai direto na Cloudflare (parte 3).
+
+É mais fácil num computador ou no iPad.
+
+## 1. Criar o robô
+
+1. Abra **dash.cloudflare.com** e crie uma conta (ou entre na sua).
+2. Menu **Compute (Workers) → Workers & Pages → Create → Create Worker**.
+3. Nome: `routig-robo`. Toque em **Deploy**.
+4. Toque em **Edit code**, apague tudo, cole o conteúdo de [`robo.js`](robo.js) e toque em **Deploy**.
+
+## 2. Criar o banco
+
+1. Menu **Storage & Databases → D1 → Create**. Nome: `routig`.
+2. Volte ao robô: **Settings → Bindings → Add → D1 database**. Em *Variable name*, escreva `DB`. Escolha `routig`. **Deploy**.
+
+As tabelas e as chaves dos avisos nascem sozinhas.
+
+## 3. Chaves do Google
+
+Antes, crie o ID do cliente: [GOOGLE-CLOUD.md](../docs/GOOGLE-CLOUD.md).
+
+No robô, **Settings → Variables and Secrets → Add**:
+
+| Type | Name | Value |
+|---|---|---|
+| Text | `GOOGLE_CLIENT_ID` | o ID do cliente (termina em `.apps.googleusercontent.com`) |
+| Secret | `GOOGLE_CLIENT_SECRET` | a chave secreta do cliente |
+
+Toque em **Deploy**.
+
+## 4. Ligar o relógio
+
+**Settings → Triggers → Add → Cron Triggers**. Escreva `* * * * *` (a cada minuto) e salve.
+
+## 5. Conferir
+
+Abra o endereço do robô no navegador (parecido com `https://routig-robo.SEU-NOME.workers.dev`). Tem que aparecer `"banco":true` e `"google":true`.
+
+Mande no chat **o endereço do robô** e **o ID do cliente**. Os dois não são segredo. Eles entram em `src/config.ts`.
+
+## 6. No iPhone e no iPad
+
+1. O ROUTIG precisa estar na **Tela de Início** (Compartilhar → Adicionar à Tela de Início), no iOS 16.4 ou mais novo.
+2. Abra por ali e toque em **Ativar avisos**.
+3. Em **Configurações → Notificações**, toque em **Enviar um teste**.

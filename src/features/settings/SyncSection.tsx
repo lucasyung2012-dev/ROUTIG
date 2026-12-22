@@ -13,6 +13,8 @@ import { connectDropbox, connectGoogle, createSyncKey, disconnect, joinWithCode,
 import { EraseForm } from '@/features/security/securityUi';
 import { Dialog } from '@/ui/Dialog';
 import { googleNeedsLogin, googleRedirectUri, startGoogleLogin, takeGoogleReturn } from '@/services/google';
+import { CONFIG } from '@/config';
+import { hasRobot } from '@/services/robot';
 import { dropboxRedirectUri, startDropboxLogin, takeDropboxReturn } from '@/services/dropbox';
 
 const KNOWN_ERRORS = ['no-client-id', 'no-app-key', 'key-exists', 'bad-code', 'wrong-code', 'no-key', 'popup_closed', 'popup_failed_to_open', 'dbx-state', 'dbx-expired', 'dbx-denied', 'google-expired', 'google-denied', 'google-scope', 'google-other'];
@@ -116,7 +118,7 @@ export function SyncSection() {
             ]}
             className="w-full sm:w-auto"
           />
-          <p className="text-sm text-muted">{t(dropbox ? 'settings.sync.providerDropboxHint' : 'settings.sync.providerGoogleHint')}</p>
+          <p className="text-sm text-muted">{t(dropbox ? 'settings.sync.providerDropboxHint' : hasRobot() ? 'settings.sync.providerGoogleRobot' : 'settings.sync.providerGoogleHint')}</p>
         </Surface>
       )}
 
@@ -180,7 +182,7 @@ export function SyncSection() {
       ) : (
         <>
           {/* 1. ID do cliente do Google Cloud (criado pelo dono) */}
-          {!connected && (
+          {!connected && !CONFIG.googleClientId && (
             <Surface className="flex flex-col gap-3">
               <h2 className="text-[0.9375rem] font-semibold text-fg">{t('settings.sync.step1')}</h2>
               <p className="text-sm text-muted">{t('settings.sync.clientHint')}</p>
@@ -217,11 +219,13 @@ export function SyncSection() {
                   <Button variant="primary" icon={<LogIn className="h-4 w-4" />} disabled={!s.clientId || busy} onClick={() => startGoogleLogin(s.clientId)}>
                     {t('settings.sync.signIn')}
                   </Button>
-                  <Button variant="ghost" icon={<ExternalLink className="h-4 w-4" />} disabled={!s.clientId || busy} onClick={() => void finishGoogle()}>
-                    {t('settings.sync.googleWindow')}
-                  </Button>
+                  {!hasRobot() && (
+                    <Button variant="ghost" icon={<ExternalLink className="h-4 w-4" />} disabled={!s.clientId || busy} onClick={() => void finishGoogle()}>
+                      {t('settings.sync.googleWindow')}
+                    </Button>
+                  )}
                 </div>
-                <p className="text-xs text-subtle">{t('settings.sync.googleSignInHint')}</p>
+                <p className="text-xs text-subtle">{t(hasRobot() ? 'settings.sync.googleSignInRobot' : 'settings.sync.googleSignInHint')}</p>
               </>
             )}
           </Surface>

@@ -89,7 +89,11 @@ export async function tryUnlock(attempt: string, now = new Date()): Promise<Unlo
  * Esvazia os dados deste aparelho mas mantém a ligação da sincronização (routig.sync): usado em
  * "apagar em todos os aparelhos", para o aparelho continuar conectado e já recomeçar vazio.
  */
+/** Os horários dos avisos também saem do robô. Sem internet, o aparelho só para de receber. */
+const stopAlerts = () => import('./pushRepo').then((m) => m.stopPush()).catch(() => undefined);
+
 export async function clearLocalData(): Promise<void> {
+  await stopAlerts();
   const db = getDb();
   for (const t of db.tables) await t.clear();
   const bdb = getBackupDb();
@@ -97,7 +101,7 @@ export async function clearLocalData(): Promise<void> {
   for (const store of [localStorage, sessionStorage]) {
     try {
       Object.keys(store)
-        .filter((k) => k.startsWith('routig.') && k !== 'routig.sync' && k !== 'routig.google.token')
+        .filter((k) => k.startsWith('routig.') && k !== 'routig.sync' && !['routig.google.token', 'routig.google.renew', 'routig.google.code'].includes(k))
         .forEach((k) => store.removeItem(k));
     } catch {
       /* armazenamento indisponível: nada a apagar */
@@ -106,6 +110,7 @@ export async function clearLocalData(): Promise<void> {
 }
 
 export async function eraseAllData(): Promise<void> {
+  await stopAlerts();
   await getDb().delete();
   await getBackupDb().delete();
   for (const store of [localStorage, sessionStorage]) {

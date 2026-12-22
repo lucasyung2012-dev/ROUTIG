@@ -5,7 +5,8 @@
  *
  * Dois provedores com as mesmas funções: Google Drive (pasta oculta do app), que vai substituir o
  * Dropbox depois de testado nos aparelhos, e Dropbox (pasta Aplicativos/ROUTIG). No Google o acesso
- * dura ~1 hora: quando vence, um toque em Reconectar renova. Chave, criptografia, código de recuperação e a regra de juntar são os mesmos nos dois.
+ * dura ~1 hora: com o robô (worker/robo.js) ele se renova sozinho; sem o robô, um toque em
+ * Reconectar renova. Chave, criptografia, código de recuperação e a regra de juntar são os mesmos nos dois.
  */
 import { getDb, DB_SCHEMA_VERSION } from './db';
 import { LOCAL_ONLY_TABLES, RESET_PREFIX, latestReset, mergeRemote, mustReset, resetFileName, syncable, normalizeRecoveryCode } from '@/domain/sync';
@@ -14,6 +15,7 @@ import type { BackupTables } from '@/domain/backup';
 import type { StoredFile } from '@/domain/inbox';
 import { newId, nowIso } from '@/domain/ids';
 import { decryptText, encryptText, exportKey, importKey, newDataKey, newRecoveryCode, unwrapDataKey, wrapDataKey } from '@/services/syncCrypto';
+import { CONFIG } from '@/config';
 import { deleteAppFile, forgetGoogleToken, getToken, googleAccount, listAppFiles, readAppFile, whoAmI, writeAppFile } from '@/services/google';
 import { dropboxAccess, dropboxDelete, dropboxList, dropboxRead, dropboxSignOut, dropboxWhoAmI, dropboxWrite, finishDropboxLogin } from '@/services/dropbox';
 
@@ -72,7 +74,7 @@ export function loadSyncState(): SyncState {
   const provider: SyncProvider = s.provider ?? (s.dbxKey || s.dbxRefresh ? 'dropbox' : 'google');
   return {
     provider,
-    clientId: s.clientId || (env.VITE_GOOGLE_CLIENT_ID ?? ''),
+    clientId: s.clientId || (env.VITE_GOOGLE_CLIENT_ID ?? CONFIG.googleClientId),
     dbxKey: s.dbxKey || (env.VITE_DROPBOX_APP_KEY ?? ''),
     dbxRefresh: s.dbxRefresh ?? '',
     deviceId: s.deviceId || newId('dev'),

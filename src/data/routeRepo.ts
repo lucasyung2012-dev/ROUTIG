@@ -7,7 +7,7 @@ import { isOpenGoal, emptyGoalInput, type Goal, type GoalArea } from '@/domain/g
 import { scheduleAt, todayStatus } from '@/domain/habits';
 import { completionTimes, isClosedKind, statusKind, emptyTaskInput, type Recurrence } from '@/domain/tasks';
 import { emptyEventInput } from '@/domain/events';
-import { buildDay, computeStreak, currentBook, dayMode, isRouteOver, routeOf, type DayMode, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
+import { buildDay, computeStreak, currentBook, dayMode, dayPart, isRouteOver, routeOf, usualPart, type DayMode, type DayPart, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
 import { isSeason, lightest, seasonKind, seasonLoad, SEASON_LOAD, type SeasonKind } from '@/domain/seasons';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { isExamTitle, studyFor, uniqueExams, type Exam } from '@/domain/study';
@@ -81,6 +81,18 @@ export interface RouteDay {
   hasGoals: boolean;
   /** Objetivos que não estão na rota agora: dá para pôr um a mais. */
   spare: SpareGoal[];
+  /** Hábitos de hoje: ficam na fileira de bolinhas, fora da rota. */
+  habits: DayHabit[];
+}
+
+export interface DayHabit {
+  id: string;
+  name: string;
+  color: string;
+  done: boolean;
+  /** O objetivo de que ele faz parte, quando tem. */
+  goalName: string | null;
+  goalIcon: RouteIcon | null;
 }
 
 export interface SpareGoal {
@@ -109,7 +121,7 @@ export async function setExtraStop(goalId: string, date: DateKey, on: boolean): 
 
 const allDayOf = (os: EventOccurrence[]) => os.filter((o) => o.allDay);
 
-export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 0 | 1, force?: DayMode): Promise<RouteDay> {
+export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 0 | 1, force?: DayMode, now = new Date().getHours()): Promise<RouteDay> {
   const db = getDb();
   const week = startOfWeek(date, weekStartsOn);
   const [events, goals, logs, tasks, cfg, habits, habitLogs, dayRow, extraRow] = await Promise.all([
@@ -139,10 +151,14 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     fixed.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: 15, at: withTime.includes(t) ? toMinutes(t.dueTime!) : null, approx: false });
   const byHabit = new Map<string, Map<DateKey, { value: number }>>();
   for (const l of habitLogs) byHabit.set(l.habitId, (byHabit.get(l.habitId) ?? new Map<DateKey, { value: number }>()).set(l.date, l));
-  for (const h of habits) {
+  const dayHabits: DayHabit[] = [];
+  for (const h of habits.sort((a, b) => a.order - b.order)) {
     const st = todayStatus(h, byHabit.get(h.id) ?? new Map(), today, weekStartsOn);
-    if (!st.due || st.loggedToday) continue;
-    fixed.push({ ...base, key: `habit:${h.id}`, source: 'habit', refId: h.id, title: h.name, icon: iconFor(h.name, 'habit'), minutes: 5, at: h.time ? toMinutes(h.time) : null, approx: false });
+    const v = byHabit.get(h.id)?.get(today)?.value ?? 0;
+    const done = v > 0 && (h.method === 'check' || h.method === 'scale' || v >= (scheduleAt(h, today)?.target ?? 1));
+    if (!st.due && !done) continue;
+    const g = goals.find((x) => x.refs.some((r) => r.type === 'habit' && r.id === h.id));
+    dayHabits.push({ id: h.id, name: h.name, color: h.color, done, goalName: g?.name ?? null, goalIcon: g ? routeOf(g).icon : null });
   }
   const tags = allDayOf(occ).map((o) => ({ id: o.event.id, title: o.title, categoryId: o.categoryId, start: o.date, end: o.endDate }));
   const mode = force ?? dayMode(date, { override: dayRow && !dayRow.deletedAt ? dayRow.mode : null, season: lightest(allDayOf(occ).map((o) => seasonLoad(o.event, date))),
@@ -157,15 +173,23 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
       if (step) fixed.push({ ...base, key: `study:${e.key}`, source: 'study', refId: e.key, title: e.title, from: `study:${step}`, icon: 'study', minutes: mode === 'busy' ? 15 : 30, at: null, approx: false });
     }
   }
+  const parts = new Map<string, DayPart>();
+  if (date === today) {
+    const past = await db.routeLogs.filter((l) => l.kind === 'done' && l.source === 'goal' && !l.deletedAt).toArray();
+    for (const g of goals) {
+      const p = g.route?.when ?? usualPart(past.filter((l) => l.refId === g.id).slice(-20).map((l) => new Date(l.createdAt).getHours()));
+      if (p) parts.set(g.id, p);
+    }
+  }
   const weekCount = new Map<string, number>();
   for (const l of logs) if (l.kind === 'done' && l.source === 'goal' && l.refId) weekCount.set(l.refId, (weekCount.get(l.refId) ?? 0) + 1);
   const routed = goals.filter((g) => g.status === 'active' || g.status === 'planned');
   // "Hoje não": sai deste dia, sem apagar de onde veio e sem outra entrar no lugar.
   const skipped = new Set(logs.filter((l) => l.kind === 'skip' && l.date === date).map((l) => `${l.source}:${l.refId}`));
-  const stops = buildDay({ date, mode, goals: routed, weekCount, fixed, logs, extra }).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
+  const stops = buildDay({ date, mode, goals: routed, weekCount, fixed, logs, extra, now: date === today ? dayPart(now) : undefined, parts }).filter((s) => !(s.done && s.source === 'habit')).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
   const on = new Set(stops.filter((s) => !s.done && s.source === 'goal').map((s) => s.refId));
   const spare = routed.filter((g) => !on.has(g.id) && !isRouteOver(g)).map((g) => ({ id: g.id, name: g.name, icon: routeOf(g).icon, minutes: routeOf(g).minutes, doneToday: doneRefs.has(`goal:${g.id}`) }));
-  return { date, mode, chosen: !!dayRow?.mode && !dayRow.deletedAt, stops, tags, hasGoals: goals.length > 0, spare };
+  return { date, mode, chosen: !!dayRow?.mode && !dayRow.deletedAt, stops, tags, hasGoals: goals.length > 0, spare, habits: dayHabits };
 }
 
 /** Troca o tipo do dia (null volta ao automático). */
@@ -309,6 +333,9 @@ export async function uncheckStop(stop: Stop, date: DateKey): Promise<void> {
     const step = r?.kind === 'steps' ? g!.milestones.find((m) => m.done && m.title === stop.title) : undefined;
     if (g && step) await toggleMilestone(g.id, step.id);
   }
+  // Marcado na fileira, o registro da rota é achado pelo hábito.
+  const own = stop.source === 'habit' ? await db.routeLogs.where('date').equals(date).filter((l) => l.kind === 'done' && l.source === 'habit' && l.refId === stop.refId && !l.deletedAt).toArray() : [];
+  for (const l of own) await dropLog(l.id);
   await dropLog(stop.key);
 }
 
@@ -338,7 +365,7 @@ export async function createQuick(i: QuickItem): Promise<{ path: string; undo: (
     if (weeks && i.chapters && !i.perWeek) i = { ...i, perWeek: Math.min(7, Math.max(1, Math.ceil(i.chapters / weeks))) };
     const kind = i.chapters ? 'book' : i.steps ? 'steps' : 'rhythm';
     const g: Goal = await createGoal(emptyGoalInput({ name: i.title, area: AREA[i.icon] ?? 'personal', type: kind === 'steps' ? 'stages' : 'qualitative', status: 'active', deadline: vacation?.endDate ?? null }));
-    await setGoalRoute(g.id, { icon: i.icon, kind, minutes: Math.min(180, i.durationMin), perWeek: i.perWeek ?? (kind === 'book' ? 5 : 3), books: i.chapters ? [{ title: capitalizeFirst(i.title.replace(/^(?:ler|read)\s+/i, '')), chapters: i.chapters, read: 0 }] : [] });
+    await setGoalRoute(g.id, { icon: i.icon, kind, minutes: Math.min(180, i.durationMin), perWeek: i.perWeek ?? (kind === 'book' ? 5 : 3), books: i.chapters ? [{ title: capitalizeFirst(i.title.replace(/^(?:ler|read)\s+/i, '')), chapters: i.chapters, read: 0 }] : [], ...(i.when ? { when: i.when } : {}) });
     return { path: `/goals/${g.id}`, undo: () => softDeleteGoal(g.id) };
   }
   if (i.kind === 'task') {

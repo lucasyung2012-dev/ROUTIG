@@ -1,4 +1,5 @@
 import { addDays, addMonths, isDateKey, parseDateKey, toDateKey, weekday, type DateKey } from './dates';
+import type { DayPart } from './route';
 import { fromMinutes } from './events';
 import { iconFor, plain, type RouteIcon } from './routeIcons';
 
@@ -29,6 +30,8 @@ export interface QuickItem {
   steps: boolean;
   /** "até o fim das férias": o prazo é o último dia das férias marcadas. */
   untilSeason?: boolean;
+  /** "de manhã", "à noite": quando o objetivo combina mais. */
+  when?: DayPart;
 }
 
 const WEEKDAYS = ['domingos?|sunday', 'segundas?(?:-feiras?| feiras?)?|monday', 'tercas?(?:-feiras?| feiras?)?|tuesday', 'quartas?(?:-feiras?| feiras?)?|wednesday', 'quintas?(?:-feiras?| feiras?)?|thursday', 'sextas?(?:-feiras?| feiras?)?|friday', 'sabados?|saturday'];
@@ -219,6 +222,14 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   const social = icon === 'food' || icon === 'party' || icon === 'health';
   const kind: QuickKind = wantsGoal && start === null && !date ? 'goal' : endDate || (away && start === null && date) ? 'span' : start !== null || (social && !!date) ? 'event' : 'task';
   if (kind === 'event' && start === null) start = icon === 'health' ? 9 * 60 : evening ? 20 * 60 : /almoco|lunch/.test(all) ? 12 * 60 + 30 : 15 * 60;
+  // Num objetivo, "à noite" é quando combina mais, não um horário.
+  let when: DayPart | undefined;
+  if (kind === 'goal')
+    title = title.replace(/,?\s+(?:de|pela|à|a|in the|at)\s+(manh[ãa]|tarde|noite|morning|afternoon|evening|night)(?=\s|$)/i, (all_, p: string) => {
+      if (title.length <= all_.length) return all_;
+      when = /^m/i.test(p) ? 'morning' : /^(t|a)/i.test(p) ? 'afternoon' : 'evening';
+      return '';
+    });
   const first = date ?? (repeat.length ? Array.from({ length: 7 }, (_, i) => addDays(today, i)).find((d) => repeat.includes(weekday(d)))! : today);
   return {
     kind,
@@ -235,6 +246,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     chapters,
     steps: chapters === null && /\b(terminar|finalizar|acabar|concluir|desenvolver|lancar|construir|montar|criar|finish|build)\b/.test(all),
     ...(untilSeason ? { untilSeason } : {}),
+    ...(when ? { when } : {}),
   };
 }
 

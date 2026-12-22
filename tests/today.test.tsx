@@ -4,13 +4,14 @@ import userEvent from '@testing-library/user-event';
 import { App } from '@/App';
 import { getDb, RoutigDB, setDbForTests } from '@/data/db';
 import { createHabit } from '@/data/habitsRepo';
-import { completeStop, createQuick, loadRouteDay, loadStreak, setDayMode } from '@/data/routeRepo';
+import { completeStop, createQuick, loadRouteDay, loadStreak, setDayMode, uncheckStop } from '@/data/routeRepo';
 import { saveSettings } from '@/data/settingsRepo';
 import { createTask } from '@/data/tasksRepo';
 import { computeAlerts, DEFAULT_NOTIF_CONFIG, FUN_VARIANTS } from '@/domain/notifications';
 import { gatherAlertInput } from '@/data/notificationsRepo';
 import { addDays, todayKey } from '@/domain/dates';
 import { emptyHabitInput } from '@/domain/habits';
+import type { Stop } from '@/domain/route';
 import { parseQuick } from '@/domain/quickParse';
 import { defaultSettings } from '@/domain/settings';
 import { emptyTaskInput } from '@/domain/tasks';
@@ -39,14 +40,22 @@ describe('rota: os módulos viram paradas e concluir volta para eles', () => {
     const habit = await createHabit(emptyHabitInput(T, { name: 'Beber água' }));
     await add('almoço de família hoje 12:10 até 14h');
     await add('ler um livro de 27 capítulos');
-    expect((await open()).map((s) => s.source).sort()).toEqual(['event', 'goal', 'habit', 'task']);
+    expect((await open()).map((s) => s.source).sort()).toEqual(['event', 'goal', 'task']);
+    // O hábito fica na fileira de bolinhas, não na rota.
+    expect((await day()).habits).toMatchObject([{ name: 'Beber água', done: false }]);
     expect((await loadStreak(T, 1)).todayCounts).toBe(false);
 
     const by = async (src: string) => (await open()).find((s) => s.source === src)!;
     const undoTask = await completeStop(await by('task'), T);
     expect((await getDb().tasks.get(task.id))?.completedAt).toBeTruthy();
-    await completeStop(await by('habit'), T);
-    expect(await getDb().habitLogs.where('habitId').equals(habit.id).count()).toBe(1);
+    const bubble: Stop = { key: `habit:${habit.id}`, source: 'habit', refId: habit.id, title: 'Beber água', from: '', icon: 'habit', minutes: 0, at: null, approx: false, done: false, short: false };
+    await completeStop(bubble, T);
+    expect((await day()).habits[0]!.done).toBe(true);
+    expect((await day()).stops.some((s) => s.source === 'habit')).toBe(false);
+    await uncheckStop(bubble, T);
+    expect((await day()).habits[0]!.done).toBe(false);
+    expect(await getDb().routeLogs.filter((l) => l.refId === habit.id && !l.deletedAt).count()).toBe(0);
+    await completeStop(bubble, T);
     await completeStop(await by('event'), T);
     const undoGoal = await completeStop(await by('goal'), T);
     expect((await getDb().goals.toArray())[0]!.route!.books[0]!.read).toBe(1);
@@ -58,6 +67,27 @@ describe('rota: os módulos viram paradas e concluir volta para eles', () => {
     expect((await getDb().goals.toArray())[0]!.route!.books[0]!.read).toBe(0);
     expect((await getDb().tasks.get(task.id))?.completedAt).toBeNull();
     expect((await open()).map((s) => s.source).sort()).toEqual(['goal', 'task']);
+  });
+
+  it('a hora muda a ordem das sugestões, mas nada some', async () => {
+    await setDayMode(T, 'free');
+    await add('ler de manhã 7 vezes por semana');
+    await add('tocar violão 7 vezes por semana');
+    await add('estudar alemão à noite');
+    const goals = await getDb().goals.toArray();
+    expect(goals.map((g) => [g.name, g.route?.when]).sort()).toEqual([['Estudar alemão', 'evening'], ['Ler', 'morning'], ['Tocar violão', undefined]]);
+    const at = async (h: number) => (await loadRouteDay(T, T, 1, undefined, h)).stops.map((s) => s.title);
+    expect(await at(8)).toEqual(['Ler', 'Tocar violão', 'Estudar alemão']);
+    expect(await at(15)).toEqual(['Tocar violão', 'Estudar alemão', 'Ler']);
+    expect(await at(21)).toEqual(['Estudar alemão', 'Tocar violão', 'Ler']);
+  });
+
+  it('hábito ligado a um objetivo leva a cor e o nome dele', async () => {
+    const habit = await createHabit(emptyHabitInput(T, { name: 'Dormir cedo' }));
+    await add('academia 3x por semana');
+    const g = (await getDb().goals.toArray())[0]!;
+    await getDb().goals.put({ ...g, refs: [{ type: 'habit', id: habit.id }] });
+    expect((await day()).habits[0]).toMatchObject({ goalName: 'Academia', goalIcon: 'sport' });
   });
 
   it('versão curta não avança o capítulo; viagem deixa o dia fora', async () => {
@@ -108,8 +138,13 @@ describe('tela Hoje', () => {
     expect(within(screen.getByRole('list', { name: 'Entendi assim' })).getAllByRole('listitem')).toHaveLength(2);
     await user.click(screen.getByRole('button', { name: 'Colocar na rota' }));
     await user.click(await screen.findByRole('button', { name: 'Pronto' }));
-    expect(await screen.findByRole('button', { name: 'Concluir: Tocar violão' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Concluir: Estudar alemão' })).toBeInTheDocument();
+    const first = await screen.findByRole('button', { name: /^Concluir: / });
+    if (/alemão/.test(first.getAttribute('aria-label')!)) await user.click(screen.getByRole('button', { name: 'Fazer agora: Tocar violão' }));
+    expect(screen.getByRole('button', { name: 'Fazer agora: Estudar alemão' })).toBeInTheDocument();
+    // Tocar em outra parada só a puxa para agora; não conclui nada.
+    await user.click(screen.getByRole('button', { name: 'Fazer agora: Estudar alemão' }));
+    expect(await screen.findByRole('button', { name: 'Concluir: Estudar alemão' })).toBeInTheDocument();
+    expect(await getDb().routeLogs.filter((l) => l.kind === 'done').count()).toBe(0);
   });
 
   it('começar, pausar, continuar e terminar: conta a parada, a sessão e comemora o dia', async () => {
@@ -130,6 +165,28 @@ describe('tela Hoje', () => {
     expect(await getDb().focusSessions.count()).toBe(1);
     await user.click(screen.getByRole('button', { name: 'Desfazer' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Concluir: Tocar violão' })).toBeInTheDocument());
+  });
+
+  it('hábito: a ideia entra com um toque; toque curto não marca, segurar marca e segurar de novo desmarca', async () => {
+    const user = userEvent.setup();
+    await start();
+    await user.click(await screen.findByRole('button', { name: 'Beber água' }));
+    const b = await screen.findByRole('button', { name: 'Beber água', pressed: false });
+    await user.click(b);
+    expect(await screen.findByText('Segure para marcar')).toBeInTheDocument();
+    expect(await getDb().habitLogs.count()).toBe(0);
+    const hold = async () => {
+      const el = screen.getByRole('button', { name: 'Beber água' });
+      await user.pointer({ keys: '[MouseLeft>]', target: el });
+      await new Promise((r) => setTimeout(r, 650));
+      await user.pointer({ keys: '[/MouseLeft]', target: el });
+    };
+    await hold();
+    const party = await screen.findByRole('dialog', { name: 'Primeiro dia na rota!' });
+    await user.click(within(party).getByRole('button', { name: 'Continuar' }));
+    expect(await screen.findByRole('button', { name: 'Beber água', pressed: true })).toBeInTheDocument();
+    await hold();
+    expect(await screen.findByRole('button', { name: 'Beber água', pressed: false })).toBeInTheDocument();
   });
 
   it('Módulos reúne tudo, sem o mundo 3D', async () => {

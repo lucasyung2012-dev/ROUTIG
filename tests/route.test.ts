@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '@/domain/dates';
-import { bestStreak, buildDay, computeStreak, dayMode, nextMark, shortName, type DayInput, type RouteGoal, type RouteLog, type Stop } from '@/domain/route';
+import { bestStreak, buildDay, computeStreak, dayMode, nextMark, shortName, usualPart, type DayInput, type RouteGoal, type RouteLog, type Stop } from '@/domain/route';
 
 const D = '2026-12-22';
 const goal = (id: string, over: Partial<RouteGoal> = {}): RouteGoal => ({ id, name: `Objetivo ${id}`, milestones: [], ...over });
@@ -19,6 +19,11 @@ describe('rota do dia', () => {
     const o = { mode: 'away' as const, extra: ['c'], weekCount: new Map([['c', 9]]), logs: [log(D, 'c')] };
     expect(day(o).filter((s) => !s.done).map((s) => s.refId)).toContain('c');
     expect(day({ mode: 'away', extra: ['a', 'b', 'c'] })).toHaveLength(4);
+  });
+  it('aprende a parte do dia só quando há um padrão claro', () => {
+    expect(usualPart([8, 9])).toBeUndefined();
+    expect(usualPart([8, 9, 20])).toBe('morning');
+    expect(usualPart([8, 15, 20, 21])).toBeUndefined();
   });
   it('o prazo escrito no nome não aparece na tela', () => {
     expect(shortName('Ler Hunger Games até o final das ferias')).toBe('Ler Hunger Games');

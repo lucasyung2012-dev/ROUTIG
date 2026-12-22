@@ -2,7 +2,7 @@ import { Minus, Plus, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { setGoalRoute } from '@/data/routeRepo';
 import type { Goal } from '@/domain/goals';
-import { routeOf, type GoalRoute } from '@/domain/route';
+import { DAY_PARTS, routeOf, type DayPart, type GoalRoute } from '@/domain/route';
 import { Button } from '@/ui/Button';
 import { Input } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
@@ -29,6 +29,7 @@ export function GoalRouteCard({ goal }: { goal: Goal }) {
             <Segmented<GoalRoute['kind']> label={t('today.goal.kind')} value={r.kind} onChange={(kind) => set({ kind })} options={(['rhythm', 'steps', 'book'] as const).map((k) => ({ value: k, label: t(`today.goal.kinds.${k}`) }))} />
             <p className="mt-2 text-sm text-muted">{t(`today.goal.kindHints.${r.kind}`)}</p>
           </div>
+          <Segmented<DayPart | 'any'> label={t('today.goal.when')} value={r.when ?? 'any'} onChange={(w) => set({ when: w === 'any' ? undefined : w })} options={(['any', ...DAY_PARTS] as const).map((k) => ({ value: k, label: t(`today.parts.${k}`) }))} />
           <Stepper label={t('today.goal.perWeek')} value={r.perWeek} min={1} max={7} onChange={(perWeek) => set({ perWeek })} />
           <Stepper label={t('today.goal.minutes')} value={r.minutes} min={5} max={180} step={5} onChange={(minutes) => set({ minutes })} />
           {r.kind === 'book' && (

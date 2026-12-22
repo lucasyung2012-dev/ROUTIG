@@ -26,8 +26,21 @@ export interface GoalRoute {
   minutes: number;
   perWeek: number;
   books: RouteBook[];
+  /** Parte do dia em que combina mais. Só muda a ordem das sugestões: nada é fixo. */
+  when?: DayPart;
   /** Fora da rota (o objetivo continua existindo). */
   off?: boolean;
+}
+
+export const DAY_PARTS = ['morning', 'afternoon', 'evening'] as const;
+export type DayPart = (typeof DAY_PARTS)[number];
+export const dayPart = (hour: number): DayPart => (hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 18 ? 'afternoon' : 'evening');
+
+/** Sem escolha da pessoa, a parte do dia em que ela mais faz aquilo (a partir de 3 vezes, e mais da metade delas). */
+export function usualPart(hours: number[]): DayPart | undefined {
+  if (hours.length < 3) return undefined;
+  const parts = hours.map(dayPart);
+  return DAY_PARTS.find((p) => parts.filter((x) => x === p).length > hours.length / 2);
 }
 
 export type StopSource = 'goal' | 'event' | 'task' | 'habit' | 'study';
@@ -119,6 +132,9 @@ export interface DayInput {
   logs: RouteLog[];
   /** Objetivos que a pessoa pôs a mais neste dia: entram mesmo fora do limite ou com a semana cumprida. */
   extra?: readonly string[];
+  /** Parte do dia agora e a de cada objetivo: o que combina com a hora vem primeiro. */
+  now?: DayPart;
+  parts?: ReadonlyMap<string, DayPart>;
 }
 
 /**
@@ -148,6 +164,17 @@ export function buildDay(o: DayInput): Stop[] {
 
   const timed = o.fixed.filter((f) => f.at !== null).sort((a, b) => a.at! - b.at!);
   const flow = [...o.fixed.filter((f) => f.at === null), ...goals];
+  if (o.now) {
+    const now = DAY_PARTS.indexOf(o.now);
+    // Combina com agora, sem preferência, mais tarde, já passou (continua ali, só que por último).
+    const rank = (s: Stop) => {
+      const p = s.source === 'goal' ? o.parts?.get(s.refId) : undefined;
+      if (!p) return 1;
+      const d = DAY_PARTS.indexOf(p) - now;
+      return d === 0 ? 0 : d > 0 ? 1 + d : 4;
+    };
+    flow.sort((a, b) => rank(a) - rank(b));
+  }
   const out: Stop[] = [];
   // O que não tem hora se encaixa entre os compromissos, a partir das 10h.
   let clock = 10 * 60;

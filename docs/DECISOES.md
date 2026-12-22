@@ -49,3 +49,5 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 | 2026-12-22 | **Rota sem teto curto:** dia livre traz até 8 objetivos (corrido 3, fora 1); tarefas de hoje e compromissos entram todos. "+ Parada" põe um objetivo a mais só naquele dia (`kv.routeExtra`). |
 | 2026-12-22 | **Avisos:** o sino é uma janela com desenho e cor por tipo; Configurações tem 4 partes (O quê, Quando, Silêncio, Aparelho) e hora em − e +. Backup avisa no máximo uma vez por semana. |
 | 2026-12-22 | **Hoje e busca:** a rota ganhou título, tempo que falta e "+ Parada"; missões vêm logo depois, e Sorteio e Parque dividem uma linha. A busca vazia mostra só os módulos em quadradinhos. |
+| 2026-12-22 | **Hoje com hábitos:** hábitos saem da rota e viram bolinhas em cima dela (segurar marca, segurar de novo desmarca; toque curto só explica). Ligado a um objetivo, o hábito leva a cor dele. |
+| 2026-12-22 | **Nada é fixo:** a rota é sugestão. Vem primeiro o que combina com a hora (`GoalRoute.when`, ou o costume da pessoa), e tocar em qualquer parada a puxa para agora. Tocar nunca conclui: só "Já fiz" ou "Terminei". |

@@ -12,13 +12,14 @@ import { useToast } from '@/ui/toast';
 import { connectDropbox, connectGoogle, createSyncKey, disconnect, joinWithCode, listDevices, loadSyncState, removeDevice, saveSyncState, syncNow, type SyncDevice, type SyncProvider, type SyncState } from '@/data/syncRepo';
 import { EraseForm } from '@/features/security/securityUi';
 import { Dialog } from '@/ui/Dialog';
+import { googleNeedsLogin, googleRedirectUri, startGoogleLogin, takeGoogleReturn } from '@/services/google';
 import { dropboxRedirectUri, startDropboxLogin, takeDropboxReturn } from '@/services/dropbox';
 
-const KNOWN_ERRORS = ['no-client-id', 'no-app-key', 'key-exists', 'bad-code', 'wrong-code', 'no-key', 'popup_closed', 'popup_failed_to_open', 'dbx-state', 'dbx-expired', 'dbx-denied'];
+const KNOWN_ERRORS = ['no-client-id', 'no-app-key', 'key-exists', 'bad-code', 'wrong-code', 'no-key', 'popup_closed', 'popup_failed_to_open', 'dbx-state', 'dbx-expired', 'dbx-denied', 'google-expired', 'google-denied', 'google-scope', 'google-other'];
 
 /**
  * Configurações → Conta e sincronização: manter os dados iguais entre iPad, iPhone e computador.
- * Os dados vão criptografados para a pasta do app no Dropbox (principal) ou no Google Drive.
+ * Os dados vão criptografados para a pasta do app no Google Drive ou no Dropbox.
  */
 export function SyncSection() {
   const { t, settings } = useSettings();
@@ -65,6 +66,13 @@ export function SyncSection() {
       setDbxCode('');
     });
 
+  const finishGoogle = () =>
+    run(async () => {
+      const r = await connectGoogle(s);
+      setS(r.state);
+      setHasKey(r.hasKey);
+    });
+
   // Volta do login do Dropbox: termina sozinho com o código que veio no endereço (só ao abrir a tela).
   const returned = useRef(false);
   useEffect(() => {
@@ -73,6 +81,9 @@ export function SyncSection() {
     const back = takeDropboxReturn();
     if (back?.code) void finishDropbox(back.code);
     else if (back?.error) fail(new Error('dbx-denied'));
+    const google = takeGoogleReturn();
+    if (google?.error) fail(new Error(google.error));
+    else if (google) void finishGoogle();
   }, []);
 
   const fmt = (iso: string) => (iso ? new Intl.DateTimeFormat(settings.locale, { dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso)) : t('settings.sync.never'));
@@ -100,8 +111,8 @@ export function SyncSection() {
             value={s.provider}
             onChange={(p) => update({ ...s, provider: p })}
             options={[
-              { value: 'dropbox', label: t('settings.sync.providers.dropbox') },
               { value: 'google', label: t('settings.sync.providers.google') },
+              { value: 'dropbox', label: t('settings.sync.providers.dropbox') },
             ]}
             className="w-full sm:w-auto"
           />
@@ -179,6 +190,9 @@ export function SyncSection() {
                   {t('common.save')}
                 </Button>
               </div>
+              <p className="text-xs text-subtle">
+                {t('settings.sync.googleRedirect')} <code className="select-all break-all rounded bg-surface-2 px-1.5 py-0.5 text-fg">{googleRedirectUri()}</code>
+              </p>
             </Surface>
           )}
 
@@ -186,23 +200,29 @@ export function SyncSection() {
           <Surface className="flex flex-col gap-3">
             <h2 className="text-[0.9375rem] font-semibold text-fg">{t('settings.sync.step2')}</h2>
             {connected ? (
-              <p className="text-sm text-fg">{t('settings.sync.signedAs', { email: s.email })}</p>
+              <>
+                <p className="text-sm text-fg">{t('settings.sync.signedAs', { email: s.email })}</p>
+                {googleNeedsLogin(s.clientId) && (
+                  <div className="flex flex-col gap-2 rounded-xl bg-warning/10 p-3">
+                    <p className="text-sm text-fg">{t('settings.sync.reconnectNotice')}</p>
+                    <Button variant="primary" icon={<RefreshCw className="h-4 w-4" />} disabled={busy} onClick={() => startGoogleLogin(s.clientId, s.email)} className="self-start">
+                      {t('settings.sync.reconnect')}
+                    </Button>
+                  </div>
+                )}
+              </>
             ) : (
-              <Button
-                variant="primary"
-                icon={<LogIn className="h-4 w-4" />}
-                disabled={!s.clientId || busy}
-                onClick={() =>
-                  run(async () => {
-                    const r = await connectGoogle(s);
-                    setS(r.state);
-                    setHasKey(r.hasKey);
-                  })
-                }
-                className="self-start"
-              >
-                {t('settings.sync.signIn')}
-              </Button>
+              <>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="primary" icon={<LogIn className="h-4 w-4" />} disabled={!s.clientId || busy} onClick={() => startGoogleLogin(s.clientId)}>
+                    {t('settings.sync.signIn')}
+                  </Button>
+                  <Button variant="ghost" icon={<ExternalLink className="h-4 w-4" />} disabled={!s.clientId || busy} onClick={() => void finishGoogle()}>
+                    {t('settings.sync.googleWindow')}
+                  </Button>
+                </div>
+                <p className="text-xs text-subtle">{t('settings.sync.googleSignInHint')}</p>
+              </>
             )}
           </Surface>
         </>

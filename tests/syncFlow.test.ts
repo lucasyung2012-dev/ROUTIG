@@ -9,6 +9,38 @@ import { encryptText, exportKey, newDataKey } from '@/services/syncCrypto';
 
 if (!globalThis.crypto?.subtle) Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
 
+/** Google Drive de mentira, com a mesma cara: arquivos por id, nome e data de alteração. */
+function fakeGoogle() {
+  const store = new Map<string, { text: string; rev: number }>();
+  const count = { download: 0, upload: 0 };
+  const idOf = (path: string) => `id${path.replace(/\W/g, '_')}`;
+  const byId = (id: string) => [...store.keys()].find((k) => idOf(k) === id)!;
+  const fetchMock = vi.fn(async (url: string, init: { method?: string; headers?: Record<string, string>; body?: unknown }) => {
+    const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
+    if (init.headers?.Authorization !== 'Bearer acc') return new Response('', { status: 401 });
+    if (url.includes('/userinfo')) return json({ email: 'a@b.c', name: 'A' });
+    if (url.includes('/upload/drive/')) {
+      count.upload++;
+      const parts = String(init.body).split('\r\n\r\n');
+      const meta = JSON.parse(parts[1]!.split('\r\n--')[0]!) as { name?: string };
+      const text = parts.slice(2).join('\r\n\r\n').replace(/\r\n--routig\w+--$/, '');
+      const path = init.method === 'PATCH' ? byId(url.split('/files/')[1]!.split('?')[0]!) : `/${meta.name}`;
+      store.set(path, { text, rev: (store.get(path)?.rev ?? 0) + 1 });
+      return json({ id: idOf(path) });
+    }
+    if (init.method === 'DELETE') {
+      store.delete(byId(url.split('/files/')[1]!));
+      return new Response(null, { status: 204 });
+    }
+    if (url.includes('alt=media')) {
+      count.download++;
+      return new Response(store.get(byId(url.split('/files/')[1]!.split('?')[0]!))!.text, { status: 200 });
+    }
+    return json({ files: [...store].map(([path, f]) => ({ id: idOf(path), name: path.slice(1), modifiedTime: `r${f.rev}` })) });
+  });
+  return { store, count, fetchMock };
+}
+
 /** Dropbox de mentira: guarda os arquivos na memória e conta downloads e envios. */
 function fakeDropbox() {
   const store = new Map<string, { text: string; rev: number }>();
@@ -36,15 +68,19 @@ function fakeDropbox() {
   return { store, count, fetchMock };
 }
 
-describe('sincronização: só baixa e envia o que mudou', () => {
+const CLIENT = 'x.apps.googleusercontent.com';
+
+describe.each(['dropbox', 'google'] as const)('sincronização pelo %s: só baixa e envia o que mudou', (provider) => {
+  const fakeCloud = () => (provider === 'google' ? fakeGoogle() : fakeDropbox());
   beforeEach(() => {
     localStorage.clear();
+    localStorage.setItem('routig.google.token', JSON.stringify({ value: 'acc', until: Date.now() + 3_600_000, clientId: CLIENT }));
     setDbForTests(new RoutigDB(`test-syncflow-${Math.random().toString(36).slice(2)}`));
   });
   afterEach(() => vi.unstubAllGlobals());
 
   it('junta o outro aparelho uma vez; sem mudança não baixa nem envia de novo; mudança local envia', async () => {
-    const dbx = fakeDropbox();
+    const dbx = fakeCloud();
     vi.stubGlobal('fetch', dbx.fetchMock);
     const key = await newDataKey();
     const mine = await createTask({ ...emptyTaskInput(), title: 'Tarefa A' });
@@ -53,7 +89,7 @@ describe('sincronização: só baixa e envia o que mudou', () => {
     const payload = JSON.stringify({ deviceId: 'devB', deviceName: 'iPad', at: new Date().toISOString(), schema: DB_SCHEMA_VERSION, tables: { tasks: [other] } });
     dbx.store.set('/routig-device-devB.json', { text: await encryptText(payload, key), rev: 1 });
 
-    let s: SyncState = { ...loadSyncState(), provider: 'dropbox', dbxKey: 'appkey', dbxRefresh: 'refresh-flow', deviceId: 'devA', key: await exportKey(key) };
+    let s: SyncState = { ...loadSyncState(), provider, clientId: CLIENT, email: provider === 'google' ? 'a@b.c' : '', dbxKey: 'appkey', dbxRefresh: 'refresh-flow', deviceId: 'devA', key: await exportKey(key) };
 
     s = (await syncNow(s)).state;
     expect((await getDb().tasks.get('task_outro'))?.title).toBe('Tarefa B');
@@ -75,7 +111,7 @@ describe('sincronização: só baixa e envia o que mudou', () => {
   });
 
   it('arquivos viajam criptografados: envia o que falta na nuvem e baixa só o que algum registro usa', async () => {
-    const dbx = fakeDropbox();
+    const dbx = fakeCloud();
     vi.stubGlobal('fetch', dbx.fetchMock);
     const key = await newDataKey();
     const db = getDb();
@@ -91,7 +127,7 @@ describe('sincronização: só baixa e envia o que mudou', () => {
     dbx.store.set('/routig-file-file_usado.bin', { text: await encryptText(fileText('file_usado'), key), rev: 1 });
     dbx.store.set('/routig-file-file_solto.bin', { text: await encryptText(fileText('file_solto'), key), rev: 1 });
 
-    const s: SyncState = { ...loadSyncState(), provider: 'dropbox', dbxKey: 'appkey', dbxRefresh: 'refresh-files', deviceId: 'devA', key: await exportKey(key) };
+    const s: SyncState = { ...loadSyncState(), provider, clientId: CLIENT, email: provider === 'google' ? 'a@b.c' : '', dbxKey: 'appkey', dbxRefresh: 'refresh-files', deviceId: 'devA', key: await exportKey(key) };
     await syncNow(s);
 
     expect(dbx.store.has('/routig-file-file_local.bin')).toBe(true);
@@ -104,13 +140,13 @@ describe('sincronização: só baixa e envia o que mudou', () => {
   });
 
   it('lista os aparelhos da conta e remove a cópia de um aparelho que não existe mais', async () => {
-    const dbx = fakeDropbox();
+    const dbx = fakeCloud();
     vi.stubGlobal('fetch', dbx.fetchMock);
     const key = await newDataKey();
     const copy = (id: string, name: string, at: string) => encryptText(JSON.stringify({ deviceId: id, deviceName: name, at, schema: DB_SCHEMA_VERSION, tables: {} }), key);
     dbx.store.set('/routig-device-velho.json', { text: await copy('velho', 'iPhone', '2026-11-10T10:00:00.000Z'), rev: 1 });
     dbx.store.set('/routig-device-ipad.json', { text: await copy('ipad', 'iPad', '2026-11-13T10:00:00.000Z'), rev: 1 });
-    let s: SyncState = { ...loadSyncState(), provider: 'dropbox', dbxKey: 'appkey', dbxRefresh: 'refresh-dev', deviceId: 'novo', deviceName: 'iPhone', key: await exportKey(key) };
+    let s: SyncState = { ...loadSyncState(), provider, clientId: CLIENT, email: provider === 'google' ? 'a@b.c' : '', dbxKey: 'appkey', dbxRefresh: 'refresh-dev', deviceId: 'novo', deviceName: 'iPhone', key: await exportKey(key) };
     s = (await syncNow(s)).state;
 
     const list = await listDevices(s);
@@ -122,12 +158,12 @@ describe('sincronização: só baixa e envia o que mudou', () => {
     await expect(removeDevice(s, 'novo')).rejects.toThrow('is-current');
   });
   it('apagar em todos os aparelhos: limpa a nuvem e este aparelho; o outro aparelho apaga ao sincronizar', async () => {
-    const dbx = fakeDropbox();
+    const dbx = fakeCloud();
     vi.stubGlobal('fetch', dbx.fetchMock);
     const key = await newDataKey();
     // Aparelho A com dados, já sincronizado.
     await createTask({ ...emptyTaskInput(), title: 'Teste do A' });
-    let a: SyncState = { ...loadSyncState(), provider: 'dropbox', dbxKey: 'appkey', dbxRefresh: 'refresh-erase', deviceId: 'devA', key: await exportKey(key) };
+    let a: SyncState = { ...loadSyncState(), provider, clientId: CLIENT, email: provider === 'google' ? 'a@b.c' : '', dbxKey: 'appkey', dbxRefresh: 'refresh-erase', deviceId: 'devA', key: await exportKey(key) };
     a = (await syncNow(a)).state;
     dbx.store.set('/routig-file-anexo.bin', { text: 'x', rev: 1 });
     dbx.store.set('/routig-key.json', { text: 'chave', rev: 1 });

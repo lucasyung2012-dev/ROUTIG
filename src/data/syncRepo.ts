@@ -3,9 +3,9 @@
  * pasta do app na nuvem e junta as cópias dos outros, registro a registro. O app continua
  * funcionando sem internet; a sincronização é um passo a mais, nunca um requisito.
  *
- * Provedor principal: Dropbox (pasta Aplicativos/ROUTIG), porque o login fica válido e a
- * sincronização automática continua no iPhone e no iPad. Alternativa: Google Drive (pasta oculta
- * do app). Chave, criptografia, código de recuperação e a regra de juntar são os mesmos nos dois.
+ * Dois provedores com as mesmas funções: Google Drive (pasta oculta do app), que vai substituir o
+ * Dropbox depois de testado nos aparelhos, e Dropbox (pasta Aplicativos/ROUTIG). No Google o acesso
+ * dura ~1 hora: quando vence, um toque em Reconectar renova. Chave, criptografia, código de recuperação e a regra de juntar são os mesmos nos dois.
  */
 import { getDb, DB_SCHEMA_VERSION } from './db';
 import { LOCAL_ONLY_TABLES, RESET_PREFIX, latestReset, mergeRemote, mustReset, resetFileName, syncable, normalizeRecoveryCode } from '@/domain/sync';
@@ -14,7 +14,7 @@ import type { BackupTables } from '@/domain/backup';
 import type { StoredFile } from '@/domain/inbox';
 import { newId, nowIso } from '@/domain/ids';
 import { decryptText, encryptText, exportKey, importKey, newDataKey, newRecoveryCode, unwrapDataKey, wrapDataKey } from '@/services/syncCrypto';
-import { deleteAppFile, getToken, listAppFiles, readAppFile, signOutGoogle, whoAmI, writeAppFile } from '@/services/google';
+import { deleteAppFile, forgetGoogleToken, getToken, googleAccount, listAppFiles, readAppFile, whoAmI, writeAppFile } from '@/services/google';
 import { dropboxAccess, dropboxDelete, dropboxList, dropboxRead, dropboxSignOut, dropboxWhoAmI, dropboxWrite, finishDropboxLogin } from '@/services/dropbox';
 
 export type SyncProvider = 'dropbox' | 'google';
@@ -68,8 +68,8 @@ export function loadSyncState(): SyncState {
     /* começa do zero */
   }
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
-  // Quem já tinha ligado pelo Google continua no Google; o resto começa no Dropbox.
-  const provider: SyncProvider = s.provider ?? (s.key && s.clientId ? 'google' : 'dropbox');
+  // Quem já configurou o Dropbox continua nele; o resto começa no Google Drive.
+  const provider: SyncProvider = s.provider ?? (s.dbxKey || s.dbxRefresh ? 'dropbox' : 'google');
   return {
     provider,
     clientId: s.clientId || (env.VITE_GOOGLE_CLIENT_ID ?? ''),
@@ -121,7 +121,11 @@ interface Remote {
 async function remote(s: SyncState, interactive: boolean): Promise<Remote> {
   if (s.provider === 'google') {
     if (!s.clientId) throw new Error('no-client-id');
-    const access = await getToken(s.clientId, interactive);
+    const access = await getToken(s.clientId, interactive, s.email);
+    if (s.email && (await googleAccount(s.clientId, access)).email !== s.email) {
+      forgetGoogleToken();
+      throw new Error('google-other');
+    }
     return {
       list: async () => (await listAppFiles(access)).map((f) => ({ name: f.name, id: f.id, ver: f.modifiedTime ?? '' })),
       read: (f) => readAppFile(access, f.id ?? ''),
@@ -142,7 +146,7 @@ async function remote(s: SyncState, interactive: boolean): Promise<Remote> {
   };
 }
 
-/** Entra com o Google (abre a janela; chamar a partir de um toque) e diz se a conta já tem chave. */
+/** Entra com o Google (usa o acesso da volta do login ou abre a janela) e diz se a conta já tem chave. */
 export async function connectGoogle(s: SyncState): Promise<{ state: SyncState; hasKey: boolean }> {
   if (!s.clientId) throw new Error('no-client-id');
   const access = await getToken(s.clientId, true);
@@ -406,7 +410,7 @@ export async function removeDevice(s: SyncState, deviceId: string): Promise<Sync
 
 /** Desliga a sincronização neste aparelho (os dados locais ficam; a cópia na nuvem também). */
 export async function disconnect(s: SyncState): Promise<SyncState> {
-  if (s.provider === 'google') signOutGoogle();
+  if (s.provider === 'google') forgetGoogleToken();
   else if (s.dbxKey && s.dbxRefresh) await dropboxSignOut(s.dbxKey, s.dbxRefresh);
   const state: SyncState = { ...s, email: '', name: '', key: '', lastSync: '', dbxRefresh: '', seen: {}, sentSeq: 0 };
   saveSyncState(state);

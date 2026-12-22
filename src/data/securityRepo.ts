@@ -97,7 +97,7 @@ export async function clearLocalData(): Promise<void> {
   for (const store of [localStorage, sessionStorage]) {
     try {
       Object.keys(store)
-        .filter((k) => k.startsWith('routig.') && k !== 'routig.sync')
+        .filter((k) => k.startsWith('routig.') && k !== 'routig.sync' && k !== 'routig.google.token')
         .forEach((k) => store.removeItem(k));
     } catch {
       /* armazenamento indisponível: nada a apagar */

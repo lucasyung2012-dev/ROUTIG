@@ -11,7 +11,9 @@ const pending = (state: string, redirectUri = 'http://localhost:3000/') =>
 describe('sincronização: provedor e prontidão', () => {
   beforeEach(() => localStorage.clear());
 
-  it('aparelho novo começa no Dropbox; quem já tinha ligado pelo Google continua no Google', () => {
+  it('aparelho novo começa no Google Drive; quem já configurou o Dropbox continua nele', () => {
+    expect(loadSyncState().provider).toBe('google');
+    localStorage.setItem('routig.sync', JSON.stringify({ dbxKey: 'app', dbxRefresh: 'r', key: 'k' }));
     expect(loadSyncState().provider).toBe('dropbox');
     localStorage.setItem('routig.sync', JSON.stringify({ clientId: 'x.apps.googleusercontent.com', key: 'k', email: 'a@b' }));
     expect(loadSyncState().provider).toBe('google');

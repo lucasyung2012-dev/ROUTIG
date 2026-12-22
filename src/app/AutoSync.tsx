@@ -1,6 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { liveQuery } from 'dexie';
 import { getDb } from '@/data/db';
+import { useSettings } from '@/app/SettingsProvider';
+import { googleNeedsLogin, startGoogleLogin } from '@/services/google';
+import { useToast } from '@/ui/toast';
 import { loadSyncState, syncNow, syncReady } from '@/data/syncRepo';
 
 /** Espera depois de uma alteração antes de enviar (junta várias mudanças seguidas numa ida só). */
@@ -13,17 +16,30 @@ const VISIBLE_EVERY_MS = 60_000;
  * - poucos segundos depois de cada alteração feita aqui (criar, editar, concluir, apagar);
  * - ao abrir o app, ao voltar para ele, ao voltar a internet e ao sair dele;
  * - a cada minuto enquanto o app está na tela, para receber o que mudou nos outros aparelhos.
- * Sem janela de login (no Dropbox o acesso não expira; no Google, se expirou, espera o próximo
- * "Sincronizar agora"). Erros não interrompem nada.
+ * Nunca abre janela de login sozinha. No Google, quando o acesso vence (~1 hora), oferece
+ * "Reconectar" uma vez por abertura do app; um toque renova. Erros não interrompem nada.
  */
 export function AutoSync() {
+  const { t } = useSettings();
+  const toast = useToast();
+  const ui = useRef({ t, toast });
+  ui.current = { t, toast };
   useEffect(() => {
+    let asked = false;
     let running = false;
     let again = false;
     let timer = 0;
     const go = () => {
       const s = loadSyncState();
       if (!s.auto || !syncReady(s) || !navigator.onLine) return;
+      if (s.provider === 'google' && googleNeedsLogin(s.clientId)) {
+        if (!asked && document.visibilityState === 'visible') {
+          asked = true;
+          const { t, toast } = ui.current;
+          toast.show(t('settings.sync.reconnectNotice'), 'info', { label: t('settings.sync.reconnect'), run: () => startGoogleLogin(s.clientId, s.email) }, { persistent: true });
+        }
+        return;
+      }
       // Já sincronizando: roda de novo no fim, para levar o que mudou no meio.
       if (running) {
         again = true;

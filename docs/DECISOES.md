@@ -82,3 +82,8 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 - **Library:** "Livro ou link" (um link colado vira link sozinho) e "Arquivos". Referência, pasta e categoria saíram dos formulários; o que já existia continua guardado e aparece nos filtros. `LibraryItem.coverId` é a foto da capa. O app liga ao objetivo de mesmo nome e sugere tags (`domain/libraryTags.ts`).
 - **Gráficos do caderno** (`journal/Charts.tsx`): hábitos empilhados nas cores de cada um, sono com a faixa de 8 a 9 h e tela, com média e um toque por dia. Embaixo, quantos dias cada hábito teve.
 - **Missões:** a mais perto do fim vem destacada, com o ritmo por dia; dá para trocar por outro objetivo; completar todas vale uma muda a mais.
+
+## Sincronização do Google sem código (22/12/2026, pedido do dono)
+
+- Entrar com o Google já liga o aparelho (`autoJoin`). A chave dos dados fica em `routig-open-key.json`, na pasta oculta do app no Drive. Em troca da facilidade, o conteúdo deixa de ser de ponta a ponta: quem tem acesso à conta Google consegue abrir os dados. O Dropbox continua com o código até sair.
+- Conta com chave antiga: um aparelho já ligado guarda a chave na pasta ao sincronizar; até lá, o outro ainda aceita o código.

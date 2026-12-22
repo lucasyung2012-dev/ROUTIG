@@ -3,7 +3,7 @@ import { webcrypto } from 'node:crypto';
 import { DB_SCHEMA_VERSION, getDb, RoutigDB, setDbForTests } from '@/data/db';
 import { createTask } from '@/data/tasksRepo';
 import { emptyTaskInput } from '@/domain/tasks';
-import { eraseEverywhere, listDevices, loadSyncState, removeDevice, syncNow, type SyncState } from '@/data/syncRepo';
+import { autoJoin, eraseEverywhere, listDevices, loadSyncState, removeDevice, syncNow, type SyncState } from '@/data/syncRepo';
 import { latestReset, mustReset, resetFileName } from '@/domain/sync';
 import { encryptText, exportKey, newDataKey } from '@/services/syncCrypto';
 
@@ -93,16 +93,19 @@ describe.each(['dropbox', 'google'] as const)('sincronização pelo %s: só baix
 
     s = (await syncNow(s)).state;
     expect((await getDb().tasks.get('task_outro'))?.title).toBe('Tarefa B');
-    expect(dbx.count).toEqual({ download: 1, upload: 1 });
+    // No Google, a primeira vez também guarda a chave na pasta.
+    const more = provider === 'google' ? 1 : 0;
+    expect(dbx.count).toEqual({ download: 1, upload: 1 + more });
 
+    expect(dbx.store.has('/routig-open-key.json')).toBe(provider === 'google');
     // Nada mudou em lugar nenhum: não baixa nem envia.
     s = (await syncNow(s)).state;
-    expect(dbx.count).toEqual({ download: 1, upload: 1 });
+    expect(dbx.count).toEqual({ download: 1, upload: 1 + more });
 
     // Mudança neste aparelho: envia, sem baixar de novo o que não mudou.
     await createTask({ ...emptyTaskInput(), title: 'Tarefa C' });
     s = (await syncNow(s)).state;
-    expect(dbx.count).toEqual({ download: 1, upload: 2 });
+    expect(dbx.count).toEqual({ download: 1, upload: 2 + more });
 
     // O outro aparelho mudou o arquivo: baixa só ele.
     dbx.store.set('/routig-device-devB.json', { text: await encryptText(payload, key), rev: 2 });
@@ -172,7 +175,7 @@ describe.each(['dropbox', 'google'] as const)('sincronização pelo %s: só baix
     expect(await getDb().tasks.count()).toBe(0);
     const names = [...dbx.store.keys()].map((n) => n.slice(1));
     // Fica só a chave (todos seguem conectados) e a marca de apagamento.
-    expect(names.filter((n) => !n.startsWith('routig-reset-'))).toEqual(['routig-key.json']);
+    expect(names.filter((n) => !n.startsWith('routig-reset-')).sort()).toEqual(['routig-key.json', ...(provider === 'google' ? ['routig-open-key.json'] : [])]);
     expect(latestReset(names)).toBe(a.resetSeen);
 
     // Aparelho B, que ainda tinha dados: na próxima sincronização apaga os dele e não traz nada de volta.
@@ -195,5 +198,50 @@ describe.each(['dropbox', 'google'] as const)('sincronização pelo %s: só baix
     expect(mustReset(250, 100)).toBe(true);
     expect(mustReset(250, 250)).toBe(false);
     expect(mustReset(0, 0)).toBe(false);
+  });
+});
+
+describe('Google sem código: entrar na conta já liga o aparelho', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem('routig.google.token', JSON.stringify({ value: 'acc', until: Date.now() + 3_600_000, clientId: CLIENT }));
+    setDbForTests(new RoutigDB(`test-autojoin-${Math.random().toString(36).slice(2)}`));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const fresh = (deviceId: string): SyncState => ({ ...loadSyncState(), provider: 'google', clientId: CLIENT, email: 'a@b.c', deviceId, key: '', resetSeen: 0, seen: {}, sentSeq: 0 });
+
+  it('o primeiro cria a chave, o segundo encontra e recebe os dados', async () => {
+    const g = fakeGoogle();
+    vi.stubGlobal('fetch', g.fetchMock);
+    await createTask({ ...emptyTaskInput(), title: 'Do iPhone' });
+    const a = (await autoJoin(fresh('devA')))!;
+    await syncNow(a);
+    expect(g.store.get('/routig-device-devA.json')!.text).not.toContain('Do iPhone');
+
+    setDbForTests(new RoutigDB(`test-autojoin-b-${Math.random().toString(36).slice(2)}`));
+    const b = (await autoJoin(fresh('devB')))!;
+    expect(b.key).toBe(a.key);
+    await syncNow(b);
+    expect((await getDb().tasks.toArray()).map((x) => x.title)).toEqual(['Do iPhone']);
+  });
+
+  it('chave antiga com código: espera o outro aparelho; quem já está ligado guarda a chave na pasta', async () => {
+    const g = fakeGoogle();
+    vi.stubGlobal('fetch', g.fetchMock);
+    g.store.set('/routig-key.json', { text: 'embrulhada', rev: 1 });
+    expect(await autoJoin(fresh('devB'))).toBeNull();
+    const key = await exportKey(await newDataKey());
+    await syncNow({ ...fresh('devA'), key });
+    expect((await autoJoin(fresh('devB')))?.key).toBe(key);
+  });
+
+  it('entrar depois de um "apagar tudo" não apaga o aparelho novo', async () => {
+    const g = fakeGoogle();
+    vi.stubGlobal('fetch', g.fetchMock);
+    g.store.set(`/${resetFileName(500)}`, { text: '{}', rev: 1 });
+    await createTask({ ...emptyTaskInput(), title: 'Fica' });
+    const s = (await autoJoin(fresh('devA')))!;
+    expect((await syncNow(s)).reset).toBe(false);
+    expect(await getDb().tasks.count()).toBe(1);
   });
 });

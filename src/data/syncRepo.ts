@@ -6,7 +6,8 @@
  * Dois provedores com as mesmas funções: Google Drive (pasta oculta do app), que vai substituir o
  * Dropbox depois de testado nos aparelhos, e Dropbox (pasta Aplicativos/ROUTIG). No Google o acesso
  * dura ~1 hora: com o robô (worker/robo.js) ele se renova sozinho; sem o robô, um toque em
- * Reconectar renova. Chave, criptografia, código de recuperação e a regra de juntar são os mesmos nos dois.
+ * Reconectar renova. A criptografia e a regra de juntar são as mesmas nos dois. No Google a chave fica
+ * na própria pasta oculta do app: entrar na conta basta (escolha do dono). No Dropbox vale o código.
  */
 import { getDb, DB_SCHEMA_VERSION } from './db';
 import { LOCAL_ONLY_TABLES, RESET_PREFIX, latestReset, mergeRemote, mustReset, resetFileName, syncable, normalizeRecoveryCode } from '@/domain/sync';
@@ -48,6 +49,8 @@ export interface SyncState {
 
 const KEY = 'routig.sync';
 const KEY_FILE = 'routig-key.json';
+/** Só no Google: a chave na pasta oculta, que apenas este app lê, para o login já ligar o aparelho. */
+const OPEN_KEY_FILE = 'routig-open-key.json';
 const deviceFile = (id: string) => `routig-device-${id}.json`;
 const FILE_PREFIX = 'routig-file-';
 const blobFile = (id: string) => `${FILE_PREFIX}${id}.bin`;
@@ -177,10 +180,44 @@ export async function cloudHasKey(s: SyncState): Promise<boolean> {
   return (await r.list()).some((f) => f.name === KEY_FILE);
 }
 
+const readOpenKey = async (r: Remote, files: RemoteFile[]): Promise<string | null> => {
+  // Dois aparelhos podem ter criado ao mesmo tempo: vale sempre a mais antiga.
+  const f = files.filter((x) => x.name === OPEN_KEY_FILE).sort((a, b) => a.ver.localeCompare(b.ver) || (a.id ?? '').localeCompare(b.id ?? ''))[0];
+  if (!f) return null;
+  const { key } = JSON.parse(await r.read(f)) as { key?: unknown };
+  if (typeof key !== 'string') return null;
+  await importKey(key);
+  return key;
+};
+
+/**
+ * Google: liga este aparelho só com o login. Usa a chave que já está na conta ou cria a primeira.
+ * Devolve null quando a conta tem uma chave antiga, que só abre com o código (até um aparelho já
+ * ligado sincronizar nesta versão e guardar a chave na pasta).
+ */
+export async function autoJoin(s: SyncState): Promise<SyncState | null> {
+  if (s.provider !== 'google' || !s.email) return null;
+  if (s.key) return s;
+  const r = await remote(s, false);
+  let files = await r.list();
+  let key = await readOpenKey(r, files);
+  if (!key) {
+    if (files.some((f) => f.name === KEY_FILE)) return null;
+    await r.write(OPEN_KEY_FILE, JSON.stringify({ v: 1, key: await exportKey(await newDataKey()) }));
+    files = await r.list();
+    key = await readOpenKey(r, files);
+    if (!key) throw new Error('no-key');
+  }
+  // Um apagamento geral que já aconteceu antes de este aparelho entrar não vale para ele.
+  const state = { ...s, key, seen: {}, sentSeq: 0, resetSeen: latestReset(files.map((f) => f.name)) };
+  saveSyncState(state);
+  return state;
+}
+
 /** Primeiro aparelho: cria a chave e devolve o código de recuperação (mostrar uma vez). */
 export async function createSyncKey(s: SyncState): Promise<{ state: SyncState; code: string }> {
   const r = await remote(s, false);
-  if ((await r.list()).some((f) => f.name === KEY_FILE)) throw new Error('key-exists');
+  if ((await r.list()).some((f) => f.name === KEY_FILE || f.name === OPEN_KEY_FILE)) throw new Error('key-exists');
   const key = await newDataKey();
   const code = newRecoveryCode();
   await r.write(KEY_FILE, await wrapDataKey(key, code));
@@ -305,6 +342,8 @@ export async function syncNow(s: SyncState, interactive = false): Promise<SyncRe
   const r = await remote(s, interactive);
   const key = await importKey(s.key);
   const files = await r.list();
+  // Chave criada com código em outra versão: guarda na pasta, para os próximos aparelhos só entrarem na conta.
+  if (s.provider === 'google' && !files.some((f) => f.name === OPEN_KEY_FILE)) await r.write(OPEN_KEY_FILE, JSON.stringify({ v: 1, key: s.key }));
   // Outro aparelho mandou apagar tudo depois da última vez: apaga aqui antes de juntar.
   const cloudReset = latestReset(files.map((f) => f.name));
   const reset = mustReset(cloudReset, s.resetSeen);

@@ -9,7 +9,7 @@ import { Segmented } from '@/ui/Segmented';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
-import { connectDropbox, connectGoogle, createSyncKey, disconnect, joinWithCode, listDevices, loadSyncState, removeDevice, saveSyncState, syncNow, type SyncDevice, type SyncProvider, type SyncState } from '@/data/syncRepo';
+import { autoJoin, connectDropbox, connectGoogle, createSyncKey, disconnect, joinWithCode, listDevices, loadSyncState, removeDevice, saveSyncState, syncNow, type SyncDevice, type SyncProvider, type SyncState } from '@/data/syncRepo';
 import { EraseForm } from '@/features/security/securityUi';
 import { Dialog } from '@/ui/Dialog';
 import { googleNeedsLogin, googleRedirectUri, startGoogleLogin, takeGoogleReturn } from '@/services/google';
@@ -74,11 +74,22 @@ export function SyncSection() {
       setDbxCode('');
     });
 
+  /** Google: entrou na conta, já sincroniza. Só a chave antiga, de outra versão, ainda pede o código. */
+  const link = async (from: SyncState) => {
+    const joined = await autoJoin(from);
+    setHasKey(joined === null);
+    if (!joined) return;
+    setS(joined);
+    const r = await syncNow(joined);
+    setS(r.state);
+    toast.show(t('settings.sync.done', { count: r.changed, devices: r.devices }), 'success');
+    if (r.reset) location.reload();
+  };
   const finishGoogle = () =>
     run(async () => {
       const r = await connectGoogle(s);
       setS(r.state);
-      setHasKey(r.hasKey);
+      await link(r.state);
     });
 
   // Volta do login do Dropbox: termina sozinho com o código que veio no endereço (só ao abrir a tela).
@@ -92,6 +103,7 @@ export function SyncSection() {
     const google = takeGoogleReturn();
     if (google?.error) fail(new Error(google.error));
     else if (google) void finishGoogle();
+    else if (s.provider === 'google' && s.email && !s.key) void run(() => link(s));
   }, []);
 
   const fmt = (iso: string) => (iso ? new Intl.DateTimeFormat(settings.locale, { dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso)) : t('settings.sync.never'));
@@ -237,8 +249,16 @@ export function SyncSection() {
       {/* 3. Chave: criar (primeiro aparelho) ou entrar com o código (os outros) */}
       {connected && !s.key && (
         <Surface className="flex flex-col gap-3">
-          <h2 className="text-[0.9375rem] font-semibold text-fg">{t('settings.sync.step3')}</h2>
-          {hasKey !== true && (
+          {dropbox && <h2 className="text-[0.9375rem] font-semibold text-fg">{t('settings.sync.step3')}</h2>}
+          {!dropbox && hasKey !== true && (
+            <>
+              <p className="text-base font-semibold text-fg">{t(busy ? 'settings.sync.linking' : 'settings.sync.notLinked')}</p>
+              <Button variant="primary" icon={<RefreshCw className="h-4 w-4" />} loading={busy} onClick={() => void run(() => link(s))} className="self-start">
+                {t('settings.sync.linkNow')}
+              </Button>
+            </>
+          )}
+          {dropbox && hasKey !== true && (
             <>
               <p className="text-sm text-muted">{t('settings.sync.firstDevice')}</p>
               <Button
@@ -257,9 +277,9 @@ export function SyncSection() {
               </Button>
             </>
           )}
-          {hasKey !== false && (
+          {(dropbox ? hasKey !== false : hasKey === true) && (
             <>
-              <p className="text-sm text-muted">{t('settings.sync.otherDevice')}</p>
+              <p className="text-sm text-muted">{t(dropbox ? 'settings.sync.otherDevice' : 'settings.sync.oldKey')}</p>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" aria-label={t('settings.sync.code')} autoComplete="off" />
                 <Button variant="primary" disabled={busy || code.replace(/[^A-Za-z0-9]/g, '').length !== 24} onClick={() => run(async () => setS(await joinWithCode(s, code)))}>

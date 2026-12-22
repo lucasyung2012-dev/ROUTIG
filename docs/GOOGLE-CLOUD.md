@@ -29,8 +29,8 @@ O ROUTIG usa só a **pasta oculta do próprio app** no Google Drive (escopo `dri
 
 ## Ligar os aparelhos
 
-1. No **primeiro aparelho**: Entrar com o Google → **Criar a chave** → guarde o **código de recuperação** (papel ou gerenciador de senhas). Depois, **Sincronizar agora**.
-2. Em **cada outro aparelho**: Entrar com o Google (mesma conta) → digite o código de recuperação → **Ligar este aparelho** → **Sincronizar agora**.
+1. Em cada aparelho, **Entrar com o Google** com a mesma conta. O app cria a chave sozinho no primeiro e a encontra nos outros.
+2. A chave fica na pasta oculta do app no Drive. Quem entra na conta Google entra nos dados: não há mais código para guardar.
 3. A partir daí, "Sincronizar sozinho" junta os dados ao abrir o app, a cada minuto com ele na tela e ao sair dele.
 
 ## Quanto tempo dura o login

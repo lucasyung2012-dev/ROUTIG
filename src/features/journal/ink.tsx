@@ -1,20 +1,7 @@
 import { cn } from '@/ui/cn';
 
-/** Desenhos à caneta do caderno: rabisco do quadradinho, carinha, marca-texto e o círculo em volta. */
+/** Desenhos à caneta do caderno: carinha, marca-texto e o círculo em volta. */
 export const MOOD_COLORS = ['#8fa3bf', '#7cc4ff', '#c9b6ff', '#ffd24a', '#5fdc97'] as const;
-
-export function Scribble({ color, seed }: { color: string; seed: number }) {
-  let d = '';
-  for (let i = 0; i <= 5; i++) {
-    const q = (((seed * 7 + i * 31) % 5) - 2) * 0.5;
-    d += `${i ? 'L' : 'M'}${3 + i * 2.8 + q} ${i % 2 ? 3.4 - q * 0.5 : 16.6 + q * 0.5}`;
-  }
-  return (
-    <svg viewBox="0 0 20 20" preserveAspectRatio="none" aria-hidden>
-      <path className="jn-ink" d={d} stroke={color} strokeWidth="4" />
-    </svg>
-  );
-}
 
 export function Face({ mood, className }: { mood: number; className?: string }) {
   const c = [-3, -1.6, 0, 2, 3.6][mood] ?? 0;

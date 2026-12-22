@@ -60,6 +60,8 @@ export interface RouteLog extends BaseEntity {
   fed?: Array<{ id: string; value: number }>;
   /** A parada foi feita marcando o hábito na fileira ou no caderno. */
   via?: 'habit';
+  /** Veio de um registro feito no módulo (prática, atividade ou sessão de idioma). */
+  session?: string;
 }
 
 export interface RouteGoal {

@@ -2,6 +2,8 @@ import { iconFor, plain, type RouteIcon } from './routeIcons';
 
 /** O emoji de um aviso: primeiro pela palavra, depois pelo assunto. Só nos avisos; as telas usam desenho. */
 const WORDS: Array<[RegExp, string]> = [
+  [/\b(velorio|enterro|funeral|missa de)/, '🤍'],
+  [/\b(provas?|simulado|exam)\b/, '📝'],
   [/\b(violao|guitarra|ukulele|guitar)/, '🎸'],
   [/\bpiano|teclado/, '🎹'],
   [/\b(bateria|drums)/, '🥁'],

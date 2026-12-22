@@ -31,12 +31,8 @@ export function cleanPatch(p: JournalPatch): JournalPatch {
   return out;
 }
 
-/* ---------- Sono: a fita vai das 20h ao meio-dia, um quadradinho por hora ---------- */
+/* ---------- Sono ---------- */
 
-export const STRIP = 16;
-const START = 20 * 60;
-export const stripPos = (min: number): number => ((min - START + 1440) % 1440) / 60;
-export const stripMin = (pos: number): number => (START + Math.round(pos * 60)) % 1440;
 export const sleepHours = (d: Pick<JournalDay, 'bed' | 'wake'> | null): number | null => (!d || d.bed === null || d.wake === null ? null : ((d.wake - d.bed + 1440) % 1440) / 60);
 export const clock = (min: number): string => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
 export const hoursText = (h: number): string => {

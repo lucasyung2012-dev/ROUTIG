@@ -30,16 +30,17 @@ export async function loadHistory(withEchoes = false): Promise<Done[]> {
     db.habitLogs.toArray().then(live),
     db.subjects.toArray(),
   ]);
-  const out: Done[] = logs.map((l) => ({ date: l.date, title: l.title, icon: l.icon, minutes: l.minutes, source: l.source ?? 'task', refId: l.refId ?? '' }));
+  const linked = new Set(logs.filter((l) => l.session && l.source === 'goal').map((l) => l.session));
+  const out: Done[] = logs.filter((l) => !l.session || l.source === 'goal').map((l) => ({ date: l.date, title: l.title, icon: l.icon, minutes: l.minutes, source: l.source ?? 'task', refId: l.refId ?? '' }));
   const seen = new Set(out.map((d) => `${d.source}:${d.refId}:${d.date}`));
   const push = (d: Done) => !seen.has(`${d.source}:${d.refId}:${d.date}`) && out.push(d);
   const echoes = new Set(logs.flatMap((l) => (l.fed ?? []).map((f) => `${f.id}:${l.date}`)));
   const nameOf = (l: Array<{ id: string; name: string }>, id: string) => l.find((x) => x.id === id)?.name ?? '';
   for (const t of tasks) for (const at of completionTimes(t)) if (at) push({ date: toDateKey(new Date(at)), title: t.title, icon: iconFor(t.title, 'task'), minutes: 0, source: 'task', refId: t.id });
   for (const h of habitLogs) if (h.value > 0) push({ date: h.date, title: nameOf(habits, h.habitId), icon: iconFor(nameOf(habits, h.habitId), 'habit'), minutes: 0, source: 'habit', refId: h.habitId, ...(echoes.has(`${h.habitId}:${h.date}`) ? { echo: true as const } : {}) });
-  for (const p of practice) out.push({ date: p.date, title: nameOf(instruments, p.instrumentId), icon: 'music', minutes: p.durationMin, source: 'practice', refId: p.instrumentId });
-  for (const a of activities) out.push({ date: a.date, title: nameOf(sports, a.sportId), icon: 'sport', minutes: a.durationMin ?? 0, source: 'sport', refId: a.sportId });
-  for (const s of langs) out.push({ date: s.date, title: nameOf(languages, s.languageId), icon: 'language', minutes: s.durationMin ?? 0, source: 'language', refId: s.languageId });
+  for (const p of practice) if (!linked.has(p.id)) out.push({ date: p.date, title: nameOf(instruments, p.instrumentId), icon: 'music', minutes: p.durationMin, source: 'practice', refId: p.instrumentId });
+  for (const a of activities) if (!linked.has(a.id)) out.push({ date: a.date, title: nameOf(sports, a.sportId), icon: 'sport', minutes: a.durationMin ?? 0, source: 'sport', refId: a.sportId });
+  for (const s of langs) if (!linked.has(s.id)) out.push({ date: s.date, title: nameOf(languages, s.languageId), icon: 'language', minutes: s.durationMin ?? 0, source: 'language', refId: s.languageId });
   for (const s of study) if (s.completedAt) out.push({ date: s.date, title: nameOf(subjects, s.subjectId), icon: 'study', minutes: s.actualMin ?? s.durationMin, source: 'studySession', refId: s.subjectId });
   return out.filter((d) => d.title && (withEchoes || !d.echo));
 }

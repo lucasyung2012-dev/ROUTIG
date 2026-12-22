@@ -9,7 +9,7 @@ import { completeStop, createQuick, loadRouteDay } from '@/data/routeRepo';
 import { saveSettings } from '@/data/settingsRepo';
 import { addDays, todayKey } from '@/domain/dates';
 import { emptyHabitInput } from '@/domain/habits';
-import { clock, findings, hoursText, monthDays, shiftMonth, sleepHours, stickers, stripMin, stripPos, type JournalDay, type JournalSheet } from '@/domain/journal';
+import { clock, findings, hoursText, monthDays, shiftMonth, sleepHours, stickers, type JournalDay, type JournalSheet } from '@/domain/journal';
 import { parseQuick } from '@/domain/quickParse';
 import { defaultSettings } from '@/domain/settings';
 
@@ -26,11 +26,10 @@ beforeEach(() => {
 vi.setConfig({ testTimeout: 15000 });
 
 describe('caderno: contas', () => {
-  it('meses, horas e a fita do sono', () => {
+  it('meses e horas', () => {
     expect(monthDays('2028-02')).toHaveLength(29);
     expect(shiftMonth('2026-12', 1)).toBe('2027-01');
     expect(shiftMonth('2026-01', -1)).toBe('2025-12');
-    expect([stripPos(23 * 60), stripPos(7 * 60), stripMin(3), stripMin(11.5)]).toEqual([3, 11, 1380, 450]);
     expect(sleepHours({ bed: 1380, wake: 450 })).toBe(8.5);
     expect([clock(450), hoursText(8.5), hoursText(8)]).toEqual(['7:30', '8h30', '8h']);
   });
@@ -104,11 +103,12 @@ describe('caderno: a folha se escreve sozinha', () => {
 });
 
 describe('caderno: telas', () => {
-  it('abre na folha de hoje: humor, hábito, sono pelo teclado e frase; a fita leva ao mês', async () => {
+  it('abre na folha de hoje: humor, hábito, sono e frase; os botões levam ao mês e à capa', async () => {
     const user = userEvent.setup();
     const s = defaultSettings();
     await saveSettings({ ...s, onboarding: { ...s.onboarding, completed: true } });
     await createHabit(emptyHabitInput(T, { name: 'Beber água' }));
+    await saveJournalDay(addDays(T, -40), { mood: 2 });
     window.location.hash = '#/journal';
     render(<App />);
     await user.click(await screen.findByRole('button', { name: 'Bom' }));
@@ -117,16 +117,26 @@ describe('caderno: telas', () => {
     await user.click(screen.getByRole('button', { name: 'Beber água' }));
     expect(await screen.findByText('Segure para marcar')).toBeInTheDocument();
     expect(await getDb().habitLogs.count()).toBe(0);
-    screen.getByRole('slider', { name: 'Dormi' }).focus();
-    await user.keyboard('{ArrowRight}');
-    expect(await screen.findByText('Dormi 23:00 às 7:00 · 8h')).toBeInTheDocument();
+    // Um toque põe o sono de costume; os botões acertam.
+    await user.click(screen.getByRole('button', { name: 'Marcar o sono' }));
+    expect(await screen.findByText('Dormi 8h')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Fui dormir: 30 min depois' }));
+    expect(await screen.findByText('Dormi 7h30')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '6 h ou mais' }));
+    await waitFor(async () => expect((await loadJournalDay(T))?.screen).toBe(6));
     await user.type(screen.getByRole('textbox', { name: 'Frase do dia' }), 'Acorde novo{Enter}');
     await waitFor(async () => expect((await loadJournalDay(T))?.phrase).toBe('Acorde novo'));
-    await user.click(screen.getByRole('button', { name: 'Ir para a folha do mês' }));
-    expect(await screen.findByText('Quanto fiz no dia')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Voltar para a folha do dia' }));
+    await user.click(screen.getByRole('button', { name: 'Ver o mês' }));
+    expect(await screen.findByRole('heading', { name: 'Descobertas' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ver o dia' }));
     expect(await screen.findByRole('textbox', { name: 'Frase do dia' })).toHaveValue('Acorde novo');
-    await user.click(screen.getByRole('button', { name: 'Capa' }));
+    await user.click(screen.getByRole('button', { name: 'Dia anterior' }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Frase do dia' })).toHaveValue(''));
+    await user.click(screen.getByRole('button', { name: 'Próximo dia' }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Frase do dia' })).toHaveValue('Acorde novo'));
+    expect(screen.queryByRole('button', { name: 'Próximo dia' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Ver o mês' }));
+    await user.click(await screen.findByRole('button', { name: 'Capa' }));
     expect(await screen.findByRole('button', { name: /^Abrir o caderno de / })).toBeInTheDocument();
   });
 });

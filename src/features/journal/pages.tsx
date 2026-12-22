@@ -1,77 +1,49 @@
 import type { ReactNode } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import type { JournalHabit, JournalMonth } from '@/data/journalRepo';
-import { capitalizeFirst, formatDateKey, type DateKey } from '@/domain/dates';
-import { findings, hoursText, sleepHours, type Finding } from '@/domain/journal';
+import { capitalizeFirst, formatDateKey, weekday, type DateKey } from '@/domain/dates';
+import { findings, type Finding } from '@/domain/journal';
 import { ROUTE_LOOK } from '@/features/today/routeLook';
-import { Face, Scribble } from './ink';
+import { Face } from './ink';
 
-/** Cabem até 7 hábitos na folha do mês; na folha do dia aparecem todos. */
-const MAX_COLS = 7;
 export const habitColor = (h: JournalHabit) => (h.goalIcon ? ROUTE_LOOK[h.goalIcon].from : h.color);
+
+/** O nome da folha com as setas que a viram. Sem para onde ir, a seta some e o espaço fica. */
+export function PageHead({ title, prev, next, onPrev, onNext }: { title: string; prev: string; next: string; onPrev?: () => void; onNext?: () => void }) {
+  const side = (label: string, run: (() => void) | undefined, Icon: typeof ChevronLeft) =>
+    run ? (
+      <button type="button" onClick={run} aria-label={label} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--jbtn)] text-[var(--jpen)] transition active:scale-90">
+        <Icon className="h-7 w-7" aria-hidden />
+      </button>
+    ) : (
+      <span className="w-12 shrink-0" />
+    );
+  return (
+    <div className="flex items-center gap-1 px-2 pb-1 pt-4">
+      {side(prev, onPrev, ChevronLeft)}
+      <h2 className="min-w-0 flex-1 truncate text-center text-[1.9rem] leading-tight">{title}</h2>
+      {side(next, onNext, ChevronRight)}
+    </div>
+  );
+}
+export const Label = ({ children }: { children: ReactNode }) => <h3 className="mt-5 px-4 text-lg leading-snug text-[var(--jpen)]">{children}</h3>;
 
 interface Props {
   data: JournalMonth;
   today: DateKey;
   onDay: (date: DateKey) => void;
+  onPrev?: () => void;
+  onNext?: () => void;
 }
-
-export function MonthPage({ data, today, onDay }: Props) {
-  const { t, settings } = useSettings();
-  const cols = data.habits.slice(0, MAX_COLS);
-  // Dia, humor, hábitos, sono (2) e o que sobra para o gráfico.
-  const left = 4 + cols.length;
-  const room = 16 - left;
-  const max = Math.max(4, ...data.days.map((d) => d.count));
-  const x = (n: number) => left + 0.6 + (n / max) * (room - 1.2);
-  let line = '';
-  let on = false;
-  data.days.forEach((d, i) => {
-    if (d.date > today) return;
-    line += `${on ? 'L' : 'M'}${x(d.count)} ${i + 0.5}`;
-    on = true;
-  });
-  return (
-    <div className="jn-grid">
-      <h2 className="pl-[.4em] text-[calc(var(--c)*1.9)] leading-[calc(var(--c)*2)]">{capitalizeFirst(formatDateKey(`${data.month}-01`, settings.locale, { month: 'long' }))}</h2>
-      <div className="jn-head" aria-hidden>
-        {[t('journal.mood'), ...cols.map((h) => h.name), t('journal.sleep')].map((n, i) => (
-          <span key={i} className="t" style={{ left: `calc(var(--c) * ${i + 1.9})` }}>
-            {n}
-          </span>
-        ))}
-        <span className="text-right" style={{ right: 'calc(var(--c) * .4)', maxWidth: `calc(var(--c) * ${room - 0.6})`, whiteSpace: 'normal' }}>
-          {t('journal.perDay')}
-        </span>
-      </div>
-      <div className="relative">
-        <svg className="pointer-events-none absolute left-0 top-0 w-full" viewBox={`0 0 16 ${data.days.length}`} aria-hidden>
-          <path className="jn-ink" d={line} stroke="var(--jpen)" strokeWidth=".09" />
-          {data.days.map((d, i) => d.date <= today && <circle key={d.date} cx={x(d.count)} cy={i + 0.5} r=".17" fill="var(--jpen)" />)}
-        </svg>
-        {data.days.map((d, i) => {
-          const h = sleepHours(d.entry);
-          return (
-            <button key={d.date} type="button" className="jn-row" data-today={d.date === today || undefined} disabled={d.date > today} onClick={() => onDay(d.date)} aria-label={`${formatDateKey(d.date, settings.locale, { weekday: 'long', day: 'numeric' })}: ${t('journal.count', { count: d.count })}`}>
-              <span>{i + 1}</span>
-              <span>{d.entry?.mood != null && <Face mood={d.entry.mood} />}</span>
-              {cols.map((c, j) => (
-                <span key={c.id}>{d.habits.includes(c.id) && <Scribble color={habitColor(c)} seed={i + j * 2} />}</span>
-              ))}
-              <span className="col-span-2 text-[var(--jsoft)]">{h !== null && hoursText(Math.round(h * 2) / 2).replace('h30', '½')}</span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 const num = (n: number, locale: string) => n.toLocaleString(locale, { maximumFractionDigits: 1 });
 
-export function PhrasesPage({ data, today, onDay }: Props) {
+/** O mês numa olhada: uma carinha por dia, uma fita por hábito e o que combina com os dias bons. */
+export function MonthPage({ data, today, onDay, onPrev, onNext }: Props) {
   const { t, settings } = useSettings();
-  const found = findings(data.days).slice(0, 3);
+  const lead = (weekday(data.days[0]!.date) - settings.weekStartsOn + 7) % 7;
+  const found = findings(data.days).slice(0, 2);
+  const phrases = data.days.filter((d) => d.entry?.phrase).reverse();
   const say = (f: Finding): ReactNode => {
     const p: Record<string, string> = f.kind === 'mood' ? { thing: f.thing } : f.kind === 'pair' ? { thing: f.thing, other: f.other } : { more: num(f.more, settings.locale), less: num(f.less, settings.locale) };
     const [a, b = '', c = ''] = t(`journal.found.${f.kind}`, p).split('*');
@@ -85,19 +57,61 @@ export function PhrasesPage({ data, today, onDay }: Props) {
   };
   return (
     <div className="jn-grid">
-      <h2 className="pl-[.4em] text-[calc(var(--c)*1.5)] leading-[calc(var(--c)*3)]">{t('journal.foundTitle')}</h2>
-      <ul className="px-[calc(var(--c)*.5)] pb-[var(--c)] text-[calc(var(--c)*.95)] leading-[calc(var(--c)*1.25)]">
-        {found.length ? found.map((f) => <li key={f.kind} className="pt-1">{say(f)}</li>) : <li>{t('journal.noFound')}</li>}
-      </ul>
-      {data.days.map((d) => (
-        <button key={d.date} type="button" disabled={d.date > today} onClick={() => onDay(d.date)} className="flex h-[var(--c)] w-full overflow-hidden whitespace-nowrap text-left" aria-label={`${formatDateKey(d.date, settings.locale, { weekday: 'long', day: 'numeric' })}${d.entry?.phrase ? `: ${d.entry.phrase}` : ''}`}>
-          <span className="w-[calc(var(--c)*2)] shrink-0 text-center text-[var(--jsoft)]">
-            {+d.date.slice(8)} {formatDateKey(d.date, settings.locale, { weekday: 'narrow' })}
+      <PageHead title={capitalizeFirst(formatDateKey(`${data.month}-01`, settings.locale, { month: 'long' }))} prev={t('journal.prevMonth')} next={t('journal.nextMonth')} onPrev={onPrev} onNext={onNext} />
+      <div className="mt-2 grid grid-cols-7 gap-y-1 px-2 text-center">
+        {Array.from({ length: 7 }, (_, i) => (
+          <span key={i} className="text-sm text-[var(--jsoft)]" aria-hidden>
+            {formatDateKey(data.days[(i - lead + 7) % 7]!.date, settings.locale, { weekday: 'narrow' })}
           </span>
-          <span className="truncate text-[var(--jpen)]">{d.entry?.phrase}</span>
-        </button>
-      ))}
+        ))}
+        {lead > 0 && <span style={{ gridColumn: `span ${lead}` }} />}
+        {data.days.map((d, i) => (
+          <button key={d.date} type="button" disabled={d.date > today} onClick={() => onDay(d.date)} aria-label={`${formatDateKey(d.date, settings.locale, { weekday: 'long', day: 'numeric' })}: ${t('journal.count', { count: d.count })}`} className="flex h-[3.4rem] flex-col items-center justify-center gap-0.5 rounded-xl transition active:scale-90 disabled:text-[var(--jsoft)]" style={d.date === today ? { boxShadow: 'inset 0 0 0 2.5px #e0355f' } : undefined}>
+            <span className="text-sm leading-none">{i + 1}</span>
+            {d.entry?.mood != null ? <Face mood={d.entry.mood} className="h-7" /> : <span className="flex h-7 items-center">{d.count > 0 && <span className="h-2.5 w-2.5 rounded-full bg-[var(--jpen)]" />}</span>}
+          </button>
+        ))}
+      </div>
+
+      {data.habits.length > 0 && (
+        <>
+          <Label>{t('habitRow.title')}</Label>
+          <ul className="flex flex-col gap-3 px-4 pt-1">
+            {data.habits.map((h) => (
+              <li key={h.id}>
+                <span className="flex justify-between gap-3 text-lg leading-snug">
+                  <span className="truncate">{h.name}</span>
+                  <span className="shrink-0 text-[var(--jsoft)]">{t('journal.daysDone', { count: data.days.filter((d) => d.habits.includes(h.id)).length })}</span>
+                </span>
+                <span className="mt-1 flex gap-[2px]" aria-hidden>
+                  {data.days.map((d) => (
+                    <i key={d.date} className="h-3.5 min-w-0 flex-1 rounded-[3px]" style={{ background: d.habits.includes(h.id) ? habitColor(h) : 'var(--grid)', opacity: d.date > today ? 0.45 : 1 }} />
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <Label>{t('journal.foundTitle')}</Label>
+      <ul className="flex flex-col gap-2 px-4 pt-1 text-lg leading-snug">{found.length ? found.map((f) => <li key={f.kind}>{say(f)}</li>) : <li>{t('journal.noFound')}</li>}</ul>
+
+      {phrases.length > 0 && (
+        <>
+          <Label>{t('journal.phrases')}</Label>
+          <ul className="px-4">
+            {phrases.map((d) => (
+              <li key={d.date}>
+                <button type="button" onClick={() => onDay(d.date)} className="flex min-h-11 w-full items-center gap-3 text-left text-lg leading-snug">
+                  <span className="w-6 shrink-0 text-right text-[var(--jsoft)]">{+d.date.slice(8)}</span>
+                  <span>{d.entry!.phrase}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }
-

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { emojiOf } from './emoji';
-import { iconFor, type RouteIcon } from './routeIcons';
+import { iconFor, plain, type RouteIcon } from './routeIcons';
 import { DAY_PARTS, type DayPart } from './route';
+import { isExamTitle } from './study';
 import { addDays, diffDays, startOfWeek, toDateKey, type DateKey } from './dates';
 
 /* ---------- Notificações (Parte 23) ---------- */
@@ -114,7 +115,7 @@ export interface AlertInput {
 
 /* ---------- Frases com graça ---------- */
 
-export type FunKind = 'food' | 'health' | 'trip' | 'party' | 'study' | 'sport' | 'other';
+export type FunKind = 'exam' | 'calm' | 'food' | 'health' | 'trip' | 'party' | 'study' | 'sport' | 'other';
 /** Quantas frases existem de cada tipo (notif.fun em pt.ts e en.ts). */
 export const FUN_VARIANTS = 3;
 const FUN_OF: Partial<Record<RouteIcon, FunKind>> = { food: 'food', health: 'health', trip: 'trip', party: 'party', study: 'study', language: 'study', book: 'study', sport: 'sport' };
@@ -127,6 +128,9 @@ export function pickVariant(seed: string, count: number): number {
 }
 
 const line = (kind: string, seed: string) => `notif.fun.${kind}.v${pickVariant(seed, FUN_VARIANTS)}`;
+/** Assunto sério não leva graça. */
+const SERIOUS = /\b(velorio|enterro|funeral|cirurgia|hospital|missa de|surgery|wake)/;
+export const funKind = (title: string): FunKind => (SERIOUS.test(plain(title)) ? 'calm' : isExamTitle(title) ? 'exam' : (FUN_OF[iconFor(title)] ?? 'other'));
 /** A hora do convite em cada parte do dia; à noite, a do lembrete do fim do dia. */
 const PART_TIME: Record<Exclude<DayPart, 'evening'>, string> = { morning: '09:30', afternoon: '15:30' };
 /** Tocar no aviso abre o Hoje com esta parada pronta para começar. */
@@ -164,7 +168,7 @@ export function computeAlerts(input: AlertInput, cfg: NotifConfig): Alert[] {
       if (!e.startTime) continue;
       const leads = e.reminders.length ? e.reminders : cfg.eventDefaultMin > 0 ? [cfg.eventDefaultMin] : [];
       for (const m of leads) {
-        const kind = m > 0 ? 'soon' : (FUN_OF[iconFor(e.title)] ?? 'other');
+        const kind = m > 0 ? 'soon' : funKind(e.title);
         add('events', `event:${e.id}:${e.date}:${m}`, minus(e.date, e.startTime, m), '/calendar', line(kind, `${e.title}${e.date}`), { e: emojiOf(e.title), title: e.title, time: `${e.approx ? '≈ ' : ''}${e.startTime}`, lead: m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}` });
       }
     }

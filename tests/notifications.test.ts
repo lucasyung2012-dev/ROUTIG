@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { pt } from '@/i18n/pt';
 import { emojiOf } from '@/domain/emoji';
-import { canDeliver, computeAlerts, DEFAULT_NOTIF_CONFIG, inQuietHours, migrateNotifConfig, pruneKeys, type AlertInput } from '@/domain/notifications';
+import { canDeliver, computeAlerts, DEFAULT_NOTIF_CONFIG, funKind, inQuietHours, migrateNotifConfig, pruneKeys, type AlertInput } from '@/domain/notifications';
 
 const base: AlertInput = { today: '2026-11-04', openTasks: [], assessments: [], events: [], habitsDue: [], goals: [], backupStale: false, storageUse: null };
 const cfg = { ...DEFAULT_NOTIF_CONFIG };
@@ -69,6 +70,12 @@ describe('notificações (Parte 23)', () => {
     // Já fez algo hoje e não tem costume: ninguém insiste.
     expect(go([g('a', null)])).toEqual([]);
     expect(computeAlerts({ ...base, toGo: [g('livro', 'morning', '5')] }, cfg)[0]!.title.key).toBe('notif.a.goChapter');
+  });
+
+  it('a frase combina com o compromisso: prova, comida e assunto sério', () => {
+    expect(['Prova de história', 'Jantar em família', 'Velório da tia', 'Dentista', 'Reunião'].map(funKind)).toEqual(['exam', 'food', 'calm', 'health', 'other']);
+    // Antes da hora, a frase serve para qualquer coisa.
+    expect(JSON.stringify(pt.notif.fun.soon)).not.toMatch(/tênis/);
   });
 
   it('cada assunto com o seu emoji', () => {

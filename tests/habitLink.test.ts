@@ -4,6 +4,10 @@ import { createHabit } from '@/data/habitsRepo';
 import { loadHistory } from '@/data/historyRepo';
 import { loadJournalMonth, toggleHabitOn } from '@/data/journalRepo';
 import { completeStop, createQuick, loadRouteDay, uncheckStop } from '@/data/routeRepo';
+import { createInstrument, restorePractice, savePractice, softDeletePractice } from '@/data/musicRepo';
+import { createSport, saveActivity } from '@/data/sportsRepo';
+import { emptyPracticeInput, GUITAR_PRESET } from '@/domain/music';
+import { emptyActivityInput, SPORT_PRESETS } from '@/domain/sports';
 import { todayKey } from '@/domain/dates';
 import { sameThing } from '@/domain/habitLink';
 import { emptyHabitInput } from '@/domain/habits';
@@ -85,5 +89,30 @@ describe('hábito e objetivo andam juntos', () => {
     expect((await day()).habits[0]!.done).toBe(false);
     await undo();
     expect(await logs()).toHaveLength(0);
+  });
+
+  it('registrado no módulo: faz o objetivo e o hábito, conta uma vez; apagar volta e restaurar refaz', async () => {
+    await add('tocar violão 7 vezes por semana');
+    await habit('Violão');
+    const inst = await createInstrument({ ...GUITAR_PRESET, startedOn: null, notes: '' });
+    const p = await savePractice(null, { ...emptyPracticeInput(inst.id, T), durationMin: 25 });
+    let d = await day();
+    expect(d.habits[0]!.done).toBe(true);
+    expect(d.stops.map((s) => [s.source, s.done])).toEqual([['goal', true]]);
+    expect((await loadHistory()).map((x) => [x.source, x.minutes])).toEqual([['goal', 25]]);
+    await softDeletePractice(p.id);
+    d = await day();
+    expect(d.habits[0]!.done).toBe(false);
+    expect(d.stops.map((s) => s.done)).toEqual([false]);
+    await restorePractice(p.id);
+    expect((await day()).habits[0]!.done).toBe(true);
+  });
+
+  it('sem objetivo, o esporte marca só o hábito "Treino" e conta uma vez', async () => {
+    await habit('Treino');
+    const sport = await createSport({ ...SPORT_PRESETS[0]!, notes: '' } as Parameters<typeof createSport>[0]);
+    await saveActivity(null, { ...emptyActivityInput(sport.id, 'training', T), durationMin: 40 }, T);
+    expect((await day()).habits[0]!.done).toBe(true);
+    expect((await loadHistory()).map((x) => x.source)).toEqual(['sport']);
   });
 });

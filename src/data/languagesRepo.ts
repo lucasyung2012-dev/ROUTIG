@@ -1,4 +1,5 @@
 import { getDb, touchById } from './db';
+import { linkSession, unlinkSession } from './routeRepo';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
 import {
@@ -133,7 +134,7 @@ export async function saveLanguageSession(id: string | null, input: LanguageSess
   if (!parsed.success) throw new LanguageRuleError('invalid');
   const data = parsed.data;
   const db = getDb();
-  return db.transaction('rw', db.languageSessions, db.changelog, async () => {
+  const saved = await db.transaction('rw', db.languageSessions, db.changelog, async () => {
     if (id) {
       const cur = await db.languageSessions.get(id);
       if (!cur) throw new LanguageRuleError('not_found');
@@ -147,6 +148,8 @@ export async function saveLanguageSession(id: string | null, input: LanguageSess
     await log({ entityType: 'languageSession', entityId: s.id, action: 'create' });
     return s;
   });
+  if (!id) await linkLanguage(saved);
+  return saved;
 }
 
 async function setSessionDeleted(id: string, deletedAt: string | null, action: 'delete' | 'restore') {
@@ -156,8 +159,16 @@ async function setSessionDeleted(id: string, deletedAt: string | null, action: '
     await log({ entityType: 'languageSession', entityId: id, action });
   });
 }
-export const softDeleteLanguageSession = (id: string) => setSessionDeleted(id, nowIso(), 'delete');
-export const restoreLanguageSession = (id: string) => setSessionDeleted(id, null, 'restore');
+const linkLanguage = async (s: LanguageSession) => linkSession(s.id, (await getDb().languages.get(s.languageId))?.name ?? '', 'language', s.date, s.durationMin ?? 0);
+export const softDeleteLanguageSession = async (id: string) => {
+  await setSessionDeleted(id, nowIso(), 'delete');
+  await unlinkSession(id);
+};
+export const restoreLanguageSession = async (id: string) => {
+  await setSessionDeleted(id, null, 'restore');
+  const s = await getDb().languageSessions.get(id);
+  if (s) await linkLanguage(s);
+};
 
 /* ---------- Vocabulário (Parte 10.3) ---------- */
 

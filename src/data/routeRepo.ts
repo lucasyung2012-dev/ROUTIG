@@ -4,8 +4,8 @@ import type { ChangeEntry } from '@/domain/entity';
 import { capitalizeFirst, addDays, diffDays, startOfWeek, toDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { coversDay, occurrencesInRange, toMinutes, type EventOccurrence } from '@/domain/events';
 import { isOpenGoal, emptyGoalInput, type Goal, type GoalArea } from '@/domain/goals';
-import { goalsOf, habitsFedBy } from '@/domain/habitLink';
-import { scheduleAt, todayStatus } from '@/domain/habits';
+import { goalsOf, habitsFedBy, sameThing } from '@/domain/habitLink';
+import { scheduleAt, todayStatus, type Habit } from '@/domain/habits';
 import { completionTimes, isClosedKind, statusKind, emptyTaskInput, type Recurrence } from '@/domain/tasks';
 import { emptyEventInput } from '@/domain/events';
 import { buildDay, computeStreak, currentBook, dayMode, dayPart, isRouteOver, routeOf, usualPart, type DayMode, type DayPart, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
@@ -244,8 +244,12 @@ async function feedHabits(stop: Stop, date: DateKey, minutes: number, force?: st
   if (stop.source === 'habit') return [];
   const [habits, goals] = await Promise.all([db.habits.filter((h) => !h.deletedAt && !h.archived).toArray(), db.goals.filter((g) => !g.deletedAt).toArray()]);
   const list = habitsFedBy(stop, habits, goals);
+  return feed(habits.filter((x) => x.id === force || list.includes(x)), date, minutes, force);
+}
+async function feed(habits: Habit[], date: DateKey, minutes: number, force?: string): Promise<Array<{ id: string; value: number }>> {
+  const db = getDb();
   const fed: Array<{ id: string; value: number }> = [];
-  for (const h of habits.filter((x) => x.id === force || list.includes(x))) {
+  for (const h of habits) {
     const plan = scheduleAt(h, date);
     if (!plan) continue;
     const target = plan.target ?? 1;
@@ -258,6 +262,36 @@ async function feedHabits(stop: Stop, date: DateKey, minutes: number, force?: st
     fed.push({ id: h.id, value });
   }
   return fed;
+}
+
+/** Registrado no módulo: faz o objetivo de ritmo do dia e marca os hábitos do mesmo assunto. */
+export async function linkSession(id: string, title: string, icon: RouteIcon, date: DateKey, minutes: number): Promise<void> {
+  if (!title || date > todayKey()) return;
+  const db = getDb();
+  const [habits, goals, logs] = await Promise.all([
+    db.habits.filter((h) => !h.deletedAt && !h.archived).toArray(),
+    db.goals.filter((g) => !g.deletedAt && (g.status === 'active' || g.status === 'planned')).toArray(),
+    db.routeLogs.where('date').equals(date).filter((l) => l.kind === 'done' && !l.deletedAt).toArray(),
+  ]);
+  if (logs.some((l) => l.session === id)) return;
+  const own = goals.filter((g) => routeOf(g).kind === 'rhythm' && !routeOf(g).off && sameThing(title, g.name, routeOf(g).icon));
+  const goal = own.length === 1 && !logs.some((l) => l.source === 'goal' && l.refId === own[0]!.id) ? own[0]! : null;
+  const byGoal = goal ? habitsFedBy({ source: 'goal', refId: goal.id, title: goal.name, icon }, habits, goals) : [];
+  const fed = await feed(habits.filter((h) => byGoal.includes(h) || sameThing(h.name, title, icon)), date, minutes);
+  if (!goal && !fed.length) return;
+  const at = nowIso();
+  const row: RouteLog = { id: newId('rlog'), kind: 'done', date, title: goal?.name ?? title, icon: goal ? routeOf(goal).icon : icon, minutes: Math.round(minutes), source: goal ? 'goal' : 'habit', refId: goal?.id ?? fed[0]!.id, mode: null, fed, session: id, createdAt: at, updatedAt: at, deletedAt: null, rev: 1 };
+  await db.transaction('rw', db.routeLogs, db.changelog, async () => {
+    await db.routeLogs.add(row);
+    await log({ entityType: 'route', entityId: row.id, action: 'complete' });
+  });
+}
+/** O registro saiu do módulo: volta o que ele tinha marcado. */
+export async function unlinkSession(id: string): Promise<void> {
+  for (const l of await getDb().routeLogs.filter((x) => x.session === id && !x.deletedAt).toArray()) {
+    await unfeed(l.fed ?? [], l.date, l.id);
+    await dropLog(l.id);
+  }
 }
 
 /** Devolve o que uma parada tinha marcado, menos o que outra parada do mesmo dia também cumpriu. */

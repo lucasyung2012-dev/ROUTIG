@@ -1,4 +1,5 @@
 import { getDb, touchById } from './db';
+import { linkSession, unlinkSession } from './routeRepo';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
 import { activityInputSchema, sportInputSchema, sportItemInputSchema, type ActivityInput, type Sport, type SportActivity, type SportInput, type SportItem, type SportItemInput } from '@/domain/sports';
@@ -81,7 +82,7 @@ export async function saveActivity(id: string | null, input: ActivityInput, toda
   if (!r.success) throw new SportRuleError('invalid');
   if (r.data.date > today) throw new SportRuleError('future');
   const db = getDb();
-  return db.transaction('rw', db.sportActivities, db.changelog, async () => {
+  const saved = await db.transaction('rw', db.sportActivities, db.changelog, async () => {
     if (id) {
       const cur = await db.sportActivities.get(id);
       if (!cur) throw new SportRuleError('not_found');
@@ -95,9 +96,19 @@ export async function saveActivity(id: string | null, input: ActivityInput, toda
     await log({ entityType: 'sportActivity', entityId: a.id, action: 'create', note: a.type });
     return a;
   });
+  if (!id) await linkActivity(saved);
+  return saved;
 }
-export const softDeleteActivity = (id: string) => setDeleted('sportActivities', 'sportActivity', id, nowIso());
-export const restoreActivity = (id: string) => setDeleted('sportActivities', 'sportActivity', id, null);
+const linkActivity = async (a: SportActivity) => linkSession(a.id, (await getDb().sports.get(a.sportId))?.name ?? '', 'sport', a.date, a.durationMin ?? 0);
+export const softDeleteActivity = async (id: string) => {
+  await setDeleted('sportActivities', 'sportActivity', id, nowIso());
+  await unlinkSession(id);
+};
+export const restoreActivity = async (id: string) => {
+  await setDeleted('sportActivities', 'sportActivity', id, null);
+  const a = await getDb().sportActivities.get(id);
+  if (a) await linkActivity(a);
+};
 
 /* ---------- Técnicas, fundamentos, habilidades, posições ---------- */
 

@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Camera, PenLine, X } from 'lucide-react';
+import { Camera, Minus, Moon, PenLine, Plus, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import type { JournalHabit } from '@/data/journalRepo';
 import { saveJournalDay, setDayPhoto, toggleHabitOn } from '@/data/journalRepo';
 import { loadDaySheet } from '@/data/notesRepo';
 import { capitalizeFirst, formatDateKey, type DateKey } from '@/domain/dates';
-import { clock, hoursText, PHRASE_MAX, sleepHours, STRIP, stripMin, stripPos, type JournalPatch, type JournalSheet } from '@/domain/journal';
+import { clock, hoursText, PHRASE_MAX, sleepHours, type JournalPatch, type JournalSheet } from '@/domain/journal';
 import { strokePath, strokeWidth } from '@/domain/notes';
 import { isTablet, PaperScreen } from '@/features/today/DayPaper';
 import { ROUTE_LOOK } from '@/features/today/routeLook';
@@ -15,13 +15,22 @@ import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
 import { useToast } from '@/ui/toast';
 import { Face, Marker, Ring, Tick } from './ink';
-import { habitColor } from './pages';
+import { habitColor, Label, PageHead } from './pages';
 import { shrinkPhoto } from './photo';
 
 const HOLD = 450;
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
-export function DayPage({ sheet, habits, today }: { sheet: JournalSheet; habits: JournalHabit[]; today: DateKey }) {
+interface Props {
+  sheet: JournalSheet;
+  habits: JournalHabit[];
+  today: DateKey;
+  /** O sono da última folha preenchida: o toque começa por ele. */
+  usual: [number, number];
+  onPrev?: () => void;
+  onNext?: () => void;
+}
+/** A folha do dia: primeiro o que só a pessoa sabe (carinha e frase), depois o que já veio escrito. */
+export function DayPage({ sheet, habits, today, usual, onPrev, onNext }: Props) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const { date, entry } = sheet;
@@ -34,11 +43,12 @@ export function DayPage({ sheet, habits, today }: { sheet: JournalSheet; habits:
     const id = window.setTimeout(() => setHint(false), 2600);
     return () => window.clearTimeout(id);
   }, [hint]);
-  const full = capitalizeFirst(formatDateKey(date, settings.locale, { weekday: 'long', day: 'numeric' }));
   return (
     <div className="jn-grid">
-      <h2 className="h-[calc(var(--c)*3)] truncate px-[.3em] pt-[calc(var(--c)*.5)] text-[calc(var(--c)*1.7)] leading-[calc(var(--c)*2)]">{full}</h2>
-      <div role="group" aria-label={t('journal.moodAsk')} className="flex h-[calc(var(--c)*3)] gap-[calc(var(--c)*.4)] px-[calc(var(--c)*.5)]">
+      <PageHead title={capitalizeFirst(formatDateKey(date, settings.locale, { weekday: 'long', day: 'numeric' })).replace('-feira', '')} prev={t('journal.prevDay')} next={t('journal.nextDay')} onPrev={onPrev} onNext={onNext} />
+
+      <Label>{t('journal.moodAsk')}</Label>
+      <div role="group" aria-label={t('journal.moodAsk')} className="grid h-14 grid-cols-5 gap-1.5 px-4">
         {(['awful', 'bad', 'ok', 'good', 'great'] as const).map((name, m) => (
           <button
             key={m}
@@ -50,18 +60,38 @@ export function DayPage({ sheet, habits, today }: { sheet: JournalSheet; habits:
               playSfx('tap');
               save({ mood: entry?.mood === m ? null : m });
             }}
-            className="relative flex flex-1 items-center justify-center"
+            className="relative mx-auto flex w-full max-w-14 items-center justify-center"
           >
-            <Face mood={m} className="h-[calc(var(--c)*2.1)]" />
+            <Face mood={m} className="w-[80%]" />
             {entry?.mood === m && <Ring fresh={fresh === `m${m}`} />}
           </button>
         ))}
       </div>
 
+      <Phrase key={date} initial={entry?.phrase ?? ''} onSave={(phrase) => save({ phrase })} />
+
+      <Label>{t('journal.things')}</Label>
+      {sheet.things.length ? (
+        <ul className="px-4 pt-1">
+          {sheet.things.map((x) => {
+            const { icon: Icon, from } = ROUTE_LOOK[x.icon];
+            return (
+              <li key={x.key} className="flex min-h-9 items-center gap-3 text-lg leading-snug">
+                <Icon className="h-5 w-5 shrink-0" style={{ color: from }} aria-hidden />
+                <span className="min-w-0 flex-1 truncate">{x.title}</span>
+                <span className="shrink-0 text-base text-[var(--jsoft)]">{x.time ?? (x.minutes ? `${x.minutes} min` : '')}</span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="px-4 pt-1 text-lg leading-snug text-[var(--jsoft)]">{t(date === today ? 'journal.nothingYet' : 'journal.nothing')}</p>
+      )}
+
       {habits.length > 0 && (
         <>
           <Label>{hint ? t('habitRow.hold') : t('habitRow.title')}</Label>
-          <ul className="grid grid-cols-2">
+          <ul className="grid grid-cols-2 gap-x-2 px-4">
             {habits.map((h) => (
               <Habit
                 key={h.id}
@@ -80,36 +110,15 @@ export function DayPage({ sheet, habits, today }: { sheet: JournalSheet; habits:
         </>
       )}
 
-      <Label>{t('journal.things')}</Label>
-      {sheet.things.length ? (
-        <ul>
-          {sheet.things.map((x) => {
-            const { icon: Icon, from } = ROUTE_LOOK[x.icon];
-            return (
-              <li key={x.key} className="flex h-[calc(var(--c)*1.5)] items-center gap-[calc(var(--c)*.5)] px-[calc(var(--c)*.6)] text-[calc(var(--c)*1)]">
-                <Icon className="h-[calc(var(--c)*1)] w-[calc(var(--c)*1)] shrink-0" style={{ color: from }} aria-hidden />
-                <span className="min-w-0 truncate">{x.title}</span>
-                <span className="ml-auto shrink-0 text-[calc(var(--c)*.8)] text-[var(--jsoft)]">{x.time ?? (x.minutes ? `${x.minutes} min` : '')}</span>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="px-[calc(var(--c)*.6)] leading-[calc(var(--c)*1.5)] text-[var(--jsoft)]">{t(date === today ? 'journal.nothingYet' : 'journal.nothing')}</p>
-      )}
-
-      <SleepStrip bed={entry?.bed ?? null} wake={entry?.wake ?? null} onSave={(bed, wake) => save({ bed, wake })} />
-      <ScreenStrip hours={entry?.screen ?? null} onSave={(screen) => save({ screen })} />
-      <Phrase key={date} initial={entry?.phrase ?? ''} onSave={(phrase) => save({ phrase })} />
+      <Sleep bed={entry?.bed ?? null} wake={entry?.wake ?? null} usual={usual} onSave={(bed, wake) => save({ bed, wake })} />
+      <Screen hours={entry?.screen ?? null} onSave={(screen) => save({ screen })} />
       <Photo date={date} fileId={entry?.photoId ?? null} />
       <Drawing date={date} />
     </div>
   );
 }
 
-const Label = ({ children }: { children: React.ReactNode }) => <h3 className="mt-[calc(var(--c)*.5)] px-[calc(var(--c)*.5)] text-[calc(var(--c)*.9)] leading-[calc(var(--c)*1.5)] text-[var(--jpen)]">{children}</h3>;
-
-/** Segurar pinta; um toque, ou o dedo que está virando a folha, não marca nada. */
+/** Segurar pinta; um toque sem querer não marca nada. */
 function Habit({ habit, done, fresh, onToggle, onShort }: { habit: JournalHabit; done: boolean; fresh: boolean; onToggle: (done: boolean) => void; onShort: () => void }) {
   const timer = useRef(0);
   const fired = useRef(false);
@@ -140,9 +149,9 @@ function Habit({ habit, done, fresh, onToggle, onShort }: { habit: JournalHabit;
           if (e.detail === 0) onToggle(done);
           else if (!fired.current) onShort();
         }}
-        className="flex min-h-[calc(var(--c)*2)] w-full items-center gap-[calc(var(--c)*.5)] pl-[calc(var(--c)*.6)] pr-3 text-left text-[calc(var(--c)*1.05)] leading-[1.1] [-webkit-touch-callout:none]"
+        className="flex min-h-12 w-full select-none items-center gap-3 text-left text-lg leading-tight [-webkit-touch-callout:none]"
       >
-        <span className="relative h-[calc(var(--c)*1.1)] w-[calc(var(--c)*1.1)] shrink-0 rounded-[3px_5px_4px_6px] border-2 border-[var(--jink)]">{done && <Tick fresh={fresh} />}</span>
+        <span className="relative h-6 w-6 shrink-0 rounded-[3px_5px_4px_6px] border-2 border-[var(--jink)]">{done && <Tick fresh={fresh} />}</span>
         <span className="relative min-w-0">
           {done && <Marker color={habitColor(habit)} fresh={fresh} />}
           <span className="relative line-clamp-2">{habit.name}</span>
@@ -152,161 +161,68 @@ function Habit({ habit, done, fresh, onToggle, onShort }: { habit: JournalHabit;
   );
 }
 
-/** Uma fita de 16 quadradinhos: só muda quando o dedo desliza para o lado. Rolar a tela ou encostar não mexe. */
-function useStrip(onDrag: (from: number, to: number) => void, onEnd: () => void) {
-  const g = useRef<{ x: number; at: number; on: boolean; id: number } | null>(null);
-  const pos = (e: RPointerEvent) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    return clamp(((e.clientX - r.left) / r.width) * STRIP, 0, STRIP);
-  };
-  return {
-    onPointerDown: (e: RPointerEvent) => {
-      e.stopPropagation();
-      g.current = { x: e.clientX, at: pos(e), on: false, id: e.pointerId };
-    },
-    onPointerMove: (e: RPointerEvent) => {
-      const c = g.current;
-      if (!c) return;
-      if (!c.on && Math.abs(e.clientX - c.x) < 8) return;
-      if (!c.on) e.currentTarget.setPointerCapture?.(c.id);
-      c.on = true;
-      onDrag(c.at, pos(e));
-    },
-    onPointerUp: () => {
-      if (g.current?.on) onEnd();
-      g.current = null;
-    },
-    onPointerCancel: () => {
-      if (g.current?.on) onEnd();
-      g.current = null;
-    },
-  };
-}
-const arrow = (key: string) => (key === 'ArrowRight' || key === 'ArrowUp' ? 1 : key === 'ArrowLeft' || key === 'ArrowDown' ? -1 : 0);
-const Clear = ({ label, onClick }: { label: string; onClick: () => void }) => (
-  <button type="button" onClick={onClick} aria-label={label} className="-my-2 ml-auto flex h-11 w-11 items-center justify-center text-[var(--jsoft)]">
-    <X className="h-4 w-4" aria-hidden />
-  </button>
-);
-const stripHead = 'mt-[calc(var(--c)*.5)] flex min-h-[calc(var(--c)*1.5)] items-center px-[calc(var(--c)*.5)] text-[calc(var(--c)*.9)] text-[var(--jpen)]';
+const dashed = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--jsoft)] px-3 text-lg text-[var(--jsoft)] transition active:scale-[0.98]';
 
-function SleepStrip({ bed, wake, onSave }: { bed: number | null; wake: number | null; onSave: (bed: number | null, wake: number | null) => void }) {
+/** Um toque põe o sono de costume; os botões acertam de meia em meia hora. */
+function Sleep({ bed, wake, usual, onSave }: { bed: number | null; wake: number | null; usual: [number, number]; onSave: (bed: number | null, wake: number | null) => void }) {
   const { t } = useSettings();
-  const [draft, setDraft] = useState<[number, number] | null>(null);
-  const saved: [number, number] | null = bed === null || wake === null ? null : [stripPos(bed), stripPos(wake)];
-  const base = useRef<[number, number] | null>(null);
-  const last = useRef<[number, number] | null>(null);
-  const put = (r: [number, number] | null) => {
-    last.current = r;
-    setDraft(r);
-  };
-  const quarter = (v: number) => Math.min(STRIP - 0.25, Math.round(v * 4) / 4);
-  // O que foi guardado chegou: solta o rascunho.
-  useEffect(() => setDraft(null), [bed, wake]);
-  const handlers = useStrip(
-    (from, to) => {
-      // Já marcado: puxa a ponta mais perto. Vazio: pinta de onde encostou até onde está.
-      if (!last.current) base.current = saved;
-      const b = base.current;
-      const anchor = b ? (Math.abs(from - b[0]) < Math.abs(from - b[1]) ? b[1] : b[0]) : quarter(from);
-      const x = quarter(to);
-      if (Math.abs(x - anchor) >= 0.25) put([Math.min(x, anchor), Math.max(x, anchor)]);
-    },
-    () => {
-      if (last.current) onSave(stripMin(last.current[0]), stripMin(last.current[1]));
-      last.current = null;
-    },
+  const hours = sleepHours({ bed, wake });
+  if (bed === null || wake === null || hours === null)
+    return (
+      <div className="mt-6 px-4">
+        <button type="button" onClick={() => onSave(...usual)} className={dashed}>
+          <Moon className="h-5 w-5" aria-hidden />
+          {t('journal.sleepAsk')}
+        </button>
+      </div>
+    );
+  const turn = (v: number, by: number) => (v + by * 30 + 1440) % 1440;
+  const step = (label: string, value: number, set: (v: number) => void) => (
+    <div role="group" aria-label={label} className="text-center">
+      <span className="text-base text-[var(--jsoft)]">{label}</span>
+      <div className="flex items-center justify-between">
+        <button type="button" aria-label={t('journal.earlier', { what: label })} onClick={() => set(turn(value, -1))} className={round}>
+          <Minus className="h-5 w-5" aria-hidden />
+        </button>
+        <span className="text-2xl tabular-nums" aria-live="polite">
+          {clock(value)}
+        </span>
+        <button type="button" aria-label={t('journal.later', { what: label })} onClick={() => set(turn(value, 1))} className={round}>
+          <Plus className="h-5 w-5" aria-hidden />
+        </button>
+      </div>
+    </div>
   );
-  const cur = draft ?? saved;
-  const [b, w] = cur ? [stripMin(cur[0]), stripMin(cur[1])] : [0, 0];
-  const nudge = (i: 0 | 1, by: number) => {
-    const n: [number, number] = saved ? [...saved] : [3, 11];
-    if (saved) n[i] = clamp(n[i] + by / 4, i ? n[0] + 0.25 : 0, i ? STRIP - 0.25 : n[1] - 0.25);
-    onSave(stripMin(n[0]), stripMin(n[1]));
-  };
   return (
     <>
-      <div className={stripHead}>
-        {cur ? t('journal.slept', { from: clock(b), to: clock(w), time: hoursText(sleepHours({ bed: b, wake: w })!) }) : t('journal.sleepAsk')}
-        {cur && <Clear label={t('journal.clearSleep')} onClick={() => onSave(null, null)} />}
+      <div className="mt-5 flex items-center justify-between pl-4 pr-2">
+        <h3 className="text-lg text-[var(--jpen)]">{t('journal.slept', { time: hoursText(hours) })}</h3>
+        <button type="button" onClick={() => onSave(null, null)} aria-label={t('journal.clearSleep')} className="-my-2 flex h-11 w-11 items-center justify-center text-[var(--jsoft)]">
+          <X className="h-5 w-5" aria-hidden />
+        </button>
       </div>
-      <div className="jn-strip" data-strip="sleep" style={{ '--k': 'var(--night)' } as React.CSSProperties} {...handlers}>
-        {cur && <div className="jn-fill" style={{ left: `${(cur[0] / STRIP) * 100}%`, width: `${((cur[1] - cur[0]) / STRIP) * 100}%` }} />}
-        {[0, 2, 4, 6, 8, 10, 12, 14].map((h) => (
-          <u key={h} style={{ left: `calc(var(--c) * ${h})` }}>
-            {(20 + h) % 24}h
-          </u>
-        ))}
-        {([0, 1] as const).map((i) => (
-          <div
-            key={i}
-            role="slider"
-            tabIndex={0}
-            aria-label={t(i ? 'journal.wakeAt' : 'journal.bedAt')}
-            aria-valuemin={0}
-            aria-valuemax={STRIP}
-            aria-valuenow={cur ? cur[i] : 0}
-            aria-valuetext={cur ? clock(stripMin(cur[i])) : t('journal.empty')}
-            onKeyDown={(e) => {
-              const v = arrow(e.key);
-              if (!v) return;
-              e.preventDefault();
-              e.stopPropagation();
-              nudge(i, v);
-            }}
-            style={{ left: `${((cur?.[i] ?? 0) / STRIP) * 100}%` }}
-          />
-        ))}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-x-4 gap-y-2 px-4">
+        {step(t('journal.bedAt'), bed, (v) => v !== wake && onSave(v, wake))}
+        {step(t('journal.wakeAt'), wake, (v) => v !== bed && onSave(bed, v))}
       </div>
     </>
   );
 }
+const round = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--jbtn)] text-[var(--jpen)] transition active:scale-90';
 
-function ScreenStrip({ hours, onSave }: { hours: number | null; onSave: (h: number | null) => void }) {
+/** Horas de tela: um toque no número. Tocar de novo apaga. */
+const MOST = 6;
+function Screen({ hours, onSave }: { hours: number | null; onSave: (h: number | null) => void }) {
   const { t } = useSettings();
-  const [draft, setDraft] = useState<number | null>(null);
-  const last = useRef<number | null>(null);
-  useEffect(() => setDraft(null), [hours]);
-  const handlers = useStrip(
-    (_, to) => {
-      const n = to < 0.35 ? 0 : Math.ceil(to);
-      last.current = n;
-      setDraft(n);
-    },
-    () => last.current !== null && onSave(last.current),
-  );
-  const cur = draft ?? hours;
+  const cur = hours === null ? null : Math.min(MOST, hours);
   return (
     <>
-      <div className={stripHead}>
-        {cur === null ? t('journal.screenAsk') : t('journal.screen', { n: cur })}
-        {cur !== null && <Clear label={t('journal.clearScreen')} onClick={() => onSave(null)} />}
-      </div>
-      <div
-        className="jn-strip"
-        data-strip="screen"
-        role="slider"
-        tabIndex={0}
-        aria-label={t('journal.screenLabel')}
-        aria-valuemin={0}
-        aria-valuemax={STRIP}
-        aria-valuenow={cur ?? 0}
-        aria-valuetext={cur === null ? t('journal.empty') : `${cur} h`}
-        onKeyDown={(e) => {
-          const v = arrow(e.key);
-          if (!v) return;
-          e.preventDefault();
-          e.stopPropagation();
-          onSave(clamp((hours ?? 0) + v, 0, STRIP));
-        }}
-        style={{ '--k': 'var(--scr)' } as React.CSSProperties}
-        {...handlers}
-      >
-        {!!cur && <div className="jn-fill" style={{ left: 0, width: `${(cur / STRIP) * 100}%` }} />}
-        {Array.from({ length: STRIP }, (_, h) => (
-          <u key={h} style={{ left: `calc(var(--c) * ${h})` }}>
-            {h + 1}
-          </u>
+      <Label>{t('journal.screenLabel')}</Label>
+      <div role="group" aria-label={t('journal.screenLabel')} className="grid grid-cols-7 px-3 pt-1">
+        {Array.from({ length: MOST + 1 }, (_, h) => (
+          <button key={h} type="button" aria-pressed={cur === h} aria-label={h === MOST ? t('journal.screenMost', { n: h }) : `${h} h`} onClick={() => onSave(cur === h ? null : h)} className="flex h-12 items-center justify-center text-2xl transition active:scale-90">
+            <span className={cn('flex h-10 w-10 items-center justify-center rounded-full', cur === h && 'bg-[var(--scr)] text-[#23233a]')}>{h === MOST ? `${h}+` : h}</span>
+          </button>
         ))}
       </div>
     </>
@@ -338,13 +254,12 @@ function Phrase({ initial, onSave }: { initial: string; onSave: (v: string) => v
     <>
       <Label>{t('journal.phrase')}</Label>
       <textarea
-        className="jn-write px-[calc(var(--c)*.6)]"
+        className="jn-write px-4"
         rows={2}
         maxLength={PHRASE_MAX}
         aria-label={t('journal.phrase')}
         placeholder={t('journal.phraseAsk')}
         value={text}
-        onPointerDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           e.stopPropagation();
           if (e.key === 'Enter') {
@@ -382,7 +297,7 @@ function Photo({ date, fileId }: { date: DateKey; fileId: string | null }) {
     }
   };
   return (
-    <div className="mt-[calc(var(--c)*.5)] px-[calc(var(--c)*1)]">
+    <div className="mt-6 px-4">
       <input
         ref={input}
         type="file"
@@ -406,8 +321,8 @@ function Photo({ date, fileId }: { date: DateKey; fileId: string | null }) {
           </button>
         </figure>
       ) : (
-        <button type="button" disabled={busy} onClick={() => input.current?.click()} className="flex h-[calc(var(--c)*4)] w-full -rotate-1 items-center justify-center gap-2 rounded border-2 border-dashed border-[var(--jsoft)] text-[calc(var(--c)*1)] text-[var(--jsoft)] transition active:scale-[0.98]">
-          <Camera className="h-6 w-6" aria-hidden />
+        <button type="button" disabled={busy} onClick={() => input.current?.click()} className={dashed}>
+          <Camera className="h-5 w-5" aria-hidden />
           {busy ? t('common.loading') : t('journal.photoAsk')}
         </button>
       )}
@@ -430,7 +345,7 @@ function Drawing({ date }: { date: DateKey }) {
       ))}
     </svg>
   ) : (
-    <span className="flex h-[calc(var(--c)*4)] items-center justify-center gap-2 text-[calc(var(--c)*1)] text-[var(--jsoft)]">
+    <span className="flex h-20 items-center justify-center gap-2 text-lg text-[var(--jsoft)]">
       <PenLine className="h-6 w-6" aria-hidden />
       {t('journal.penAsk')}
     </span>
@@ -438,7 +353,7 @@ function Drawing({ date }: { date: DateKey }) {
   return (
     <>
       <Label>{t('paper.title')}</Label>
-      <div className="px-[calc(var(--c)*1)]">
+      <div className="px-4 pt-1">
         {pen ? (
           <button type="button" aria-label={t('journal.penAsk')} onClick={() => setOpen(true)} className={cn('block w-full transition active:scale-[0.98]', !strokes.length && 'rounded border-2 border-dashed border-[var(--jsoft)]')}>
             {art}

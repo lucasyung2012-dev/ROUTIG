@@ -1,4 +1,5 @@
 import { getDb, touchById } from './db';
+import { linkSession, unlinkSession } from './routeRepo';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
 import {
@@ -179,7 +180,7 @@ export const restoreSong = (id: string) => setDeleted('songs', 'song', id, null)
 export async function savePractice(id: string | null, input: PracticeInput): Promise<PracticeSession> {
   const data = parse(practiceInputSchema, { ...input, songIds: [...new Set(input.songIds)], itemIds: [...new Set(input.itemIds)], noteIds: [...new Set(input.noteIds)] });
   const db = getDb();
-  return db.transaction('rw', db.practiceSessions, db.changelog, async () => {
+  const saved = await db.transaction('rw', db.practiceSessions, db.changelog, async () => {
     if (id) {
       const cur = await db.practiceSessions.get(id);
       if (!cur) throw new MusicRuleError('not_found');
@@ -193,9 +194,19 @@ export async function savePractice(id: string | null, input: PracticeInput): Pro
     await log({ entityType: 'practice', entityId: p.id, action: 'create', note: `${p.durationMin}` });
     return p;
   });
+  if (!id) await linkPractice(saved);
+  return saved;
 }
-export const softDeletePractice = (id: string) => setDeleted('practiceSessions', 'practice', id, nowIso());
-export const restorePractice = (id: string) => setDeleted('practiceSessions', 'practice', id, null);
+const linkPractice = async (p: PracticeSession) => linkSession(p.id, (await getDb().instruments.get(p.instrumentId))?.name ?? '', 'music', p.date, p.durationMin);
+export const softDeletePractice = async (id: string) => {
+  await setDeleted('practiceSessions', 'practice', id, nowIso());
+  await unlinkSession(id);
+};
+export const restorePractice = async (id: string) => {
+  await setDeleted('practiceSessions', 'practice', id, null);
+  const p = await getDb().practiceSessions.get(id);
+  if (p) await linkPractice(p);
+};
 
 /** Histórico do instrumento: o próprio, as músicas e os itens dele, do mais novo ao mais antigo. */
 export async function instrumentHistory(instrumentId: string): Promise<ChangeEntry[]> {

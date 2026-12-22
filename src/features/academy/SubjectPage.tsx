@@ -1,21 +1,21 @@
-import { useState } from 'react';
-import { purgeForever } from '@/data/trashRepo';
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, PenLine, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ChevronLeft, History, PenLine, Plus, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { gradeHistory, restoreAssessment, restoreSubject, setPeriodResult, softDeleteSubject } from '@/data/academyRepo';
+import { gradeHistory, restoreSubject, setPeriodResult, softDeleteSubject } from '@/data/academyRepo';
 import { getDb } from '@/data/db';
 import { formatDateKey } from '@/domain/dates';
-import { contentProgress, masteryLevelsOf, type AcademicPeriod, type Assessment, type Subject } from '@/domain/academy';
+import { type AcademicPeriod, type Assessment, type Subject } from '@/domain/academy';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
-import { ConfirmDialog } from '@/ui/ConfirmDialog';
+import { Dialog } from '@/ui/Dialog';
 import { Field } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { LoadingState } from '@/ui/States';
 import { TabGrid } from '@/ui/TabGrid';
 import { Surface } from '@/ui/Surface';
+import { cn } from '@/ui/cn';
 import { useToast } from '@/ui/toast';
 import { AssessmentRow, currentPeriodId } from './AcademyPage';
 import { DecimalInput, GradeBadge, GradeExplanation } from './academyUi';
@@ -23,38 +23,12 @@ import { AssessmentDialog, SubjectDialog } from './dialogs';
 import { formatGrade, useAcademyData, type AcademyData } from './useAcademyData';
 import { ContentsTab, DoubtsTab, LessonsTab, MaterialsTab, WorkTab } from './subjectTabs';
 import { DecksPanel, ReviewSession } from './flashcards';
-import { useSubjectExtras, type SubjectExtras } from './useSubjectExtras';
+import { useSubjectExtras } from './useSubjectExtras';
 import { LinkedGoals } from '@/features/goals/goalsUi';
 
 /** Ambiente da disciplina (Parte 9.3). */
-const TABS = ['overview', 'contents', 'lessons', 'assessments', 'work', 'reviews', 'doubts', 'materials', 'history'] as const;
+const TABS = ['grades', 'lessons', 'review', 'work', 'materials'] as const;
 type Tab = (typeof TABS)[number];
-
-/** Resumo do andamento: conteúdos, domínio, dúvidas, atividades e trabalhos. */
-function OverviewSummary({ data, extras, onTab }: { data: AcademyData; extras: SubjectExtras; onTab: (t: Tab) => void }) {
-  const { t } = useSettings();
-  const levels = masteryLevelsOf(data.year);
-  const p = contentProgress(extras.contents, levels.length);
-  const openDoubts = extras.doubts.filter((d) => d.status === 'open').length;
-  // Tudo zerado não informa nada: o resumo só aparece quando há o que contar.
-  if (!p.total && !extras.lessons.length && !openDoubts && !extras.projects.length && !extras.tasks.length) return null;
-  const item = (label: string, value: number, tab: Tab) => (
-    <button type="button" onClick={() => onTab(tab)} className="flex flex-col items-start rounded-2xl bg-surface p-3 text-left ring-1 ring-line/70 transition hover:bg-surface-2">
-      <span className="text-2xl font-semibold tabular text-fg">{value}</span>
-      <span className="text-xs text-muted">{label}</span>
-    </button>
-  );
-  return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-      {item(t('academy.summary.contents'), p.total, 'contents')}
-      {item(t('academy.summary.studied'), p.studied, 'contents')}
-      {item(t('academy.summary.mastered'), p.mastered, 'contents')}
-      {item(t('academy.summary.lessons'), extras.lessons.length, 'lessons')}
-      {item(t('academy.summary.doubts'), openDoubts, 'doubts')}
-      {item(t('academy.summary.work'), extras.projects.length + extras.tasks.length, 'work')}
-    </div>
-  );
-}
 
 export function SubjectPage() {
   const { id } = useParams();
@@ -86,11 +60,16 @@ function SubjectDetail({ subject, data }: { subject: Subject; data: AcademyData 
   const { t, settings } = useSettings();
   const toast = useToast();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>('grades');
   const [editing, setEditing] = useState(false);
   const [assessment, setAssessment] = useState<Assessment | 'new' | null>(null);
   const [newPeriod, setNewPeriod] = useState<string | null>(null);
   const [session, setSession] = useState<{ deckIds: string[]; manual: boolean } | null>(null);
+  const [history, setHistory] = useState(false);
+  const periods = data.year?.periods ?? [];
+  const [periodId, setPeriodId] = useState(() => currentPeriodId(data.year));
+  const period = periods.find((p) => p.id === periodId) ?? periods[0] ?? null;
+  const loose = data.assessmentsOf(subject.id).filter((x) => !periods.some((p) => p.id === x.periodId));
   const model = data.modelOf(subject);
   const teacher = subject.teacherId ? data.teacherById.get(subject.teacherId) : null;
   const yg = data.yearGradeOf(subject);
@@ -125,41 +104,92 @@ function SubjectDetail({ subject, data }: { subject: Subject; data: AcademyData 
         </div>
       </div>
 
-      <TabGrid label={subject.name} tabs={TABS} value={tab} onChange={setTab} name={(id) => t(`academy.subject.tabs.${id}`)} />
+      <TabGrid label={subject.name} tabs={TABS} value={tab} onChange={setTab} name={(id) => t(`academy.subject.groups.${id}`)} />
 
-      {tab === 'overview' && (
+      {tab === 'grades' && (
         <div className="flex flex-col gap-4">
-          <OverviewSummary data={data} extras={extras} onTab={setTab} />
-          <LinkedGoals refType="subject" refId={subject.id} preset={{ area: 'academic' }} />
+          {periods.length === 0 && <p className="text-sm text-muted">{t('academy.subject.noPeriods')}</p>}
+          {periods.length > 1 && (
+            <div role="group" aria-label={t('academy.assessment.period')} className="flex gap-2">
+              {periods.map((p) => {
+                const g = data.gradeOf(subject, p.id);
+                const on = p.id === period?.id;
+                return (
+                  <button key={p.id} type="button" aria-pressed={on} onClick={() => setPeriodId(p.id)} className={cn('flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center rounded-2xl bg-surface px-1 transition active:scale-95', on ? 'ring-2 ring-accent' : 'ring-1 ring-line/70')}>
+                    <span className="text-xl font-bold text-fg">{g.status === 'ok' ? formatGrade(g.value, settings.locale) : '—'}</span>
+                    <span className="w-full truncate text-center text-xs text-muted">{p.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {period && <PeriodCard key={period.id} subject={subject} period={period} data={data} current={period.id === currentPeriodId(data.year)} onAdd={() => setNewPeriod(period.id)} onOpen={(x) => setAssessment(x)} />}
+          {loose.length > 0 && (
+            <Surface className="flex flex-col gap-2">
+              <h2 className="font-semibold text-fg">{t('academy.assessment.noPeriod')}</h2>
+              <ul className="flex flex-col">
+                {loose.map((x) => (
+                  <AssessmentRow key={x.id} a={x} data={data} label={x.date ? formatDateKey(x.date, settings.locale, { day: 'numeric', month: 'short' }) : '—'} onOpen={() => setAssessment(x)} />
+                ))}
+              </ul>
+            </Surface>
+          )}
           {subject.notes && (
             <Surface tone="flat" className="flex flex-col gap-1">
               <h2 className="text-sm font-semibold text-fg">{subject.kind === 'subject' ? t('academy.subject.notes') : t('academy.subject.pathNotes')}</h2>
               <p className="whitespace-pre-wrap text-sm text-muted">{subject.notes}</p>
             </Surface>
           )}
-          {(data.year?.periods ?? []).length === 0 && <p className="text-sm text-muted">{t('academy.subject.noPeriods')}</p>}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {(data.year?.periods ?? []).map((p) => (
-              <PeriodCard key={p.id} subject={subject} period={p} data={data} current={p.id === currentPeriodId(data.year)} onAdd={() => setNewPeriod(p.id)} onOpen={(a) => setAssessment(a)} />
-            ))}
+          <LinkedGoals refType="subject" refId={subject.id} preset={{ area: 'academic' }} />
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="min-w-0 flex-1 text-xs text-subtle">{t('academy.subject.modelSummary', { method: t(`academy.model.methods.${model.method}`), passing: formatGrade(model.passing, settings.locale), scale: formatGrade(model.scale, settings.locale) })}</p>
+            <Button size="sm" variant="ghost" icon={<History className="h-4 w-4" />} onClick={() => setHistory(true)}>
+              {t('academy.subject.tabs.history')}
+            </Button>
           </div>
-          <p className="text-xs text-subtle">{t('academy.subject.modelSummary', { method: t(`academy.model.methods.${model.method}`), passing: formatGrade(model.passing, settings.locale), scale: formatGrade(model.scale, settings.locale) })}</p>
         </div>
       )}
-
-      {tab === 'assessments' && <AssessmentsTab subject={subject} data={data} onOpen={(a) => setAssessment(a)} onNew={() => setNewPeriod(currentPeriodId(data.year) ?? '')} />}
-      {tab === 'contents' && <ContentsTab subject={subject} data={data} extras={extras} />}
-      {tab === 'lessons' && <LessonsTab subject={subject} data={data} extras={extras} />}
+      {tab === 'lessons' && (
+        <Pair first={t('academy.subject.tabs.contents')} second={t('academy.subject.tabs.lessons')} label={t('academy.subject.groups.lessons')}>
+          <ContentsTab subject={subject} data={data} extras={extras} />
+          <LessonsTab subject={subject} data={data} extras={extras} />
+        </Pair>
+      )}
+      {tab === 'review' && (
+        <Pair first={t('academy.subject.tabs.reviews')} second={t('academy.subject.tabs.doubts')} label={t('academy.subject.groups.review')}>
+          <DecksPanel subject={subject} onStart={(deckIds, manual) => setSession({ deckIds, manual })} />
+          <DoubtsTab subject={subject} extras={extras} />
+        </Pair>
+      )}
       {tab === 'work' && <WorkTab subject={subject} extras={extras} />}
-      {tab === 'reviews' && <DecksPanel subject={subject} onStart={(deckIds, manual) => setSession({ deckIds, manual })} />}
-      {tab === 'doubts' && <DoubtsTab subject={subject} extras={extras} />}
       {tab === 'materials' && <MaterialsTab subject={subject} extras={extras} />}
-      {tab === 'history' && <HistoryTab subject={subject} data={data} />}
 
+      {history && (
+        <Dialog open onClose={() => setHistory(false)} closeLabel={t('common.close')} title={t('academy.subject.tabs.history')}>
+          <HistoryTab subject={subject} data={data} />
+        </Dialog>
+      )}
       {editing && <SubjectDialog data={data} subject={subject} onClose={() => setEditing(false)} />}
       {assessment && assessment !== 'new' && <AssessmentDialog data={data} assessment={assessment} subjectId={subject.id} periodId={assessment.periodId} onClose={() => setAssessment(null)} />}
       {session && <ReviewSession deckIds={session.deckIds} manual={session.manual} onClose={() => setSession(null)} />}
       {newPeriod !== null && <AssessmentDialog data={data} assessment={null} subjectId={subject.id} periodId={newPeriod || null} onClose={() => setNewPeriod(null)} />}
+    </div>
+  );
+}
+
+/** Duas partes irmãs na mesma aba, uma de cada vez. */
+function Pair({ first, second, label, children }: { first: string; second: string; label: string; children: [ReactNode, ReactNode] }) {
+  const [on, setOn] = useState(0);
+  return (
+    <div className="flex flex-col gap-4">
+      <div role="group" aria-label={label} className="flex gap-1 rounded-2xl bg-surface-2 p-1">
+        {[first, second].map((name, i) => (
+          <button key={name} type="button" aria-pressed={on === i} onClick={() => setOn(i)} className={cn('min-h-11 flex-1 rounded-xl px-2 text-sm font-semibold transition', on === i ? 'bg-surface text-fg shadow-soft' : 'text-muted')}>
+            {name}
+          </button>
+        ))}
+      </div>
+      {children[on]}
     </div>
   );
 }
@@ -210,65 +240,6 @@ function PeriodCard({ subject, period, data, current, onAdd, onOpen }: { subject
         {t('academy.assessment.new')}
       </Button>
     </Surface>
-  );
-}
-
-function AssessmentsTab({ subject, data, onOpen, onNew }: { subject: Subject; data: AcademyData; onOpen: (a: Assessment) => void; onNew: () => void }) {
-  const { t, settings } = useSettings();
-  const [purging, setPurging] = useState<Assessment | null>(null);
-  const all = data.assessmentsOf(subject.id);
-  const trash = data.assessmentsTrash.filter((a) => a.subjectId === subject.id);
-  const groups = [...(data.year?.periods ?? []).map((p) => ({ id: p.id as string | null, name: p.name })), { id: null, name: t('academy.assessment.noPeriod') }];
-  return (
-    <div className="flex flex-col gap-4">
-      <Button variant="primary" className="w-fit" icon={<Plus className="h-4 w-4" />} onClick={onNew}>
-        {t('academy.assessment.new')}
-      </Button>
-      {all.length === 0 && <p className="text-sm text-muted">{t('academy.subject.noAssessments')}</p>}
-      {groups.map((g) => {
-        const list = all.filter((a) => a.periodId === g.id);
-        if (!list.length) return null;
-        return (
-          <Surface key={g.id ?? 'none'} className="flex flex-col gap-2">
-            <h3 className="text-sm font-semibold text-fg">{g.name}</h3>
-            <ul className="flex flex-col">
-              {list.map((a) => (
-                <AssessmentRow key={a.id} a={a} data={data} label={a.date ? formatDateKey(a.date, settings.locale, { day: 'numeric', month: 'short' }) : '—'} onOpen={() => onOpen(a)} />
-              ))}
-            </ul>
-          </Surface>
-        );
-      })}
-      {trash.length > 0 && (
-        <Surface tone="flat" className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold text-fg">{t('academy.assessment.trash')}</h3>
-          <ul className="flex flex-col gap-1">
-            {trash.map((a) => (
-              <li key={a.id} className="flex items-center gap-2 text-sm">
-                <span className="min-w-0 flex-1 truncate text-muted">{a.name}</span>
-                <Button size="sm" variant="secondary" icon={<RotateCcw className="h-4 w-4" />} onClick={() => void restoreAssessment(a.id)}>
-                  {t('academy.assessment.restore')}
-                </Button>
-                <IconButton size="sm" label={t('academy.assessment.purge')} icon={<Trash2 className="h-4 w-4" />} onClick={() => setPurging(a)} />
-              </li>
-            ))}
-          </ul>
-        </Surface>
-      )}
-      <ConfirmDialog
-        open={!!purging}
-        danger
-        title={t('academy.assessment.purgeTitle', { name: purging?.name ?? '' })}
-        body={t('academy.assessment.purgeBody')}
-        confirmLabel={t('academy.assessment.purge')}
-        cancelLabel={t('common.cancel')}
-        onCancel={() => setPurging(null)}
-        onConfirm={() => {
-          if (purging) void purgeForever([{ table: 'assessments', id: purging.id }]);
-          setPurging(null);
-        }}
-      />
-    </div>
   );
 }
 

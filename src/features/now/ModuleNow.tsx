@@ -67,7 +67,7 @@ function NowCard({ id, title, sub, children }: { id: NavModuleId; title: string;
   const Icon = MODULES[id].icon;
   const [a, b] = MODULE_COLORS[id];
   return (
-    <section aria-label={title} className="relative mb-6 overflow-hidden rounded-[2rem] p-5 text-white" style={{ backgroundImage: `linear-gradient(140deg, ${a}, ${b})` }}>
+    <section aria-label={title} className="relative mb-6 overflow-hidden [overflow:clip] rounded-[2rem] p-5 text-white" style={{ backgroundImage: `linear-gradient(140deg, ${a}, ${b})` }}>
       <Icon className="absolute -right-5 -top-5 h-32 w-32 rotate-12 animate-float opacity-20" strokeWidth={1.5} aria-hidden />
       <div className="relative">
         <h2 className="line-clamp-2 max-w-[80%] text-2xl font-bold leading-tight tracking-tight">{title}</h2>

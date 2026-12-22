@@ -104,7 +104,7 @@ export function ContentsTab({ subject, data, extras }: { subject: Subject; data:
           </div>
         )}
         <div className="flex flex-wrap gap-2">
-          <div className="w-36">
+          <div className="w-full">
             <Select aria-label={t('academy.contents.kind')} value={kind} onChange={(e) => setKind(e.target.value as ContentKind)}>
               {CONTENT_KINDS.map((k) => (
                 <option key={k} value={k}>

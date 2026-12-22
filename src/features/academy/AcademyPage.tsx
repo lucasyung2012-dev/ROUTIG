@@ -1,23 +1,20 @@
 import { useState } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
-import { CalendarDays, BookOpenCheck, CalendarClock, CalendarRange, CircleHelp, ClipboardList, FileUp, GraduationCap, History, Layers, NotebookPen, PenLine, Plus, Settings2, Users } from 'lucide-react';
+import { BookOpenCheck, CalendarRange, ChevronLeft, CircleHelp, FileUp, GraduationCap, Layers, NotebookPen, PenLine, Plus, Settings2, Users, type LucideIcon } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { setCurrentYear } from '@/data/academyRepo';
 import { addDays, formatDateKey, todayKey } from '@/domain/dates';
 import { contentProgress, masteryLevelsOf, type AcademicYear, type Assessment } from '@/domain/academy';
-import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
-import { Select } from '@/ui/Field';
+import { IconButton } from '@/ui/IconButton';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
-import { SquareTabs } from '@/ui/SquareTabs';
 import { Surface } from '@/ui/Surface';
 import { cn } from '@/ui/cn';
 import { GradeBadge } from './academyUi';
 import { AssessmentDialog, SubjectDialog, TeachersDialog, YearDialog } from './dialogs';
 import { formatGrade, useAcademyData, type AcademyData } from './useAcademyData';
 import { useSubjectExtras } from './useSubjectExtras';
-import { useStudySessions } from './StudyPlanPage';
 import { ImportDialog } from './ImportDialog';
 import { compareTasks, isClosedKind, statusKind } from '@/domain/tasks';
 import { TaskRow } from '@/features/tasks/TaskRow';
@@ -32,7 +29,9 @@ export function currentPeriodId(year: AcademicYear | null): string | null {
   return year.periods.find((p) => p.start && p.end && today >= p.start && today <= p.end)?.id ?? year.periods[0]?.id ?? null;
 }
 
-/** Academy (Parte 9): painel acadêmico do ano letivo aberto. */
+const VIEWS = ['progress', 'years'] as const;
+
+/** Academy (Parte 9): o que vem e as disciplinas; o resto em quadradinhos, cada um na sua tela. */
 export function AcademyPage() {
   const { t } = useSettings();
   const [params, setParams] = useSearchParams();
@@ -47,56 +46,41 @@ export function AcademyPage() {
   if (data.loading) return <LoadingState label={t('common.loading')} lines={5} />;
 
   const year = data.year;
+  const view = year ? VIEWS.find((v) => v === params.get('view')) : undefined;
+  const go = (v: (typeof VIEWS)[number] | null) => {
+    const next = new URLSearchParams(params);
+    if (v) next.set('view', v);
+    else next.delete('view');
+    setParams(next);
+  };
+  const tiles: Array<{ label: string; icon: LucideIcon; color: string; run: () => void; off?: boolean }> = [
+    { label: t('academy.plan.title'), icon: CalendarRange, color: '#0E8F83', run: () => navigate('/academy/plan') },
+    { label: t('academy.review.title'), icon: Layers, color: '#7340F5', run: () => navigate('/academy/review') },
+    { label: t('academy.dash.tabProgress'), icon: BookOpenCheck, color: '#2F6FCC', run: () => go('progress') },
+    { label: t('academy.teachers.title'), icon: Users, color: '#C93D6E', run: () => setTeachersOpen(true) },
+    { label: t('academy.import.open'), icon: FileUp, color: '#D2600F', run: () => setImporting(true), off: data.subjects.length === 0 },
+    { label: t('academy.year.settings'), icon: Settings2, color: '#5B6478', run: () => go('years') },
+  ];
   return (
     <div className="flex flex-col gap-6">
+      {view && (
+        <Button variant="secondary" size="sm" className="-mb-2 w-fit" icon={<ChevronLeft className="h-4 w-4" />} onClick={() => go(null)}>
+          {t('modules.academy')}
+        </Button>
+      )}
       <PageHeader
         eyebrow={t('modules.academy')}
-        title={year ? `${year.label}${year.grade ? ` · ${year.grade}` : ''}` : t('modules.academy')}
+        title={view ? t(view === 'progress' ? 'academy.dash.tabProgress' : 'academy.year.settings') : year ? `${year.label}${year.grade ? ` · ${year.grade}` : ''}` : t('modules.academy')}
         description={year?.institution || t('moduleSummary.academy')}
         icon={<GraduationCap className="h-7 w-7" aria-hidden />}
         actions={
-          year && (
+          year && !view && (
             <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} disabled={data.subjects.length === 0} onClick={() => setNewAssessment(true)}>
               {t('academy.assessment.new')}
             </Button>
           )
         }
       />
-
-      {data.years.length > 1 && year && (
-        <Select
-          aria-label={t('academy.year.select')}
-          value={year.id}
-          onChange={(e) => {
-            setParams({ year: e.target.value });
-            void setCurrentYear(e.target.value);
-          }}
-        >
-          {data.years.map((y) => (
-            <option key={y.id} value={y.id}>
-              {y.label}
-              {y.grade ? ` · ${y.grade}` : ''}
-            </option>
-          ))}
-        </Select>
-      )}
-      {year && (
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-          {[
-            { label: t('academy.plan.title'), icon: CalendarRange, run: () => navigate('/academy/plan') },
-            { label: t('academy.review.title'), icon: Layers, run: () => navigate('/academy/review') },
-            { label: t('academy.teachers.title'), icon: Users, run: () => setTeachersOpen(true) },
-            { label: t('academy.import.open'), icon: FileUp, run: () => setImporting(true), off: data.subjects.length === 0 },
-            { label: t('academy.year.settings'), icon: Settings2, run: () => setYearDialog('edit') },
-            { label: t('academy.year.new'), icon: Plus, run: () => setYearDialog('new') },
-          ].map(({ label, icon: Icon, run, off }) => (
-            <button key={label} type="button" disabled={off} onClick={run} className="flex min-h-[4.5rem] min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-2 px-1.5 py-2 text-center text-[0.8125rem] font-semibold leading-tight text-fg transition active:scale-95 disabled:opacity-45">
-              <Icon className="h-5 w-5 text-accent" aria-hidden />
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
 
       {!year ? (
         <Surface tone="flat">
@@ -111,8 +95,41 @@ export function AcademyPage() {
             }
           />
         </Surface>
+      ) : view ? (
+        <>
+          {view === 'progress' ? (
+            <LearningPanels data={data} />
+          ) : (
+            <YearsPanel
+              data={data}
+              onEdit={() => setYearDialog('edit')}
+              onNew={() => setYearDialog('new')}
+              onPick={(id) => {
+                setParams({ year: id });
+                void setCurrentYear(id);
+              }}
+            />
+          )}
+        </>
       ) : (
-        <Dashboard data={data} onNewSubject={() => setSubjectDialog(true)} />
+        <>
+          <Dashboard data={data} onNewSubject={() => setSubjectDialog(true)} />
+          <nav aria-label={t('academy.dash.more')}>
+            <h2 className="text-lg font-bold tracking-tight text-fg">{t('academy.dash.more')}</h2>
+            <ul className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-6">
+              {tiles.map(({ label, icon: Icon, color, run, off }) => (
+                <li key={label}>
+                  <button type="button" disabled={off} onClick={run} className="flex h-full min-h-[5.5rem] w-full flex-col justify-between gap-2 rounded-2xl bg-surface p-3 text-left text-sm font-semibold leading-tight text-fg shadow-soft ring-1 ring-line/70 transition active:scale-95 disabled:opacity-45">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl text-white" style={{ background: color }}>
+                      <Icon className="h-5 w-5" aria-hidden />
+                    </span>
+                    {label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </>
       )}
 
       {yearDialog && <YearDialog year={yearDialog === 'edit' ? year : null} onClose={() => setYearDialog(null)} />}
@@ -124,6 +141,30 @@ export function AcademyPage() {
   );
 }
 
+/** Os anos letivos: trocar, ajustar o atual ou começar outro. */
+function YearsPanel({ data, onEdit, onNew, onPick }: { data: AcademyData; onEdit: () => void; onNew: () => void; onPick: (id: string) => void }) {
+  const { t } = useSettings();
+  return (
+    <div className="flex flex-col gap-3">
+      {data.years.map((y) => {
+        const on = y.id === data.year?.id;
+        return (
+          <button key={y.id} type="button" aria-pressed={on} onClick={() => (on ? onEdit() : onPick(y.id))} className={cn('flex items-center gap-3 rounded-2xl bg-surface p-4 text-left shadow-soft transition active:scale-[0.98]', on ? 'ring-2 ring-accent' : 'ring-1 ring-line/70')}>
+            <span className="min-w-0 flex-1">
+              <span className="block text-lg font-bold text-fg">{y.label}</span>
+              <span className="block truncate text-sm text-muted">{[y.grade, y.institution].filter(Boolean).join(' · ') || '—'}</span>
+            </span>
+            <span className="text-sm font-semibold text-accent">{t(on ? 'academy.dash.adjust' : 'common.open')}</span>
+          </button>
+        );
+      })}
+      <Button variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={onNew}>
+        {t('academy.year.new')}
+      </Button>
+    </div>
+  );
+}
+
 function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: () => void }) {
   const { t, settings } = useSettings();
   const year = data.year!;
@@ -131,154 +172,89 @@ function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: ()
   const [editing, setEditing] = useState<Assessment | null>(null);
   const period = year.periods.find((p) => p.id === periodId) ?? year.periods[0] ?? null;
   const today = todayKey();
-  const upcoming = data.assessments.filter((a) => a.date && a.date >= today && a.date <= addDays(today, 30)).slice(0, 8);
-  const toGrade = data.assessments.filter((a) => a.date && a.date < today && a.score === null);
-  const grades = period ? data.subjects.map((s) => ({ s, g: data.gradeOf(s, period.id) })) : [];
-  const ok = grades.filter((x) => x.g.status === 'ok');
-  const below = ok.filter((x) => x.g.status === 'ok' && !x.g.passing);
+  const grades = data.subjects.map((s) => ({ s, g: period ? data.gradeOf(s, period.id) : null }));
   const fmtDay = (d: string) => (d === today ? t('tasks.due.today') : formatDateKey(d, settings.locale, { weekday: 'short', day: 'numeric', month: 'short' }));
 
+  if (!data.subjects.length)
+    return (
+      <Surface tone="flat">
+        <EmptyState title={t('academy.dash.noSubjectsTitle')} body={t('academy.dash.noSubjects')} action={<Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={onNewSubject}>{t('academy.subject.new')}</Button>} />
+      </Surface>
+    );
   return (
     <div className="flex flex-col gap-6">
-      {/* Resumo do desempenho */}
-      <Surface className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="min-w-0 flex-1 text-base font-semibold text-fg">{t('academy.dash.summary')}</h2>
-          {year.periods.length > 0 && (
-            <div className="w-44">
-              <Select aria-label={t('academy.assessment.period')} value={period?.id ?? ''} onChange={(e) => setPeriodId(e.target.value)}>
-                {year.periods.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          )}
+      <ComingUp data={data} fmtDay={fmtDay} onOpen={setEditing} />
+
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <h2 className="min-w-0 flex-1 text-lg font-bold tracking-tight text-fg">{t('academy.dash.subjects')}</h2>
+          <IconButton label={t('academy.subject.new')} icon={<Plus className="h-5 w-5" />} onClick={onNewSubject} />
         </div>
-        {data.subjects.length === 0 ? (
-          <p className="text-sm text-muted">{t('academy.dash.noSubjects')}</p>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            <Badge tone="success">{t('academy.dash.passingCount', { count: ok.length - below.length })}</Badge>
-            {below.length > 0 && <Badge tone="danger">{t('academy.dash.belowCount', { count: below.length })}</Badge>}
-            <Badge>{t('academy.dash.pendingCount', { count: grades.length - ok.length })}</Badge>
-            {toGrade.length > 0 && <Badge tone="warning">{t('academy.dash.toGrade', { count: toGrade.length })}</Badge>}
+        {year.periods.length > 1 && (
+          <div role="group" aria-label={t('academy.assessment.period')} className="flex gap-1 rounded-2xl bg-surface-2 p-1">
+            {year.periods.map((p) => (
+              <button key={p.id} type="button" aria-pressed={p.id === period?.id} onClick={() => setPeriodId(p.id)} className={cn('min-h-11 min-w-0 flex-1 rounded-xl px-1 text-sm font-semibold leading-tight transition', p.id === period?.id ? 'bg-surface text-fg shadow-soft' : 'text-muted')}>
+                {p.name}
+              </button>
+            ))}
           </div>
         )}
-      </Surface>
-
-      {/* Disciplinas */}
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center gap-3">
-          <h2 className="min-w-0 flex-1 text-xs font-semibold uppercase tracking-[0.16em] text-subtle">{t('academy.dash.subjects')}</h2>
-          <Button size="sm" variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={onNewSubject}>
-            {t('academy.subject.new')}
-          </Button>
-        </div>
-        {data.subjects.length === 0 ? (
-          <Surface tone="flat">
-            <EmptyState title={t('academy.dash.noSubjectsTitle')} body={t('academy.dash.noSubjects')} action={<Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={onNewSubject}>{t('academy.subject.new')}</Button>} />
-          </Surface>
-        ) : (
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {grades.map(({ s, g }) => {
-              const yg = data.yearGradeOf(s);
-              const next = data.assessments.find((a) => a.subjectId === s.id && a.date && a.date >= today);
-              return (
-                <li key={s.id}>
-                  <Link to={`/academy/subjects/${s.id}`} className="flex h-full flex-col gap-3 rounded-2xl bg-surface p-4 shadow-soft ring-1 ring-line/70 transition hover:-translate-y-0.5 hover:shadow-lift">
-                    <div className="flex items-center gap-3">
-                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-lg font-bold text-white" style={{ background: s.color }} aria-hidden>
-                        {g.status === 'ok' ? formatGrade(g.value, settings.locale) : s.name.trim()[0]?.toUpperCase()}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate font-semibold text-fg">{s.name}</div>
-                        <div className="truncate text-xs text-muted">
-                          {s.kind !== 'subject' ? `${t(`academy.subject.kinds.${s.kind}`)} · ` : ''}
-                          {(s.teacherId && data.teacherById.get(s.teacherId)?.name) || ''}
-                        </div>
-                      </div>
-                      <GradeBadge result={g} locale={settings.locale} />
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                      <span>{t('academy.dash.yearGrade', { value: yg.status === 'ok' ? formatGrade(yg.value, settings.locale) : t('academy.grade.pending') })}</span>
-                      {next && <span>{t('academy.dash.next', { name: next.name, date: fmtDay(next.date!) })}</span>}
-                    </div>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
-      <div className={cn('grid grid-cols-1 gap-6 lg:grid-cols-2', data.subjects.length === 0 && 'hidden')}>
-        {/* Próximas avaliações */}
-        <Surface className={cn('flex flex-col gap-3', upcoming.length === 0 && 'hidden')}>
-          <h2 className="flex items-center gap-2 text-base font-semibold text-fg">
-            <CalendarClock className="h-5 w-5 text-rose" aria-hidden />
-            {t('academy.dash.upcoming')}
-          </h2>
-          {upcoming.length === 0 ? (
-            <p className="text-sm text-muted">{t('academy.dash.upcomingEmpty')}</p>
-          ) : (
-            <ul className="flex flex-col gap-1">
-              {upcoming.map((a) => (
-                <AssessmentRow key={a.id} a={a} data={data} label={fmtDay(a.date!)} onOpen={() => setEditing(a)} />
-              ))}
-            </ul>
-          )}
-        </Surface>
-
-        {/* Atividades pendentes: tarefas abertas das disciplinas e avaliações que já passaram sem nota */}
-        <Surface className="flex flex-col gap-3">
-          <h2 className="flex items-center gap-2 text-base font-semibold text-fg">
-            <ClipboardList className="h-5 w-5 text-amber" aria-hidden />
-            {t('academy.dash.pendingActivities')}
-          </h2>
-          <PendingActivities data={data} />
-          <h3 className="mt-1 text-xs font-semibold uppercase tracking-[0.14em] text-subtle">{t('academy.dash.pending')}</h3>
-          {toGrade.length === 0 ? (
-            <p className="text-sm text-muted">{t('academy.dash.pendingEmpty')}</p>
-          ) : (
-            <ul className="flex flex-col gap-1">
-              {toGrade.map((a) => (
-                <AssessmentRow key={a.id} a={a} data={data} label={fmtDay(a.date!)} onOpen={() => setEditing(a)} warn />
-              ))}
-            </ul>
-          )}
-        </Surface>
-      </div>
-
-      <SquareTabs
-        label={t('academy.dash.more')}
-        tabs={[
-          { id: 'plan', label: t('academy.dash.tabPlan'), icon: CalendarDays, body: <PlanPanel data={data} /> },
-          { id: 'progress', label: t('academy.dash.tabProgress'), icon: BookOpenCheck, body: <LearningPanels data={data} /> },
-          { id: 'years', label: t('academy.dash.tabYears'), icon: History, body: (
-      <Surface className="flex flex-col gap-3">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-fg">
-          <History className="h-5 w-5 text-violet" aria-hidden />
-          {t('academy.dash.history')}
-        </h2>
-        <ul className="flex flex-col gap-1">
-          {data.years.map((y) => (
-            <li key={y.id} className={cn('flex flex-wrap items-baseline gap-x-3 rounded-xl px-2 py-1.5', y.id === year.id && 'bg-accent/10')}>
-              <Link to={`/academy?year=${y.id}`} className="font-medium text-fg hover:underline">
-                {y.label}
+        <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+          {grades.map(({ s, g }) => (
+            <li key={s.id}>
+              <Link to={`/academy/subjects/${s.id}`} className="flex h-full items-center gap-3 rounded-2xl bg-surface p-3 shadow-soft ring-1 ring-line/70 transition hover:shadow-lift active:scale-[0.98]">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-lg font-bold text-white" style={{ background: s.color }} aria-hidden>
+                  {g?.status === 'ok' ? formatGrade(g.value, settings.locale) : s.name.trim()[0]?.toUpperCase()}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-fg">{s.name}</span>
+                  {s.teacherId && data.teacherById.get(s.teacherId) && <span className="block truncate text-xs text-muted">{data.teacherById.get(s.teacherId)!.name}</span>}
+                </span>
+                {g && !(g.status === 'ok' && g.passing) && <GradeBadge result={g} locale={settings.locale} />}
               </Link>
-              <span className="text-sm text-muted">{[y.grade, y.institution].filter(Boolean).join(' · ') || '—'}</span>
             </li>
           ))}
         </ul>
-      </Surface>
-          ) },
-        ]}
-      />
+      </section>
 
       {editing && <AssessmentDialog data={data} assessment={editing} subjectId={editing.subjectId} periodId={editing.periodId} onClose={() => setEditing(null)} />}
     </div>
+  );
+}
+
+/** Uma lista só: notas que faltam lançar, provas que vêm e atividades abertas. */
+function ComingUp({ data, fmtDay, onOpen }: { data: AcademyData; fmtDay: (d: string) => string; onOpen: (a: Assessment) => void }) {
+  const { t } = useSettings();
+  const tasks = useTasksData();
+  const editor = useTaskEditor();
+  const actions = useTaskActions(tasks);
+  const [all, setAll] = useState(false);
+  const today = todayKey();
+  const toGrade = data.assessments.filter((a) => a.date && a.date < today && a.score === null);
+  const upcoming = data.assessments.filter((a) => a.date && a.date >= today && a.date <= addDays(today, 30));
+  const ids = new Set(data.subjects.map((s) => s.id));
+  const open = tasks.active.filter((x) => x.subjectId && ids.has(x.subjectId) && !isClosedKind(statusKind(tasks.config, x.statusId))).sort(compareTasks(tasks.config));
+  const rows = [
+    ...toGrade.map((a) => <AssessmentRow key={a.id} a={a} data={data} label={t('academy.dash.noGradeYet')} onOpen={() => onOpen(a)} warn />),
+    ...upcoming.map((a) => <AssessmentRow key={a.id} a={a} data={data} label={fmtDay(a.date!)} onOpen={() => onOpen(a)} />),
+    ...open.map((task) => (
+      <li key={task.id}>
+        <TaskRow task={task} data={tasks} onOpen={editor.openTask} onToggle={actions.toggle} compact />
+      </li>
+    )),
+  ];
+  if (tasks.loading) return null;
+  return (
+    <Surface className="flex flex-col gap-2">
+      <h2 className="text-lg font-bold tracking-tight text-fg">{t('academy.dash.coming')}</h2>
+      {rows.length === 0 ? <p className="text-sm text-muted">{t('academy.dash.comingEmpty')}</p> : <ul className="flex flex-col gap-1">{all ? rows : rows.slice(0, 4)}</ul>}
+      {rows.length > 4 && (
+        <Button size="sm" variant="ghost" className="w-fit" onClick={() => setAll((v) => !v)}>
+          {t(all ? 'finance.month.less' : 'finance.month.all', { count: rows.length })}
+        </Button>
+      )}
+      {actions.dialogs}
+    </Surface>
   );
 }
 
@@ -289,7 +265,7 @@ export function AssessmentRow({ a, data, label, onOpen, warn = false }: { a: Ass
     <li>
       <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition hover:bg-surface-2/70">
         <span className="h-9 w-1 shrink-0 rounded-full ring-1 ring-line/60" style={{ background: s?.color }} aria-hidden />
-        <span className={cn('w-20 shrink-0 text-xs font-medium inline-block first-letter:uppercase', warn ? 'text-warning' : 'text-muted')}>{label}</span>
+        {label !== '—' && <span className={cn('w-20 shrink-0 text-xs font-medium inline-block first-letter:uppercase', warn ? 'text-warning' : 'text-muted')}>{label}</span>}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium text-fg">{a.name}</span>
           <span className="block truncate text-xs text-muted">
@@ -396,82 +372,5 @@ function LearningPanels({ data }: { data: AcademyData }) {
         )}
       </Surface>
     </div>
-  );
-}
-
-/** Planejamento de estudos no painel (Parte 9.2): próximas sessões e o que ficou atrasado. */
-function PlanPanel({ data }: { data: AcademyData }) {
-  const { t, settings } = useSettings();
-  const { loading, sessions } = useStudySessions(data);
-  if (loading) return null;
-  const today = todayKey();
-  const overdue = sessions.filter((s) => s.status === 'planned' && s.date < today).length;
-  const next = sessions.filter((s) => s.status === 'planned' && s.date >= today).slice(0, 5);
-  return (
-    <Surface className="flex flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <h2 className="flex min-w-0 flex-1 items-center gap-2 text-base font-semibold text-fg">
-          <CalendarRange className="h-5 w-5 text-teal" aria-hidden />
-          {t('academy.plan.title')}
-        </h2>
-        <Link to="/academy/plan" className="text-sm font-medium text-accent hover:underline">
-          {t('common.open')}
-        </Link>
-      </div>
-      {overdue > 0 && (
-        <div>
-          <Badge tone="warning">{t('academy.plan.overdue', { count: overdue })}</Badge>
-        </div>
-      )}
-      {next.length === 0 ? (
-        <p className="text-sm text-muted">{t('academy.plan.panelEmpty')}</p>
-      ) : (
-        <ul className="flex flex-col gap-1">
-          {next.map((s) => {
-            const sub = data.subjectById.get(s.subjectId);
-            return (
-              <li key={s.id} className="flex items-center gap-3 rounded-xl px-2 py-1.5 text-sm">
-                <span className="h-8 w-1 shrink-0 rounded-full ring-1 ring-line/60" style={{ background: sub?.color }} aria-hidden />
-                <span className="w-20 shrink-0 text-xs font-medium inline-block first-letter:uppercase text-muted">{s.date === today ? t('tasks.due.today') : formatDateKey(s.date, settings.locale, { weekday: 'short', day: 'numeric' })}</span>
-                <span className="min-w-0 flex-1 truncate text-fg">
-                  {sub?.name} · {t(`academy.plan.kinds.${s.kind}`)}
-                </span>
-                <span className="text-xs text-muted">{t('academy.plan.minutes', { min: s.durationMin })}</span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </Surface>
-  );
-}
-
-/** Atividades (tarefas ligadas às disciplinas) ainda abertas, as mesmas de Tasks. */
-function PendingActivities({ data }: { data: AcademyData }) {
-  const { t } = useSettings();
-  const tasks = useTasksData();
-  const editor = useTaskEditor();
-  const actions = useTaskActions(tasks);
-  const ids = new Set(data.subjects.map((s) => s.id));
-  const open = tasks.active
-    .filter((x) => x.subjectId && ids.has(x.subjectId) && !isClosedKind(statusKind(tasks.config, x.statusId)))
-    .sort(compareTasks(tasks.config))
-    .slice(0, 8);
-  if (tasks.loading) return null;
-  return (
-    <>
-      {open.length === 0 ? (
-        <p className="text-sm text-muted">{t('academy.dash.activitiesEmpty')}</p>
-      ) : (
-        <ul className="flex flex-col">
-          {open.map((task) => (
-            <li key={task.id}>
-              <TaskRow task={task} data={tasks} onOpen={editor.openTask} onToggle={actions.toggle} compact />
-            </li>
-          ))}
-        </ul>
-      )}
-      {actions.dialogs}
-    </>
   );
 }

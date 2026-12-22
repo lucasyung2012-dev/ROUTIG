@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { readParkContext } from '@/features/park/parkContext';
 import { AutoSync } from '@/app/AutoSync';
 import { Monitor, Moon, Pause, Plus, Search, Sun, Timer, WifiOff } from 'lucide-react';
@@ -78,6 +78,14 @@ function Shell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
   const location = useLocation();
+  // Dentro de uma parte do módulo (?view=…), o cartão e a dica dele saem da frente.
+  const view = new URLSearchParams(location.search).get('view');
+  const inner = view !== null;
+  const nav = useNavigationType();
+  // Tela nova começa do topo; voltar mantém o lugar.
+  useEffect(() => {
+    if (nav === 'PUSH') document.getElementById('main')?.scrollTo?.({ top: 0 });
+  }, [location.pathname, view, nav]);
 
   // O Home e o seletor continuam o Control Room de onde a pessoa estava.
   useEffect(() => rememberControlPath(location.pathname), [location.pathname]);
@@ -162,8 +170,8 @@ function Shell() {
 
         <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto overscroll-contain focus:outline-none">
           <div key={location.pathname} className="mx-auto w-full max-w-6xl animate-fade-up px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
-            <ModuleTip key={location.pathname} pathname={location.pathname} />
-            <ModuleNow pathname={location.pathname} />
+            {!inner && <ModuleTip key={location.pathname} pathname={location.pathname} />}
+            {!inner && <ModuleNow pathname={location.pathname} />}
             <HeaderCompact.Provider value={phone && tipModuleFor(location.pathname) !== null}>
               <Outlet />
             </HeaderCompact.Provider>

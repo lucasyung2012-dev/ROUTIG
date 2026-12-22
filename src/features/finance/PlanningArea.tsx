@@ -14,6 +14,7 @@ import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
+import { SquareTabs } from '@/ui/SquareTabs';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
@@ -21,8 +22,9 @@ import { Money } from './financeUi';
 
 const num = (v: string) => (v.trim() === '' ? 0 : Number(v.replace(',', '.')));
 
-/** Planejamento (Parte 16.6): metas financeiras, reserva de emergência e histórico. */
+/** Planejamento (Parte 16.6): metas financeiras e reserva de emergência. */
 export function PlanningArea() {
+  const { t } = useSettings();
   const [prefs, setPrefs] = useState<PlanPrefs | null>(null);
   useEffect(() => {
     void loadPlanPrefs().then(setPrefs);
@@ -33,11 +35,13 @@ export function PlanningArea() {
     void savePlanPrefs(p);
   };
   return (
-    <div className="flex flex-col gap-4">
-      <FinancialGoals />
-      <Reserve prefs={prefs} onChange={update} />
-      <History />
-    </div>
+    <SquareTabs
+      label={t('finance.areas.planning')}
+      tabs={[
+        { id: 'goals', label: t('finance.plan.tabGoals'), icon: Target, body: <FinancialGoals /> },
+        { id: 'reserve', label: t('finance.plan.tabReserve'), icon: ShieldCheck, filled: prefs.reserve.saved > 0, body: <Reserve prefs={prefs} onChange={update} /> },
+      ]}
+    />
   );
 }
 
@@ -230,9 +234,12 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
 
       {list.length > 0 && (
         <Surface>
-          <h2 className="font-semibold text-fg">{t('finance.month.entries')}</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="min-w-0 flex-1 font-semibold text-fg">{t('finance.month.entries')}</h2>
+            <IconButton label={t('finance.plan.newEntry')} icon={<Plus className="h-5 w-5" />} onClick={() => setEntryDialog(true)} />
+          </div>
           <ul className="mt-2 flex flex-col divide-y divide-line/60">
-            {(all ? list : list.slice(0, 8)).map((e) => {
+            {(all ? list : list.slice(0, 5)).map((e) => {
               const cat = cats.find((c) => c.id === e.categoryId);
               const income = cat?.kind === 'income';
               return (
@@ -250,43 +257,63 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
               );
             })}
           </ul>
-          {list.length > 8 && (
+          {list.length > 5 && (
             <Button size="sm" variant="ghost" className="mt-2" onClick={() => setAll((v) => !v)}>
               {t(all ? 'finance.month.less' : 'finance.month.all', { count: list.length })}
             </Button>
           )}
         </Surface>
       )}
+      {catDialog && <CategoryDialog cat={catDialog.cat} onClose={() => setCatDialog(null)} />}
+      {entryDialog && <EntryDialog cats={cats} onClose={() => setEntryDialog(false)} />}
+    </div>
+  );
+}
 
-      <section className="rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
-        <h2 className="px-5 pt-5 text-lg font-bold tracking-tight text-fg">{t('finance.month.setup')}</h2>
-        <div className="flex flex-col gap-3 px-5 pb-5">
-          <p className="text-sm text-muted">{t('finance.month.setupHint')}</p>
-          <ul className="flex flex-wrap gap-2">
-            {cats.map((c) => (
-              <li key={c.id}>
-                <button type="button" onClick={() => setCatDialog({ cat: c })} className="flex h-11 items-center rounded-full bg-surface-2 px-4 text-sm font-medium text-fg">
-                  {c.name}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={() => setCatDialog({})}>
+/** Categorias, limites, moeda e o que mudou: o que se ajusta de vez em quando, fora da tela do mês. */
+export function SetupArea() {
+  const { t } = useSettings();
+  const [prefs, setPrefs] = useState<PlanPrefs | null>(null);
+  const [catDialog, setCatDialog] = useState<{ cat?: BudgetCategory } | null>(null);
+  useEffect(() => {
+    void loadPlanPrefs().then(setPrefs);
+  }, []);
+  const cats = (useLiveQuery(() => getDb().budgetCategories.toArray(), []) ?? []).filter((c) => !c.deletedAt);
+  if (!prefs) return null;
+  return (
+    <div className="flex flex-col gap-4">
+      <Surface className="flex flex-col gap-3">
+        <p className="text-sm text-muted">{t('finance.month.setupHint')}</p>
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {cats.map((c) => (
+            <li key={c.id}>
+              <button type="button" onClick={() => setCatDialog({ cat: c })} className="flex min-h-14 w-full flex-col justify-center rounded-2xl bg-surface-2 px-4 py-2 text-left transition active:scale-95">
+                <span className="w-full truncate font-semibold text-fg">{c.name}</span>
+                {c.planned > 0 && (
+                  <span className="text-xs text-muted">
+                    {t('finance.month.limit')}: <Money value={c.planned} currency={prefs.currency} />
+                  </span>
+                )}
+              </button>
+            </li>
+          ))}
+          <li>
+            <button type="button" onClick={() => setCatDialog({})} className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl px-3 text-sm font-semibold text-accent ring-2 ring-inset ring-accent/30 transition active:scale-95">
+              <Plus className="h-4 w-4 shrink-0" aria-hidden />
               {t('finance.plan.newCategory')}
-            </Button>
-            <Button size="sm" variant="secondary" icon={<Plus className="h-4 w-4" />} disabled={!cats.length} onClick={() => setEntryDialog(true)}>
-              {t('finance.plan.newEntry')}
-            </Button>
+            </button>
+          </li>
+        </ul>
+        <Field label={t('finance.fields.currency')}>
+          {(id) => (
             <Select
-              aria-label={t('finance.fields.currency')}
-              value={cur}
+              id={id}
+              value={prefs.currency}
               onChange={(e) => {
                 const next = { ...prefs, currency: e.target.value as PlanPrefs['currency'] };
                 setPrefs(next);
                 void savePlanPrefs(next);
               }}
-              className="h-9 w-auto"
             >
               {(['BRL', 'USD', 'EUR'] as const).map((c) => (
                 <option key={c} value={c}>
@@ -294,11 +321,11 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
                 </option>
               ))}
             </Select>
-          </div>
-        </div>
-      </section>
+          )}
+        </Field>
+      </Surface>
+      <History />
       {catDialog && <CategoryDialog cat={catDialog.cat} onClose={() => setCatDialog(null)} />}
-      {entryDialog && <EntryDialog cats={cats} onClose={() => setEntryDialog(false)} />}
     </div>
   );
 }
@@ -436,7 +463,7 @@ function History() {
         <ul className="flex flex-col gap-1.5">
           {changes.map((c) => (
             <li key={c.seq ?? c.at} className="flex gap-3 text-sm">
-              <span className="w-28 shrink-0 text-muted">{new Intl.DateTimeFormat(settings.locale, { dateStyle: 'medium' }).format(new Date(c.at))}</span>
+              <span className="w-20 shrink-0 whitespace-nowrap text-muted">{new Intl.DateTimeFormat(settings.locale, { day: 'numeric', month: 'short' }).format(new Date(c.at))}</span>
               <span className="text-fg">
                 {t(`finance.plan.entities.${c.entityType as 'finAsset'}`)} · {t(`finance.plan.actions.${(['create', 'delete', 'restore'].includes(c.action) ? c.action : 'update') as 'create'}`)}
               </span>

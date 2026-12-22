@@ -35,15 +35,15 @@ export function FinanceAcademy() {
   const due = terms.filter((x) => !x.deletedAt && isDue(x.srs, today)).length;
   return (
     <div className="flex flex-col gap-4">
-      <div className="-mx-1 overflow-x-auto px-1">
-        <div className="inline-flex gap-1">
+      <div>
+        <div className="flex flex-wrap gap-2">
           {SECTIONS.map((s) => (
             <button
               key={s}
               type="button"
               aria-pressed={section === s}
               onClick={() => setSection(s)}
-              className={cn('whitespace-nowrap rounded-full px-3 py-1.5 text-sm ring-1 ring-inset transition', section === s ? 'bg-accent/15 text-accent ring-accent/40' : 'bg-surface-2 text-muted ring-line hover:text-fg')}
+              className={cn('whitespace-nowrap min-h-11 rounded-full px-4 py-1.5 text-sm ring-1 ring-inset transition', section === s ? 'bg-accent/15 text-accent ring-accent/40' : 'bg-surface-2 text-muted ring-line hover:text-fg')}
             >
               {t(`finance.academy.sections.${s}`)}
               {s === 'glossary' && due > 0 && <span className="ml-1.5 rounded-full bg-accent px-1.5 text-[0.6875rem] text-white">{due}</span>}

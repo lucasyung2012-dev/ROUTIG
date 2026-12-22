@@ -55,6 +55,7 @@ describe('tarefas e objetivos', () => {
     expect(p('quero terminar meu jogo')).toMatchObject({ kind: 'goal', title: 'Terminar meu jogo', steps: true });
     expect(p('estudar alemão três vezes por semana')).toMatchObject({ kind: 'goal', perWeek: 3, icon: 'language' });
   });
+  it('Kumon todo dia é objetivo de 7 vezes por semana', () => expect(p('fazer Kumon todo dia')).toMatchObject({ kind: 'goal', title: 'Fazer Kumon', perWeek: 7 }));
   it('várias linhas de uma vez; linha vazia não conta', () => {
     expect(parseMany('dentista amanhã 9h\n\naprender chinês; comprar pão', T).map((i) => [i.kind, i.title])).toEqual([
       ['event', 'Dentista'],

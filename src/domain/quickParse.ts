@@ -100,7 +100,7 @@ const E = '(?=$|[\\s,.;!?])';
 const word = (w: string) => new RegExp(`${B}(?:${w})${E}`);
 
 /** Coisas que se praticam sempre, sem fim marcado: sem dia nem hora, viram objetivo e não tarefa. */
-const PRACTICE = /^\s*(?:(?:tocar|praticar|treinar) |(?:estudar|aprender|falar) (?:alemao|chines|mandarim|ingles|espanhol|frances|japones|coreano|italiano)|(?:ir (?:na|a|pra|para a) |fazer )?(?:academia|musculacao|yoga|natacao|esportes?|exercicios?)\b|correr\b|meditar\b|(?:practice|play the|play guitar|work out|study german|study chinese)\b)/;
+const PRACTICE = /^\s*(?:(?:tocar|praticar|treinar) |(?:estudar|aprender|falar) (?:alemao|chines|mandarim|ingles|espanhol|frances|japones|coreano|italiano)|(?:ir (?:na|a|pra|para a) |fazer )?(?:academia|kumon|musculacao|yoga|natacao|esportes?|exercicios?)\b|correr\b|meditar\b|(?:practice|play the|play guitar|work out|study german|study chinese)\b)/;
 
 export function parseQuick(input: string, today: DateKey): QuickItem | null {
   const x = new Text(` ${input.replace(/\s+/g, ' ').trim()} `);

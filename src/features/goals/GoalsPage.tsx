@@ -9,7 +9,7 @@ import { restoreGoal } from '@/data/goalsRepo';
 import { formatDateKey, todayKey } from '@/domain/dates';
 import { GOAL_AREAS, GOAL_HORIZONS, isGoalOverdue, isOpenGoal, type Goal, type GoalArea, type GoalHorizon } from '@/domain/goals';
 import { currentBook, routeOf } from '@/domain/route';
-import { ROUTE_LOOK, lookStyle } from '@/features/today/routeLook';
+import { ROUTE_LOOK, lookFor, lookStyle, paint } from '@/features/today/routeLook';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Select } from '@/ui/Field';
@@ -179,9 +179,10 @@ function routeFor(g: Goal) {
 
 function GoalIcon({ goal }: { goal: Goal }) {
   const { icon } = routeFor(goal);
-  const Icon = ROUTE_LOOK[icon].icon;
+  const look = lookFor(goal.name, icon);
+  const Icon = look.icon;
   return (
-    <span style={lookStyle(icon)} className="flex h-12 w-12 items-center justify-center rounded-2xl text-white">
+    <span style={paint(look)} className="flex h-12 w-12 items-center justify-center rounded-2xl text-white">
       <Icon className="h-6 w-6" aria-hidden />
     </span>
   );

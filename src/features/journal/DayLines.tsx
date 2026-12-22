@@ -6,7 +6,7 @@ import type { DateKey } from '@/domain/dates';
 import { fromMinutes, toMinutes } from '@/domain/events';
 import type { JournalLine, JournalThing } from '@/domain/journal';
 import { useQuickAdd } from '@/features/quick/QuickAdd';
-import { ROUTE_LOOK } from '@/features/today/routeLook';
+import { lookFor } from '@/features/today/routeLook';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input } from '@/ui/Field';
@@ -22,7 +22,7 @@ export function DayLines({ date, things, empty }: { date: DateKey; things: Journ
       {things.length ? (
         <ul className="px-4 pt-1">
           {things.map((x) => {
-            const { icon: Icon, from } = ROUTE_LOOK[x.icon];
+            const { icon: Icon, from } = lookFor(x.title, x.icon);
             const row = (
               <>
                 <span className="w-14 shrink-0 text-base tabular-nums text-[var(--jsoft)]">{x.time ? `${x.approx ? '≈' : ''}${x.time}` : ''}</span>

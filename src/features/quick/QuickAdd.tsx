@@ -22,7 +22,7 @@ import { bookTitleOf } from '@/data/libraryRepo';
 import { useTaskEditor } from '@/features/tasks/TaskEditor';
 import { Confetti } from '@/features/today/Celebrate';
 import { DayFacts, FactIcon, factKey, factText } from './DayFacts';
-import { ROUTE_LOOK, lookStyle } from '@/features/today/routeLook';
+import { lookFor, paint } from '@/features/today/routeLook';
 import { playSfx } from '@/services/sfx';
 import { Select } from '@/ui/Field';
 import { Button } from '@/ui/Button';
@@ -93,14 +93,15 @@ function SavedRoute({ saved, describe, onRemove, onAnother, onClose, onDismiss }
         <ol role="status" className="relative flex flex-col gap-3">
           {saved.items.length > 1 && <span className="absolute bottom-8 left-[26px] top-8 w-1.5 rounded-full bg-surface-3" aria-hidden />}
           {saved.items.map(({ item: i, fact, title, sub }, n) => {
-            const Icon = i ? ROUTE_LOOK[i.icon].icon : Inbox;
+            const look = lookFor(i?.title ?? '', i?.icon ?? 'task');
+            const Icon = i ? look.icon : Inbox;
             const name = title ?? i?.title ?? t('quickAdd.keptTitle');
             return (
               <li key={`${n}-${name}`} className="relative flex animate-fade-up items-center gap-3" style={{ animationDelay: `${n * 90}ms` }}>
                 {fact ? (
                   <FactIcon fact={fact} />
                 ) : (
-                  <span style={lookStyle(i?.icon ?? 'task')} className="flex h-14 w-14 shrink-0 animate-pop items-center justify-center rounded-full border-4 border-surface text-white">
+                  <span style={paint(look)} className="flex h-14 w-14 shrink-0 animate-pop items-center justify-center rounded-full border-4 border-surface text-white">
                     <Icon className="h-6 w-6" aria-hidden />
                   </span>
                 )}
@@ -295,12 +296,13 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
             )}
             <ul aria-label={t('quickAdd.understood')} className="flex flex-col gap-2 empty:hidden">
               {items.map((i, n) => {
-                const Icon = ROUTE_LOOK[i.icon].icon;
+                const look = lookFor(i.title, i.icon);
+                const Icon = look.icon;
                 const goal = planGoal(i, goals, today);
                 const book = i.kind === 'goal' && !parsed[n]!.chapters ? bookTitleOf(i.title) : '';
                 return (
                   <li key={n} className="flex animate-pop flex-wrap items-center gap-3 rounded-3xl bg-surface-2 p-3">
-                    <span key={i.icon} style={lookStyle(i.icon)} className="flex h-12 w-12 shrink-0 animate-pop items-center justify-center rounded-2xl text-white">
+                    <span key={look.icon.displayName} style={paint(look)} className="flex h-12 w-12 shrink-0 animate-pop items-center justify-center rounded-2xl text-white">
                       <Icon className="h-6 w-6" aria-hidden />
                     </span>
                     <div className="min-w-0 flex-1">

@@ -6,7 +6,7 @@ import { fromMinutes, type CalendarEvent } from '@/domain/events';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { feastOf } from '@/domain/route';
 import { isSeason, seasonKind } from '@/domain/seasons';
-import { ROUTE_LOOK, lookStyle } from '@/features/today/routeLook';
+import { lookFor, paint } from '@/features/today/routeLook';
 import { cn } from '@/ui/cn';
 import { SEASON_LOOK } from './Seasons';
 import { toneLook, type CalendarItem } from './useCalendarData';
@@ -97,12 +97,13 @@ export function MonthPlan({ anchor, selected, items, events, onSelect, onMonth, 
           <ul key={selected} className="flex flex-col gap-2">
             {list.map((i, n) => {
               const icon = i.kind === 'event' ? iconFor(i.title, 'star') : (KIND_ICON[i.kind] ?? 'star');
-              const Icon = ROUTE_LOOK[icon].icon;
+              const look = lookFor(i.title, icon);
+              const Icon = look.icon;
               const when = i.allDay ? t('calendar.allDay') : `${i.occurrence?.event.approx ? '≈ ' : ''}${fromMinutes(i.start!)}${i.kind === 'event' ? ` – ${fromMinutes(i.end!)}` : ''}`;
               return (
                 <li key={i.key} className="animate-fade-up" style={{ animationDelay: `${Math.min(n, 6) * 45}ms` }}>
                   <button type="button" onClick={() => onOpen(i)} className="flex w-full items-center gap-3 rounded-3xl bg-surface p-3 text-left ring-1 ring-line/60 transition active:scale-[0.98]">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white" style={lookStyle(icon)}>
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white" style={paint(look)}>
                       <Icon className="h-5 w-5" aria-hidden />
                     </span>
                     <span className="min-w-0 flex-1">

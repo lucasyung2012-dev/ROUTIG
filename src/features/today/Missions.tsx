@@ -11,7 +11,7 @@ import { cn } from '@/ui/cn';
 import { useToast } from '@/ui/toast';
 import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { Confetti } from './Celebrate';
-import { ROUTE_LOOK, lookStyle } from './routeLook';
+import { lookFor, paint } from './routeLook';
 
 export function useMissionText() {
   const { t } = useSettings();
@@ -139,7 +139,8 @@ export function Missions({ today, onStart }: { today: DateKey; onStart: (m: Miss
 const R = 25;
 /** O desenho do assunto com o anel do progresso em volta, partido em pedaços quando são poucos. */
 function Ring({ mission: m }: { mission: Mission }) {
-  const { icon: Icon, from } = ROUTE_LOOK[m.icon];
+  const look = lookFor(m.name, m.icon);
+  const { icon: Icon, from } = look;
   const ok = m.done >= m.target;
   const gap = m.target > 1 && m.target <= 10 ? 0.035 : 0;
   const parts = m.target <= 10 ? m.target : 1;
@@ -158,7 +159,7 @@ function Ring({ mission: m }: { mission: Mission }) {
           );
         })}
       </svg>
-      <span style={lookStyle(m.icon)} className="flex h-10 w-10 items-center justify-center rounded-full text-white">
+      <span style={paint(look)} className="flex h-10 w-10 items-center justify-center rounded-full text-white">
         {ok ? <Check className="h-5 w-5 animate-pop" strokeWidth={3} /> : <Icon className="h-5 w-5" />}
       </span>
     </span>

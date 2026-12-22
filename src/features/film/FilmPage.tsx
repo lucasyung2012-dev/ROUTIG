@@ -10,7 +10,7 @@ import { parkOf } from '@/domain/history';
 import { reducedMotion, usePeriod } from '@/features/home/period';
 import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { Confetti } from '@/features/today/Celebrate';
-import { ROUTE_LOOK, lookStyle } from '@/features/today/routeLook';
+import { lookFor, paint } from '@/features/today/routeLook';
 import { Scenery } from '@/features/today/Scenery';
 import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
@@ -87,13 +87,14 @@ export function FilmPage() {
     }
     const [star] = f.top;
     if (star && f.top.length > 1) {
-      const Icon = ROUTE_LOOK[star.icon].icon;
+      const look = lookFor(star.title, star.icon);
+      const Icon = look.icon;
       list.push({
         id: 'star',
         node: (
           <>
             <p className="animate-fade-up text-xl font-semibold">{t('film.star')}</p>
-            <span style={lookStyle(star.icon)} className="flex h-40 w-40 animate-pop items-center justify-center rounded-full ring-8 ring-white/20">
+            <span style={paint(look)} className="flex h-40 w-40 animate-pop items-center justify-center rounded-full ring-8 ring-white/20">
               <Icon className="h-20 w-20 animate-float" aria-hidden />
             </span>
             <p className="animate-fade-up text-balance text-4xl font-bold tracking-tight">{star.title}</p>
@@ -108,10 +109,11 @@ export function FilmPage() {
             <p className="animate-fade-up text-2xl font-bold">{t('film.cast')}</p>
             <ul className="flex w-full max-w-sm flex-col gap-3">
               {f.top.slice(0, 5).map((x, i) => {
-                const I = ROUTE_LOOK[x.icon].icon;
+                const look = lookFor(x.title, x.icon);
+                const I = look.icon;
                 return (
                   <li key={x.title} className="flex animate-fade-up items-center gap-3 rounded-2xl bg-white/15 p-3 text-left" style={{ animationDelay: `${250 + i * 260}ms` }}>
-                    <span style={lookStyle(x.icon)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+                    <span style={paint(look)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
                       <I className="h-5 w-5" aria-hidden />
                     </span>
                     <span className="line-clamp-2 min-w-0 flex-1 font-semibold leading-tight">{x.title}</span>

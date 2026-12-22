@@ -8,7 +8,7 @@ import type { RouteIcon } from '@/domain/routeIcons';
 import { toggleIn, type Settings } from '@/domain/settings';
 import { usePeriod } from '@/features/home/period';
 import { Confetti } from '@/features/today/Celebrate';
-import { ROUTE_LOOK, lookStyle } from '@/features/today/routeLook';
+import { ROUTE_LOOK, lookFor, lookStyle, paint } from '@/features/today/routeLook';
 import { WelcomeScene } from './WelcomeScene';
 import { Scenery } from '@/features/today/Scenery';
 import { playSfx } from '@/services/sfx';
@@ -203,10 +203,11 @@ export function Onboarding() {
               <ol className="relative mx-auto mt-5 flex max-w-sm flex-col gap-3">
                 <span className="absolute bottom-6 left-[1.6rem] top-6 border-l-4 border-dotted border-line" aria-hidden />
                 {stops.slice(0, 4).map((i, n) => {
-                  const Icon = ROUTE_LOOK[i.icon].icon;
+                  const look = lookFor(i.title, i.icon);
+                  const Icon = look.icon;
                   return (
                     <li key={n} className="relative flex animate-pop items-center gap-4" style={{ animationDelay: `${200 + n * 140}ms`, marginLeft: `${n % 2 ? 1.25 : 0}rem` }}>
-                      <span style={lookStyle(i.icon)} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-white ring-4 ring-bg">
+                      <span style={paint(look)} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-white ring-4 ring-bg">
                         <Icon className="h-6 w-6" aria-hidden />
                       </span>
                       <span className="line-clamp-2 font-semibold leading-tight text-fg">{i.title}</span>

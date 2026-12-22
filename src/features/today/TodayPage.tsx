@@ -48,7 +48,7 @@ import { HOME_OF, StopSheet, useHold } from './StopSheet';
 import { useEventEditor } from '@/features/calendar/EventEditor';
 import { useTaskEditor } from '@/features/tasks/TaskEditor';
 import { JournalCard } from '@/features/journal/JournalCard';
-import { ROUTE_LOOK, lookStyle } from './routeLook';
+import { lookFor, paint } from './routeLook';
 import { Scenery } from './Scenery';
 
 const ACTIVE_KEY = 'routig.route.active';
@@ -474,7 +474,7 @@ function Route({ onPick, lit: litTo, stops, nextIndex, burst, titleOf, activeKey
       <ol>
         {stops.map((s, i) => {
           const isNext = i === nextIndex;
-          const look = ROUTE_LOOK[s.icon] ?? ROUTE_LOOK.star;
+          const look = lookFor(s.title, s.icon);
           const Icon = look.icon;
           const size = isNext ? 68 : 52;
           const p = points[i]!;
@@ -492,7 +492,7 @@ function Route({ onPick, lit: litTo, stops, nextIndex, burst, titleOf, activeKey
                 aria-label={s.done ? `${t('today.doneLabel')}: ${title}` : isNext ? t('stop.more', { title }) : t('today.pick', { title })}
                 aria-hidden={isNext || undefined}
                 tabIndex={isNext ? -1 : undefined}
-                style={{ width: size, height: size, left: p.x - size / 2, top: top - size / 2, ...(s.done ? {} : lookStyle(s.icon)) }}
+                style={{ width: size, height: size, left: p.x - size / 2, top: top - size / 2, ...(s.done ? {} : paint(look)) }}
                 className={cn(
                   'absolute flex items-center justify-center rounded-full border-4 border-bg text-white transition-transform active:scale-90',
                   s.done && 'animate-pop bg-brand',

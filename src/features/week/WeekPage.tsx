@@ -14,7 +14,7 @@ import { COMMENT_MAX, REPORT_WEEKDAY } from '@/domain/weeklyReport';
 import { useReport } from '@/features/insights/useReport';
 import { reportToText } from '@/features/insights/weeklyReport';
 import { Confetti } from '@/features/today/Celebrate';
-import { ROUTE_LOOK, lookStyle } from '@/features/today/routeLook';
+import { lookFor, paint } from '@/features/today/routeLook';
 import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
@@ -117,10 +117,11 @@ export function WeekPage() {
             {film.top.length > 0 && (
               <ul className="flex flex-col gap-2">
                 {film.top.slice(0, 4).map((x) => {
-                  const Icon = ROUTE_LOOK[x.icon].icon;
+                  const look = lookFor(x.title, x.icon);
+                  const Icon = look.icon;
                   return (
                     <li key={x.title} className="flex items-center gap-3 rounded-2xl bg-surface p-3 shadow-soft ring-1 ring-line/70">
-                      <span style={lookStyle(x.icon)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white" aria-hidden>
+                      <span style={paint(look)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white" aria-hidden>
                         <Icon className="h-5 w-5" />
                       </span>
                       <span className="min-w-0 flex-1 truncate font-semibold text-fg">{x.title}</span>
@@ -165,12 +166,12 @@ export function WeekPage() {
             <ul className="grid grid-cols-2 gap-2.5">
               {goals.map((g) => {
                 const on = chosen.includes(g.id);
-                const look = routeOf(g).icon;
-                const Icon = ROUTE_LOOK[look].icon;
+                const look = lookFor(g.name, routeOf(g).icon);
+                const Icon = look.icon;
                 return (
                   <li key={g.id}>
-                    <button type="button" aria-pressed={on} disabled={!on && chosen.length >= 3} onClick={() => setPicks(on ? chosen.filter((x) => x !== g.id) : [...chosen, g.id])} style={on ? lookStyle(look) : undefined} className={cn('flex min-h-20 w-full items-center gap-3 rounded-2xl p-3 text-left font-semibold leading-tight transition active:scale-95 disabled:opacity-45', on ? 'text-white' : 'bg-surface text-fg shadow-soft ring-1 ring-line/70')}>
-                      <span style={on ? undefined : lookStyle(look)} className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white', on && 'animate-pop bg-white/25')} aria-hidden>
+                    <button type="button" aria-pressed={on} disabled={!on && chosen.length >= 3} onClick={() => setPicks(on ? chosen.filter((x) => x !== g.id) : [...chosen, g.id])} style={on ? paint(look) : undefined} className={cn('flex min-h-20 w-full items-center gap-3 rounded-2xl p-3 text-left font-semibold leading-tight transition active:scale-95 disabled:opacity-45', on ? 'text-white' : 'bg-surface text-fg shadow-soft ring-1 ring-line/70')}>
+                      <span style={on ? undefined : paint(look)} className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white', on && 'animate-pop bg-white/25')} aria-hidden>
                         {on ? <Check className="h-5 w-5" strokeWidth={3} /> : <Icon className="h-5 w-5" />}
                       </span>
                       <span className="line-clamp-3 min-w-0">{g.name}</span>

@@ -8,7 +8,7 @@ import type { Goal } from '@/domain/goals';
 import { matchGoal } from '@/domain/habitLink';
 import { clock, hoursText } from '@/domain/journal';
 import { Face } from '@/features/journal/ink';
-import { ROUTE_LOOK, lookStyle } from '@/features/today/routeLook';
+import { lookFor, paint } from '@/features/today/routeLook';
 
 export const factKey = (f: DayFact) => JSON.stringify(f);
 type T = ReturnType<typeof useSettings>['t'];
@@ -30,9 +30,10 @@ export function FactIcon({ fact }: { fact: DayFact }) {
   const box = 'flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white';
   if (fact.type === 'mood') return <Face mood={fact.mood} className="h-12 w-12 shrink-0" />;
   if (fact.type === 'did') {
-    const Icon = ROUTE_LOOK[fact.icon].icon;
+    const look = lookFor(fact.title, fact.icon);
+    const Icon = look.icon;
     return (
-      <span style={lookStyle(fact.icon)} className={box}>
+      <span style={paint(look)} className={box}>
         <Icon className="h-6 w-6" aria-hidden />
       </span>
     );

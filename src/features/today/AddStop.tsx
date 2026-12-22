@@ -3,7 +3,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import type { SpareGoal } from '@/data/routeRepo';
 import { shortName } from '@/domain/route';
 import { Dialog } from '@/ui/Dialog';
-import { ROUTE_LOOK, lookStyle } from './routeLook';
+import { lookFor, paint } from './routeLook';
 
 /** "+ Parada": os objetivos que ficaram de fora hoje, a um toque, ou qualquer outra coisa escrita. */
 export function AddStop({ goals, onGoal, onWrite, onClose }: { goals: SpareGoal[]; onGoal: (g: SpareGoal) => void; onWrite: () => void; onClose: () => void }) {
@@ -12,10 +12,11 @@ export function AddStop({ goals, onGoal, onWrite, onClose }: { goals: SpareGoal[
     <Dialog open brand onClose={onClose} closeLabel={t('common.close')} title={t('today.addTitle')} description={goals.length ? t('today.addHint') : undefined}>
       <div className="flex flex-col gap-2.5 pb-4">
         {goals.map((g, i) => {
-          const Icon = (ROUTE_LOOK[g.icon] ?? ROUTE_LOOK.star).icon;
+          const look = lookFor(g.name, g.icon);
+          const Icon = look.icon;
           return (
             <button key={g.id} type="button" onClick={() => onGoal(g)} style={{ animationDelay: `${i * 45}ms` }} className="flex min-h-[4.25rem] animate-fade-up items-center gap-3.5 rounded-3xl bg-surface-2 p-3 text-left transition active:scale-[0.98]">
-              <span style={lookStyle(g.icon)} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white">
+              <span style={paint(look)} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white">
                 <Icon className="h-6 w-6" aria-hidden />
               </span>
               <span className="min-w-0 flex-1">

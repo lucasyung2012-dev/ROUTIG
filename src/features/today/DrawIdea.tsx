@@ -10,7 +10,7 @@ import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
 import { LoadingState } from '@/ui/States';
-import { ROUTE_LOOK, lookStyle } from './routeLook';
+import { lookFor, paint } from './routeLook';
 
 const RECENT = 'routig.ideas.recent';
 const readRecent = (): string[] => {
@@ -83,12 +83,13 @@ export function DrawIdea({ today, onClose, onStart, onLater }: { today: DateKey;
         <LoadingState label={t('common.loading')} lines={3} />
       </Dialog>
     );
-  const Icon = ROUTE_LOOK[idea.icon].icon;
+  const look = lookFor(text(idea), idea.icon);
+  const Icon = look.icon;
   const why = idea.why;
   return (
     <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('draw.title')} size="sm">
       <div className="flex flex-col gap-3 pb-5">
-        <div key={spin ? 'spin' : idea.id} style={lookStyle(idea.icon)} className={cn('relative flex min-h-60 flex-col items-center justify-center gap-4 overflow-hidden rounded-3xl p-6 text-center text-white', !spin && 'animate-pop')} aria-live="polite" aria-busy={spin}>
+        <div key={spin ? 'spin' : idea.id} style={paint(look)} className={cn('relative flex min-h-60 flex-col items-center justify-center gap-4 overflow-hidden rounded-3xl p-6 text-center text-white', !spin && 'animate-pop')} aria-live="polite" aria-busy={spin}>
           <span className={cn('flex h-20 w-20 items-center justify-center rounded-full bg-white/20', !spin && 'animate-hop')}>
             <Icon className="h-10 w-10" aria-hidden />
           </span>

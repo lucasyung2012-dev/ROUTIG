@@ -1,31 +1,19 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Apple, BedDouble, Check, Footprints, GlassWater, Moon, PenLine, Pill, Plus, ShowerHead, Smartphone, Wind, X, type LucideIcon } from 'lucide-react';
+import { Check, Plus, X, type LucideIcon } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { createHabit, softDeleteHabit } from '@/data/habitsRepo';
 import type { DayHabit } from '@/data/routeRepo';
 import { todayKey } from '@/domain/dates';
 import { emptyHabitInput } from '@/domain/habits';
-import { iconFor, plain } from '@/domain/routeIcons';
+import { iconFor } from '@/domain/routeIcons';
 import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
 import { useToast } from '@/ui/toast';
 import { Confetti } from './Celebrate';
-import { ROUTE_LOOK } from './routeLook';
+import { lookFor, ROUTE_LOOK } from './routeLook';
 
-const DRAWN: Array<[RegExp, LucideIcon]> = [
-  [/\b(agua|water)/, GlassWater],
-  [/\b(cama|bed$)/, BedDouble],
-  [/\b(dormir|sono|sleep|go to bed)/, Moon],
-  [/\b(celular|tela|phone|screen)/, Smartphone],
-  [/\b(fruta|salada|fruit)/, Apple],
-  [/\b(banho|rosto|shower)/, ShowerHead],
-  [/\b(caminhar|passos|walk|steps)/, Footprints],
-  [/\b(remedio|vitamina|medicine|vitamin)/, Pill],
-  [/\b(meditar|respirar|meditate|breathe)/, Wind],
-  [/\b(diario|gratidao|escrever|journal|write)/, PenLine],
-];
-const iconOf = (name: string): LucideIcon => DRAWN.find(([re]) => re.test(plain(name)))?.[1] ?? ROUTE_LOOK[iconFor(name, 'habit')].icon;
+const iconOf = (name: string): LucideIcon => lookFor(name, iconFor(name, 'habit')).icon;
 
 const HOLD = 550;
 const HIDE_KEY = 'routig.habits.ideasOff';

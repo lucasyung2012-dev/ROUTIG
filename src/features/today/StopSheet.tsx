@@ -5,7 +5,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import type { Stop } from '@/domain/route';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
-import { ROUTE_LOOK, lookStyle } from './routeLook';
+import { lookFor, paint } from './routeLook';
 
 /** Onde cada parada fica guardada de verdade: a rota só mostra. */
 export const HOME_OF = (s: Stop) => {
@@ -19,13 +19,14 @@ export const HOME_OF = (s: Stop) => {
 /** Três quadradinhos para mexer numa parada: hoje não, editar e apagar. Feita, só dá para desmarcar. */
 export function StopSheet({ stop, title, onClose, onSkip, onEdit, onRemove, onUncheck }: { stop: Stop; title: string; onClose: () => void; onSkip: () => void; onEdit: () => void; onRemove: () => void; onUncheck: () => void }) {
   const { t } = useSettings();
-  const Icon = (ROUTE_LOOK[stop.icon] ?? ROUTE_LOOK.star).icon;
+  const look = lookFor(stop.title, stop.icon);
+  const Icon = look.icon;
   const home = HOME_OF(stop);
   const Home = MODULES[home].icon;
   return (
     <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('stop.title')} size="sm" brand>
       <div className="flex flex-col gap-5 pb-4">
-        <div style={lookStyle(stop.icon)} className="flex items-center gap-4 rounded-3xl p-4 text-white">
+        <div style={paint(look)} className="flex items-center gap-4 rounded-3xl p-4 text-white">
           <span className="flex h-16 w-16 shrink-0 animate-pop items-center justify-center rounded-2xl bg-white/20">
             <Icon className="h-8 w-8" aria-hidden />
           </span>

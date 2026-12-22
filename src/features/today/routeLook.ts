@@ -1,5 +1,7 @@
 import { BookOpen, Car, CodeXml, Dumbbell, Gamepad2, GraduationCap, HeartPulse, Languages, ListTodo, Music, PartyPopper, Repeat, Star, Utensils, type LucideIcon } from 'lucide-react';
+import { glyphOf } from '@/domain/glyphs';
 import type { RouteIcon } from '@/domain/routeIcons';
+import { GLYPH_ICONS } from '@/ui/glyphIcons';
 
 /** Desenho e cor de cada tipo de parada: dá para reconhecer o dia só pelas cores. */
 export const ROUTE_LOOK: Record<RouteIcon, { icon: LucideIcon; from: string; to: string }> = {
@@ -19,3 +21,25 @@ export const ROUTE_LOOK: Record<RouteIcon, { icon: LucideIcon; from: string; to:
   star: { icon: Star, from: '#A06BFF', to: '#C1489F' },
 };
 export const lookStyle = (i: RouteIcon) => ({ backgroundImage: `linear-gradient(145deg, ${ROUTE_LOOK[i].from}, ${ROUTE_LOOK[i].to})` });
+
+/** Cor por assunto do desenho, para o que ainda não tem um tipo de parada ("fui dormir", "lavar a louça"). */
+const GROUP: Record<string, [string, string]> = {
+  game: ['#8B7BFF', '#5B3FE0'], code: ['#6C8CFF', '#4B45D6'], sleep: ['#7C6CF5', '#3B2FA8'], food: ['#FB923C', '#E5484D'], sport: ['#34D399', '#0D8C7F'],
+  music: ['#F0609E', '#A045D8'], language: ['#22C1D6', '#2F6FCC'], study: ['#9C6BFF', '#6C3FE8'], book: ['#F9A93B', '#D2600F'], home: ['#E0A04A', '#A85B1E'],
+  health: ['#2DD4BF', '#0E8F83'], trip: ['#38BDF8', '#2F6FCC'], party: ['#F472B6', '#C93D6E'], animal: ['#D69A5B', '#8A5328'], money: ['#4CC38A', '#13805B'],
+  art: ['#F76B8A', '#B8327E'], talk: ['#4FA8FF', '#2B62C9'], work: ['#7E8CA8', '#47546E'], nature: ['#6FBF4B', '#2E7D4F'],
+};
+export interface Look {
+  icon: LucideIcon;
+  from: string;
+  to: string;
+}
+/** O desenho e a cor desta coisa: pelo nome dela e, se o nome não disser nada, pelo tipo. */
+export function lookFor(title: string, icon: RouteIcon): Look {
+  const base = ROUTE_LOOK[icon] ?? ROUTE_LOOK.star;
+  const g = glyphOf(title, icon);
+  if (!g) return base;
+  const color = icon === 'star' || icon === 'task' || icon === 'habit' ? GROUP[g.group] : undefined;
+  return { icon: GLYPH_ICONS[g.name] ?? base.icon, from: color?.[0] ?? base.from, to: color?.[1] ?? base.to };
+}
+export const paint = (l: Look) => ({ backgroundImage: `linear-gradient(145deg, ${l.from}, ${l.to})` });

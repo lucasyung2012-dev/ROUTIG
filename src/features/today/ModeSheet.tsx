@@ -7,7 +7,7 @@ import { DAY_MODES, longTime, type DayMode, type Stop } from '@/domain/route';
 import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
-import { ROUTE_LOOK, lookStyle } from './routeLook';
+import { lookFor, paint } from './routeLook';
 
 const LOOK: Record<DayMode, [LucideIcon, string]> = {
   free: [Sun, 'linear-gradient(145deg,#FFC24B,#F0702F)'],
@@ -46,10 +46,11 @@ export function ModeSheet({ today, mode, chosen, titleOf, onPick, onClose }: { t
               {stops.length > 0 && (
                 <span className="flex flex-col gap-1.5">
                   {stops.slice(0, 5).map((s) => {
-                    const S = (ROUTE_LOOK[s.icon] ?? ROUTE_LOOK.star).icon;
+                    const look = lookFor(s.title, s.icon);
+                    const S = look.icon;
                     return (
                       <span key={s.key} className="flex items-center gap-2.5 text-sm">
-                        <span style={lookStyle(s.icon)} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white">
+                        <span style={paint(look)} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white">
                           <S className="h-3.5 w-3.5" aria-hidden />
                         </span>
                         <span className="min-w-0 flex-1 truncate font-medium text-fg">{titleOf(s)}</span>

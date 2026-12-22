@@ -105,7 +105,7 @@ function GoalCard({ goal, data, expanded, onToggle, onCheckin }: { goal: Goal; d
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-success/10 p-2 text-xs text-fg">
           <span className="min-w-0 flex-1">{t('goals.reachedHint')}</span>
           <Button size="sm" variant="primary" icon={<Check className="h-4 w-4" />} onClick={() => status('done')}>
-            {t('goals.markDone')}
+            {t('goals.finish')}
           </Button>
         </div>
       )}

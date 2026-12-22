@@ -124,7 +124,7 @@ describe('Campus · Centro de Objetivos', () => {
     await user.click(await screen.findByRole('button', { name: /Meta X/ }));
     await user.click(await screen.findByRole('checkbox', { name: 'Etapa 1' }));
     await waitFor(async () => expect((await getDb().goals.get(g.id))?.milestones[0]?.done).toBe(true));
-    await user.click(await screen.findByRole('button', { name: 'Marcar como concluído' }));
+    await user.click(await screen.findByRole('button', { name: 'Terminei' }));
     await waitFor(async () => expect((await getDb().goals.get(g.id))?.status).toBe('done'));
   });
 });

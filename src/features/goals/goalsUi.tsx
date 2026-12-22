@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarDays, ListChecks, NotebookPen, Plus, Target, Trash2 } from 'lucide-react';
+import { BookOpen, Flag, Plus, Repeat, TrendingUp, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useSettings } from '@/app/SettingsProvider';
 import { addCheckin, createGoal, GoalRuleError, updateGoal } from '@/data/goalsRepo';
@@ -7,27 +7,23 @@ import { todayKey } from '@/domain/dates';
 import type { EntityRef } from '@/domain/entity';
 import {
   emptyGoalInput,
-  GOAL_AREAS,
-  GOAL_HORIZONS,
-  GOAL_STATUSES,
-  GOAL_TYPES,
   goalInputOf,
   goalProgress,
   type Goal,
   type GoalCheckin,
   type GoalInput,
   type GoalStatus,
-  type GoalType,
 } from '@/domain/goals';
+import { areaFor, bookTitle, GOAL_WAYS, guessWay, kindFor, readTarget, typeFor, wayOf, type GoalWay } from '@/domain/goalWay';
+import { currentBook, routeOf, type RouteBook } from '@/domain/route';
+import { setGoalRoute } from '@/data/routeRepo';
 import { newId } from '@/domain/ids';
-import { PRIORITIES } from '@/domain/tasks';
 import { Badge, type BadgeTone } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
-import { SquareTabs } from '@/ui/SquareTabs';
 import { IconButton } from '@/ui/IconButton';
-import { Segmented } from '@/ui/Segmented';
+import { Stepper } from '@/ui/Stepper';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
@@ -107,31 +103,52 @@ export function GoalProgressView({ goal, checkins, compact = false }: { goal: Go
 
 /* ---------- Criar e editar ---------- */
 
+const WAY_ICON = { week: Repeat, end: Flag, book: BookOpen, number: TrendingUp } as const;
+
+/** Uma pergunta só: como você avança? O tipo, a área e a rota o app resolve. */
 export function GoalDialog({ goal, preset, refs, onClose, onSaved }: { goal?: Goal; preset?: Partial<GoalInput>; refs?: EntityRef[]; onClose: () => void; onSaved?: (g: Goal) => void }) {
   const { t } = useSettings();
   const toast = useToast();
-  const [input, setInput] = useState<GoalInput>(() => (goal ? goalInputOf(goal) : emptyGoalInput(preset)));
+  const [input, setInput] = useState<GoalInput>(() => (goal ? goalInputOf(goal) : emptyGoalInput({ status: 'active', ...preset })));
   const set = (p: Partial<GoalInput>) => setInput((i) => ({ ...i, ...p }));
+  const [chosen, setChosen] = useState<GoalWay | null>(() => (goal ? wayOf(goal) : preset?.type === 'measurable' ? 'number' : null));
+  const way = chosen ?? guessWay(input.name);
+  const first = goal && routeOf(goal);
+  const [perWeek, setPerWeek] = useState(first?.perWeek ?? 3);
+  const [book, setBook] = useState<RouteBook>(() => (first && currentBook(first)) ?? first?.books[0] ?? { title: '', chapters: 20, read: 0 });
   const [msTitle, setMsTitle] = useState('');
-  const [msDate, setMsDate] = useState('');
+  // Os números saem do nome ("ler 12 livros") até a pessoa mexer neles.
+  const read = readTarget(input.name);
+  const indicators = input.indicators.length || way !== 'number' ? input.indicators : [{ id: 'novo', name: input.name.trim(), unit: read?.unit ?? '', start: 0, target: read?.target ?? 10 }];
+  const setInd = (id: string, p: Partial<GoalInput['indicators'][number]>) => set({ indicators: indicators.map((i) => (i.id === id ? { ...i, ...p } : i)) });
 
   const save = async () => {
     try {
-      const g = goal ? await updateGoal(goal.id, input) : await createGoal(input, refs ?? []);
+      const milestones = msTitle.trim() && way === 'end' ? [...input.milestones, milestone(msTitle)] : input.milestones;
+      const data: GoalInput = {
+        ...input,
+        milestones,
+        type: typeFor(way, input.type),
+        area: goal || preset?.area ? input.area : areaFor(input.name),
+        indicators: indicators.map((i) => ({ ...i, id: i.id === 'novo' ? newId('ind') : i.id, name: i.name.trim() || input.name.trim().slice(0, 120) })),
+      };
+      const g = goal ? await updateGoal(goal.id, data) : await createGoal(data, refs ?? []);
+      const base = routeOf(g);
+      const books = way !== 'book' ? base.books : base.books.length ? base.books.map((b) => (b === (currentBook(base) ?? base.books[0]) ? { ...book, read: Math.min(book.read, book.chapters) } : b)) : [{ ...book, title: book.title || bookTitle(g.name), read: Math.min(book.read, book.chapters) }];
+      await setGoalRoute(g.id, { ...base, kind: kindFor(way), perWeek, books });
       toast.show(goal ? t('goals.saved') : t('goals.created'));
       onSaved?.(g);
       onClose();
     } catch (e) {
-      toast.show(e instanceof GoalRuleError && e.code === 'duplicate' ? t('goals.errors.duplicate') : input.type === 'measurable' && !input.indicators.length ? t('goals.errors.indicators') : t('goals.errors.invalid'), 'error');
+      toast.show(e instanceof GoalRuleError && e.code === 'duplicate' ? t('goals.errors.duplicate') : t('goals.errors.invalid'), 'error');
     }
   };
+  const milestone = (title: string) => ({ id: newId('ms'), title: title.trim(), date: null, done: false, doneAt: null });
   const addMs = () => {
     if (!msTitle.trim()) return;
-    set({ milestones: [...input.milestones, { id: newId('ms'), title: msTitle.trim(), date: msDate || null, done: false, doneAt: null }] });
+    set({ milestones: [...input.milestones, milestone(msTitle)] });
     setMsTitle('');
-    setMsDate('');
   };
-  const setInd = (id: string, p: Partial<GoalInput['indicators'][number]>) => set({ indicators: input.indicators.map((i) => (i.id === id ? { ...i, ...p } : i)) });
 
   return (
     <Dialog
@@ -139,165 +156,82 @@ export function GoalDialog({ goal, preset, refs, onClose, onSaved }: { goal?: Go
       module="goals"
       onClose={onClose}
       closeLabel={t('common.close')}
-      size="lg"
       title={goal ? t('goals.edit') : t('goals.new')}
       footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            {t('common.cancel')}
-          </Button>
-          <Button variant="primary" disabled={!input.name.trim()} onClick={() => void save()}>
-            {t('common.save')}
-          </Button>
-        </>
+        <Button variant="primary" disabled={!input.name.trim()} onClick={() => void save()} className="w-full">
+          {t('common.save')}
+        </Button>
       }
     >
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-6">
         <div className="title-field">
-        <Field label={t('goals.fields.name')}>{(id) => <Input id={id} autoFocus value={input.name} maxLength={160} placeholder={t('goals.namePlaceholder')} onChange={(e) => set({ name: e.target.value })} />}</Field>
+          <Field label={t('goals.fields.name')}>{(id) => <Input id={id} autoFocus={!goal} value={input.name} maxLength={160} placeholder={t('goals.namePlaceholder')} onChange={(e) => set({ name: e.target.value })} />}</Field>
         </div>
-        <SquareTabs
-          label={t('forms.parts')}
-          tabs={[
-            { id: 'what', label: t('forms.what'), icon: Target, body: (<>
-          <Field label={t('goals.fields.area')}>
-            {(id) => (
-              <Select id={id} value={input.area} onChange={(e) => set({ area: e.target.value as GoalInput['area'] })}>
-                {GOAL_AREAS.map((a) => (
-                  <option key={a} value={a}>
-                    {t(`goals.areas.${a}`)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-        <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold text-fg">{t('goals.fields.type')}</h3>
-          <Segmented<GoalType> label={t('goals.fields.type')} value={input.type} onChange={(type) => set({ type })} options={GOAL_TYPES.map((ty) => ({ value: ty, label: t(`goals.types.${ty}`) }))} />
-          <p className="text-xs text-muted">{t(`goals.typeHints.${input.type}`)}</p>
 
-          {input.type === 'measurable' && (
-            <div className="flex flex-col gap-2">
-              {input.indicators.map((ind) => (
-                <div key={ind.id} className="grid grid-cols-2 gap-2 rounded-2xl bg-surface-2/60 p-3 sm:grid-cols-[2fr_1fr_1fr_1fr_auto] sm:items-end">
-                  <Field label={t('goals.fields.indicator')}>{(id) => <Input id={id} value={ind.name} maxLength={120} placeholder={t('goals.indicatorPlaceholder')} onChange={(e) => setInd(ind.id, { name: e.target.value })} />}</Field>
-                  <Field label={t('goals.fields.unit')}>{(id) => <Input id={id} value={ind.unit} maxLength={30} placeholder={t('goals.unitPlaceholder')} onChange={(e) => setInd(ind.id, { unit: e.target.value })} />}</Field>
-                  <Field label={t('goals.fields.start')}>{(id) => <Input id={id} type="number" inputMode="decimal" step="any" value={ind.start} onChange={(e) => setInd(ind.id, { start: Number(e.target.value) })} />}</Field>
-                  <Field label={t('goals.fields.target')}>{(id) => <Input id={id} type="number" inputMode="decimal" step="any" value={ind.target} onChange={(e) => setInd(ind.id, { target: Number(e.target.value) })} />}</Field>
-                  <IconButton label={t('goals.removeIndicator')} icon={<Trash2 className="h-4 w-4" />} onClick={() => set({ indicators: input.indicators.filter((i) => i.id !== ind.id) })} />
-                </div>
-              ))}
-              <Button size="sm" variant="secondary" className="w-fit" icon={<Plus className="h-4 w-4" />} onClick={() => set({ indicators: [...input.indicators, { id: newId('ind'), name: '', unit: '', start: 0, target: 1 }] })}>
-                {t('goals.addIndicator')}
-              </Button>
-              <p className="text-xs text-muted">{t('goals.indicatorHint')}</p>
-            </div>
-          )}
-          {input.type === 'skill' && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label={t('goals.fields.levelMax')}>
-                {(id) => (
-                  <Select id={id} value={input.levelMax} onChange={(e) => set({ levelMax: Number(e.target.value), levelTarget: input.levelTarget && Math.min(input.levelTarget, Number(e.target.value)) })}>
-                    {[3, 4, 5, 7, 10].map((n) => (
-                      <option key={n} value={n}>
-                        {t('goals.scaleOption', { max: n })}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-              <Field label={t('goals.fields.levelTarget')} optionalLabel={t('common.optional')}>
-                {(id) => (
-                  <Select id={id} value={input.levelTarget ?? ''} onChange={(e) => set({ levelTarget: e.target.value ? Number(e.target.value) : null })}>
-                    <option value="">—</option>
-                    {Array.from({ length: input.levelMax }, (_, i) => i + 1).map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-            </div>
-          )}
-        </section>
-
-            </>) },
-            { id: 'when', label: t('forms.when'), icon: CalendarDays, filled: !!input.deadline, body: (<>
-          <Field label={t('goals.fields.deadline')} optionalLabel={t('common.optional')}>
-            {(id) => <Input id={id} type="date" value={input.deadline ?? ''} onChange={(e) => set({ deadline: e.target.value || null })} />}
-          </Field>
-          <Field label={t('goals.fields.horizon')}>
-            {(id) => (
-              <Select id={id} value={input.horizon ?? ''} onChange={(e) => set({ horizon: (e.target.value || null) as GoalInput['horizon'] })}>
-                <option value="">{t('goals.noHorizon')}</option>
-                {GOAL_HORIZONS.map((h) => (
-                  <option key={h} value={h}>
-                    {t(`goals.horizons.${h}`)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field label={t('goals.fields.priority')}>
-            {(id) => (
-              <Select id={id} value={input.priority} onChange={(e) => set({ priority: e.target.value as GoalInput['priority'] })}>
-                {PRIORITIES.map((p) => (
-                  <option key={p} value={p}>
-                    {t(`tasks.priority.${p}`)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-            </>) },
-            { id: 'steps', label: t('forms.steps'), icon: ListChecks, filled: input.milestones.length > 0, body: (
-        <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold text-fg">{input.type === 'stages' ? t('goals.fields.stages') : t('goals.fields.milestones')}</h3>
-          {input.type === 'stages' && <p className="text-xs text-muted">{t('goals.stagesHint')}</p>}
-          {input.milestones.length > 0 && (
-            <ul className="flex flex-col gap-1.5">
-              {input.milestones.map((m, i) => (
-                <li key={m.id} className="flex items-center gap-2 rounded-xl bg-surface-2/60 px-3 py-2 text-sm">
-                  <span className="w-5 text-xs tabular text-subtle">{i + 1}.</span>
-                  <Input aria-label={t('goals.fields.milestoneTitle')} value={m.title} maxLength={200} onChange={(e) => set({ milestones: input.milestones.map((x) => (x.id === m.id ? { ...x, title: e.target.value } : x)) })} className="h-9" />
-                  <Input aria-label={t('goals.fields.milestoneDate')} type="date" value={m.date ?? ''} onChange={(e) => set({ milestones: input.milestones.map((x) => (x.id === m.id ? { ...x, date: e.target.value || null } : x)) })} className="h-9 w-40" />
-                  <IconButton label={t('goals.removeMilestone')} icon={<Trash2 className="h-4 w-4" />} onClick={() => set({ milestones: input.milestones.filter((x) => x.id !== m.id) })} />
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Input aria-label={t('goals.fields.milestoneTitle')} value={msTitle} maxLength={200} placeholder={t('goals.milestonePlaceholder')} onChange={(e) => setMsTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addMs())} className="min-w-48 flex-1" />
-            <Input aria-label={t('goals.fields.milestoneDate')} type="date" value={msDate} onChange={(e) => setMsDate(e.target.value)} className="w-40" />
-            <Button size="sm" variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={addMs} disabled={!msTitle.trim()}>
-              {t('goals.addMilestone')}
-            </Button>
+        <section className="flex flex-col gap-3">
+          <h3 className="font-semibold text-fg">{t('goals.wayTitle')}</h3>
+          <div role="radiogroup" aria-label={t('goals.wayTitle')} className="grid grid-cols-2 gap-2">
+            {GOAL_WAYS.map((w) => {
+              const Icon = WAY_ICON[w];
+              return (
+                <button
+                  key={w}
+                  type="button"
+                  role="radio"
+                  aria-checked={way === w}
+                  aria-label={t(`goals.ways.${w}`)}
+                  onClick={() => setChosen(w)}
+                  className={cn('flex flex-col items-start gap-1 rounded-3xl p-4 text-left ring-1 ring-inset transition active:scale-95', way === w ? 'bg-accent text-white ring-transparent' : 'bg-surface-2 text-fg ring-line')}
+                >
+                  <Icon className="h-6 w-6" aria-hidden />
+                  <span className="font-semibold leading-tight">{t(`goals.ways.${w}`)}</span>
+                  <span className={cn('text-sm leading-snug', way === w ? 'text-white/90' : 'text-muted')}>{t(`goals.wayHints.${w}`)}</span>
+                </button>
+              );
+            })}
           </div>
         </section>
-            ) },
-            { id: 'more', label: t('forms.more'), icon: NotebookPen, filled: !!(input.description || input.notes), body: (<>
-          <Field label={t('goals.fields.status')}>
-            {(id) => (
-              <Select id={id} value={input.status} onChange={(e) => set({ status: e.target.value as GoalStatus })}>
-                {GOAL_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {t(`goals.statuses.${s}`)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
+
+        {way === 'end' && (
+          <section className="flex flex-col gap-2">
+            <h3 className="font-semibold text-fg">{t('goals.fields.stages')}</h3>
+            {input.milestones.map((m) => (
+              <div key={m.id} className="flex items-center gap-2">
+                <Input aria-label={t('goals.fields.milestoneTitle')} value={m.title} maxLength={200} onChange={(e) => set({ milestones: input.milestones.map((x) => (x.id === m.id ? { ...x, title: e.target.value } : x)) })} />
+                <IconButton label={t('goals.removeStage', { name: m.title })} icon={<X className="h-4 w-4" />} onClick={() => set({ milestones: input.milestones.filter((x) => x.id !== m.id) })} />
+              </div>
+            ))}
+            <div className="flex items-center gap-2">
+              <Input aria-label={t('goals.newStage')} value={msTitle} maxLength={200} placeholder={t('goals.milestonePlaceholder')} onChange={(e) => setMsTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addMs())} />
+              <IconButton label={t('goals.addMilestone')} icon={<Plus className="h-5 w-5" />} disabled={!msTitle.trim()} onClick={addMs} />
+            </div>
+          </section>
+        )}
+        {way === 'book' && (
+          <section className="flex flex-col gap-3">
+            <Field label={t('today.goal.bookName')}>{(id) => <Input id={id} value={book.title} maxLength={160} placeholder={input.name ? bookTitle(input.name) : ''} onChange={(e) => setBook({ ...book, title: e.target.value })} />}</Field>
+            <Stepper label={t('today.goal.chapters')} value={book.chapters} min={1} max={300} onChange={(chapters) => setBook({ ...book, chapters })} />
+            <Stepper label={t('today.goal.read')} value={Math.min(book.read, book.chapters)} min={0} max={book.chapters} onChange={(v) => setBook({ ...book, read: v })} />
+          </section>
+        )}
+        {way === 'number' &&
+          indicators.map((ind) => (
+            <section key={ind.id} className="grid grid-cols-2 gap-3">
+              {indicators.length > 1 && <Field label={t('goals.fields.indicator')}>{(id) => <Input id={id} value={ind.name} maxLength={120} onChange={(e) => setInd(ind.id, { name: e.target.value })} />}</Field>}
+              <Field label={t('goals.fields.start')}>{(id) => <Input id={id} type="number" inputMode="decimal" step="any" value={ind.start} onChange={(e) => setInd(ind.id, { start: Number(e.target.value) })} />}</Field>
+              <Field label={t('goals.fields.target')}>{(id) => <Input id={id} type="number" inputMode="decimal" step="any" value={ind.target} onChange={(e) => setInd(ind.id, { target: Number(e.target.value) })} />}</Field>
+              <Field label={t('goals.fields.unit')} optionalLabel={t('common.optional')}>{(id) => <Input id={id} value={ind.unit} maxLength={30} placeholder={t('goals.unitPlaceholder')} onChange={(e) => setInd(ind.id, { unit: e.target.value })} />}</Field>
+            </section>
+          ))}
+
+        <Stepper label={t('today.goal.perWeek')} value={perWeek} min={1} max={7} onChange={setPerWeek} />
+        <Field label={t('goals.fields.deadline')} optionalLabel={t('common.optional')}>
+          {(id) => <Input id={id} type="date" value={input.deadline ?? ''} onChange={(e) => set({ deadline: e.target.value || null })} />}
+        </Field>
         <Field label={t('goals.fields.description')} optionalLabel={t('common.optional')}>
           {(id) => <Textarea id={id} rows={2} maxLength={4000} value={input.description} placeholder={t('goals.descriptionPlaceholder')} onChange={(e) => set({ description: e.target.value })} />}
         </Field>
-
-        <Field label={t('goals.fields.notes')} optionalLabel={t('common.optional')}>
-          {(id) => <Textarea id={id} rows={3} maxLength={20000} value={input.notes} onChange={(e) => set({ notes: e.target.value })} />}
-        </Field>
-            </>) },
-          ]}
-        />
+        {goal?.notes && <Field label={t('goals.fields.notes')}>{(id) => <Textarea id={id} rows={3} maxLength={20000} value={input.notes} onChange={(e) => set({ notes: e.target.value })} />}</Field>}
       </div>
     </Dialog>
   );
@@ -359,13 +293,13 @@ export function CheckinDialog({ goal, onClose }: { goal: Goal; onClose: () => vo
                 )}
               </Field>
             )}
-            <Field label={t('goals.fields.currentValue', { unit: goal.indicators.find((i) => i.id === indicatorId)?.unit ?? '' })} hint={t('goals.currentValueHint')}>
+            <Field label={t('goals.fields.currentValue', { unit: goal.indicators.find((i) => i.id === indicatorId)?.unit ?? '' })}>
               {(id, d) => <Input id={id} aria-describedby={d} type="number" inputMode="decimal" step="any" value={value} onChange={(e) => setValue(e.target.value)} />}
             </Field>
           </div>
         )}
         {goal.type === 'skill' && (
-          <Field label={t('goals.fields.level')} hint={t('goals.levelHint')}>
+          <Field label={t('goals.fields.level')}>
             {() => (
               <div className="flex flex-wrap gap-1.5">
                 {Array.from({ length: goal.levelMax }, (_, i) => i + 1).map((n) => (

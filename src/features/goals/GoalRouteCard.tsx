@@ -1,4 +1,4 @@
-import { Minus, Plus, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { setGoalColor, setGoalRoute } from '@/data/routeRepo';
 import type { Goal } from '@/domain/goals';
@@ -9,10 +9,11 @@ import { ColorPicker } from '@/ui/ColorPicker';
 import { Input } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { Segmented } from '@/ui/Segmented';
+import { Stepper } from '@/ui/Stepper';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 
-/** Como o objetivo vira paradas no Hoje: ritmo, passos (marcos) ou livro. Salva na hora. */
+/** Como o objetivo vira paradas no Hoje: quantas vezes, quanto tempo e quando. Salva na hora. */
 export function GoalRouteCard({ goal }: { goal: Goal }) {
   const { t } = useSettings();
   const r = routeOf(goal);
@@ -24,14 +25,9 @@ export function GoalRouteCard({ goal }: { goal: Goal }) {
         <h2 className="text-lg font-semibold text-fg">{t('today.goal.title')}</h2>
         <p className="text-sm text-muted">{t('today.goal.hint')}</p>
       </div>
-      <ColorPicker value={lookFor(goal.name, r.icon).from} onChange={(c) => void setGoalColor(goal.id, c)} label={t('today.goal.color')} showLabel />
       <Switch label={t('today.goal.on')} checked={!r.off} onChange={(on) => set({ off: !on })} />
       {!r.off && (
         <>
-          <div>
-            <Segmented<GoalRoute['kind']> label={t('today.goal.kind')} value={r.kind} onChange={(kind) => set({ kind })} options={(['rhythm', 'steps', 'book'] as const).map((k) => ({ value: k, label: t(`today.goal.kinds.${k}`) }))} />
-            <p className="mt-2 text-sm text-muted">{t(`today.goal.kindHints.${r.kind}`)}</p>
-          </div>
           <Segmented<DayPart | 'any'> label={t('today.goal.when')} value={r.when ?? 'any'} onChange={(w) => set({ when: w === 'any' ? undefined : w })} options={(['any', ...DAY_PARTS] as const).map((k) => ({ value: k, label: t(`today.parts.${k}`) }))} />
           <Stepper label={t('today.goal.perWeek')} value={r.perWeek} min={1} max={7} onChange={(perWeek) => set({ perWeek })} />
           <Stepper label={t('today.goal.minutes')} value={r.minutes} min={5} max={180} step={5} onChange={(minutes) => set({ minutes })} />
@@ -55,34 +51,7 @@ export function GoalRouteCard({ goal }: { goal: Goal }) {
           )}
         </>
       )}
+      <ColorPicker value={lookFor(goal.name, r.icon).from} onChange={(c) => void setGoalColor(goal.id, c)} label={t('today.goal.color')} showLabel />
     </Surface>
-  );
-}
-
-function Stepper({ label, value, min, max, step = 1, onChange }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void }) {
-  const { t } = useSettings();
-  const to = (v: number) => onChange(Math.max(min, Math.min(max, v)));
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="text-sm font-medium text-fg">{label}</span>
-      <span className="flex items-center gap-1">
-        <IconButton label={t('today.goal.less', { name: label })} icon={<Minus className="h-4 w-4" />} disabled={value <= min} onClick={() => to(value - step)} />
-        <input
-          type="number"
-          inputMode="numeric"
-          aria-label={label}
-          key={value}
-          defaultValue={value}
-          min={min}
-          max={max}
-          onBlur={(e) => {
-            const v = Math.round(Number(e.target.value));
-            if (e.target.value && Number.isFinite(v) && v !== value) to(v);
-          }}
-          className="h-11 w-14 animate-pop rounded-xl bg-transparent text-center text-lg font-bold tabular text-fg"
-        />
-        <IconButton label={t('today.goal.more', { name: label })} icon={<Plus className="h-4 w-4" />} disabled={value >= max} onClick={() => to(value + step)} />
-      </span>
-    </div>
   );
 }

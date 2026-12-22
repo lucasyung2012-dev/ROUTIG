@@ -7,12 +7,10 @@ import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { restoreGoal } from '@/data/goalsRepo';
 import { formatDateKey, todayKey } from '@/domain/dates';
-import { GOAL_AREAS, GOAL_HORIZONS, isGoalOverdue, isOpenGoal, type Goal, type GoalArea, type GoalHorizon } from '@/domain/goals';
+import { isGoalOverdue, isOpenGoal, type Goal } from '@/domain/goals';
 import { currentBook, routeOf } from '@/domain/route';
 import { ROUTE_LOOK, lookFor, lookStyle, paint } from '@/features/today/routeLook';
-import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
-import { Select } from '@/ui/Field';
 import { PageHeader } from '@/ui/PageHeader';
 import { Segmented } from '@/ui/Segmented';
 import { EmptyState, LoadingState } from '@/ui/States';
@@ -37,8 +35,6 @@ export function GoalsPage() {
       return 'open';
     }
   });
-  const [area, setArea] = useState<GoalArea | ''>('');
-  const [horizon, setHorizon] = useState<GoalHorizon | ''>('');
   const [creating, setCreating] = useState(false);
   useEffect(() => {
     try {
@@ -52,7 +48,7 @@ export function GoalsPage() {
   const daysOf = (id: string) => new Set(logs.filter((l) => l.refId === id).map((l) => l.date));
   if (data.loading) return <LoadingState label={t('common.loading')} lines={5} />;
   const today = todayKey();
-  const list = data.goals.filter((g) => (show === 'all' || (show === 'open') === isOpenGoal(g)) && (!area || g.area === area) && (!horizon || g.horizon === horizon));
+  const list = data.goals.filter((g) => (show === 'all' || (show === 'open') === isOpenGoal(g)));
   const openCount = data.goals.filter(isOpenGoal).length;
 
   return (
@@ -84,7 +80,7 @@ export function GoalsPage() {
         </Surface>
       ) : (
         <>
-          <div className={cn('flex flex-wrap items-center gap-2', data.goals.length < 5 && show === 'open' && !area && !horizon && data.goals.every(isOpenGoal) && 'hidden')}>
+          <div className={cn('flex flex-wrap items-center gap-2', data.goals.length < 5 && show === 'open' && data.goals.every(isOpenGoal) && 'hidden')}>
             <Segmented<Show>
               label={t('goals.show')}
               value={show}
@@ -95,22 +91,6 @@ export function GoalsPage() {
                 { value: 'all', label: t('goals.showAll') },
               ]}
             />
-            <Select aria-label={t('goals.fields.area')} value={area} onChange={(e) => setArea(e.target.value as GoalArea | '')} className="h-10 w-auto">
-              <option value="">{t('goals.anyArea')}</option>
-              {GOAL_AREAS.map((a) => (
-                <option key={a} value={a}>
-                  {t(`goals.areas.${a}`)}
-                </option>
-              ))}
-            </Select>
-            <Select aria-label={t('goals.fields.horizon')} value={horizon} onChange={(e) => setHorizon(e.target.value as GoalHorizon | '')} className="h-10 w-auto">
-              <option value="">{t('goals.anyHorizon')}</option>
-              {GOAL_HORIZONS.map((h) => (
-                <option key={h} value={h}>
-                  {t(`goals.horizons.${h}`)}
-                </option>
-              ))}
-            </Select>
           </div>
 
           {list.length === 0 ? (
@@ -127,9 +107,7 @@ export function GoalsPage() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <GoalIcon goal={g} />
                         <span className="flex-1" />
-                        <StatusBadge status={g.status} />
-                        {g.horizon && <Badge>{t(`goals.horizons.${g.horizon}`)}</Badge>}
-                        {g.priority === 'high' || g.priority === 'urgent' ? <Badge tone="danger">{t(`tasks.priority.${g.priority}`)}</Badge> : null}
+                        {(g.status === 'paused' || !isOpenGoal(g)) && <StatusBadge status={g.status} />}
                       </div>
                       <div className="min-w-0">
                         <div className="line-clamp-2 text-lg font-semibold text-fg">{g.name}</div>

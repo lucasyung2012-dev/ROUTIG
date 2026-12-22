@@ -248,6 +248,11 @@ export async function linkNote(id: string, ref: EntityRef): Promise<void> {
   await saveNote(id, { ...n, links: [...n.links, ref] });
 }
 
+export async function unlinkNote(id: string, ref: EntityRef): Promise<void> {
+  const n = await getDb().notes.get(id);
+  if (n) await saveNote(id, { ...n, links: n.links.filter((l) => !(l.type === ref.type && l.id === ref.id)) });
+}
+
 /* ---------- Folha do dia (iPad) ---------- */
 
 /** Uma folha por dia: é uma nota comum, então aparece no Notes e sincroniza como as outras. */

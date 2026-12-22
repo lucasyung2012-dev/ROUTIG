@@ -87,3 +87,8 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 
 - Entrar com o Google já liga o aparelho (`autoJoin`). A chave dos dados fica em `routig-open-key.json`, na pasta oculta do app no Drive. Em troca da facilidade, o conteúdo deixa de ser de ponta a ponta: quem tem acesso à conta Google consegue abrir os dados. O Dropbox continua com o código até sair.
 - Conta com chave antiga: um aparelho já ligado guarda a chave na pasta ao sincronizar; até lá, o outro ainda aceita o código.
+
+## Goals sem termos confusos (22/12/2026, tabela aprovada pelo dono)
+
+- Uma pergunta só: "Como você avança?" (toda semana, tem fim, é um livro, até um número), adivinhada pelo nome (`domain/goalWay.ts`). Dela saem o tipo guardado e o jeito na rota. Qualitativo, habilidade, área, horizonte e prioridade saíram da tela; os dados antigos continuam guardados (inclusive nível de habilidade).
+- Marcos viraram **etapas** em Goals. A tela do objetivo não tem abas: progresso, etapas, como está indo, ligado a (hábito e livro de mesmo nome entram sozinhos), na rota e o que mudou.

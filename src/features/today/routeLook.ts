@@ -1,4 +1,4 @@
-import { BookOpen, Car, CodeXml, Dumbbell, Gamepad2, GraduationCap, HeartPulse, Languages, ListTodo, Music, PartyPopper, Repeat, Star, Utensils, type LucideIcon } from 'lucide-react';
+import { BookOpen, Car, CodeXml, Dumbbell, Gamepad2, GraduationCap, HeartPulse, Languages, ListTodo, Music, PartyPopper, Pencil, Repeat, Star, Utensils, type LucideIcon } from 'lucide-react';
 import { glyphOf } from '@/domain/glyphs';
 import type { RouteIcon } from '@/domain/routeIcons';
 import { GLYPH_ICONS } from '@/ui/glyphIcons';
@@ -38,8 +38,10 @@ export interface Look {
 export function lookFor(title: string, icon: RouteIcon): Look {
   const base = ROUTE_LOOK[icon] ?? ROUTE_LOOK.star;
   const g = glyphOf(title, icon);
-  if (!g) return base;
-  const color = icon === 'star' || icon === 'task' || icon === 'habit' ? GROUP[g.group] : undefined;
+  const general = icon === 'star' || icon === 'task' || icon === 'habit';
+  // Palavra desconhecida: um lápis.
+  if (!g) return general && title ? { ...base, icon: Pencil } : base;
+  const color = general ? GROUP[g.group] : undefined;
   return { icon: GLYPH_ICONS[g.name] ?? base.icon, from: color?.[0] ?? base.from, to: color?.[1] ?? base.to };
 }
 export const paint = (l: Look) => ({ backgroundImage: `linear-gradient(145deg, ${l.from}, ${l.to})` });

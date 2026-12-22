@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GLYPHS, glyphFor, glyphOf } from '@/domain/glyphs';
+import { Pencil } from 'lucide-react';
+import { lookFor } from '@/features/today/routeLook';
 import { GLYPH_ICONS } from '@/ui/glyphIcons';
 
 const g = (s: string) => glyphFor(s)?.name ?? null;
@@ -52,5 +54,9 @@ describe('um desenho para cada coisa', () => {
     ['Ler um livro', 'book-open'],
     ['Xyz qualquer coisa', null],
   ])('%s', (text, name) => expect(g(text)).toBe(name));
+  it('palavra desconhecida ganha um lápis; com tipo conhecido, fica o desenho do tipo', () => {
+    for (const i of ['star', 'task', 'habit'] as const) expect(lookFor('Xyz qualquer coisa', i).icon).toBe(Pencil);
+    expect(lookFor('Xyz', 'food').icon).not.toBe(Pencil);
+  });
   it('título de livro não vira outro desenho', () => expect(glyphOf('Jogos Vorazes: capítulo 5', 'book')).toBeNull());
 });

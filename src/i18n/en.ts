@@ -625,6 +625,8 @@ export const en: Messages = {
       },
       errors: {
         generic: "Couldn't sync now. Check the internet and try again.",
+        other: 'Could not sync right now. Error code: {code}.',
+        'robot-key': 'Google refused the robot. If it keeps happening, check GOOGLE_CLIENT_SECRET and GOOGLE_CLIENT_ID on Cloudflare.',
         'no-client-id': 'The Google client ID is missing (step 1).',
         'no-app-key': 'The Dropbox app key is missing (step 1).',
         'dbx-state': 'The Dropbox sign-in started on another screen or expired. Tap Sign in with Dropbox again.',

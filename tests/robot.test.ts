@@ -201,10 +201,18 @@ describe('Google pelo robô: entra uma vez e o acesso se renova', () => {
     expect(googleCalls[1]!.get('refresh_token')).toBe('REN');
   });
 
+  it('chave errada no robô: diz o motivo e o código já usado não prende o próximo login', async () => {
+    await login();
+    vi.stubGlobal('location', { origin: APP, pathname: '/ROUTIG/', hash: '' });
+    google = () => [401, { error: 'invalid_client' }];
+    await expect(getToken(ID, true)).rejects.toThrow('robot-key');
+    expect(googleNeedsLogin(ID)).toBe(true);
+  });
+
   it('sem internet não perde o login; acesso desfeito na conta pede para entrar de novo', async () => {
     localStorage.setItem('routig.google.renew', JSON.stringify({ value: 'REN', clientId: ID }));
     google = () => [500, {}];
-    await expect(getToken(ID, false)).rejects.toThrow('robot-google');
+    await expect(getToken(ID, false)).rejects.toThrow('robot-key');
     expect(googleNeedsLogin(ID)).toBe(false);
     google = () => [400, { error: 'invalid_grant' }];
     await expect(getToken(ID, false)).rejects.toThrow('google-expired');

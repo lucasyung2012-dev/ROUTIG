@@ -17,7 +17,7 @@ import { CONFIG } from '@/config';
 import { robotRenews } from '@/services/robot';
 import { dropboxRedirectUri, startDropboxLogin, takeDropboxReturn } from '@/services/dropbox';
 
-const KNOWN_ERRORS = ['no-client-id', 'no-app-key', 'key-exists', 'bad-code', 'wrong-code', 'no-key', 'popup_closed', 'popup_failed_to_open', 'dbx-state', 'dbx-expired', 'dbx-denied', 'google-expired', 'google-denied', 'google-scope', 'google-other'];
+const KNOWN_ERRORS = ['no-client-id', 'no-app-key', 'key-exists', 'bad-code', 'wrong-code', 'no-key', 'popup_closed', 'popup_failed_to_open', 'dbx-state', 'dbx-expired', 'dbx-denied', 'google-expired', 'google-denied', 'google-scope', 'google-other', 'robot-key'];
 
 /**
  * Configurações → Conta e sincronização: manter os dados iguais entre iPad, iPhone e computador.
@@ -42,8 +42,9 @@ export function SyncSection() {
 
   const fail = (e: unknown) => {
     const m = e instanceof Error ? e.message : '';
-    const key = KNOWN_ERRORS.includes(m) ? m : 'generic';
-    toast.show(t(`settings.sync.errors.${key}` as 'settings.sync.errors.generic'), 'error');
+    // Só fala de internet quando o pedido nem saiu do aparelho.
+    const key = KNOWN_ERRORS.includes(m) ? m : e instanceof TypeError || !navigator.onLine ? 'generic' : 'other';
+    toast.show(t(`settings.sync.errors.${key}` as 'settings.sync.errors.other', { code: m.slice(0, 40) || '?' }), 'error');
   };
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);

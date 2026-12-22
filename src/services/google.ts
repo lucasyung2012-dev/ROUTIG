@@ -117,7 +117,12 @@ function renew(clientId: string): Promise<string> {
       return r.access;
     } catch (e) {
       // Só esquece a renovação quando o Google diz que ela não vale mais; sem internet, tenta depois.
-      if (!(e instanceof RobotError) || e.code !== 'entrar-de-novo') throw e;
+      if (!(e instanceof RobotError)) throw e;
+      // O código da volta só vale uma vez: recusado, o próximo toque começa um login novo.
+      if (login) localStorage.removeItem(CODE_KEY);
+      // O Google não aceitou a chave que está no robô: não adianta a pessoa tentar de novo.
+      if (e.code === 'google' || e.code === 'sem-google') throw new Error('robot-key');
+      if (e.code !== 'entrar-de-novo') throw e;
       localStorage.removeItem(login ? CODE_KEY : RENEW_KEY);
       throw new Error('google-expired');
     }

@@ -623,6 +623,8 @@ export const pt = {
       },
       errors: {
         generic: 'Não deu para sincronizar agora. Confira a internet e tente de novo.',
+        other: 'Não deu para sincronizar agora. Código do erro: {code}.',
+        'robot-key': 'O Google recusou o robô. Se continuar, confira o GOOGLE_CLIENT_SECRET e o GOOGLE_CLIENT_ID na Cloudflare.',
         'no-client-id': 'Falta o ID do cliente do Google (passo 1).',
         'no-app-key': 'Falta a chave do app no Dropbox (passo 1).',
         'dbx-state': 'O login do Dropbox começou em outra tela ou expirou. Toque em Entrar com o Dropbox de novo.',

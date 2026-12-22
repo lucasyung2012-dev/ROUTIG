@@ -122,7 +122,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
 
   /* ---------- Objetivo: ritmo e capítulos ---------- */
   let perWeek: number | null = null;
-  const times = x.take(/(\d)\s?(?:x|vez(?:es)?|dias?) (?:por|na|a) semana/) ?? x.take(/(\d) times a week/);
+  const times = x.take(/(\d)\s?(?:x|vez(?:es)?|dias?) (?:por|n?a|da) semana/) ?? x.take(/(\d) times a week/);
   if (times) perWeek = Math.min(7, Math.max(1, Number(times[1])));
   let chapters: number | null = null;
   const ch = x.take(/[(,]?\s?(?:\b(?:com|de) )?\b(\d{1,3}) (?:capitulos|chapters)\)?/);
@@ -130,7 +130,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
 
   /* ---------- Repetição ---------- */
   let repeat: number[] = [];
-  if (x.take(word('tod[oa]s? (?:os )?dias?|diariamente|every day'))) repeat = [0, 1, 2, 3, 4, 5, 6];
+  if (x.take(word('tod[oa]s? (?:os )?(?:santo )?dias?(?: da semana)?|diariamente|every day(?: of the week)?'))) repeat = [0, 1, 2, 3, 4, 5, 6];
   else {
     const rep = x.take(new RegExp(`${B}(?:tod[oa]s? (?:[ao]s )?|every )((?:${ANY_DAY})(?:(?:,| e| and) (?:(?:tod[oa]s? )?(?:[ao]s )?)?(?:${ANY_DAY}))*)${E}`));
     if (rep) repeat = WEEKDAYS.flatMap((w, i) => (new RegExp(`(?:^|\\s)(?:${w})(?=$|[\\s,])`).test(rep[1]!.replace(/,/g, ' ')) ? [i] : []));

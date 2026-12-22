@@ -10,7 +10,7 @@ export interface JournalDay extends BaseEntity {
   /** Dormiu e acordou, em minutos do dia. */
   bed: number | null;
   wake: number | null;
-  /** Horas de tela. */
+  /** Horas de tela, com os minutos (2,5 = 2h30). */
   screen: number | null;
   phrase: string;
   photoId: string | null;
@@ -25,7 +25,10 @@ export function cleanPatch(p: JournalPatch): JournalPatch {
   if ('mood' in p) out.mood = whole(p.mood, 0, 4);
   if ('bed' in p) out.bed = whole(p.bed, 0, 1439);
   if ('wake' in p) out.wake = whole(p.wake, 0, 1439);
-  if ('screen' in p) out.screen = whole(p.screen, 0, 16);
+  if ('screen' in p) {
+    const min = whole(p.screen === null || p.screen === undefined ? null : p.screen * 60, 0, 1440);
+    out.screen = min === null ? null : min / 60;
+  }
   if ('phrase' in p) out.phrase = (p.phrase ?? '').slice(0, PHRASE_MAX);
   if ('photoId' in p) out.photoId = p.photoId ?? null;
   return out;

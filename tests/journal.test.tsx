@@ -84,7 +84,7 @@ describe('caderno: a folha se escreve sozinha', () => {
     await saveJournalDay(T, { phrase: 'x'.repeat(500), screen: 40 });
     await saveJournalDay(T, { bed: 1380, wake: 420 });
     const d = (await loadJournalDay(T))!;
-    expect([d.mood, d.phrase.length, d.screen, sleepHours(d), d.rev]).toEqual([3, 120, 16, 8, 3]);
+    expect([d.mood, d.phrase.length, d.screen, sleepHours(d), d.rev]).toEqual([3, 120, 24, 8, 3]);
     expect(await getDb().journalDays.count()).toBe(1);
   });
 
@@ -122,8 +122,13 @@ describe('caderno: telas', () => {
     expect(await screen.findByText('Dormi 8h')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Fui dormir: 30 min depois' }));
     expect(await screen.findByText('Dormi 7h30')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '6 h ou mais' }));
-    await waitFor(async () => expect((await loadJournalDay(T))?.screen).toBe(6));
+    await user.click(screen.getByRole('button', { name: 'Marcar o tempo de tela' }));
+    for (let h = 3; h <= 7; h++) {
+      await user.click((await screen.findAllByRole('button', { name: /Horas/ })).at(-1)!);
+      expect(await screen.findByText(`Fiquei ${h}h na tela`)).toBeInTheDocument();
+    }
+    await user.click(screen.getAllByRole('button', { name: /Minutos/ }).at(-1)!);
+    expect(await screen.findByText('Fiquei 7h10 na tela')).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: 'Frase do dia' }), 'Acorde novo{Enter}');
     await waitFor(async () => expect((await loadJournalDay(T))?.phrase).toBe('Acorde novo'));
     await user.click(screen.getByRole('button', { name: 'Ver o mês' }));

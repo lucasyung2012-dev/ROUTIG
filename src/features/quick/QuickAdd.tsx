@@ -150,7 +150,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const describe = (i: QuickItem): string => {
     const short = (d: DateKey) => formatDateKey(d, settings.locale, { day: 'numeric', month: 'short' });
     if (i.kind === 'span') return i.endDate > i.date ? t('quickAdd.until', { from: short(i.date), to: short(i.endDate) }) : dayName(i.date);
-    if (i.kind === 'goal') return [t('quickAdd.perWeek', { count: i.perWeek ?? (i.chapters ? 5 : 3) }), t('quickAdd.minutes', { count: i.durationMin }), i.chapters ? t('quickAdd.chapters', { count: i.chapters }) : i.steps ? t('quickAdd.steps') : '', i.untilSeason ? t('quickAdd.untilSeason') : ''].filter(Boolean).join(' · ');
+    if (i.kind === 'goal') return [t('quickAdd.perWeek', { count: i.perWeek ?? (i.repeat.length || (i.chapters ? 5 : 3)) }), t('quickAdd.minutes', { count: i.durationMin }), i.chapters ? t('quickAdd.chapters', { count: i.chapters }) : i.steps ? t('quickAdd.steps') : '', i.untilSeason ? t('quickAdd.untilSeason') : ''].filter(Boolean).join(' · ');
     const names = i.repeat.map((d) => new Intl.DateTimeFormat(settings.locale, { weekday: 'short' }).format(new Date(2026, 0, 4 + d, 12)));
     const when = i.repeat.length === 7 ? t('quickAdd.daily') : names.length ? t('quickAdd.every', { days: names.join(', ') }) : dayName(i.date);
     if (!i.time) return when;

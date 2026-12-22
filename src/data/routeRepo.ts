@@ -470,7 +470,7 @@ export async function createQuick(i: QuickItem): Promise<{ path: string; undo: (
     if (weeks && i.chapters && !i.perWeek) i = { ...i, perWeek: Math.min(7, Math.max(1, Math.ceil(i.chapters / weeks))) };
     const kind = i.chapters ? 'book' : i.steps ? 'steps' : 'rhythm';
     const g: Goal = await createGoal(emptyGoalInput({ name: i.title, area: AREA[i.icon] ?? 'personal', type: kind === 'steps' ? 'stages' : 'qualitative', status: 'active', deadline: vacation?.endDate ?? null }));
-    await setGoalRoute(g.id, { icon: i.icon, kind, minutes: Math.min(180, i.durationMin), perWeek: i.perWeek ?? (kind === 'book' ? 5 : 3), books: i.chapters ? [{ title: capitalizeFirst(i.title.replace(/^(?:ler|read)\s+/i, '')), chapters: i.chapters, read: 0 }] : [], ...(i.when ? { when: i.when } : {}) });
+    await setGoalRoute(g.id, { icon: i.icon, kind, minutes: Math.min(180, i.durationMin), perWeek: i.perWeek ?? (i.repeat.length || (kind === 'book' ? 5 : 3)), books: i.chapters ? [{ title: capitalizeFirst(i.title.replace(/^(?:ler|read)\s+/i, '')), chapters: i.chapters, read: 0 }] : [], ...(i.when ? { when: i.when } : {}) });
     return { path: `/goals/${g.id}`, undo: () => softDeleteGoal(g.id) };
   }
   if (i.kind === 'task') {

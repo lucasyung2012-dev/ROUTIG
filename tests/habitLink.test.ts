@@ -115,4 +115,12 @@ describe('hábito e objetivo andam juntos', () => {
     expect((await day()).habits[0]!.done).toBe(true);
     expect((await loadHistory()).map((x) => x.source)).toEqual(['sport']);
   });
+
+  it('"todo dia" continua todo dia quando a pessoa troca para objetivo', async () => {
+    const i = parseQuick('fazer Kumon todos os dias da semana', T)!;
+    expect([i.title, i.repeat.length]).toEqual(['Fazer Kumon', 7]);
+    await createQuick({ ...i, kind: 'goal' });
+    expect((await getDb().goals.toArray())[0]!.route?.perWeek).toBe(7);
+    expect(parseQuick('objetivo: fazer Kumon 5 dias da semana', T)).toMatchObject({ kind: 'goal', title: 'Fazer Kumon', perWeek: 5 });
+  });
 });

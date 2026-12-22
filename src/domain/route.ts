@@ -6,8 +6,8 @@ import { iconFor, type RouteIcon } from './routeIcons';
 
 export type DayMode = 'free' | 'busy' | 'away';
 export const DAY_MODES: readonly DayMode[] = ['free', 'busy', 'away'];
-/** Quantas paradas de objetivo cabem, e de quantos minutos (null = a duração do próprio objetivo). */
-export const MODE_LOAD: Record<DayMode, { stops: number; minutes: number | null }> = { free: { stops: 8, minutes: null }, busy: { stops: 3, minutes: 10 }, away: { stops: 1, minutes: 5 } };
+/** Quantas paradas de objetivo ele sugere (dia livre: todas; pôr mais é sempre permitido), e de quantos minutos (null = a duração do próprio objetivo). */
+export const MODE_LOAD: Record<DayMode, { stops: number; minutes: number | null }> = { free: { stops: Infinity, minutes: null }, busy: { stops: 2, minutes: 10 }, away: { stops: 1, minutes: 5 } };
 /** Compromissos que somam isto ou mais deixam o dia corrido. */
 export const BUSY_MINUTES = 120;
 /** Dias por semana que podem falhar sem quebrar a sequência. */
@@ -156,7 +156,7 @@ export function buildDay(o: DayInput): Stop[] {
   const pool = o.goals.filter((g) => !isRouteOver(g)).sort((a, b) => a.id.localeCompare(b.id));
   const extra = new Set(o.extra);
   const n = pool.length;
-  const shift = n ? (((diffDays(o.date, '2026-01-05') * load.stops) % n) + n) % n : 0;
+  const shift = n ? (((diffDays(o.date, '2026-01-05') * Math.min(load.stops, 8)) % n) + n) % n : 0;
   const goals: Stop[] = pool
     .map((_, i) => pool[(i + shift) % n]!)
     .filter((g) => !extra.has(g.id) && !doneGoals.has(g.id) && (o.weekCount.get(g.id) ?? 0) < routeOf(g).perWeek)

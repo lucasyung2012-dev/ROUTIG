@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Camera, Minus, Moon, PenLine, Plus, X } from 'lucide-react';
+import { Camera, Minus, Moon, PenLine, Plus, Smartphone, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import type { JournalHabit } from '@/data/journalRepo';
 import { saveJournalDay, setDayPhoto, toggleHabitOn } from '@/data/journalRepo';
@@ -208,22 +208,48 @@ function Sleep({ bed, wake, usual, onSave }: { bed: number | null; wake: number 
     </>
   );
 }
-const round = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--jbtn)] text-[var(--jpen)] transition active:scale-90';
+const round = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--jbtn)] text-[var(--jpen)] transition active:scale-90 disabled:opacity-40';
 
-/** Horas de tela: um toque no número. Tocar de novo apaga. */
-const MOST = 6;
+/** O tempo de tela do dia: horas e minutos, como o iPhone mostra em Tempo de Uso. */
 function Screen({ hours, onSave }: { hours: number | null; onSave: (h: number | null) => void }) {
   const { t } = useSettings();
-  const cur = hours === null ? null : Math.min(MOST, hours);
+  if (hours === null)
+    return (
+      <div className="mt-6 px-4">
+        <button type="button" onClick={() => onSave(2)} className={dashed}>
+          <Smartphone className="h-5 w-5" aria-hidden />
+          {t('journal.screenAsk')}
+        </button>
+      </div>
+    );
+  const min = Math.round(hours * 60);
+  const step = (label: string, value: number, by: number) => (
+    <div role="group" aria-label={label} className="text-center">
+      <span className="text-base text-[var(--jsoft)]">{label}</span>
+      <div className="flex items-center justify-between">
+        <button type="button" disabled={min - by < 0} aria-label={t('today.goal.less', { name: label })} onClick={() => onSave((min - by) / 60)} className={round}>
+          <Minus className="h-5 w-5" aria-hidden />
+        </button>
+        <span className="text-2xl tabular-nums" aria-live="polite">
+          {value}
+        </span>
+        <button type="button" disabled={min + by > 1440} aria-label={t('today.goal.more', { name: label })} onClick={() => onSave((min + by) / 60)} className={round}>
+          <Plus className="h-5 w-5" aria-hidden />
+        </button>
+      </div>
+    </div>
+  );
   return (
     <>
-      <Label>{t('journal.screenLabel')}</Label>
-      <div role="group" aria-label={t('journal.screenLabel')} className="grid grid-cols-7 px-3 pt-1">
-        {Array.from({ length: MOST + 1 }, (_, h) => (
-          <button key={h} type="button" aria-pressed={cur === h} aria-label={h === MOST ? t('journal.screenMost', { n: h }) : `${h} h`} onClick={() => onSave(cur === h ? null : h)} className="flex h-12 items-center justify-center text-2xl transition active:scale-90">
-            <span className={cn('flex h-10 w-10 items-center justify-center rounded-full', cur === h && 'bg-[var(--scr)] text-[#23233a]')}>{h === MOST ? `${h}+` : h}</span>
-          </button>
-        ))}
+      <div className="mt-5 flex items-center justify-between pl-4 pr-2">
+        <h3 className="text-lg text-[var(--jpen)]">{t('journal.screenDone', { time: hoursText(hours) })}</h3>
+        <button type="button" onClick={() => onSave(null)} aria-label={t('journal.clearScreen')} className="-my-2 flex h-11 w-11 items-center justify-center text-[var(--jsoft)]">
+          <X className="h-5 w-5" aria-hidden />
+        </button>
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-x-4 gap-y-2 px-4">
+        {step(t('journal.hours'), Math.floor(min / 60), 60)}
+        {step(t('journal.minutes'), min % 60, 10)}
       </div>
     </>
   );

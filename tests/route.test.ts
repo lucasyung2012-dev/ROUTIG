@@ -9,10 +9,10 @@ const fixed = (id: string, at: number | null): Stop => ({ key: id, source: 'even
 const day = (over: Partial<DayInput> = {}) => buildDay({ date: D, mode: 'free', goals: ['a', 'b', 'c', 'd', 'e', 'f'].map((i) => goal(i)), weekCount: new Map(), fixed: [], logs: [], ...over });
 
 describe('rota do dia', () => {
-  it('dia livre traz até 8 objetivos, corrido 3 de 10 min, fora 1 de 5 min', () => {
+  it('dia livre traz todos os objetivos, corrido 2 de 10 min, fora 1 de 5 min', () => {
     expect(day()).toHaveLength(6);
-    expect(day({ goals: Array.from({ length: 12 }, (_, i) => goal(`g${i}`)) })).toHaveLength(8);
-    expect(day({ mode: 'busy' }).map((s) => s.minutes)).toEqual([10, 10, 10]);
+    expect(day({ goals: Array.from({ length: 12 }, (_, i) => goal(`g${i}`)) })).toHaveLength(12);
+    expect(day({ mode: 'busy' }).map((s) => s.minutes)).toEqual([10, 10]);
     expect(day({ mode: 'away' }).map((s) => s.minutes)).toEqual([5]);
   });
   it('parada a mais entra fora do limite, mesmo com a semana cumprida ou já feita hoje', () => {

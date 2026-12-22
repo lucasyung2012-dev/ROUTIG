@@ -6,7 +6,7 @@
  * O ID do cliente OAuth é criado pelo dono no Google Cloud (docs/GOOGLE-CLOUD.md).
  */
 
-import { askRobot, hasRobot, RobotError } from './robot';
+import { askRobot, robotRenews, RobotError } from './robot';
 
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 export const SCOPES = 'https://www.googleapis.com/auth/drive.appdata openid email profile';
@@ -130,7 +130,7 @@ export function googleNeedsLogin(clientId: string): boolean {
   return !validToken(clientId) && !canRenew(clientId);
 }
 
-const canRenew = (clientId: string) => hasRobot() && (readJson<Renewal>(localStorage, RENEW_KEY)?.clientId === clientId || readJson<LoginCode>(localStorage, CODE_KEY)?.clientId === clientId);
+const canRenew = (clientId: string) => robotRenews() && (readJson<Renewal>(localStorage, RENEW_KEY)?.clientId === clientId || readJson<LoginCode>(localStorage, CODE_KEY)?.clientId === clientId);
 
 /** Esquece o acesso deste aparelho. Não revoga na conta: isso desligaria também os outros aparelhos. */
 export function forgetGoogleToken(): void {
@@ -154,7 +154,7 @@ export async function getToken(clientId: string, interactive: boolean, email = '
   if (saved) return saved.value;
   if (canRenew(clientId)) return renew(clientId);
   // Com o robô, o login é sempre pela página do Google: a janela daria um acesso de só 1 hora.
-  if (!interactive || hasRobot()) throw new Error('google-expired');
+  if (!interactive || robotRenews()) throw new Error('google-expired');
   const g = await loadGis();
   return new Promise((resolve, reject) => {
     const client = g.accounts.oauth2.initTokenClient({
@@ -220,7 +220,7 @@ const randomHex = (n: number) => Array.from(crypto.getRandomValues(new Uint8Arra
 export function startGoogleLogin(clientId: string, email = '', go: (url: string) => void = (u) => location.assign(u)): void {
   const state = randomHex(16);
   const p: Pending = { state, clientId, back: email ? location.hash : '#/settings/account', connect: !email };
-  if (hasRobot()) {
+  if (robotRenews()) {
     const verifier = randomHex(32);
     localStorage.setItem(PENDING, JSON.stringify({ ...p, verifier } satisfies Pending));
     void crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)).then((h) => {

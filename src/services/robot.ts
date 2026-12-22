@@ -2,6 +2,8 @@ import { CONFIG } from '@/config';
 
 /** O robô do ROUTIG na Cloudflare (worker/robo.js): renova o acesso do Google e manda os avisos. */
 export const hasRobot = () => !!CONFIG.robotUrl;
+/** O robô só renova o acesso do Google depois que o cliente OAuth existe (sem ele, valem só os avisos). */
+export const robotRenews = () => hasRobot() && !!CONFIG.googleClientId;
 
 /** Resposta de recusa do robô. `code` é o motivo curto (ex.: "entrar-de-novo"). */
 export class RobotError extends Error {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Copy, FileDown, FileText, Printer, Share2 } from 'lucide-react';
+import { pushSupported } from '@/data/pushRepo';
 import { useSettings } from '@/app/SettingsProvider';
 import { saveReportPrefs } from '@/data/weeklyReportRepo';
 import { todayKey, weekday } from '@/domain/dates';
@@ -232,7 +233,7 @@ export function WeeklyReportPage() {
               </div>
             </div>
           )}
-          <p className="text-xs text-muted">{t('notif.cfg.limitsOpen')}</p>
+          <p className="text-xs text-muted">{t(pushSupported() ? 'notif.cfg.robotOn' : 'notif.cfg.limitsOpen')}</p>
           <Link to="/settings/notifications" className="w-fit text-xs font-medium text-accent hover:underline">
             {t('weeklyReport.reminders.more')}
           </Link>

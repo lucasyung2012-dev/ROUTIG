@@ -4,7 +4,7 @@
  */
 export const CONFIG = {
   /** Robô na Cloudflare (worker/robo.js), sem barra no fim. */
-  robotUrl: '',
+  robotUrl: 'https://routig-robo.lucasyung2012.workers.dev',
   /** ID do cliente OAuth do Google (docs/GOOGLE-CLOUD.md). */
   googleClientId: '',
 };

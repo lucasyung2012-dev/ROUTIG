@@ -82,6 +82,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   CONFIG.robotUrl = 'https://robo.test';
+  CONFIG.googleClientId = 'cliente.apps.googleusercontent.com';
   vi.stubGlobal('fetch', async (url: string, init: { headers: Record<string, string>; body: unknown }) => {
     if (url.startsWith('https://robo.test')) return worker.default.fetch(new Request(url, { ...(init as RequestInit), headers: { ...init?.headers, Origin: APP } }), env);
     if (url.startsWith('https://oauth2.googleapis.com/')) {
@@ -95,6 +96,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   CONFIG.robotUrl = '';
+  CONFIG.googleClientId = '';
   vi.unstubAllGlobals();
   history.replaceState(null, '', '/');
 });

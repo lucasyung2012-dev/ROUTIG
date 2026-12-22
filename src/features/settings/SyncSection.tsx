@@ -14,7 +14,7 @@ import { EraseForm } from '@/features/security/securityUi';
 import { Dialog } from '@/ui/Dialog';
 import { googleNeedsLogin, googleRedirectUri, startGoogleLogin, takeGoogleReturn } from '@/services/google';
 import { CONFIG } from '@/config';
-import { hasRobot } from '@/services/robot';
+import { robotRenews } from '@/services/robot';
 import { dropboxRedirectUri, startDropboxLogin, takeDropboxReturn } from '@/services/dropbox';
 
 const KNOWN_ERRORS = ['no-client-id', 'no-app-key', 'key-exists', 'bad-code', 'wrong-code', 'no-key', 'popup_closed', 'popup_failed_to_open', 'dbx-state', 'dbx-expired', 'dbx-denied', 'google-expired', 'google-denied', 'google-scope', 'google-other'];
@@ -118,7 +118,7 @@ export function SyncSection() {
             ]}
             className="w-full sm:w-auto"
           />
-          <p className="text-sm text-muted">{t(dropbox ? 'settings.sync.providerDropboxHint' : hasRobot() ? 'settings.sync.providerGoogleRobot' : 'settings.sync.providerGoogleHint')}</p>
+          <p className="text-sm text-muted">{t(dropbox ? 'settings.sync.providerDropboxHint' : robotRenews() ? 'settings.sync.providerGoogleRobot' : 'settings.sync.providerGoogleHint')}</p>
         </Surface>
       )}
 
@@ -219,13 +219,13 @@ export function SyncSection() {
                   <Button variant="primary" icon={<LogIn className="h-4 w-4" />} disabled={!s.clientId || busy} onClick={() => startGoogleLogin(s.clientId)}>
                     {t('settings.sync.signIn')}
                   </Button>
-                  {!hasRobot() && (
+                  {!robotRenews() && (
                     <Button variant="ghost" icon={<ExternalLink className="h-4 w-4" />} disabled={!s.clientId || busy} onClick={() => void finishGoogle()}>
                       {t('settings.sync.googleWindow')}
                     </Button>
                   )}
                 </div>
-                <p className="text-xs text-subtle">{t(hasRobot() ? 'settings.sync.googleSignInRobot' : 'settings.sync.googleSignInHint')}</p>
+                <p className="text-xs text-subtle">{t(robotRenews() ? 'settings.sync.googleSignInRobot' : 'settings.sync.googleSignInHint')}</p>
               </>
             )}
           </Surface>

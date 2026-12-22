@@ -28,12 +28,6 @@ export function DayPaper({ date }: { date: DateKey }) {
   const { t } = useSettings();
   const beside = useMedia('(min-width: 1080px)');
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('keydown', esc);
-    return () => document.removeEventListener('keydown', esc);
-  }, [open]);
   if (beside)
     return (
       <aside aria-label={t('paper.title')} className="sticky top-4 h-[calc(100vh-7rem)] min-w-0">
@@ -51,14 +45,26 @@ export function DayPaper({ date }: { date: DateKey }) {
           <span className="block text-sm text-muted">{t('paper.hint')}</span>
         </span>
       </button>
-      {open &&
-        createPortal(
-          <div role="dialog" aria-modal="true" aria-label={t('paper.title')} className="fixed inset-0 z-[80] animate-sheet bg-bg p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
-            <Sheet date={date} onClose={() => setOpen(false)} />
-          </div>,
-          document.body,
-        )}
+      {open && <PaperScreen date={date} onClose={() => setOpen(false)} />}
     </>
+  );
+}
+
+/** A folha da caneta em tela cheia. O caderno abre a mesma folha do dia. */
+export function PaperScreen({ date, onClose }: { date: DateKey; onClose: () => void }) {
+  const { t } = useSettings();
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
+    document.addEventListener('keydown', esc);
+    return () => document.removeEventListener('keydown', esc);
+  }, []);
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={t('paper.title')} className="fixed inset-0 z-[80] animate-sheet bg-bg p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
+      <Sheet date={date} onClose={onClose} />
+    </div>,
+    document.body,
   );
 }
 

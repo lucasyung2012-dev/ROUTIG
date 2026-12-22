@@ -6,6 +6,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { setGoalStatus } from '@/data/goalsRepo';
 import { loadHistory, loadWeekPlan } from '@/data/historyRepo';
+import { habitStop } from '@/data/journalRepo';
 import { completeStop, loadRouteDay, loadStreak, removeStop, setDayMode, setExtraStop, skipStop, uncheckStop, type DayHabit } from '@/data/routeRepo';
 import { createTask, softDeleteTask } from '@/data/tasksRepo';
 import { addDays, capitalizeFirst, diffDays, formatDateKey, todayKey, weekday, type DateKey } from '@/domain/dates';
@@ -20,7 +21,7 @@ import { isSeason } from '@/domain/seasons';
 import { emptyTaskInput } from '@/domain/tasks';
 import type { StudyStep } from '@/domain/study';
 import { reportWeek } from '@/domain/weeklyReport';
-import { iconFor, type RouteIcon } from '@/domain/routeIcons';
+import type { RouteIcon } from '@/domain/routeIcons';
 import { useFocus } from '@/features/focus/FocusProvider';
 import { usePeriod } from '@/features/home/period';
 import { useNotifications } from '@/features/notifications/NotificationsProvider';
@@ -46,6 +47,7 @@ import { HabitRow } from './HabitRow';
 import { HOME_OF, StopSheet, useHold } from './StopSheet';
 import { useEventEditor } from '@/features/calendar/EventEditor';
 import { useTaskEditor } from '@/features/tasks/TaskEditor';
+import { JournalCard } from '@/features/journal/JournalCard';
 import { ROUTE_LOOK, lookStyle } from './routeLook';
 import { Scenery } from './Scenery';
 
@@ -150,7 +152,7 @@ export function TodayPage() {
   };
 
   const toggleHabit = (h: DayHabit) => {
-    const stop: Stop = { key: `habit:${h.id}`, source: 'habit', refId: h.id, title: h.name, from: '', icon: iconFor(h.name, 'habit'), minutes: 0, at: null, approx: false, done: h.done, short: false };
+    const stop = habitStop(h, h.done);
     if (h.done) void uncheckStop(stop, today).catch(() => toast.show(t('today.failed'), 'error'));
     else void complete(stop, 0);
   };
@@ -313,6 +315,7 @@ export function TodayPage() {
         </>
       )}
 
+      <JournalCard today={today} evening={period === 'night'} />
       <Missions today={today} onStart={(m) => void startMission(m)} />
       <div className="mt-5 grid grid-cols-2 gap-3">
         <DrawButton onClick={() => setDrawing(true)} />

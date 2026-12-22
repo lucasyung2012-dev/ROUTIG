@@ -200,6 +200,7 @@ export async function isFileUsed(fileId: string, exceptLibraryId?: string): Prom
   if ((await db.libraryItems.where('fileId').equals(fileId).filter((i) => i.id !== exceptLibraryId).count()) > 0) return true;
   if ((await db.notes.filter((n) => blockFileIds(n.blocks).includes(fileId)).count()) > 0) return true;
   if ((await db.inbox.filter((i) => i.fileId === fileId).count()) > 0) return true;
+  if ((await db.journalDays.filter((d) => d.photoId === fileId).count()) > 0) return true;
   if ((await db.projects.filter((p) => p.coverFileId === fileId).count()) + (await db.interests.filter((i) => i.coverFileId === fileId).count()) > 0) return true;
   return (await db.songs.filter((s) => s.files.some((f) => f.fileId === fileId)).count()) > 0;
 }
@@ -210,7 +211,7 @@ export async function isFileUsed(fileId: string, exceptLibraryId?: string): Prom
  */
 export async function purgeItem(id: string): Promise<{ fileRemoved: boolean }> {
   const db = getDb();
-  return db.transaction('rw', [db.libraryItems, db.files, db.notes, db.inbox, db.projects, db.interests, db.songs, db.kv, db.changelog], async () => {
+  return db.transaction('rw', [db.libraryItems, db.files, db.notes, db.inbox, db.projects, db.interests, db.songs, db.journalDays, db.kv, db.changelog], async () => {
     const cur = await db.libraryItems.get(id);
     if (!cur) return { fileRemoved: false };
     await db.libraryItems.delete(id);

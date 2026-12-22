@@ -119,7 +119,7 @@ export async function restoreNote(id: string): Promise<void> {
 /** Exclusão definitiva: apaga a nota, as versões e os arquivos que só ela usava. */
 export async function purgeNote(id: string): Promise<void> {
   const db = getDb();
-  await db.transaction('rw', [db.notes, db.noteVersions, db.files, db.inbox, db.projects, db.interests, db.songs, db.libraryItems, db.kv, db.changelog], async () => {
+  await db.transaction('rw', [db.notes, db.noteVersions, db.files, db.inbox, db.projects, db.interests, db.songs, db.libraryItems, db.journalDays, db.kv, db.changelog], async () => {
     const n = await db.notes.get(id);
     if (!n) return;
     await db.notes.delete(id);
@@ -132,7 +132,8 @@ export async function purgeNote(id: string): Promise<void> {
       const usedAsCover = (await db.projects.filter((p) => p.coverFileId === fid).count()) + (await db.interests.filter((i) => i.coverFileId === fid).count());
       const usedBySong = await db.songs.filter((s) => s.files.some((x) => x.fileId === fid)).count();
       const usedByLibrary = await db.libraryItems.where('fileId').equals(fid).count();
-      if (usedByNote === 0 && usedByInbox === 0 && usedAsCover === 0 && usedBySong === 0 && usedByLibrary === 0 && avatar !== fid) await db.files.delete(fid);
+      const usedByJournal = await db.journalDays.filter((d) => d.photoId === fid).count();
+      if (usedByJournal === 0 && usedByNote === 0 && usedByInbox === 0 && usedAsCover === 0 && usedBySong === 0 && usedByLibrary === 0 && avatar !== fid) await db.files.delete(fid);
     }
     await log({ entityType: ENTITY, entityId: id, action: 'purge' });
   });

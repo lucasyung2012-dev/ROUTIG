@@ -12,6 +12,7 @@ import type { GrammarRule, Language, LanguageSession, VocabEntry } from '@/domai
 import type { Habit, HabitLog } from '@/domain/habits';
 import type { Goal, GoalCheckin } from '@/domain/goals';
 import type { RouteLog } from '@/domain/route';
+import type { JournalDay } from '@/domain/journal';
 import type { FocusSession } from '@/domain/focus';
 import type { Instrument, MusicItem, PracticeSession, Song } from '@/domain/music';
 import type { Sport, SportActivity, SportItem } from '@/domain/sports';
@@ -71,6 +72,7 @@ export class RoutigDB extends Dexie {
   goals!: EntityTable<Goal, 'id'>;
   goalCheckins!: EntityTable<GoalCheckin, 'id'>;
   routeLogs!: EntityTable<RouteLog, 'id'>;
+  journalDays!: EntityTable<JournalDay, 'id'>;
   focusSessions!: EntityTable<FocusSession, 'id'>;
   instruments!: EntityTable<Instrument, 'id'>;
   musicItems!: EntityTable<MusicItem, 'id'>;
@@ -222,10 +224,12 @@ export class RoutigDB extends Dexie {
     });
     // V3: rota do dia (paradas concluídas e ajustes do dia).
     this.version(25).stores({ routeLogs: 'id, date' });
+    // V3: caderno (o que a pessoa escreve em cada dia).
+    this.version(26).stores({ journalDays: 'id, date' });
   }
 }
 
-export const DB_SCHEMA_VERSION = 25;
+export const DB_SCHEMA_VERSION = 26;
 
 let instance: RoutigDB | null = null;
 

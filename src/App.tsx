@@ -49,6 +49,7 @@ const LibraryPage = lazy(() => import('@/features/library/LibraryPage').then((m)
 const InsightsPage = lazy(() => import('@/features/insights/InsightsPage').then((m) => ({ default: m.InsightsPage })));
 const WeeklyReportPage = lazy(() => import('@/features/insights/WeeklyReportPage').then((m) => ({ default: m.WeeklyReportPage })));
 const WeekPage = lazy(() => import('@/features/week/WeekPage').then((m) => ({ default: m.WeekPage })));
+const JournalPage = lazy(() => import('@/features/journal/JournalPage').then((m) => ({ default: m.JournalPage })));
 const MyParkPage = lazy(() => import('@/features/mypark/MyParkPage').then((m) => ({ default: m.MyParkPage })));
 const FilmPage = lazy(() => import('@/features/film/FilmPage').then((m) => ({ default: m.FilmPage })));
 const SettingsIndexPage = lazy(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsIndexPage })));
@@ -190,6 +191,7 @@ function Gate() {
               <Route path="library" element={<LibraryPage />} />
               <Route path="insights" element={<InsightsPage />} />
               <Route path="insights/weekly" element={<WeeklyReportPage />} />
+              <Route path="journal" element={<JournalPage />} />
               <Route path="my-park" element={<MyParkPage />} />
               <Route path="week" element={<WeekPage />} />
               <Route path="film/:kind/:id" element={<FilmPage />} />

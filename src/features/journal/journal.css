@@ -1,0 +1,290 @@
+@import '@fontsource/patrick-hand/latin-400.css';
+
+/* Caderno: papel quadriculado, espiral e folhas que viram. Tudo se mede em quadradinhos (--c). */
+.jn {
+  --desk: #6a4df0;
+  --paper: #fffefa;
+  --edge: #e6e2d4;
+  --edge2: #cfcab8;
+  --grid: #cfdff0;
+  --jink: #23233a;
+  --jsoft: #5d5d78;
+  --jpen: #2450c4;
+  --night: #5a78e6;
+  --scr: #e8587a;
+  --mark: #ffd24a;
+  --hole: #4a3aa8;
+  color: var(--jink);
+  font: 17px/1.3 'Patrick Hand', 'Comic Sans MS', cursive;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .jn {
+    --desk: #17122e;
+    --paper: #1d1b26;
+    --edge: #2b2838;
+    --edge2: #211e2d;
+    --grid: #322f45;
+    --jink: #f2f0fa;
+    --jsoft: #b5b2c8;
+    --jpen: #9ab6ff;
+    --night: #7f9bff;
+    --scr: #ff8fa8;
+    --mark: #7a6016;
+    --hole: #0b0918;
+  }
+}
+:root[data-theme='dark'] .jn {
+  --desk: #17122e;
+  --paper: #1d1b26;
+  --edge: #2b2838;
+  --edge2: #211e2d;
+  --grid: #322f45;
+  --jink: #f2f0fa;
+  --jsoft: #b5b2c8;
+  --jpen: #9ab6ff;
+  --night: #7f9bff;
+  --scr: #ff8fa8;
+  --mark: #7a6016;
+  --hole: #0b0918;
+}
+.jn {
+  background: var(--desk);
+}
+.jn-book {
+  position: relative;
+  max-width: 470px;
+  margin: 0 auto;
+}
+.jn-stage {
+  position: relative;
+  perspective: 1800px;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* As folhas de baixo: a espessura do caderno. */
+.jn-stage::before,
+.jn-left::before {
+  content: '';
+  position: absolute;
+  inset: 4px -6px -6px 6px;
+  border-radius: 6px 14px 14px 6px;
+  background: var(--edge);
+  box-shadow: 3px 3px 0 var(--edge2), 0 18px 40px #0006;
+}
+.jn-left::before {
+  inset: 4px 6px -6px -6px;
+  border-radius: 14px 6px 6px 14px;
+  box-shadow: -3px 3px 0 var(--edge2), 0 18px 40px #0006;
+}
+.jn-leaf {
+  position: relative;
+  transform-origin: 0 50%;
+  transform-style: preserve-3d;
+}
+.jn-leaf[data-top] {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+.jn-page {
+  container-type: inline-size;
+  position: relative;
+  height: 100%;
+  padding-left: 22px;
+  overflow: hidden;
+  border-radius: 6px 14px 14px 6px;
+  background: var(--paper);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-shadow: inset 14px 0 14px -12px #0003;
+}
+.jn-left .jn-page {
+  padding: 0 22px 0 0;
+  border-radius: 14px 6px 6px 14px;
+  box-shadow: inset -14px 0 14px -12px #0003;
+}
+.jn-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 14px 6px 6px 14px;
+  background: var(--paper);
+  box-shadow: inset -30px 0 40px -20px #0004;
+}
+.jn-grid {
+  --c: calc(100cqw / 16);
+  position: relative;
+  min-height: calc(var(--c) * 38);
+  padding-bottom: var(--c);
+  font-size: calc(var(--c) * 0.76);
+  line-height: var(--c);
+  background: linear-gradient(var(--grid) 1px, #0000 1px) 0 0 / var(--c) var(--c), linear-gradient(90deg, var(--grid) 1px, #0000 1px) 0 0 / var(--c) var(--c);
+}
+.jn-rings {
+  position: absolute;
+  z-index: 5;
+  left: -13px;
+  top: 18px;
+  bottom: 18px;
+  width: 32px;
+  pointer-events: none;
+  background: radial-gradient(circle 5px at 24px 13px, var(--hole) 96%, #0000) 0 0 / 100% 30px, linear-gradient(#0000 9px, #8d92a6 9px 10px, #f4f6fb 11px 13px, #7b8094 15px 16px, #0000 16px) 0 0 / 25px 30px repeat-y;
+}
+.jn-ribbon {
+  position: absolute;
+  z-index: 6;
+  right: 20px;
+  top: -10px;
+  display: grid;
+  width: 44px;
+  height: 66px;
+  place-items: center;
+  padding-bottom: 12px;
+  color: #fff;
+  font-size: 16px;
+  background: linear-gradient(90deg, #c4284f, #d63d67 50%, #c4284f);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+  transition: height 0.2s;
+}
+.jn-ribbon:active {
+  height: 76px;
+}
+.jn-ink {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.jn-new path {
+  stroke-dasharray: 260;
+  animation: jn-draw 0.45s ease-out;
+}
+@keyframes jn-draw {
+  from {
+    stroke-dashoffset: 260;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+/* A capa cabe inteira na tela, com o nome e os adesivos. */
+.jn-cover {
+  height: max(25rem, calc(100dvh - 17rem));
+}
+/* Abrindo ou fechando, a folha de baixo tem o tamanho da capa. */
+.jn-leaf[data-short] .jn-page {
+  height: max(25rem, calc(100dvh - 17rem));
+}
+/* Mês */
+.jn-row {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  width: 100%;
+  height: var(--c);
+  text-align: center;
+}
+.jn-row:disabled {
+  color: var(--jsoft);
+}
+.jn-row > span > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.jn-row[data-today] > span:first-child {
+  background: radial-gradient(#0000 58%, #e0355f 60% 72%, #0000 74%);
+}
+.jn-head {
+  position: relative;
+  height: calc(var(--c) * 4);
+}
+.jn-head span {
+  position: absolute;
+  bottom: 0;
+  max-width: calc(var(--c) * 4.6);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jn-head .t {
+  transform: rotate(-58deg);
+  transform-origin: 0 100%;
+}
+.jn-hl {
+  background: linear-gradient(#0000 45%, var(--mark) 45% 92%, #0000 92%);
+}
+/* Folha do dia */
+.jn-strip {
+  position: relative;
+  height: calc(var(--c) * 2);
+  overflow: hidden;
+  touch-action: pan-y;
+  cursor: ew-resize;
+  background: linear-gradient(90deg, var(--jsoft) 1px, #0000 1px) 0 0 / var(--c) 100%, linear-gradient(var(--jsoft), var(--jsoft)) 0 100% / 100% 1px no-repeat, linear-gradient(var(--jsoft), var(--jsoft)) 0 0 / 100% 1px no-repeat;
+}
+.jn-fill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  opacity: 0.8;
+  border-radius: 7px 10px 6px 9px;
+  background: repeating-linear-gradient(105deg, var(--k) 0 7px, color-mix(in srgb, var(--k) 72%, #0000) 7px 10px);
+}
+.jn-strip u {
+  position: absolute;
+  bottom: 1px;
+  padding-left: 3px;
+  font-size: max(12px, calc(var(--c) * 0.55));
+  line-height: 1.1;
+  text-decoration: none;
+  pointer-events: none;
+}
+.jn-strip [role='slider'] {
+  position: absolute;
+  inset-block: 0;
+  width: 22px;
+  margin-left: -11px;
+}
+.jn-write {
+  display: block;
+  width: 100%;
+  resize: none;
+  overflow: hidden;
+  background: none;
+  color: var(--jpen);
+  font-size: max(16px, calc(var(--c) * 1.05));
+  line-height: calc(var(--c) * 1.5);
+  user-select: text;
+  -webkit-user-select: text;
+}
+/* A caneta já mostra onde se escreve: só a linha de baixo acende. */
+.jn .jn-write:focus-visible {
+  outline: none;
+  box-shadow: inset 0 -2px 0 var(--jpen);
+}
+.jn-write::placeholder {
+  color: var(--jsoft);
+  opacity: 1;
+}
+.jn :focus-visible {
+  outline: 3px solid #ff8a00;
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+@media (min-width: 1024px) {
+  .jn-book.wide {
+    display: grid;
+    max-width: 960px;
+    grid-template-columns: 1fr 1fr;
+  }
+  .jn-book.wide .jn-stage {
+    display: grid;
+  }
+  .jn-book.wide .jn-rings {
+    left: calc(50% - 16px);
+    background: linear-gradient(#0000 9px, #8d92a6 9px 10px, #f4f6fb 11px 13px, #7b8094 15px 16px, #0000 16px) 0 0 / 100% 30px;
+  }
+}

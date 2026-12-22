@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { CircleHelp, Settings, Trash2, UserRound } from 'lucide-react';
+import { CircleHelp, NotebookText, Settings, Trash2, UserRound } from 'lucide-react';
 import { MODULE_COLORS } from '@/app/moduleColors';
 import { MODULES } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
@@ -35,6 +35,13 @@ export function ModulesPage() {
           ))}
         </ul>
       </section>
+      <Link to="/journal" className="flex items-center gap-4 rounded-3xl bg-[linear-gradient(140deg,#5B3FE0,#3466C8)] p-4 text-white transition active:scale-[0.98]">
+        <NotebookText className="h-10 w-10 shrink-0" strokeWidth={1.6} aria-hidden />
+        <span>
+          <span className="block font-bold leading-tight">{t('journal.title')}</span>
+          <span className="text-sm leading-tight">{t('journal.cardHint')}</span>
+        </span>
+      </Link>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {visibleModules(settings).map((id, i) => {
           const Icon = MODULES[id].icon;

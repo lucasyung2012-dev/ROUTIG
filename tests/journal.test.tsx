@@ -1,0 +1,132 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { App } from '@/App';
+import { getDb, RoutigDB, setDbForTests } from '@/data/db';
+import { createHabit } from '@/data/habitsRepo';
+import { loadJournalDay, loadJournalMonth, saveJournalDay, setDayPhoto, toggleHabitOn } from '@/data/journalRepo';
+import { completeStop, createQuick, loadRouteDay } from '@/data/routeRepo';
+import { saveSettings } from '@/data/settingsRepo';
+import { addDays, todayKey } from '@/domain/dates';
+import { emptyHabitInput } from '@/domain/habits';
+import { clock, findings, hoursText, monthDays, shiftMonth, sleepHours, stickers, stripMin, stripPos, type JournalDay, type JournalSheet } from '@/domain/journal';
+import { parseQuick } from '@/domain/quickParse';
+import { defaultSettings } from '@/domain/settings';
+
+const T = todayKey();
+const M = T.slice(0, 7);
+const month = () => loadJournalMonth(M, T);
+const sheetOf = async () => (await month()).days.find((d) => d.date === T)!;
+
+beforeEach(() => {
+  setDbForTests(new RoutigDB(`test-journal-${Math.random().toString(36).slice(2)}`));
+  localStorage.clear();
+  sessionStorage.clear();
+});
+vi.setConfig({ testTimeout: 15000 });
+
+describe('caderno: contas', () => {
+  it('meses, horas e a fita do sono', () => {
+    expect(monthDays('2028-02')).toHaveLength(29);
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01');
+    expect(shiftMonth('2026-01', -1)).toBe('2025-12');
+    expect([stripPos(23 * 60), stripPos(7 * 60), stripMin(3), stripMin(11.5)]).toEqual([3, 11, 1380, 450]);
+    expect(sleepHours({ bed: 1380, wake: 450 })).toBe(8.5);
+    expect([clock(450), hoursText(8.5), hoursText(8)]).toEqual(['7:30', '8h30', '8h']);
+  });
+
+  const mk = (i: number, count: number, e: Partial<JournalDay> | null, titles: string[] = []): JournalSheet => ({
+    date: `2026-12-${String(i + 1).padStart(2, '0')}`,
+    entry: e && ({ mood: null, bed: null, wake: null, screen: null, phrase: '', photoId: null, ...e } as JournalDay),
+    habits: [],
+    things: titles.map((title) => ({ key: title, title, icon: 'music', done: true, time: null, minutes: 0 })),
+    count,
+  });
+  it('descoberta só com dias suficientes dos dois lados e diferença que se nota', () => {
+    const good = { bed: 1380, wake: 480 };
+    const bad = { bed: 60, wake: 420 };
+    const days = [mk(0, 5, good), mk(1, 4, good), mk(2, 6, good), mk(3, 2, bad), mk(4, 3, bad)];
+    expect(findings(days)).toEqual([]);
+    expect(findings([...days, mk(5, 1, bad)])).toEqual([{ kind: 'sleep', more: 5, less: 2, limit: 8 }]);
+    expect(findings(Array.from({ length: 8 }, (_, i) => mk(i, 3, i % 2 ? good : bad)))).toEqual([]);
+  });
+  it('acha o que combina com o humor e o que anda junto', () => {
+    const days = Array.from({ length: 10 }, (_, i) => mk(i, 2, { mood: i % 2 ? 4 : 1 }, i % 2 ? ['Violão', 'Alemão: capítulo ' + i] : ['Treino']));
+    expect(findings(days)).toEqual([
+      { kind: 'mood', thing: 'Violão' },
+      { kind: 'pair', thing: 'Violão', other: 'Alemão' },
+    ]);
+    expect(stickers(days)).toEqual([{ icon: 'music', count: 15 }]);
+  });
+});
+
+describe('caderno: a folha se escreve sozinha', () => {
+  it('paradas, compromissos e hábitos aparecem; a pessoa só completa', async () => {
+    const h = await createHabit(emptyHabitInput(T, { name: 'Beber água' }));
+    await createQuick(parseQuick('tocar violão 7 vezes por semana', T)!);
+    await createQuick(parseQuick('dentista hoje 15h', T)!);
+    const stops = (await loadRouteDay(T, T, 1)).stops;
+    expect((await sheetOf()).things.map((x) => [x.title, x.done, x.time])).toEqual([['Dentista', false, '15:00']]);
+    for (const s of stops) await completeStop(s, T);
+    await toggleHabitOn(h, T, false);
+    const s = await sheetOf();
+    // O compromisso que já foi não aparece duas vezes.
+    expect(s.things.map((x) => [x.title, x.done]).sort()).toEqual([['Dentista', true], ['Tocar violão', true]]);
+    expect(s.habits).toEqual([h.id]);
+    expect(s.count).toBe(3);
+    // Marcado no caderno, vale no Hoje; e volta.
+    expect((await loadRouteDay(T, T, 1)).habits[0]!.done).toBe(true);
+    await toggleHabitOn(h, T, true);
+    expect((await sheetOf()).habits).toEqual([]);
+  });
+
+  it('guarda só o que mudou, com limites, numa folha por dia', async () => {
+    await saveJournalDay(T, { mood: 3 });
+    await saveJournalDay(T, { phrase: 'x'.repeat(500), screen: 40 });
+    await saveJournalDay(T, { bed: 1380, wake: 420 });
+    const d = (await loadJournalDay(T))!;
+    expect([d.mood, d.phrase.length, d.screen, sleepHours(d), d.rev]).toEqual([3, 120, 16, 8, 3]);
+    expect(await getDb().journalDays.count()).toBe(1);
+  });
+
+  it('trocar ou tirar a foto apaga a antiga, menos se outro dia usa a mesma', async () => {
+    const y = addDays(T, -1);
+    const a = new Blob(['foto-a'], { type: 'image/jpeg' });
+    await setDayPhoto(T, a);
+    await setDayPhoto(y, a);
+    expect(await getDb().files.count()).toBe(1);
+    await setDayPhoto(T, new Blob(['foto-b'], { type: 'image/jpeg' }));
+    expect(await getDb().files.count()).toBe(2);
+    await setDayPhoto(T, null);
+    await setDayPhoto(y, null);
+    expect(await getDb().files.count()).toBe(0);
+  });
+});
+
+describe('caderno: telas', () => {
+  it('abre na folha de hoje: humor, hábito, sono pelo teclado e frase; a fita leva ao mês', async () => {
+    const user = userEvent.setup();
+    const s = defaultSettings();
+    await saveSettings({ ...s, onboarding: { ...s.onboarding, completed: true } });
+    await createHabit(emptyHabitInput(T, { name: 'Beber água' }));
+    window.location.hash = '#/journal';
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Bom' }));
+    await waitFor(async () => expect((await loadJournalDay(T))?.mood).toBe(3));
+    // Encostar não marca o hábito.
+    await user.click(screen.getByRole('button', { name: 'Beber água' }));
+    expect(await screen.findByText('Segure para marcar')).toBeInTheDocument();
+    expect(await getDb().habitLogs.count()).toBe(0);
+    screen.getByRole('slider', { name: 'Dormi' }).focus();
+    await user.keyboard('{ArrowRight}');
+    expect(await screen.findByText('Dormi 23:00 às 7:00 · 8h')).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: 'Frase do dia' }), 'Acorde novo{Enter}');
+    await waitFor(async () => expect((await loadJournalDay(T))?.phrase).toBe('Acorde novo'));
+    await user.click(screen.getByRole('button', { name: 'Ir para a folha do mês' }));
+    expect(await screen.findByText('Quanto fiz no dia')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Voltar para a folha do dia' }));
+    expect(await screen.findByRole('textbox', { name: 'Frase do dia' })).toHaveValue('Acorde novo');
+    await user.click(screen.getByRole('button', { name: 'Capa' }));
+    expect(await screen.findByRole('button', { name: /^Abrir o caderno de / })).toBeInTheDocument();
+  });
+});

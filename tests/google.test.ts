@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CONFIG } from '@/config';
 import { captureGoogleReturn, forgetGoogleToken, getToken, googleNeedsLogin, startGoogleLogin, takeGoogleReturn } from '@/services/google';
 import { disconnect, listDevices, loadSyncState } from '@/data/syncRepo';
+
+// O login direto, sem o robô. O caminho com o robô está em robot.test.ts.
+CONFIG.robotUrl = '';
+CONFIG.googleClientId = '';
 
 const ID = 'x.apps.googleusercontent.com';
 const SCOPE = encodeURIComponent('https://www.googleapis.com/auth/drive.appdata openid');

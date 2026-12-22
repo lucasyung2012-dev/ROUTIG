@@ -455,8 +455,8 @@ export const en: Messages = {
     },
     own: 'Or write it your way',
     ownPlaceholder: 'read The Hunger Games 27 chapters',
-    build: 'Build my day with {count} goals',
-    build_one: 'Build my day with 1 goal',
+    build: 'Build my day ({count})',
+    build_one: 'Build my day (1)',
     later: 'Choose later',
     someFailed: '{count} were not saved. Try again in "+".',
     someFailed_one: '1 was not saved. Try again in "+".',
@@ -2212,7 +2212,7 @@ export const en: Messages = {
   academy: {
     empty: {
       title: 'No school year yet',
-      body: 'Start by creating the school year: school, grade, periods (terms, quarters…) and how grades are calculated. Then add subjects and assessments.',
+      body: 'Paste your report card and everything is created. Prefer to do it by hand? Create the school year.',
     },
     errors: {
       duplicate: 'An identical record already exists (same name and date). Nothing was duplicated.',
@@ -4595,7 +4595,7 @@ export const en: Messages = {
       week: 'Week',
       month: 'Month',
       year: 'Year',
-      custom: 'Custom',
+      custom: 'Dates',
     },
     from: 'From',
     to: 'To',
@@ -4603,7 +4603,7 @@ export const en: Messages = {
     level: 'Level',
     levels: {
       overview: 'Overview',
-      module: 'By module',
+      module: 'Modules',
       report: 'Report', panel: 'Panel' },
     integrity: 'Everything here comes from what you logged: nothing is estimated. "No data" means the module has no records yet (which is not zero). Numbers side by side do not prove one caused the other.',
     customize: 'Choose cards',

@@ -35,6 +35,8 @@ function OverviewSummary({ data, extras, onTab }: { data: AcademyData; extras: S
   const levels = masteryLevelsOf(data.year);
   const p = contentProgress(extras.contents, levels.length);
   const openDoubts = extras.doubts.filter((d) => d.status === 'open').length;
+  // Tudo zerado não informa nada: o resumo só aparece quando há o que contar.
+  if (!p.total && !extras.lessons.length && !openDoubts && !extras.projects.length && !extras.tasks.length) return null;
   const item = (label: string, value: number, tab: Tab) => (
     <button type="button" onClick={() => onTab(tab)} className="flex flex-col items-start rounded-2xl bg-surface p-3 text-left ring-1 ring-line/70 transition hover:bg-surface-2">
       <span className="text-2xl font-semibold tabular text-fg">{value}</span>
@@ -109,7 +111,8 @@ function SubjectDetail({ subject, data }: { subject: Subject; data: AcademyData 
             <h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">{subject.name}</h1>
             <p className="mt-1 text-sm text-muted">
               {subject.kind !== 'subject' && `${t(`academy.subject.kinds.${subject.kind}`)} · `}
-              {teacher?.name ?? t('academy.subject.noTeacher')} · {data.year?.label}
+              {teacher && `${teacher.name} · `}
+              {data.year?.label}
               {subject.model ? ` · ${t('academy.subject.ownModelShort')}` : ''}
             </p>
           </div>

@@ -150,9 +150,9 @@ export function InsightsPage({ initialModule }: { initialModule?: InsightsModule
         />
         <Surface className="flex flex-col gap-3 print:hidden">
           <div className="flex flex-wrap items-center gap-2">
-            <Segmented<PeriodKind> label={t('insights.period')} value={kind} onChange={setKind} options={(['week', 'month', 'year', 'custom'] as const).map((k) => ({ value: k, label: t(`insights.periods.${k}`) }))} />
+            <Segmented<PeriodKind> fill label={t('insights.period')} value={kind} onChange={setKind} options={(['week', 'month', 'year', 'custom'] as const).map((k) => ({ value: k, label: t(`insights.periods.${k}`) }))} />
             {kind !== 'custom' ? (
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 max-sm:w-full max-sm:justify-between">
                 <IconButton label={t('habits.prev')} icon={<ChevronLeft className="h-4 w-4" />} onClick={() => shift(-1)} />
                 <span className="min-w-40 text-center text-sm font-semibold text-fg">{label}</span>
                 <IconButton label={t('habits.next')} icon={<ChevronRight className="h-4 w-4" />} onClick={() => shift(1)} disabled={range.to >= today} />
@@ -169,9 +169,8 @@ export function InsightsPage({ initialModule }: { initialModule?: InsightsModule
               {t('insights.compare')}
             </label>
           </div>
-          <Segmented<Level> label={t('insights.level')} value={level} onChange={setLevel} options={(['overview', 'module', 'report', 'panel'] as const).map((l) => ({ value: l, label: t(`insights.levels.${l}`) }))} />
+          <Segmented<Level> fill label={t('insights.level')} value={level} onChange={setLevel} options={(['overview', 'module', 'report', 'panel'] as const).map((l) => ({ value: l, label: t(`insights.levels.${l}`) }))} />
         </Surface>
-        <p className="text-xs text-muted print:hidden">{t('insights.integrity')}</p>
         {financeLocked && <p className="text-xs text-muted print:hidden">{t('insights.financeLocked')}</p>}
 
         <div className="flex flex-col gap-6 print:gap-3" data-private="insights">
@@ -185,6 +184,7 @@ export function InsightsPage({ initialModule }: { initialModule?: InsightsModule
         {level === 'report' && <Report now={now} before={prefs.compare ? before : null} label={label} modules={visible} />}
         </div>
 
+        <p className="text-xs text-muted print:hidden">{t('insights.integrity')}</p>
         {customizing && <CustomizeDialog hidden={prefs.hidden} locked={locked} onChange={(hidden) => setPrefs({ ...prefs, hidden })} onClose={() => setCustomizing(false)} />}
       </div>
     </HideContext.Provider>

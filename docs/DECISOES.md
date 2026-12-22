@@ -32,3 +32,7 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 | 2026-12-22 | **Caneta só em tablet:** toque múltiplo e menor lado da tela com 700 px ou mais. A folha do dia é uma nota comum, para aparecer no Notes e sincronizar sem tabela nova. |
 | 2026-12-22 | **Boletim colado:** cada período vira uma "Média do boletim". Período com provas lançadas à mão nunca é alterado; colar de novo atualiza só as médias do boletim. |
 | 2026-12-22 | **Sons com três versões por momento e abas em silêncio** (pedido do dono do produto: estava repetitivo). |
+| 2026-12-22 | **Abas voltam a ter som, com seis versões** (o dono do produto não queria silêncio, queria variedade). Todo salvamento com sucesso também toca. |
+| 2026-12-22 | **Campus e District guardados (pedido do dono do produto):** fora do menu, com entrada só em Configurações → Campus. O código 3D não é mais baixado com o app, só ao abrir. Cópia completa na ramificação `arquivo/campus-3d`. |
+| 2026-12-22 | **Menos portas:** Dashboard virou o "Painel" do Insights, a Inbox mora no "+" e Configurações tem seis grupos. Endereços antigos continuam funcionando. |
+| 2026-12-22 | **Finanças abre no mês** (entrou, saiu, sobrou); metas, investimentos, mercado, diário e aprender ficam em "Mais de Finanças". Focus começa com um toque; o resto fica em "Personalizar". |

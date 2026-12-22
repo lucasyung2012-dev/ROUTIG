@@ -8,7 +8,7 @@ export function TabsMore<T extends string>({ label, moreLabel, tabs, main, value
     <div className="flex items-center gap-1 rounded-2xl bg-surface-2 p-1">
       <div role="tablist" aria-label={label} className="flex min-w-0 flex-1 gap-1">
         {main.map((id) => (
-          <button key={id} role="tab" type="button" aria-selected={value === id} onClick={() => onChange(id)} className={cn('h-11 min-w-0 flex-1 truncate rounded-xl px-2 text-sm font-semibold transition', value === id ? 'bg-surface text-fg shadow-soft' : 'text-muted hover:text-fg')}>
+          <button key={id} role="tab" type="button" aria-selected={value === id} onClick={() => onChange(id)} className={cn('h-11 min-w-0 flex-1 truncate rounded-xl px-1 text-sm font-semibold transition', value === id ? 'bg-surface text-fg shadow-soft' : 'text-muted hover:text-fg')}>
             {name(id)}
           </button>
         ))}
@@ -17,7 +17,7 @@ export function TabsMore<T extends string>({ label, moreLabel, tabs, main, value
         aria-label={moreLabel}
         value={inRest ? value : ''}
         onChange={(e) => e.target.value && onChange(e.target.value as T)}
-        className={cn('h-11 w-24 shrink-0 rounded-xl px-2 text-sm font-semibold sm:w-36', inRest ? 'bg-surface text-fg shadow-soft' : 'bg-transparent text-muted')}
+        className={cn('h-11 w-[4.75rem] shrink-0 rounded-xl px-1 text-sm font-semibold sm:w-36', inRest ? 'bg-surface text-fg shadow-soft' : 'bg-transparent text-muted')}
       >
         <option value="" disabled>
           {moreLabel}

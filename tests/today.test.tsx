@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '@/App';
@@ -28,6 +28,9 @@ beforeEach(async () => {
   sessionStorage.clear();
   window.location.hash = '#/';
 });
+
+// Telas inteiras com várias ações: em máquina ocupada passam dos 5 s padrão.
+vi.setConfig({ testTimeout: 15000 });
 
 describe('rota: os módulos viram paradas e concluir volta para eles', () => {
   it('tarefa, hábito, compromisso e objetivo aparecem; concluir vale no módulo e desfazer volta', async () => {

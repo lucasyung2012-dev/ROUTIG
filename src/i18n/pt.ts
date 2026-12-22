@@ -453,8 +453,8 @@ export const pt = {
     },
     own: 'Ou escreva do seu jeito',
     ownPlaceholder: 'ler Jogos Vorazes 27 capítulos',
-    build: 'Montar meu dia com {count} objetivos',
-    build_one: 'Montar meu dia com 1 objetivo',
+    build: 'Montar meu dia ({count})',
+    build_one: 'Montar meu dia (1)',
     later: 'Escolher depois',
     someFailed: '{count} não entraram. Tente de novo pelo "+".',
     someFailed_one: '1 não entrou. Tente de novo pelo "+".',
@@ -2210,7 +2210,7 @@ export const pt = {
   academy: {
     empty: {
       title: 'Nenhum ano letivo ainda',
-      body: 'Comece criando o ano letivo: instituição, série, períodos (trimestres, bimestres…) e como as notas são calculadas. Depois vêm as disciplinas e as avaliações.',
+      body: 'Com o boletim colado, tudo nasce pronto. Prefere fazer à mão? Crie o ano letivo.',
     },
     errors: {
       duplicate: 'Já existe um registro igual (mesmo nome e data). Nada foi duplicado.',
@@ -2330,7 +2330,7 @@ export const pt = {
       moved: 'Disciplina na Lixeira',
       moveToTrash: 'Mandar disciplina para a Lixeira',
       tabs: {
-        overview: 'Visão geral',
+        overview: 'Resumo',
         reviews: 'Revisões',
         contents: 'Conteúdos',
         lessons: 'Aulas',
@@ -2824,7 +2824,7 @@ export const pt = {
       C2: 'domínio pleno',
     },
     tabs: {
-      overview: 'Visão geral',
+      overview: 'Resumo',
       vocab: 'Vocabulário',
       grammar: 'Gramática',
       reviews: 'Revisões',
@@ -4593,15 +4593,15 @@ export const pt = {
       week: 'Semana',
       month: 'Mês',
       year: 'Ano',
-      custom: 'Personalizado',
+      custom: 'Datas',
     },
     from: 'De',
     to: 'Até',
     compare: 'Comparar com o período anterior',
     level: 'Nível',
     levels: {
-      overview: 'Visão geral',
-      module: 'Por módulo',
+      overview: 'Geral',
+      module: 'Módulos',
       report: 'Relatório', panel: 'Painel' },
     integrity: 'Tudo aqui vem do que você registrou: nada é estimado. "Sem dados" quer dizer que o módulo ainda não tem registros (é diferente de zero). Números lado a lado não provam que um causou o outro.',
     customize: 'Escolher cartões',

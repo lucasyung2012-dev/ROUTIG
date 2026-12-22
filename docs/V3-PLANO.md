@@ -87,3 +87,7 @@ Cada etapa é publicada e usada de verdade antes da próxima.
 ## Limite conhecido
 
 Com o app fechado, ele não consegue enviar avisos: isso exige um servidor (decisão de 2026-11-02).
+
+## Situação em 2026-12-22
+
+Etapas 1, 2, 4, 5 e 6 no app. Falta a etapa 3 (contas Google e Cloudflare do dono do produto) e o teste em iPhone e iPad reais.

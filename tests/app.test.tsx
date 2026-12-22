@@ -58,7 +58,7 @@ describe('onboarding (Parte 29)', () => {
     await user.click(await screen.findByRole('button', { name: /Começar/ }));
     await user.click(await screen.findByRole('button', { name: 'Ir à academia' }));
     await user.type(screen.getByRole('textbox', { name: 'Ou escreva do seu jeito' }), 'ler Em Chamas 27 capítulos');
-    await user.click(screen.getByRole('button', { name: 'Montar meu dia com 2 objetivos' }));
+    await user.click(screen.getByRole('button', { name: 'Montar meu dia (2)' }));
     expect(await screen.findByRole('heading', { name: 'Seu caminho está pronto' })).toBeInTheDocument();
     const { getDb } = await import('@/data/db');
     const goals = await getDb().goals.toArray();

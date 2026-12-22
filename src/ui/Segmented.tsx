@@ -13,16 +13,18 @@ interface SegmentedProps<T extends string> {
   onChange: (value: T) => void;
   label: string;
   className?: string;
+  /** Ocupa a linha inteira no celular, com todas as opções do mesmo tamanho. */
+  fill?: boolean;
 }
 
 /** Grupo de opções exclusivas (radiogroup), navegável pelas setas do teclado. */
-export function Segmented<T extends string>({ value, options, onChange, label, className }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ value, options, onChange, label, className, fill }: SegmentedProps<T>) {
   const index = options.findIndex((o) => o.value === value);
   return (
     <div
       role="radiogroup"
       aria-label={label}
-      className={cn('inline-flex flex-wrap gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line', className)}
+      className={cn('inline-flex flex-wrap gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line', fill && 'max-sm:flex max-sm:w-full max-sm:flex-nowrap', className)}
       onKeyDown={(e) => {
         if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
         e.preventDefault();
@@ -43,6 +45,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, c
             onClick={() => onChange(o.value)}
             className={cn(
               'inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-sm font-medium transition duration-150',
+              fill && 'max-sm:h-11 max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center max-sm:px-1',
               selected ? 'bg-surface text-fg shadow-soft ring-1 ring-line' : 'text-muted hover:text-fg',
             )}
           >

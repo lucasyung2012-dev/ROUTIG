@@ -91,7 +91,7 @@ export function ProjectsPage() {
       />
 
       <div className={cn('flex flex-wrap items-center justify-between gap-3', data.projects.length === 0 && 'hidden')}>
-        <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <div className={cn('-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0', data.projects.length < 3 && view === 'list' && 'max-sm:hidden')}>
           <div role="tablist" aria-label={t('projects.viewLabel')} className="inline-flex gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line">
             {VIEWS.map(({ id, icon: Icon }) => (
               <button
@@ -108,7 +108,7 @@ export function ProjectsPage() {
             ))}
           </div>
         </div>
-        {view !== 'kanban' && <Switch label={t('projects.showClosed')} checked={showClosed} onChange={setShowClosed} />}
+        {view !== 'kanban' && data.projects.some((p) => isClosedProject(p.status)) && <Switch label={t('projects.showClosed')} checked={showClosed} onChange={setShowClosed} />}
       </div>
 
       {data.loading ? (

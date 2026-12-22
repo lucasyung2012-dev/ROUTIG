@@ -4,7 +4,8 @@
 
 | Arquivo (`src/assets/sounds`) | Quando toca | Do que é feito |
 |---|---|---|
-| `toque` | Botões (abas e menu ficam em silêncio) | Xilofone, uma nota curta |
+| `toque` | Botões | Xilofone, uma nota curta |
+| `aba` | Trocar de aba ou de tela | Seis versões curtas e baixas, para não cansar |
 | `novo` | Algo entra na rota pelo + | Digital |
 | `comecar` | Começar ou continuar uma parada | Harpa subindo, piano no grave |
 | `pausar` | Pausar | Digital descendo |

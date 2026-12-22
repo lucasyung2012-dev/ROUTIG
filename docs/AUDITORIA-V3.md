@@ -100,3 +100,9 @@ Descreve "Início", "Control Room", "Campus" e "District", a organização antig
 3. Configurações em grupos, Dashboard dentro do Insights, Inbox dentro do "+".
 4. Porta do mundo 3D direta no Campus e tela do celular sem sobreposição.
 5. Restante dos módulos por dentro, com os sons que faltam.
+
+## Situação em 2026-12-22
+
+Feito: 1, 2, 3 e 5. No lugar da etapa 4, o dono do produto pediu para guardar o mundo 3D: ele saiu do menu, não é
+baixado com o app e tem cópia na ramificação `arquivo/campus-3d`. A sobreposição do mapa no celular continua lá.
+A parte de cima deste documento descreve o app **antes** dessas mudanças.

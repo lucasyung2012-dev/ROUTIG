@@ -4,6 +4,14 @@ Leia este arquivo no começo de toda conversa nova sobre o ROUTIG. A especifica�
 
 **Atualizado:** 2026-12-22 (V3: Calendar, temporadas, caneta no iPad e cartões de ação nos módulos)
 
+## Situação do app (2026-12-22, noite)
+
+- **Entrada:** introdução em 3 telas que já cria objetivos (`features/onboarding`), dicas em três passos (`ModuleGuide`) e Ajuda visual.
+- **Menos portas:** Dashboard = `/insights?tab=panel`; Inbox dentro do "+"; Configurações em seis grupos (`SETTINGS_GROUPS`).
+- **Módulos por dentro:** Finanças abre em `MonthArea`; Focus tem "Personalizar"; `ui/More`, `ui/TabsMore` e `ui/WeekStrip` são as peças comuns.
+- **Mundo 3D guardado:** entrada só em Configurações → Campus, fora do cache do app; cópia em `arquivo/campus-3d`.
+- **Falta:** contas Google e Cloudflare, teste em aparelhos reais, data das férias.
+
 ## Estado da conversa (2026-12-22: V3, etapa 1)
 
 - **Feito:** tela Hoje em `/` (`features/today`), foco com o sol nascendo, comemoração e sequência; "+" que entende frases (`domain/quickParse.ts`, `features/quick`); objetivos viram paradas (`domain/route.ts`, `data/routeRepo.ts`, cartão "Na rota do dia" no objetivo); Módulos em `/modules`; mundo 3D em `/world`; barra de baixo no celular; dicas dos módulos fechadas em "Como funciona"; banco na versão 25 (`routeLogs`).

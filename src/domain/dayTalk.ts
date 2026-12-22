@@ -4,6 +4,7 @@ import { readMoods, saysMood, type MoodId } from './moods';
 import { splitDates } from './manyDates';
 import { parseMoney, type QuickMoney } from './quickMoney';
 import { parseQuick, type QuickItem } from './quickParse';
+import { dropWhen, futureToPlan, isFuture, spokenHours } from './spoken';
 
 /**
  * Entende o dia contado de uma vez: "acordei meio-dia, almocei às 14h, agora quero ler e depois tocar violão".
@@ -26,7 +27,7 @@ const DID =
 const NOT_DID = new Set(['sei', 'lei', 'rei', 'hei']);
 const words = (s: string) => plain(s).split(/[^a-z0-9]+/).filter(Boolean);
 /** O verbo no passado aparece logo no começo do pedaço. */
-const isPast = (s: string) => words(s).slice(0, 5).some((w) => DID.test(w) && !NOT_DID.has(w));
+const isPast = (s: string) => words(s).slice(0, 5).some((w) => DID.test(w) && !NOT_DID.has(w) && !isFuture(w));
 
 const WANT = /^(?:(?:eu|ja|tambem|so) )*(?:quero|vou|irei|preciso|pretendo|espero|queria|falta|tenho que|tenho de|gostaria de|i want to|i will|i need to|going to)\b(?: (?:comecar a|so))?/;
 const INF = '[a-z]+(?:ar|er|ir)';
@@ -84,12 +85,13 @@ function byVerb(s: string): string[] {
   let open = false;
   let future = false;
   for (const m of p.matchAll(new RegExp(`(?<![a-z0-9])(?:eu )?(?:(?:ja|tambem) )?(?:(${FUTURE})(?= )|([a-z]+))(?![a-z])`, 'g'))) {
-    const verb = m[1] ?? (DID.test(m[2]!) && !NOT_DID.has(m[2]!) ? m[2] : undefined);
+    const verb = m[1] ?? ((DID.test(m[2]!) && !NOT_DID.has(m[2]!)) || isFuture(m[2]!) ? m[2] : undefined);
+    const ahead = !!m[1] || isFuture(m[2] ?? '');
     if (!verb) continue;
     const before = p.slice(from, m.index);
     if (!open) {
       open = true;
-      future = !!m[1];
+      future = ahead;
       continue;
     }
     if (HOLDS.test(before)) continue;
@@ -99,10 +101,10 @@ function byVerb(s: string): string[] {
     // A hora entre dois verbos é do de trás, a não ser que ele já tenha a sua ou que dali em diante seja plano.
     if (lead?.[0].trim()) {
       const rest = before.slice(0, lead.index);
-      if (hasTime(rest) || (!!m[1] && !future)) at = from + lead.index;
+      if (hasTime(rest) || (ahead && !future)) at = from + lead.index;
     }
     if (at > from) cuts.push(at);
-    future = !!m[1];
+    future = ahead;
     from = at;
   }
   return [0, ...cuts].map((c, i) => s.slice(c, cuts[i]).trim().replace(/(?:\s+(?:e|a[íi]|da[íi]|eu))+$/i, '')).filter(Boolean);
@@ -223,7 +225,8 @@ const ONLY_TIME = /^(?:(?:mais ou menos|por volta d[aeo]s?|umas|uns|la pelas|as|
  * Uma linha. Devolve null quando não é um dia contado: aí vale a leitura de sempre.
  * `date` é o dia da folha; num dia que já passou, tudo o que for dito é passado.
  */
-export function parseTalk(line: string, today: DateKey, date: DateKey = today): DayTalk | null {
+export function parseTalk(input: string, today: DateKey, date: DateKey = today): DayTalk | null {
+  const line = spokenHours(input);
   const parts = clauses(line);
   const over = date < today;
   const starts = plain(bare(line));
@@ -255,6 +258,10 @@ export function parseTalk(line: string, today: DateKey, date: DateKey = today): 
     if (now) c = bare(c.slice(5));
     c = bare(cut(c, /^(?:em seguida|a seguir|por ultimo|por fim|apos isso|logo apos|logo depois|depois(?! d[aeo]s? )(?: disso)?)\b/));
     c = bare(timeLast(c));
+    c = dropWhen(c);
+    const later = futureToPlan(c);
+    const will = later !== c;
+    c = later;
     if (/^(?:hoje )?(?:o |meu )?(?:dia|hoje) (?:foi|ta|esta)/.test(plain(raw).trim())) c = raw.trim();
     if (!c || !/[a-zà-ú0-9]/i.test(c)) {
       if (now && !over) past = false;
@@ -269,7 +276,7 @@ export function parseTalk(line: string, today: DateKey, date: DateKey = today): 
       }
       continue;
     }
-    if (!over) past = did ? true : now || WANT.test(plain(c)) || isInf(c) ? false : past;
+    if (!over) past = did && !will ? true : now || will || WANT.test(plain(c)) || isInf(c) ? false : past;
     if (past) {
       // "No domingo fui ao cinema": o domingo que passou.
       let at = day;
@@ -281,6 +288,10 @@ export function parseTalk(line: string, today: DateKey, date: DateKey = today): 
         }
       }
       const f = pastFact(c, at, today);
+      if (f?.type === 'did' && f.at !== null && f.at < 720 && !SAID_AM.test(low)) {
+        const last = clockOf(out, f.date);
+        if (last !== null && f.at < last && f.at + 720 >= last) f.at += 720;
+      }
       if (!f || (f.type === 'sleep' && f.bed === null && f.wake === null && f.hours === null)) continue;
       const before = f.type === 'sleep' ? out.facts.find((x) => x.type === 'sleep' && x.date === f.date) : undefined;
       // "Fui dormir às 3 e acordei meio-dia" é um sono só.
@@ -295,6 +306,12 @@ export function parseTalk(line: string, today: DateKey, date: DateKey = today): 
     if (!q) continue;
     const goal = q.kind === 'goal' && (q.perWeek !== null || q.chapters !== null || !!q.untilSeason || /\b(?:objetivo|meta|goal)\b/.test(plain(c)));
     if (q.hasDate) planDate = q.date;
+    // Depois das 19h, "às 7h40" é da noite.
+    if (q.time && minutesIn(q.time) < 720 && !SAID_AM.test(low)) {
+      const last = clockOf(out, q.hasDate ? q.date : (planDate ?? today));
+      const at = minutesIn(q.time);
+      if (last !== null && at < last && at + 720 >= last) q.time = `${Math.floor(at / 60) + 12}:${String(at % 60).padStart(2, '0')}`;
+    }
     if (now && q.time) nowAt = minutesIn(q.time);
     out.plans.push({ ...q, kind: q.kind === 'goal' && !goal ? 'task' : q.kind, ...(q.hasDate || goal || !planDate ? {} : { date: planDate, endDate: planDate, hasDate: true }), ...(goal || q.kind === 'span' ? {} : { queue: true }) });
   }
@@ -303,6 +320,14 @@ export function parseTalk(line: string, today: DateKey, date: DateKey = today): 
   return out.facts.length || out.plans.length ? out : null;
 }
 
+const SAID_AM = /\bmanha\b|\bmadrugada\b|\bcedo\b|\bam\b/;
+/** A última hora já dita neste dia. */
+function clockOf(t: DayTalk, date: DateKey): number | null {
+  const p = t.plans.filter((q) => q.time && q.date === date).at(-1);
+  if (p) return minutesIn(p.time!);
+  const f = t.facts.filter((x) => x.date === date && ((x.type === 'did' && x.at !== null) || (x.type === 'sleep' && x.wake !== null))).at(-1);
+  return f?.type === 'did' ? f.at : f?.type === 'sleep' ? f.wake : null;
+}
 const minutesIn = (time: string) => +time.slice(0, 2) * 60 + +time.slice(3);
 const firstTime = (plans: QuickItem[], today: DateKey) => (plans[0]?.time && plans[0].date === today ? minutesIn(plans[0].time) : null);
 
@@ -347,8 +372,9 @@ function flowNext(plans: QuickItem[]): void {
 /** Tudo o que foi escrito no "+": cada linha é um dia contado ou uma coisa só. */
 export function parseAll(input: string, today: DateKey, date: DateKey = today): DayTalk {
   const out: DayTalk = { facts: [], plans: [] };
-  for (const l of input.split(/\n+/)) {
-    if (!l.trim()) continue;
+  for (const line of input.split(/\n+/)) {
+    if (!line.trim()) continue;
+    const l = spokenHours(line);
     // Várias datas de uma vez viram várias coisas, cada uma no seu dia.
     const many = date < today || clauses(l).some((c) => isPast(bare(c))) ? null : splitDates(l);
     if (many) {

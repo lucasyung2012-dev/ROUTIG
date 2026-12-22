@@ -1,5 +1,6 @@
 import type { JournalLine } from './journal';
 import { plain } from './routeIcons';
+import { dropWhen, futureToPlan } from './spoken';
 
 /*
  * Conserto do que o "+" guardou errado até 22/12/2026: "Programei de até da tarde" (restos da hora no
@@ -7,7 +8,17 @@ import { plain } from './routeIcons';
  */
 const TAIL = /\s+(?:(?:de|do|das|desde|entre|a partir)\s+(?:(?:ate|a|as|e)\s+)?|(?:ate|a|as)\s+)da (tarde|manha|noite|madrugada)$|\s+(?:(?:de|do|das|desde|a partir) ate|entre(?: e)?|desde|a partir|ate)$/;
 
-export function mendLines(lines: readonly JournalLine[]): { lines: JournalLine[]; fixed: Array<{ before: JournalLine; after: JournalLine }> } {
+/** Hora por extenso que sobrou no fim ("Sete", ", Das nove") e o começo da frase ("Quando voltar … irei"). */
+export function mendTitle(s: string): string {
+  let out = s.replace(/[\s,]+(?:(?:[Dd]as|[ÀàAa]s|[Aa]té)\s+(?:uma|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)|(?:Uma|Duas|Tr[êe]s|Quatro|Cinco|Seis|Sete|Oito|Nove|Dez|Onze|Doze))$/, '');
+  const free = dropWhen(out);
+  if (free !== out) out = free.replace(/^(?:vou|irei|quero|preciso)\s+/i, '');
+  out = futureToPlan(out).trim();
+  return out ? out.charAt(0).toLocaleUpperCase() + out.slice(1) : s;
+}
+
+/** `overlap`: a linha com hora aproximada não passa do começo da seguinte. */
+export function mendLines(lines: readonly JournalLine[], overlap = false): { lines: JournalLine[]; fixed: Array<{ before: JournalLine; after: JournalLine }> } {
   const out = lines.map((l) => ({ ...l }));
   const fixed: Array<{ before: JournalLine; after: JournalLine }> = [];
   out.forEach((l, i) => {
@@ -27,5 +38,14 @@ export function mendLines(lines: readonly JournalLine[]): { lines: JournalLine[]
     if (next && l.at !== null && l.at + l.minutes !== old && (next.at === null || (next.approx && next.at === old))) Object.assign(next, { at: l.at + l.minutes, approx: true });
     fixed.push({ before, after: { ...l } });
   });
+  if (overlap)
+    out.forEach((l, i) => {
+      const next = out.slice(i + 1).find((x) => x.at !== null);
+      if (!l.approx || l.at === null || !next || next.at! <= l.at || l.at + l.minutes <= next.at!) return;
+      l.minutes = next.at! - l.at;
+      const seen = fixed.find((f) => f.after.id === l.id);
+      if (seen) seen.after = { ...l };
+      else fixed.push({ before: { ...lines[i]! }, after: { ...l } });
+    });
   return { lines: out, fixed };
 }

@@ -90,6 +90,8 @@ export interface JournalThing {
   approx?: boolean;
   /** A linha contada pela pessoa: dá para corrigir. */
   line?: JournalLine;
+  /** Compromisso do calendário que ainda não foi marcado como feito. */
+  event?: string;
 }
 export interface JournalSheet {
   date: DateKey;

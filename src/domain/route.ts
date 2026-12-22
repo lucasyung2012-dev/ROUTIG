@@ -173,7 +173,7 @@ export function buildDay(o: DayInput): Stop[] {
     .map((_, i) => pool[(i + shift) % n]!)
     .filter((g) => !extra.has(g.id) && !held.has(g.id) && !doneGoals.has(g.id) && (o.weekCount.get(g.id) ?? 0) < routeOf(g).perWeek)
     .slice(0, Math.max(0, load.stops - doneGoals.size - held.size))
-    .concat(pool.filter((g) => extra.has(g.id)))
+    .concat(pool.filter((g) => extra.has(g.id) && !held.has(g.id)))
     .map((g) => {
       const r = routeOf(g);
       const s = nextStep(g);

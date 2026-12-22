@@ -1957,6 +1957,8 @@ export const pt = {
     home: 'Ir para Hoje',
   },
   journal: {
+    stillToday: 'Ainda vem hoje',
+    wasPlanned: 'Estava marcado',
     lineScreen: 'Horas de tela',
     mean: 'média {n}',
     best: 'Maior: {day}, {n}',

@@ -1,5 +1,6 @@
+import { toDateKey } from '@/domain/dates';
 import { setHabitLog } from './habitsRepo';
-import { mendLines } from '@/domain/mendLines';
+import { mendLines, mendTitle } from '@/domain/mendLines';
 import { getDb } from './db';
 import { completeStop, uncheckStop } from './routeRepo';
 import { loadHistory } from './historyRepo';
@@ -68,7 +69,7 @@ export async function loadJournalMonth(month: string, today: DateKey): Promise<J
         if (o.date !== date) continue;
         const same = things.find((x) => !x.time && /^(?:event|goal):/.test(x.key) && x.title === o.title);
         if (same) same.time = o.startTime;
-        else things.push({ key: `plan:${o.event.id}`, title: o.title, icon: iconFor(o.title, 'star'), done: false, time: o.startTime, minutes: o.durationMin });
+        else things.push({ key: `plan:${o.event.id}`, event: o.event.id, title: o.title, icon: iconFor(o.title, 'star'), done: false, time: o.startTime, minutes: o.durationMin });
       }
       // As linhas contadas entram na ordem delas; a que marcou um objetivo é a mesma coisa que a parada dele.
       const lines = entries.find((e) => e.date === date)?.lines ?? [];
@@ -115,14 +116,23 @@ async function setLines(date: DateKey, change: (l: JournalLine[]) => JournalLine
     await db.journalDays.put({ ...d, lines: change(d.lines ?? []) });
   });
 }
+const MEND_DAY: DateKey = '2026-12-22';
 /** Conserta as linhas que o "+" guardou erradas, e o tempo do objetivo e do hábito que elas marcaram. */
 export async function mendJournal(): Promise<number> {
   const db = getDb();
   let count = 0;
+  // Nomes do que foi ditado neste dia, no calendário, nas tarefas e na rota.
+  const old = (x: { createdAt: string; title: string; deletedAt: string | null }) => !x.deletedAt && toDateKey(new Date(x.createdAt)) === MEND_DAY && mendTitle(x.title) !== x.title;
+  for (const table of [db.events, db.tasks, db.routeLogs] as unknown as Array<typeof db.events>)
+    for (const x of await table.filter(old).toArray()) {
+      await table.put({ ...x, title: mendTitle(x.title), updatedAt: nowIso(), rev: x.rev + 1 });
+      count++;
+    }
   for (const d of await db.journalDays.filter((x) => !x.deletedAt && x.date >= '2026-12-20' && !!x.lines?.length).toArray()) {
-    const { fixed } = mendLines(d.lines!);
+    const overlap = d.date === MEND_DAY;
+    const { fixed } = mendLines(d.lines!, overlap);
     if (!fixed.length) continue;
-    await setLines(d.date, (l) => mendLines(l).lines);
+    await setLines(d.date, (l) => mendLines(l, overlap).lines);
     count += fixed.length;
     for (const { before, after } of fixed) {
       if (before.minutes === after.minutes || !before.ref) continue;

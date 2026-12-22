@@ -3,9 +3,11 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { App } from '@/App';
 import { getDb, RoutigDB, setDbForTests } from '@/data/db';
 import { loadSettings, saveSettings } from '@/data/settingsRepo';
-import { completeStop, createQuick, loadRouteDay, skipStop, uncheckStop } from '@/data/routeRepo';
+import { completeStop, createQuick, loadRouteDay, setExtraStop, skipStop, uncheckStop } from '@/data/routeRepo';
 import { loadJournalDay } from '@/data/journalRepo';
 import { createTask } from '@/data/tasksRepo';
+import { createGoal } from '@/data/goalsRepo';
+import { emptyGoalInput } from '@/domain/goals';
 import { emptyTaskInput } from '@/domain/tasks';
 import { todayKey } from '@/domain/dates';
 import { chaptersOf, goalFor } from '@/domain/habitLink';
@@ -65,6 +67,12 @@ describe('compromisso que já é o objetivo', () => {
     expect(d.stops.map((s) => [s.source, s.done])).toEqual([['goal', true]]);
     await uncheckStop(d.stops[0]!, T);
     expect((await day()).stops.map((s) => [s.source, s.done])).toEqual([['task', false]]);
+  });
+  it('objetivo com o prazo no nome, já posto a mais no dia: aparece uma vez só', async () => {
+    const g = await createGoal(emptyGoalInput({ name: 'Ler Hunger Games até o final das férias', area: 'learning', type: 'qualitative', status: 'active' }));
+    await setExtraStop(g.id, T, true);
+    await make('ler o livro Hunger games das 21h10 às 21h50');
+    expect((await day()).stops.map((s) => [s.source, s.goal?.id, s.minutes])).toEqual([['event', g.id, 40]]);
   });
   it('só liga o que é mesmo a mesma coisa', async () => {
     await make('fazer Kumon todo dia');

@@ -109,3 +109,9 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 
 - Linhas que o "+" guardou com restos da hora no nome se consertam sozinhas ao abrir o app (`domain/mendLines.ts`), junto com o tempo do objetivo e do hábito. Só olha de 20/12/2026 em diante. Dá para tirar esse código depois.
 - Corrigir uma linha do caderno agora tem começo e fim.
+
+## Hora por extenso e o que ainda falta (22/12/2026)
+
+- O ditador escreve "das nove às nove e quarenta": `domain/spoken.ts` troca por algarismos só quando é mesmo hora. Depois das 19h, "às oito" é da noite.
+- No caderno, o que ainda não foi feito sai de "O que eu fiz" e vai para "Ainda vem hoje".
+- O prazo escrito no nome do objetivo não atrapalha mais a ligação, e o objetivo não aparece duas vezes na rota.

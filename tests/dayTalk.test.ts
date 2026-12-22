@@ -1,3 +1,4 @@
+import { isFuture, spokenHours } from '@/domain/spoken';
 import { describe, expect, it } from 'vitest';
 import { fillSleep, parseAll, parseTalk } from '@/domain/dayTalk';
 
@@ -173,4 +174,35 @@ it('o fim de uma coisa e o começo da outra, lado a lado', () => {
     ['Programei', null, false, 0],
     ['Fui correr', 1020, false, 0],
   ]);
+});
+
+describe('hora por extenso, como o ditador escreve', () => {
+  const plan = (x: string) => parseAll(x, T).plans.map((p) => [p.title, p.time, p.durationMin]);
+  it('a noite do segundo print', () => {
+    const x = 'Programei os apps até as 19h depois fui jantar às 19h por 30 minutos depois vou me arrumar para ir na academia às 19h30 das Sete e quarenta até as oito e quarenta vou na academia,Quando voltar da academia irei tomar banho,Das nove até as nove e quarenta vou ler o livro Hunger games depois me arrumarei para dormir';
+    expect(plan(x)).toEqual([
+      ['Me arrumar para ir na academia', '19:30', 10],
+      ['Academia', '19:40', 60],
+      ['Tomar banho', '20:40', expect.any(Number)],
+      ['Ler o livro Hunger games', '21:00', 40],
+      ['Me arrumar para dormir', '21:40', expect.any(Number)],
+    ]);
+  });
+  it('depois das 19h, "às oito" é da noite', () => {
+    expect(plan('às 19h vou jantar às oito vou tocar violão às nove e meia vou ler')).toEqual([['Jantar', '19:00', 60], ['Tocar violão', '20:00', 60], ['Ler', '21:30', 60]]);
+    expect(plan('às 19h vou jantar e amanhã às oito da manhã vou correr').at(-1)!.slice(0, 2)).toEqual(['Correr', '08:00']);
+  });
+  it('número que não é hora fica como está', () => {
+    expect(spokenHours('ler três livros')).toBe('ler três livros');
+    expect(spokenHours('falar das duas provas')).toBe('falar das duas provas');
+    expect(spokenHours('ler das nove às dez')).toBe('ler das 9h às 10h');
+    expect(spokenHours('às sete e quarenta e cinco')).toBe('às 7:45');
+    expect(spokenHours('estudei duas horas')).toBe('estudei duas horas');
+    expect(spokenHours('gastei 12,50 no lanche')).toBe('gastei 12,50 no lanche');
+  });
+  it('"tirei" e "parei" continuam no passado', () => {
+    expect(facts('acordei às 7h depois tirei foto')).toHaveLength(2);
+    expect(isFuture('arrumarei')).toBe(true);
+    expect(['comprei', 'tirei', 'parei', 'esperei', 'virei'].some(isFuture)).toBe(false);
+  });
 });

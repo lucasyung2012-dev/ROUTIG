@@ -1,5 +1,5 @@
 import { isOpenGoal, type Goal } from './goals';
-import { currentBook, routeOf, type Stop } from './route';
+import { currentBook, routeOf, shortName, type Stop } from './route';
 import { isExamTitle } from './study';
 import { iconFor, plain, type RouteIcon } from './routeIcons';
 
@@ -35,6 +35,9 @@ export function sameThing(habit: string, title: string, icon: RouteIcon, strict 
   return h.length > 0 && h.every((w) => o.includes(w)) && (!strict || o.length === h.length);
 }
 
+/** O assunto do objetivo, sem o prazo escrito junto ("… até o final das férias"). */
+const topicOf = (g: { name: string }) => shortName(g.name);
+
 type G = Pick<Goal, 'id' | 'name' | 'refs' | 'status'> & Parameters<typeof routeOf>[0];
 const linkedByHand = (habitId: string, goals: readonly G[]) => goals.filter((g) => g.refs.some((r) => r.type === 'habit' && r.id === habitId));
 
@@ -45,7 +48,7 @@ export function matchGoal<T extends G>(goals: readonly T[], title: string, icon:
   const w = tokens(title);
   if (!past && !ACT.test(w[0] ?? '')) return undefined;
   const open = goals.filter((g) => isOpenGoal(g) && !routeOf(g).off);
-  const same = open.filter((g) => sameThing(g.name, title, icon));
+  const same = open.filter((g) => sameThing(topicOf(g), title, icon));
   if (same.length) return same.length === 1 ? same[0] : undefined;
   if (icon !== 'book' && !w.some((x) => /^(li|livro|capitulos?)$/.test(x))) return undefined;
   if (w.some((x) => !EMPTY.has(x) && !BOOKISH.has(x))) return undefined;
@@ -58,7 +61,7 @@ export function goalFor<T extends G>(goals: readonly T[], title: string, icon: R
   if (isExamTitle(title)) return undefined;
   const m = matchGoal(goals, title, icon);
   if (m) return m;
-  const same = goals.filter((g) => isOpenGoal(g) && !routeOf(g).off && sameThing(g.name, title, icon, true));
+  const same = goals.filter((g) => isOpenGoal(g) && !routeOf(g).off && sameThing(topicOf(g), title, icon, true));
   return same.length === 1 ? same[0] : undefined;
 }
 
@@ -77,7 +80,7 @@ export function chaptersOf(g: G, title: string): { title: string; count: number 
 export function goalsOf(habit: { id: string; name: string }, goals: readonly G[]): G[] {
   const open = goals.filter((g) => isOpenGoal(g));
   const hand = linkedByHand(habit.id, open);
-  return hand.length ? hand : open.filter((g) => sameThing(habit.name, g.name, routeOf(g).icon));
+  return hand.length ? hand : open.filter((g) => sameThing(habit.name, topicOf(g), routeOf(g).icon));
 }
 
 /** Hábitos que esta parada também cumpre. */

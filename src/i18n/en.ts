@@ -1959,6 +1959,8 @@ export const en: Messages = {
     home: 'Go to Today',
   },
   journal: {
+    stillToday: 'Still to come today',
+    wasPlanned: 'Was planned',
     lineScreen: 'Screen hours',
     mean: 'average {n}',
     best: 'Highest: {day}, {n}',

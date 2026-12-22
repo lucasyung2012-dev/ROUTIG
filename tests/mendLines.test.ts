@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { getDb, RoutigDB, setDbForTests } from '@/data/db';
 import { addLine, loadJournalDay, mendJournal } from '@/data/journalRepo';
 import { completeStop, createQuick } from '@/data/routeRepo';
-import { mendLines } from '@/domain/mendLines';
+import { mendLines, mendTitle } from '@/domain/mendLines';
 import { parseAll } from '@/domain/dayTalk';
 import { todayKey } from '@/domain/dates';
 import type { JournalLine } from '@/domain/journal';
@@ -39,4 +39,13 @@ it('no aparelho: acerta também o tempo do objetivo, e a segunda vez não faz na
   expect((await loadJournalDay(T))!.lines!.map((l) => [l.text, l.minutes])).toEqual([['Toquei violão', 90]]);
   expect((await getDb().routeLogs.toArray()).find((l) => l.refId === g.id)!.minutes).toBe(90);
   expect(await mendJournal()).toBe(0);
+});
+
+it('os nomes do segundo print e o violão que passava por cima do seguinte', () => {
+  expect(['Arrumar para ir na academia Sete', 'Quando voltar da academia irei tomar banho,Das nove', 'Me arrumarei para dormir', 'Ler o livro Hunger games', 'Academia', 'Ler capítulo sete'].map(mendTitle)).toEqual(['Arrumar para ir na academia', 'Tomar banho', 'Me arrumar para dormir', 'Ler o livro Hunger games', 'Academia', 'Ler capítulo sete']);
+  const day = [line('v', 'Toquei violão', 960, 330), line('p', 'Programei os apps', 1050, 90), line('j', 'Fui jantar', 1140, 30, false)];
+  expect(mendLines(day).fixed).toEqual([]);
+  const r = mendLines(day, true);
+  expect(r.lines.map((l) => l.minutes)).toEqual([90, 90, 30]);
+  expect(mendLines(r.lines, true).fixed).toEqual([]);
 });

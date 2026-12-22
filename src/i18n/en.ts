@@ -5127,6 +5127,7 @@ export const en: Messages = {
     testBody: 'This is a ROUTIG test alert.',
     focusDone: 'Focus done. Time for a break.',
     breakDone: 'Break over. Ready for the next focus?',
+    groups: { goals: 'Goals', tasks: 'Tasks and exams', events: 'Appointments', habits: 'Habits', app: 'Week and app' },
     categories: {
       tasks: 'Tasks',
       assessments: 'Exams and assignments',

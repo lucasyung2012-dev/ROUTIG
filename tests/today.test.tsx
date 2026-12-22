@@ -8,7 +8,7 @@ import { completeStop, createQuick, loadRouteDay, loadStreak, setDayMode, unchec
 import { saveSettings } from '@/data/settingsRepo';
 import { createTask } from '@/data/tasksRepo';
 import { computeAlerts, DEFAULT_NOTIF_CONFIG, FUN_VARIANTS } from '@/domain/notifications';
-import { gatherAlertInput } from '@/data/notificationsRepo';
+import { gatherAlertInput, saveNotifConfig } from '@/data/notificationsRepo';
 import { addDays, todayKey } from '@/domain/dates';
 import { emptyHabitInput } from '@/domain/habits';
 import type { Stop } from '@/domain/route';
@@ -128,6 +128,18 @@ describe('tela Hoje', () => {
     await saveSettings(s);
     render(<App />);
   };
+
+  it('sino: os avisos ficam separados por assunto', async () => {
+    await add('tocar violão 7 vezes por semana');
+    await createTask(emptyTaskInput({ title: 'Lição de casa', dueDate: addDays(T, -1) }));
+    await saveNotifConfig({ ...DEFAULT_NOTIF_CONFIG, dailyTime: '00:00', habitTime: '00:00' });
+    await start();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Avisos: / }));
+    const box = within(await screen.findByRole('dialog'));
+    expect(within(box.getByRole('region', { name: 'Tarefas e provas' })).getByText('1 tarefa te esperando')).toBeInTheDocument();
+    expect(within(box.getByRole('region', { name: 'Objetivos' })).getAllByRole('listitem').length).toBeGreaterThan(0);
+  });
 
   it('tocar no aviso abre o Hoje com a parada dele pronta para começar', async () => {
     await add('tocar violão 7 vezes por semana');

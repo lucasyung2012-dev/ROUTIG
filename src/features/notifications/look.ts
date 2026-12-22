@@ -16,3 +16,12 @@ export const NOTIF_LOOK: Record<NotifCategory, [LucideIcon, string]> = {
 };
 /** No sino, o que é da vida da pessoa vem antes do que é do aplicativo. */
 export const NOTIF_ORDER = Object.keys(NOTIF_LOOK) as NotifCategory[];
+
+/** No sino, os avisos ficam juntos por assunto. */
+export const NOTIF_GROUPS: Array<{ id: 'goals' | 'tasks' | 'events' | 'habits' | 'app'; look: NotifCategory; categories: NotifCategory[] }> = [
+  { id: 'goals', look: 'goals', categories: ['route', 'goals'] },
+  { id: 'tasks', look: 'tasks', categories: ['tasks', 'assessments'] },
+  { id: 'events', look: 'events', categories: ['events'] },
+  { id: 'habits', look: 'habits', categories: ['habits'] },
+  { id: 'app', look: 'report', categories: ['report', 'focus', 'backup', 'storage'] },
+];

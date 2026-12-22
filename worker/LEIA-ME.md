@@ -6,6 +6,8 @@ O robô é um programa pequeno na Cloudflare. Ele faz duas coisas: **renova o ac
 - Os seus dados não passam por ele. Ele guarda só a hora de cada aviso e um código. O texto fica no aparelho.
 - **Nunca mande a chave secreta do Google no chat.** Ela vai direto na Cloudflare (parte 3).
 
+**Só quer os avisos com o app fechado?** Faça as partes 1, 2, 4, 5 e 6. A parte 3 (Google) é só para o Drive e pode ficar para depois.
+
 É mais fácil num computador ou no iPad.
 
 ## 1. Criar o robô
@@ -41,9 +43,9 @@ Toque em **Deploy**.
 
 ## 5. Conferir
 
-Abra o endereço do robô no navegador (parecido com `https://routig-robo.SEU-NOME.workers.dev`). Tem que aparecer `"banco":true` e `"google":true`.
+Abra o endereço do robô no navegador (parecido com `https://routig-robo.SEU-NOME.workers.dev`). Tem que aparecer `"banco":true`. O `"google":true` só aparece depois da parte 3.
 
-Mande no chat **o endereço do robô** e **o ID do cliente**. Os dois não são segredo. Eles entram em `src/config.ts`.
+Mande no chat **o endereço do robô** e, se já fez a parte 3, **o ID do cliente**. Os dois não são segredo. Eles entram em `src/config.ts`.
 
 ## 6. No iPhone e no iPad
 

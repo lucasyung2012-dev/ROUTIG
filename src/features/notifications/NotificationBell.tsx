@@ -6,13 +6,16 @@ import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
 import { IconButton } from '@/ui/IconButton';
-import { NOTIF_LOOK, NOTIF_ORDER } from './look';
+import { NOTIF_GROUPS, NOTIF_LOOK } from './look';
 import { useNotifications } from './NotificationsProvider';
 
-/** Aqui o desenho do lado já faz o papel do emoji do aviso do aparelho. */
-const bare = (s: string) => s.replace(/^[\p{Extended_Pictographic}\u200d\ufe0f\s]+|[\p{Extended_Pictographic}\u200d\ufe0f\s]+$/gu, '');
+/** O emoji do começo vira o desenho da linha; o resto é a frase. */
+const split = (s: string): [string, string] => {
+  const m = /^((?:\p{Regional_Indicator}{2}|\p{Extended_Pictographic}[\u200d\ufe0f\p{Extended_Pictographic}]*))\s+(.*)$/su.exec(s);
+  return m ? [m[1]!, m[2]!] : ['', s];
+};
 
-/** Central de avisos: uma janela com os novos em destaque; tocar abre o assunto, o X tira. */
+/** Central de avisos: os novos separados por assunto; tocar abre o assunto, o X tira. */
 export function NotificationBell() {
   const { t, settings } = useSettings();
   const n = useNotifications();
@@ -24,7 +27,7 @@ export function NotificationBell() {
     setOpen(false);
     navigate(path);
   };
-  const list = [...n.unread].sort((a, b) => NOTIF_ORDER.indexOf(a.category) - NOTIF_ORDER.indexOf(b.category));
+  const groups = NOTIF_GROUPS.map((g) => ({ ...g, list: n.unread.filter((a) => g.categories.includes(a.category)).sort((a, b) => a.at.localeCompare(b.at)) })).filter((g) => g.list.length);
   const time = (iso: string) => new Intl.DateTimeFormat(settings.locale, { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
   return (
     <div className="relative">
@@ -34,7 +37,7 @@ export function NotificationBell() {
         <Dialog open brand onClose={() => setOpen(false)} closeLabel={t('common.close')} title={t('notif.title')} description={count ? t('notif.newCount', { count }) : undefined}>
           <div className="flex flex-col gap-3 pb-4" data-private="notifications">
             {muted && <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-muted">{t('notif.mutedUntil', { time: new Intl.DateTimeFormat(settings.locale, { dateStyle: 'short', timeStyle: 'short' }).format(new Date(n.config.muteUntil!)) })}</p>}
-            {list.length === 0 ? (
+            {groups.length === 0 ? (
               <div className="flex flex-col items-center gap-2 py-8 text-center">
                 <span className="flex h-20 w-20 animate-float items-center justify-center rounded-full bg-accent/10 text-accent">
                   <Bell className="h-9 w-9" aria-hidden />
@@ -43,37 +46,45 @@ export function NotificationBell() {
                 <p className="max-w-xs text-muted">{t('notif.emptyBody')}</p>
               </div>
             ) : (
-              <ul className="flex flex-col gap-2.5">
-                {list.map((a, i) => {
-                  const { title } = n.textOf(a);
-                  const [Icon, bg] = NOTIF_LOOK[a.category];
-                  return (
-                    <li key={a.key} style={{ animationDelay: `${i * 50}ms` }} className="flex animate-fade-up items-stretch rounded-3xl bg-surface-2">
-                      <button
-                        type="button"
-                        className="flex min-w-0 flex-1 items-center gap-3.5 rounded-3xl p-3.5 text-left transition active:scale-[0.98]"
-                        onClick={() => {
-                          n.dismiss(a.key);
-                          go(a.path);
-                        }}
-                      >
-                        <span style={{ backgroundImage: bg }} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white">
-                          <Icon className="h-6 w-6" aria-hidden />
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block font-bold leading-snug text-fg">{title}</span>
-                          <span className="mt-1 block text-xs text-subtle">
-                            {t(`notif.categories.${a.category}`)} · {time(a.at)}
-                          </span>
-                        </span>
-                      </button>
-                      <button type="button" aria-label={`${t('notif.dismiss')}: ${bare(title)}`} onClick={() => n.dismiss(a.key)} className="flex w-12 shrink-0 items-center justify-center rounded-3xl text-muted transition active:scale-90">
-                        <X className="h-5 w-5" aria-hidden />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              groups.map((g, k) => {
+                const [Icon, bg] = NOTIF_LOOK[g.look];
+                return (
+                  <section key={g.id} aria-labelledby={`notif-${g.id}`} style={{ animationDelay: `${k * 60}ms` }} className="animate-fade-up">
+                    <h3 id={`notif-${g.id}`} className="mb-2 mt-1 flex items-center gap-2.5 text-lg font-bold text-fg">
+                      <span style={{ backgroundImage: bg }} className="flex h-8 w-8 items-center justify-center rounded-xl text-white">
+                        <Icon className="h-[18px] w-[18px]" aria-hidden />
+                      </span>
+                      {t(`notif.groups.${g.id}`)}
+                    </h3>
+                    <ul className="divide-y divide-line overflow-hidden rounded-3xl bg-surface-2">
+                      {g.list.map((a) => {
+                        const [emoji, title] = split(n.textOf(a).title);
+                        return (
+                          <li key={a.key} className="flex items-stretch">
+                            <button
+                              type="button"
+                              className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 text-left transition active:bg-surface-3"
+                              onClick={() => {
+                                n.dismiss(a.key);
+                                go(a.path);
+                              }}
+                            >
+                              <span className="w-8 shrink-0 text-center text-2xl leading-none" aria-hidden>
+                                {emoji}
+                              </span>
+                              <span className="min-w-0 flex-1 font-semibold leading-snug text-fg">{title}</span>
+                              <span className="shrink-0 text-xs tabular text-muted">{time(a.at)}</span>
+                            </button>
+                            <button type="button" aria-label={`${t('notif.dismiss')}: ${title}`} onClick={() => n.dismiss(a.key)} className="flex w-12 shrink-0 items-center justify-center text-muted transition active:scale-90">
+                              <X className="h-5 w-5" aria-hidden />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                );
+              })
             )}
             {count > 1 && (
               <Button variant="secondary" size="lg" onClick={n.dismissAll}>

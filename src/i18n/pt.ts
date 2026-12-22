@@ -5125,6 +5125,7 @@ export const pt = {
     testBody: 'Este é um aviso de teste do ROUTIG.',
     focusDone: 'Fim do foco. Hora da pausa.',
     breakDone: 'Fim da pausa. Pronto para o próximo foco?',
+    groups: { goals: 'Objetivos', tasks: 'Tarefas e provas', events: 'Compromissos', habits: 'Hábitos', app: 'Semana e aplicativo' },
     categories: {
       tasks: 'Tarefas',
       assessments: 'Provas e trabalhos',

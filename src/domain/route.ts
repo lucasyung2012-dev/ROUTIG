@@ -97,10 +97,11 @@ export const isRouteOver = (g: RouteGoal) => {
 const FEASTS: Record<string, 'xmasEve' | 'xmas' | 'nyEve' | 'ny'> = { '12-24': 'xmasEve', '12-25': 'xmas', '12-31': 'nyEve', '01-01': 'ny' };
 export const feastOf = (date: DateKey) => FEASTS[date.slice(5)] ?? null;
 
-export function dayMode(date: DateKey, o: { override: DayMode | null; away: boolean; busyMin: number }): DayMode {
+export function dayMode(date: DateKey, o: { override: DayMode | null; away: boolean; busyMin: number; season?: DayMode | null }): DayMode {
   if (o.override) return o.override;
+  if (o.season === 'away') return 'away';
   if (o.away || feastOf(date)) return 'away';
-  return o.busyMin >= BUSY_MINUTES ? 'busy' : 'free';
+  return o.busyMin >= BUSY_MINUTES ? 'busy' : (o.season ?? 'free');
 }
 
 export interface DayInput {

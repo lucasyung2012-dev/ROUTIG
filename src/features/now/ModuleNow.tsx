@@ -1,0 +1,559 @@
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { ArrowUp, Check, ClipboardPaste, Play, Plus } from 'lucide-react';
+import { MODULE_COLORS } from '@/app/moduleColors';
+import { MODULES, type NavModuleId } from '@/app/modules';
+import { useSettings } from '@/app/SettingsProvider';
+import { getDb } from '@/data/db';
+import { saveBudgetCategory, saveBudgetEntry, softDeleteBudgetEntry } from '@/data/financePlanRepo';
+import { createHabit, softDeleteHabit } from '@/data/habitsRepo';
+import { createLanguage, createVocab, softDeleteVocab } from '@/data/languagesRepo';
+import { createItem, softDeleteItem } from '@/data/libraryRepo';
+import { createInstrument, savePractice, softDeletePractice } from '@/data/musicRepo';
+import { createNote, emptyNoteInput, softDeleteNote } from '@/data/notesRepo';
+import { createProject, projectInputOf, softDeleteProject, updateProject } from '@/data/projectsRepo';
+import { completeStop, createQuick } from '@/data/routeRepo';
+import { createSport, saveActivity, softDeleteActivity } from '@/data/sportsRepo';
+import { loadTasksConfig, toggleDone } from '@/data/tasksRepo';
+import { addDays, formatDateKey, startOfWeek, todayKey } from '@/domain/dates';
+import type { FocusKind } from '@/domain/focus';
+import { isOpenGoal } from '@/domain/goals';
+import { emptyHabitInput } from '@/domain/habits';
+import { emptyVocabInput, LANGUAGE_PRESETS } from '@/domain/languages';
+import { emptyPracticeInput, GUITAR_PRESET } from '@/domain/music';
+import { newBlock } from '@/domain/notes';
+import { emptyProjectInput, isClosedProject } from '@/domain/projects';
+import { parseMoney } from '@/domain/quickMoney';
+import { parseQuick } from '@/domain/quickParse';
+import { currentBook, routeOf } from '@/domain/route';
+import { emptyActivityInput } from '@/domain/sports';
+import { isClosedKind, statusKind } from '@/domain/tasks';
+import { ReportCardDialog } from '@/features/academy/ReportCardDialog';
+import { useFinanceLocked } from '@/features/finance/FinanceLock';
+import { useFocus } from '@/features/focus/FocusProvider';
+import { useQuickAdd } from '@/features/quick/QuickAdd';
+import { playSfx } from '@/services/sfx';
+import { useToast } from '@/ui/toast';
+import { cn } from '@/ui/cn';
+
+/** Cada módulo abre no que dá para fazer agora: uma ação principal e uma linha para escrever. */
+const CARDS: Partial<Record<NavModuleId, () => JSX.Element | null>> = {
+  academy: AcademyNow,
+  languages: LanguagesNow,
+  tasks: TasksNow,
+  projects: ProjectsNow,
+  music: MusicNow,
+  sports: SportsNow,
+  focus: FocusNow,
+  habits: HabitsNow,
+  goals: GoalsNow,
+  finance: FinanceNow,
+  notes: NotesNow,
+  library: LibraryNow,
+  insights: InsightsNow,
+};
+
+export function ModuleNow({ pathname }: { pathname: string }) {
+  const path = pathname.replace(/\/+$/, '');
+  const id = (Object.keys(CARDS) as NavModuleId[]).find((m) => MODULES[m].path === path);
+  const Card = id && CARDS[id];
+  return Card ? <Card key={id} /> : null;
+}
+
+/* ---------- Peças ---------- */
+
+function NowCard({ id, title, sub, children }: { id: NavModuleId; title: string; sub?: string; children?: ReactNode }) {
+  const Icon = MODULES[id].icon;
+  const [a, b] = MODULE_COLORS[id];
+  return (
+    <section aria-label={title} className="relative mb-6 overflow-hidden rounded-[2rem] p-5 text-white" style={{ backgroundImage: `linear-gradient(140deg, ${a}, ${b})` }}>
+      <Icon className="absolute -right-5 -top-5 h-32 w-32 rotate-12 animate-float opacity-20" strokeWidth={1.5} aria-hidden />
+      <div className="relative">
+        <h2 className="line-clamp-2 max-w-[80%] text-2xl font-bold leading-tight tracking-tight">{title}</h2>
+        {sub && <p className="mt-1 max-w-[80%] text-white/90">{sub}</p>}
+        {children && <div className="mt-4 flex flex-wrap gap-2">{children}</div>}
+      </div>
+    </section>
+  );
+}
+
+function Act({ children, icon, onClick, soft = false }: { children: ReactNode; icon?: ReactNode; onClick: () => void; soft?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} className={cn('flex h-12 max-w-full items-center gap-2 rounded-2xl px-5 font-bold transition active:scale-95', soft ? 'bg-black/25 text-white' : 'bg-white text-[#2B2350]')}>
+      {icon}
+      <span className="truncate">{children}</span>
+    </button>
+  );
+}
+
+/** Uma linha: escreve e pronto. `run` devolve falso quando não entendeu. */
+function QuickLine({ label, placeholder, run }: { label: string; placeholder: string; run: (text: string) => Promise<boolean> }) {
+  const { t } = useSettings();
+  const toast = useToast();
+  const [text, setText] = useState('');
+  const [bad, setBad] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    try {
+      const ok = await run(text.trim());
+      setBad(!ok);
+      if (ok) setText('');
+    } catch {
+      toast.show(t('errors.saveFailed'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form onSubmit={(e) => void submit(e)} className="w-full">
+      <div className="flex items-center gap-2 rounded-2xl bg-white p-1.5 pl-4 focus-within:ring-4 focus-within:ring-white/40">
+        <input aria-label={label} aria-invalid={bad} value={text} maxLength={200} onChange={(e) => (setBad(false), setText(e.target.value))} placeholder={placeholder} enterKeyHint="done" className="h-10 min-w-0 flex-1 bg-transparent text-base text-[#1B1840] outline-none placeholder:text-[#6B6788]" />
+        <button type="submit" aria-label={t('now.send')} disabled={!text.trim()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2B2350] text-white transition active:scale-90 disabled:opacity-35">
+          <ArrowUp className="h-5 w-5" aria-hidden />
+        </button>
+      </div>
+      {bad && (
+        <p role="alert" className="mt-1.5 text-sm font-medium">
+          {t('now.example', { text: placeholder })}
+        </p>
+      )}
+    </form>
+  );
+}
+
+function useSaved() {
+  const { t } = useSettings();
+  const toast = useToast();
+  return (title: string, undo: () => Promise<unknown>, sfx: 'done' | 'added' = 'added') => {
+    playSfx(sfx);
+    navigator.vibrate?.(20);
+    toast.show(t('now.saved', { title }), 'success', { label: t('today.undo'), run: () => void undo() });
+  };
+}
+
+function useStart() {
+  const focus = useFocus();
+  const navigate = useNavigate();
+  return async (kind: FocusKind, minutes: number) => {
+    playSfx('start');
+    if (focus.timer) await focus.finish('');
+    focus.start({ mode: 'custom', kind, taskId: null, ref: null, environment: 'nature', sound: 'none', customMin: minutes });
+    navigate('/focus');
+  };
+}
+
+/* ---------- Módulos ---------- */
+
+function AcademyNow() {
+  const { t, settings } = useSettings();
+  const start = useStart();
+  const [open, setOpen] = useState(false);
+  const today = todayKey();
+  const d = useLiveQuery(async () => {
+    const db = getDb();
+    const years = await db.academicYears.filter((y) => !y.deletedAt).toArray();
+    const year = years.find((y) => y.current) ?? years[0] ?? null;
+    const subjects = year ? await db.subjects.where('yearId').equals(year.id).filter((s) => !s.deletedAt).toArray() : [];
+    const byId = new Map(subjects.map((s) => [s.id, s.name]));
+    const next = (await db.assessments.filter((a) => !a.deletedAt && !!a.date && a.date >= today && a.score === null && byId.has(a.subjectId)).toArray()).sort((a, b) => a.date!.localeCompare(b.date!))[0];
+    return { year, count: subjects.length, next: next ? { name: `${next.name} · ${byId.get(next.subjectId)}`, date: next.date! } : null };
+  }, [today]);
+  if (!d) return null;
+  const paste = (
+    <Act soft={d.count > 0} icon={<ClipboardPaste className="h-5 w-5" aria-hidden />} onClick={() => setOpen(true)}>
+      {t('now.academy.paste')}
+    </Act>
+  );
+  return (
+    <>
+      <NowCard id="academy" title={d.next ? d.next.name : t(d.count ? 'now.academy.free' : 'now.academy.empty')} sub={d.next ? formatDateKey(d.next.date, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' }) : t(d.count ? 'now.academy.freeSub' : 'now.academy.emptySub')}>
+        {d.count > 0 && (
+          <Act icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => void start('study', 25)}>
+            {t('now.academy.study')}
+          </Act>
+        )}
+        {paste}
+      </NowCard>
+      {open && <ReportCardDialog yearId={d.year?.id ?? null} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function LanguagesNow() {
+  const { t } = useSettings();
+  const navigate = useNavigate();
+  const saved = useSaved();
+  const [pick, setPick] = useState<string | null>(null);
+  const today = todayKey();
+  const d = useLiveQuery(async () => {
+    const db = getDb();
+    const langs = (await db.languages.filter((l) => !l.deletedAt && !l.native).toArray()).sort((a, b) => a.order - b.order);
+    const vocab = await db.vocab.filter((v) => !v.deletedAt).toArray();
+    return langs.map((l) => ({ l, due: vocab.filter((v) => v.languageId === l.id && (v.srs.due === null || v.srs.due <= today)).length }));
+  }, [today]);
+  if (!d) return null;
+  if (!d.length)
+    return (
+      <NowCard id="languages" title={t('now.languages.empty')}>
+        {LANGUAGE_PRESETS.filter((p) => !p.native).map((p) => (
+          <Act key={p.code} soft={p.code !== 'de' && p.code !== 'zh'} onClick={() => void createLanguage(p).then(() => playSfx('added'))}>
+            {p.name}
+          </Act>
+        ))}
+      </NowCard>
+    );
+  const top = [...d].sort((a, b) => b.due - a.due)[0]!;
+  const cur = d.find((x) => x.l.id === pick) ?? top;
+  return (
+    <NowCard id="languages" title={top.due ? t('now.languages.due', { count: top.due, lang: top.l.name }) : t('now.languages.clear')} sub={t('now.languages.sub')}>
+      {top.due > 0 && (
+        <Act icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => navigate(`/languages/${top.l.id}?tab=reviews`)}>
+          {t('now.languages.review')}
+        </Act>
+      )}
+      {d.length > 1 && (
+        <div role="radiogroup" aria-label={t('now.languages.which')} className="flex w-full flex-wrap gap-2">
+          {d.map(({ l }) => (
+            <button key={l.id} type="button" role="radio" aria-checked={cur.l.id === l.id} onClick={() => setPick(l.id)} className={cn('h-10 rounded-full px-4 text-sm font-semibold transition active:scale-95', cur.l.id === l.id ? 'bg-white text-[#2B2350]' : 'bg-black/25')}>
+              {l.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <QuickLine
+        label={t('now.languages.word', { lang: cur.l.name })}
+        placeholder={cur.l.profile === 'mandarin' ? '猫 = gato' : cur.l.profile === 'german' ? 'Hund = cachorro' : 'word = palavra'}
+        run={async (text) => {
+          const [term, ...rest] = text.split(/\s*[=:→]\s*|\s+-\s+/);
+          const translation = rest.join(' ').trim();
+          if (!term?.trim() || !translation) return false;
+          const v = await createVocab({ ...emptyVocabInput(cur.l.id, cur.l.profile), term: term.trim(), translation });
+          saved(term.trim(), () => softDeleteVocab(v.id));
+          return true;
+        }}
+      />
+    </NowCard>
+  );
+}
+
+function TasksNow() {
+  const { t } = useSettings();
+  const saved = useSaved();
+  const today = todayKey();
+  const d = useLiveQuery(async () => {
+    const cfg = await loadTasksConfig();
+    const open = (await getDb().tasks.filter((x) => !x.deletedAt && !!x.dueDate && x.dueDate <= today).toArray()).filter((x) => !isClosedKind(statusKind(cfg, x.statusId)));
+    return open.sort((a, b) => a.dueDate!.localeCompare(b.dueDate!) || (a.dueTime ?? '99').localeCompare(b.dueTime ?? '99'));
+  }, [today]);
+  if (!d) return null;
+  const next = d[0];
+  return (
+    <NowCard id="tasks" title={next ? next.title : t('now.tasks.clear')} sub={next ? t('now.tasks.count', { count: d.length }) : t('now.tasks.clearSub')}>
+      {next && (
+        <Act icon={<Check className="h-5 w-5" strokeWidth={3} aria-hidden />} onClick={() => void toggleDone(next.id).then(() => saved(next.title, () => (next.recurrence ? Promise.resolve() : toggleDone(next.id)), 'done'))}>
+          {t('now.finish')}
+        </Act>
+      )}
+      <QuickLine
+        label={t('now.tasks.add')}
+        placeholder={t('now.tasks.ph')}
+        run={async (text) => {
+          const q = parseQuick(text, today);
+          if (!q) return false;
+          const r = await createQuick({ ...q, kind: 'task' });
+          saved(q.title, r.undo);
+          return true;
+        }}
+      />
+    </NowCard>
+  );
+}
+
+function ProjectsNow() {
+  const { t } = useSettings();
+  const saved = useSaved();
+  const d = useLiveQuery(async () => (await getDb().projects.filter((p) => !p.deletedAt && !isClosedProject(p.status) && p.status !== 'paused').toArray()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), []);
+  if (!d) return null;
+  const p = d.find((x) => x.milestones.some((m) => !m.done)) ?? d[0];
+  const step = p?.milestones.find((m) => !m.done);
+  const setStep = async (id: string, stepId: string, done: boolean) => {
+    const cur = await getDb().projects.get(id);
+    if (cur) await updateProject(id, { ...projectInputOf(cur), milestones: cur.milestones.map((m) => (m.id === stepId ? { ...m, done, doneAt: done ? new Date().toISOString() : null } : m)) });
+  };
+  if (!p)
+    return (
+      <NowCard id="projects" title={t('now.projects.empty')} sub={t('now.projects.emptySub')}>
+        <QuickLine
+          label={t('now.projects.add')}
+          placeholder={t('now.projects.ph')}
+          run={async (text) => {
+            const n = await createProject(emptyProjectInput({ name: text, status: 'active' }));
+            saved(text, () => softDeleteProject(n.id));
+            return true;
+          }}
+        />
+      </NowCard>
+    );
+  return (
+    <NowCard id="projects" title={step ? step.title : t('now.projects.next', { name: p.name })} sub={step ? p.name : t('now.projects.nextSub')}>
+      {step && (
+        <Act icon={<Check className="h-5 w-5" strokeWidth={3} aria-hidden />} onClick={() => void setStep(p.id, step.id, true).then(() => saved(step.title, () => setStep(p.id, step.id, false), 'done'))}>
+          {t('now.finish')}
+        </Act>
+      )}
+      <QuickLine
+        label={t('now.projects.step', { name: p.name })}
+        placeholder={t('now.projects.stepPh')}
+        run={async (text) => {
+          const id = crypto.randomUUID();
+          await updateProject(p.id, { ...projectInputOf(p), milestones: [...p.milestones, { id, title: text, date: null, done: false, doneAt: null }] });
+          saved(text, async () => {
+            const cur = await getDb().projects.get(p.id);
+            if (cur) await updateProject(p.id, { ...projectInputOf(cur), milestones: cur.milestones.filter((m) => m.id !== id) });
+          });
+          return true;
+        }}
+      />
+    </NowCard>
+  );
+}
+
+function MusicNow() {
+  const { t } = useSettings();
+  const start = useStart();
+  const saved = useSaved();
+  const today = todayKey();
+  const d = useLiveQuery(async () => {
+    const db = getDb();
+    const inst = (await db.instruments.filter((i) => !i.deletedAt).toArray()).sort((a, b) => a.order - b.order)[0] ?? null;
+    const min = (await db.practiceSessions.filter((s) => !s.deletedAt && s.date > addDays(today, -7)).toArray()).reduce((n, s) => n + s.durationMin, 0);
+    return { inst, min };
+  }, [today]);
+  if (!d) return null;
+  const log = async (durationMin: number) => {
+    // Sem instrumento cadastrado: o primeiro registro já cria o violão.
+    const inst = d.inst ?? (await createInstrument({ ...GUITAR_PRESET, startedOn: null, notes: '' }));
+    const p = await savePractice(null, { ...emptyPracticeInput(inst.id, today), durationMin });
+    saved(`${inst.name}, ${durationMin} min`, () => softDeletePractice(p.id), 'done');
+  };
+  return (
+    <NowCard id="music" title={t('now.music.title')} sub={d.min ? t('now.music.week', { count: d.min }) : t('now.music.sub')}>
+      <Act icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => void start('music', 25)}>
+        {t('now.music.play')}
+      </Act>
+      <p className="w-full pt-1 text-sm font-semibold">{t('now.music.already')}</p>
+      {[15, 30, 60].map((m) => (
+        <Act key={m} soft onClick={() => void log(m)}>
+          {t('today.minutes', { count: m })}
+        </Act>
+      ))}
+    </NowCard>
+  );
+}
+
+const SPORT_COLORS = ['#30A46C', '#16B8A6', '#438BEA', '#F76B15', '#8E4EC6'];
+function SportsNow() {
+  const { t } = useSettings();
+  const saved = useSaved();
+  const today = todayKey();
+  const d = useLiveQuery(async () => {
+    const db = getDb();
+    const sports = (await db.sports.filter((s) => !s.deletedAt).toArray()).sort((a, b) => a.order - b.order);
+    const acts = await db.sportActivities.filter((a) => !a.deletedAt && a.type === 'training').toArray();
+    return { sports, acts };
+  }, []);
+  if (!d) return null;
+  const last = (id: string) => d.acts.filter((a) => a.sportId === id && a.durationMin).sort((a, b) => b.date.localeCompare(a.date))[0]?.durationMin ?? 60;
+  const log = async (sportId: string, name: string, durationMin: number) => {
+    const a = await saveActivity(null, { ...emptyActivityInput(sportId, 'training', today), durationMin }, today);
+    saved(`${name}, ${durationMin} min`, () => softDeleteActivity(a.id), 'done');
+  };
+  const week = d.acts.filter((a) => a.date > addDays(today, -7)).length;
+  return (
+    <NowCard id="sports" title={t('now.sports.title')} sub={week ? t('now.sports.week', { count: week }) : t('now.sports.sub')}>
+      {d.sports.slice(0, 4).map((s, i) => (
+        <Act key={s.id} soft={i > 0} icon={<Check className="h-5 w-5" strokeWidth={3} aria-hidden />} onClick={() => void log(s.id, s.name, last(s.id))}>
+          {`${s.name}, ${last(s.id)} min`}
+        </Act>
+      ))}
+      <QuickLine
+        label={t('now.sports.add')}
+        placeholder={t('now.sports.ph')}
+        run={async (text) => {
+          const q = parseQuick(text, today);
+          const name = q?.title.trim();
+          if (!q || !name) return false;
+          const s = d.sports.find((x) => x.name.toLowerCase() === name.toLowerCase()) ?? (await createSport({ name: name.slice(0, 80), kind: 'other', color: SPORT_COLORS[d.sports.length % SPORT_COLORS.length]!, notes: '' }));
+          await log(s.id, s.name, q.durationMin);
+          return true;
+        }}
+      />
+    </NowCard>
+  );
+}
+
+function FocusNow() {
+  const { t } = useSettings();
+  const focus = useFocus();
+  const start = useStart();
+  if (focus.timer) return null;
+  return (
+    <NowCard id="focus" title={t('now.focus.title')} sub={t('now.focus.sub')}>
+      {[15, 25, 50].map((m) => (
+        <Act key={m} soft={m !== 25} icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => void start('free', m)}>
+          {t('today.minutes', { count: m })}
+        </Act>
+      ))}
+    </NowCard>
+  );
+}
+
+function HabitsNow() {
+  const { t } = useSettings();
+  const saved = useSaved();
+  const today = todayKey();
+  return (
+    <NowCard id="habits" title={t('now.habits.title')} sub={t('now.habits.sub')}>
+      <QuickLine
+        label={t('now.habits.title')}
+        placeholder={t('now.habits.ph')}
+        run={async (text) => {
+          const name = text.charAt(0).toLocaleUpperCase() + text.slice(1);
+          const h = await createHabit(emptyHabitInput(today, { name: name.slice(0, 80) }));
+          saved(name, () => softDeleteHabit(h.id));
+          return true;
+        }}
+      />
+    </NowCard>
+  );
+}
+
+function GoalsNow() {
+  const { t } = useSettings();
+  const quick = useQuickAdd();
+  return (
+    <NowCard id="goals" title={t('now.goals.title')} sub={t('now.goals.sub')}>
+      <Act icon={<Plus className="h-5 w-5" aria-hidden />} onClick={() => quick.open('goal')}>
+        {t('now.goals.add')}
+      </Act>
+    </NowCard>
+  );
+}
+
+function FinanceNow() {
+  const { t, settings } = useSettings();
+  const saved = useSaved();
+  const locked = useFinanceLocked();
+  const today = todayKey();
+  if (locked !== false) return null;
+  return (
+    <NowCard id="finance" title={t('now.finance.title')} sub={t('now.finance.sub')}>
+      <QuickLine
+        label={t('now.finance.title')}
+        placeholder={t('now.finance.ph')}
+        run={async (text) => {
+          const m = parseMoney(text);
+          if (!m) return false;
+          const name = t(`now.finance.cats.${m.category}`);
+          const all = await getDb().budgetCategories.filter((c) => !c.deletedAt && c.kind === m.kind).toArray();
+          const cat = all.find((c) => c.name.trim().toLowerCase() === name.toLowerCase()) ?? (await saveBudgetCategory(null, name, m.kind, 0));
+          const e = await saveBudgetEntry(null, today, cat.id, m.amount, m.title, today);
+          const money = new Intl.NumberFormat(settings.locale, { style: 'currency', currency: 'BRL' }).format(m.amount);
+          saved(`${m.kind === 'income' ? '+' : '−'}${money} · ${m.title || name}`, () => softDeleteBudgetEntry(e.id), 'done');
+          return true;
+        }}
+      />
+    </NowCard>
+  );
+}
+
+function NotesNow() {
+  const { t } = useSettings();
+  const saved = useSaved();
+  const navigate = useNavigate();
+  return (
+    <NowCard id="notes" title={t('now.notes.title')} sub={t('now.notes.sub')}>
+      <QuickLine
+        label={t('now.notes.title')}
+        placeholder={t('now.notes.ph')}
+        run={async (text) => {
+          const n = await createNote(emptyNoteInput({ title: text.slice(0, 80), ...(text.length > 80 ? { blocks: [{ ...newBlock('paragraph'), text } as ReturnType<typeof newBlock>] } : {}) }));
+          saved(n.title, () => softDeleteNote(n.id));
+          return true;
+        }}
+      />
+      <Act soft onClick={() => void createNote(emptyNoteInput({ mode: 'blocks', blocks: [newBlock('drawing')] })).then((n) => navigate(`/notes/${n.id}`))}>
+        {t('now.notes.draw')}
+      </Act>
+    </NowCard>
+  );
+}
+
+function LibraryNow() {
+  const { t } = useSettings();
+  const saved = useSaved();
+  const today = todayKey();
+  const d = useLiveQuery(async () => {
+    const db = getDb();
+    const goal = (await db.goals.filter((g) => !g.deletedAt && isOpenGoal(g) && g.route?.kind === 'book').toArray()).find((g) => currentBook(routeOf(g)));
+    const item = (await db.libraryItems.filter((i) => !i.deletedAt && i.readStatus === 'reading').toArray()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+    return { goal, item };
+  }, []);
+  if (!d) return null;
+  const r = d.goal && routeOf(d.goal);
+  const book = r && currentBook(r);
+  return (
+    <NowCard id="library" title={book ? t('today.chapter', { book: book.title, n: book.read + 1 }) : d.item ? d.item.title : t('now.library.empty')} sub={book ? t('now.library.progress', { n: book.read, total: book.chapters }) : d.item ? t('now.library.reading') : t('now.library.emptySub')}>
+      {book && (
+        <Act
+          icon={<Check className="h-5 w-5" strokeWidth={3} aria-hidden />}
+          onClick={() => {
+            const title = t('today.chapter', { book: book.title, n: book.read + 1 });
+            void completeStop({ key: `goal:${d.goal!.id}`, source: 'goal', refId: d.goal!.id, title, from: '', icon: 'book', minutes: r.minutes, at: null, approx: false, done: false, short: false }, today).then((undo) => saved(title, undo, 'done'));
+          }}
+        >
+          {t('now.library.read')}
+        </Act>
+      )}
+      <QuickLine
+        label={t('now.library.add')}
+        placeholder={t('now.library.ph')}
+        run={async (text) => {
+          // Com o número de capítulos, vira objetivo e entra na rota; sem ele, fica só na estante.
+          const q = parseQuick(text, today);
+          if (q?.chapters) {
+            const c = await createQuick({ ...q, kind: 'goal', icon: 'book' });
+            saved(q.title, c.undo);
+            return true;
+          }
+          const i = await createItem({ kind: 'book', title: text, author: '', url: '', folder: '', category: '', tags: [], collectionIds: [], favorite: false, readStatus: 'reading', notes: '' });
+          saved(text, () => softDeleteItem(i.id));
+          return true;
+        }}
+      />
+    </NowCard>
+  );
+}
+
+function InsightsNow() {
+  const { t, settings } = useSettings();
+  const navigate = useNavigate();
+  const today = todayKey();
+  const from = startOfWeek(today, settings.weekStartsOn);
+  const d = useLiveQuery(async () => {
+    const db = getDb();
+    const [logs, focus, goals] = await Promise.all([db.routeLogs.where('date').between(from, today, true, true).filter((l) => l.kind === 'done' && !l.deletedAt).toArray(), db.focusSessions.where('date').between(from, today, true, true).filter((s) => !s.deletedAt).toArray(), db.goals.filter((g) => !g.deletedAt && isOpenGoal(g) && !g.route?.off).toArray()]);
+    const touched = new Set(logs.filter((l) => l.source === 'goal').map((l) => l.refId));
+    return { stops: logs.length, min: focus.reduce((n, s) => n + s.actualMin, 0), idle: goals.find((g) => !touched.has(g.id))?.name ?? null };
+  }, [from, today]);
+  if (!d) return null;
+  return (
+    <NowCard id="insights" title={d.stops ? t('now.insights.stops', { count: d.stops }) : t('now.insights.empty')} sub={[d.min ? t('now.insights.focus', { count: d.min }) : '', d.idle ? t('now.insights.idle', { name: d.idle }) : ''].filter(Boolean).join(' ') || undefined}>
+      <Act onClick={() => navigate('/')}>{t('now.insights.go')}</Act>
+    </NowCard>
+  );
+}

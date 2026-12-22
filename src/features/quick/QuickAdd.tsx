@@ -5,7 +5,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { GoalRuleError } from '@/data/goalsRepo';
 import { createNote, emptyNoteInput } from '@/data/notesRepo';
 import { createQuick } from '@/data/routeRepo';
-import { addDays, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
+import { addDays, capitalizeFirst, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { fromMinutes, toMinutes } from '@/domain/events';
 import { parseMany, type QuickItem, type QuickKind } from '@/domain/quickParse';
 import { useEventEditor } from '@/features/calendar/EventEditor';
@@ -23,6 +23,8 @@ import { useToast } from '@/ui/toast';
 interface QuickApi {
   /** Abre o "+". Com `goal`, o que for escrito sem data vira objetivo. */
   open: (mode?: 'goal') => void;
+  /** Abre o "+" já num dia: o que não disser a data vai para ele. */
+  openOn: (date: DateKey) => void;
 }
 const Ctx = createContext<QuickApi | null>(null);
 export function useQuickAdd(): QuickApi {
@@ -38,12 +40,14 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<'any' | 'goal' | null>(null);
   const [form, setForm] = useState<FormDialog | null>(null);
   const navigate = useNavigate();
-  const open = useCallback((m?: 'goal') => setMode(m ?? 'any'), []);
-  const api = useMemo(() => ({ open }), [open]);
+  const [day, setDay] = useState<DateKey | null>(null);
+  const open = useCallback((m?: 'goal') => (setDay(null), setMode(m ?? 'any')), []);
+  const openOn = useCallback((d: DateKey) => (setDay(d), setMode('any')), []);
+  const api = useMemo(() => ({ open, openOn }), [open, openOn]);
   return (
     <Ctx.Provider value={api}>
       {children}
-      {mode && <QuickSheet asGoal={mode === 'goal'} onClose={() => setMode(null)} onForm={setForm} />}
+      {mode && <QuickSheet asGoal={mode === 'goal'} day={day} onClose={() => setMode(null)} onForm={setForm} />}
       {form === 'goal' && <GoalDialog onClose={() => setForm(null)} onSaved={(g) => navigate(`/goals/${g.id}`)} />}
       {form === 'habit' && <HabitDialog categories={[]} onClose={() => setForm(null)} onSaved={(h) => navigate(`/habits/${h.id}`)} />}
       {form === 'material' && <ImportDialog collections={[]} folders={[]} onClose={() => setForm(null)} />}
@@ -58,7 +62,7 @@ function withKind(i: QuickItem, kind: QuickKind): QuickItem {
   return { ...i, kind, time: kind === 'event' ? (i.time ?? '15:00') : kind === 'goal' ? null : i.time, durationMin: kind === 'goal' ? Math.min(i.durationMin, 60) : i.durationMin };
 }
 
-function QuickSheet({ asGoal, onClose, onForm }: { asGoal: boolean; onClose: () => void; onForm: (f: FormDialog) => void }) {
+function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: DateKey | null; onClose: () => void; onForm: (f: FormDialog) => void }) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const navigate = useNavigate();
@@ -76,7 +80,7 @@ function QuickSheet({ asGoal, onClose, onForm }: { asGoal: boolean; onClose: () 
   }, [saved]);
 
   const keyOf = (i: QuickItem) => `${i.kind}:${i.title}`;
-  const parsed = useMemo(() => parseMany(text, today).map((i) => (asGoal && i.kind === 'task' && !i.hasDate ? withKind(i, 'goal') : i)), [text, today, asGoal]);
+  const parsed = useMemo(() => parseMany(text, today).map((i) => (asGoal && i.kind === 'task' && !i.hasDate ? withKind(i, 'goal') : day && !i.hasDate && i.kind !== 'goal' ? { ...i, date: day, endDate: day, hasDate: true } : i)), [text, today, asGoal, day]);
   const items = parsed.map((i) => withKind(i, kinds[keyOf(i)] ?? i.kind));
 
   const dayName = (d: DateKey) => (d === today ? t('quickAdd.today') : d === addDays(today, 1) ? t('quickAdd.tomorrow') : formatDateKey(d, settings.locale, { weekday: 'long', day: 'numeric', month: 'short' }));
@@ -122,7 +126,7 @@ function QuickSheet({ asGoal, onClose, onForm }: { asGoal: boolean; onClose: () 
     run();
   };
   const more = [
-    { label: t('quick.event'), icon: CalendarPlus, run: () => events.newEvent() },
+    { label: t('quick.event'), icon: CalendarPlus, run: () => events.newEvent(day ? { start: day, endDate: day } : undefined) },
     { label: t('quick.task'), icon: ListTodo, run: () => tasks.newTask() },
     { label: t('quick.goal'), icon: Target, run: () => onForm('goal') },
     { label: t('quick.habit'), icon: Repeat, run: () => onForm('habit') },
@@ -163,7 +167,7 @@ function QuickSheet({ asGoal, onClose, onForm }: { asGoal: boolean; onClose: () 
     );
 
   return (
-    <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('quickAdd.title')} description={t('quickAdd.hint')}>
+    <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('quickAdd.title')} description={day ? capitalizeFirst(formatDateKey(day, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' })) : t('quickAdd.hint')}>
       <div className="flex flex-col gap-4 pb-4">
         <textarea
           ref={area}

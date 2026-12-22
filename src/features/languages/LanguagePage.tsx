@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, PenLine, Plus, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -66,7 +66,8 @@ function LanguageDetail({ lang, data }: { lang: Language; data: LanguagesData })
   const { t } = useSettings();
   const toast = useToast();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<Tab>('overview');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => (params.get('tab') === 'reviews' ? 'reviews' : 'overview'));
   const [editing, setEditing] = useState(false);
   const save = useSaveLanguage(lang);
 

@@ -4,7 +4,7 @@
 
 | Arquivo (`src/assets/sounds`) | Quando toca | Do que é feito |
 |---|---|---|
-| `toque` | Botões e links do app | Xilofone, uma nota curta |
+| `toque` | Botões (abas e menu ficam em silêncio) | Xilofone, uma nota curta |
 | `novo` | Algo entra na rota pelo + | Digital |
 | `comecar` | Começar ou continuar uma parada | Harpa subindo, piano no grave |
 | `pausar` | Pausar | Digital descendo |
@@ -12,6 +12,7 @@
 | `fim` | O tempo do foco acabou | Harpa e piano |
 | `chama` | Primeira coisa feita no dia | Os três juntos |
 
+- **Três versões de cada som** (`toque-1`, `toque-2`, `toque-3`…), pedido de 22/12: a mesma nunca toca duas vezes seguidas.
 - Todos em ré maior: tocados em sequência, soam como a mesma música.
 - Tocador: `src/services/sfx.ts`. Preferência por aparelho (`routig.sfx`): ligar, toque dos botões e volume.
 - **Digital:** criado do zero (duas vozes somadas, graves por baixo e filtro), com a mesma sala dos outros.

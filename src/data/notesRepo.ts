@@ -3,7 +3,7 @@ import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry, EntityRef } from '@/domain/entity';
 import { MAX_FILE_BYTES, sha256Hex, type StoredFile } from '@/domain/inbox';
 import { normalizeTags } from '@/domain/tasks';
-import { blockFileIds, cloneBlocks, versionsToPrune, type Block, type Note, type NoteCollection, type Notebook, type NoteTemplate, type NoteVersion } from '@/domain/notes';
+import { blockFileIds, cloneBlocks, versionsToPrune, type Block, type Note, type NoteCollection, type Notebook, type NoteTemplate, type NoteVersion, type Stroke } from '@/domain/notes';
 
 const ENTITY = 'note';
 /** Intervalo mínimo entre versões automáticas do histórico. */
@@ -245,4 +245,37 @@ export async function linkNote(id: string, ref: EntityRef): Promise<void> {
   const n = await db.notes.get(id);
   if (!n || n.links.some((l) => l.type === ref.type && l.id === ref.id)) return;
   await saveNote(id, { ...n, links: [...n.links, ref] });
+}
+
+/* ---------- Folha do dia (iPad) ---------- */
+
+/** Uma folha por dia: é uma nota comum, então aparece no Notes e sincroniza como as outras. */
+const daySheetId = (date: string) => `note-day-${date}`;
+
+export async function loadDaySheet(date: string): Promise<Stroke[]> {
+  const n = await getDb().notes.get(daySheetId(date));
+  const b = n && !n.deletedAt ? n.blocks.find((x) => x.type === 'drawing') : undefined;
+  return b?.type === 'drawing' ? b.strokes : [];
+}
+
+/** Guarda os traços. A nota só nasce com o primeiro traço; o que a pessoa escreveu nela pelo Notes continua. */
+export async function saveDaySheet(date: string, title: string, strokes: Stroke[]): Promise<void> {
+  const db = getDb();
+  const id = daySheetId(date);
+  const cur = await db.notes.get(id);
+  if (cur && !cur.deletedAt) {
+    const has = cur.blocks.some((b) => b.type === 'drawing');
+    const blocks: Block[] = has ? cur.blocks.map((b, i) => (b.type === 'drawing' && i === cur.blocks.findIndex((x) => x.type === 'drawing') ? { ...b, strokes } : b)) : [...cur.blocks, { id: newId('blk'), type: 'drawing', strokes, height: 1300 }];
+    const { title: name, mode, notebookId, collectionIds, category, tags, favorite, links } = cur;
+    await saveNote(id, { title: name, mode, blocks, notebookId, collectionIds, category, tags, favorite, links });
+    return;
+  }
+  if (!strokes.length) return;
+  const at = nowIso();
+  const blocks: Block[] = [{ id: newId('blk'), type: 'drawing', strokes, height: 1300, background: 'dots' }];
+  const note: Note = { ...emptyNoteInput({ title, mode: 'blocks', blocks }), id, createdAt: at, updatedAt: at, deletedAt: null, rev: (cur?.rev ?? 0) + 1 };
+  await db.transaction('rw', db.notes, db.changelog, async () => {
+    await db.notes.put(note);
+    await log({ entityType: ENTITY, entityId: id, action: 'create' });
+  });
 }

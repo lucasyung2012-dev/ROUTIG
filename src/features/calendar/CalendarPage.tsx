@@ -1,19 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Columns3, Grid3x3, List, Plus, Rows3, Tags, Trash2 } from 'lucide-react';
+import { CalendarRange, ChevronLeft, ChevronRight, Columns3, Grid3x3, List, Plus, Rows3, SlidersHorizontal, Tags, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { addDays, addMonths, addYears, capitalizeFirst, formatDateKey, monthGrid, startOfMonth, startOfWeek, todayKey, type DateKey } from '@/domain/dates';
 import { fromMinutes } from '@/domain/events';
 import { useTaskEditor } from '@/features/tasks/TaskEditor';
 import { Button } from '@/ui/Button';
-import { Select } from '@/ui/Field';
+import { Dialog } from '@/ui/Dialog';
 import { IconButton } from '@/ui/IconButton';
-import { PageHeader } from '@/ui/PageHeader';
+import { Segmented } from '@/ui/Segmented';
 import { LoadingState } from '@/ui/States';
 import { Switch } from '@/ui/Switch';
 import { cn } from '@/ui/cn';
+import { usePhone } from '@/ui/useMedia';
+import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { CalendarConfigDialog, CalendarTrashDialog } from './CalendarDialogs';
 import { AgendaView, MonthView, TimeGridView, YearView, type ViewHandlers } from './CalendarViews';
+import { MonthPlan } from './MonthPlan';
+import { Seasons } from './Seasons';
 import { useEventEditor } from './EventEditor';
 import { toneLook, useCalendarData, useCategoryName, type CalendarItem } from './useCalendarData';
 
@@ -84,6 +88,20 @@ export function CalendarPage({ initialView }: { initialView?: CalendarView } = {
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [trashOpen, setTrashOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
+  const phone = usePhone();
+  const quick = useQuickAdd();
+  const [options, setOptions] = useState(false);
+  /** Dia aberto embaixo do mês, no celular. */
+  const [selected, setSelected] = useState<DateKey>(todayKey());
+  const select = (d: DateKey) => {
+    setSelected(d);
+    if (d.slice(0, 7) !== anchor.slice(0, 7)) setAnchor(d);
+  };
+  const move = (dir: 1 | -1) => {
+    const next = step(view, anchor, dir);
+    setAnchor(next);
+    if (view === 'month') setSelected(next.slice(0, 7) === todayKey().slice(0, 7) ? todayKey() : startOfMonth(next));
+  };
   const range = rangeFor(view, anchor, settings.weekStartsOn);
   const cal = useCalendarData(range);
 
@@ -133,99 +151,56 @@ export function CalendarPage({ initialView }: { initialView?: CalendarView } = {
     }
   })();
 
-  const nothingAtAll = !cal.loading && cal.events.length === 0 && !cal.tasks.active.some((x) => x.dueDate);
-  const dayItems = view === 'day' ? items : [];
+  const filtered = !!categoryId || !showTasks;
+  const pickView = (id: ViewId) => {
+    setView(id);
+    setOptions(false);
+  };
+  const addOn = (d: DateKey) => quick.openOn(d);
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        icon={
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-blue/10 text-blue">
-            <CalendarDays className="h-7 w-7" aria-hidden />
-          </div>
-        }
-        title={t('modules.calendar')}
-        description={t('moduleSummary.calendar')}
-        actions={
-          <>
-            <Button variant="ghost" size="sm" icon={<Trash2 className="h-4 w-4" aria-hidden />} onClick={() => setTrashOpen(true)}>
-              {t('calendar.trashButton')}
-              {cal.trash.length > 0 && <span className="rounded-full bg-surface-3 px-1.5 text-xs tabular">{cal.trash.length}</span>}
+    <div className="flex flex-col gap-5">
+      <header className="flex items-center gap-2 max-sm:-mt-2">
+        <h1 className="mr-auto min-w-0 text-2xl font-bold tracking-tight text-fg sm:text-3xl" aria-live="polite">
+          <span className="sr-only">{t('modules.calendar')}: </span>
+          {capitalizeFirst(phone && view === 'month' ? formatDateKey(anchor, settings.locale, anchor.slice(0, 4) === todayKey().slice(0, 4) ? { month: 'long' } : { month: 'short', year: 'numeric' }) : title)}
+        </h1>
+        <div className="flex shrink-0 items-center">
+          {!(todayKey() >= range.from && todayKey() <= range.to && (view !== 'month' || todayKey().slice(0, 7) === anchor.slice(0, 7))) && (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="mr-1 animate-pop"
+              onClick={() => {
+                setAnchor(todayKey());
+                setSelected(todayKey());
+              }}
+            >
+              {t('calendar.today')}
             </Button>
-            <Button variant="ghost" size="sm" icon={<Tags className="h-4 w-4" aria-hidden />} onClick={() => setConfigOpen(true)}>
-              {t('calendar.configButton')}
-            </Button>
-            <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => handlers.onNew(view === 'day' || view === 'agenda' ? anchor : todayKey())}>
-              {t('calendar.newEvent')}
-            </Button>
-          </>
-        }
-      />
-
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="secondary" onClick={() => setAnchor(todayKey())}>
-            {t('calendar.today')}
-          </Button>
-          <IconButton size="sm" label={t('calendar.prev')} icon={<ChevronLeft className="h-4 w-4" />} onClick={() => setAnchor(step(view, anchor, -1))} />
-          <IconButton size="sm" label={t('calendar.next')} icon={<ChevronRight className="h-4 w-4" />} onClick={() => setAnchor(step(view, anchor, 1))} />
-          <h2 className="ml-1 text-lg font-semibold tracking-tight text-fg sm:text-xl" aria-live="polite">
-            {capitalizeFirst(title)}
-          </h2>
-        </div>
-        <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-          <div role="tablist" aria-label={t('calendar.viewLabel')} className="inline-flex gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line">
-            {VIEWS.map(({ id, icon: Icon }) => (
-              <button
-                key={id}
-                role="tab"
-                type="button"
-                aria-selected={view === id}
-                onClick={() => setView(id)}
-                className={cn('inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition', view === id ? 'bg-surface text-fg shadow-soft ring-1 ring-line' : 'text-muted hover:text-fg')}
-              >
-                <Icon className="h-4 w-4" aria-hidden />
-                {t(`calendar.views.${id}`)}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <Select aria-label={t('calendar.filterCategory')} value={categoryId ?? ''} onChange={(e) => setCategoryId(e.target.value || null)} className="w-56">
-          <option value="">{t('calendar.allCategories')}</option>
-          {cal.config.categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {categoryName(c)}
-            </option>
-          ))}
-        </Select>
-        <Switch label={t('calendar.showTasks')} checked={showTasks} onChange={setShowTasks} />
-        <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted" aria-label={t('calendar.filterCategory')}>
-          {cal.config.categories.map((c) => (
-            <li key={c.id} className="inline-flex items-center gap-1.5">
-              <span className={cn('h-2 w-2 rounded-full', toneLook(c.tone, c.color).dot.className)} style={toneLook(c.tone, c.color).dot.style} aria-hidden />
-              {categoryName(c)}
-            </li>
-          ))}
-          {showTasks && (
-            <li className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full ring-1 ring-violet" aria-hidden />
-              {t('calendar.taskLegend')}
-            </li>
           )}
-        </ul>
-      </div>
-
-      {nothingAtAll && (
-        <div className="rounded-2xl bg-surface-2/60 px-4 py-3 text-sm ring-1 ring-line/60">
-          <span className="font-medium text-fg">{t('calendar.emptyTitle')}.</span> <span className="text-muted">{t('calendar.emptyBody')}</span>
+          <IconButton label={t('calendar.prev')} icon={<ChevronLeft className="h-5 w-5" />} onClick={() => move(-1)} />
+          <IconButton label={t('calendar.next')} icon={<ChevronRight className="h-5 w-5" />} onClick={() => move(1)} />
+          <span className="relative">
+            <IconButton label={t('calendar.options')} icon={<SlidersHorizontal className="h-5 w-5" />} onClick={() => setOptions(true)} />
+            {filtered && <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-rose" aria-hidden />}
+          </span>
+          <Button variant="primary" className="ml-2 hidden sm:inline-flex" icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => handlers.onNew(view === 'day' || view === 'agenda' ? anchor : todayKey())}>
+            {t('calendar.newEvent')}
+          </Button>
         </div>
+      </header>
+
+      <Seasons events={cal.events} />
+
+      {!phone && (
+        <Segmented label={t('calendar.viewLabel')} value={view} onChange={setView} className="self-start" options={VIEWS.map(({ id, icon: Icon }) => ({ value: id, label: t(`calendar.views.${id}`), icon: <Icon className="h-4 w-4" aria-hidden /> }))} />
       )}
 
       {cal.loading ? (
         <LoadingState label={t('common.loading')} lines={5} />
+      ) : view === 'month' && phone ? (
+        <MonthPlan anchor={anchor} selected={selected} items={items} events={cal.events} onSelect={select} onMonth={move} onOpen={handlers.onOpen} onAdd={addOn} />
       ) : view === 'month' ? (
         <MonthView anchor={anchor} items={items} handlers={handlers} />
       ) : view === 'week' ? (
@@ -233,7 +208,7 @@ export function CalendarPage({ initialView }: { initialView?: CalendarView } = {
       ) : view === 'day' ? (
         <>
           <TimeGridView days={[anchor]} items={items} handlers={handlers} />
-          {dayItems.length === 0 && <p className="text-center text-sm text-muted">{t('calendar.noEvents')}</p>}
+          {items.length === 0 && <p className="text-center text-sm text-muted">{t('calendar.noEvents')}</p>}
         </>
       ) : view === 'year' ? (
         <YearView year={Number(anchor.slice(0, 4))} items={items} handlers={handlers} />
@@ -241,6 +216,37 @@ export function CalendarPage({ initialView }: { initialView?: CalendarView } = {
         <AgendaView from={range.from} items={items} handlers={handlers} />
       )}
 
+      <Dialog open={options} onClose={() => setOptions(false)} closeLabel={t('common.close')} title={t('calendar.options')} size="sm">
+        <div className="flex flex-col gap-6 pb-4">
+          {phone && (
+            <div className="grid grid-cols-5 gap-2" role="radiogroup" aria-label={t('calendar.viewLabel')}>
+              {VIEWS.map(({ id, icon: Icon }) => (
+                <button key={id} type="button" role="radio" aria-checked={view === id} onClick={() => pickView(id)} className={cn('flex h-16 flex-col items-center justify-center gap-1 rounded-2xl text-xs font-semibold transition active:scale-95', view === id ? 'bg-brand text-white' : 'bg-surface-2 text-fg')}>
+                  <Icon className="h-5 w-5" aria-hidden />
+                  {t(`calendar.views.${id}`)}
+                </button>
+              ))}
+            </div>
+          )}
+          <Switch label={t('calendar.showTasks')} checked={showTasks} onChange={setShowTasks} />
+          <div role="radiogroup" aria-label={t('calendar.filterCategory')} className="flex flex-wrap gap-2">
+            {[null, ...cal.config.categories].map((c) => (
+              <button key={c?.id ?? 'all'} type="button" role="radio" aria-checked={categoryId === (c?.id ?? null)} onClick={() => setCategoryId(c?.id ?? null)} className={cn('inline-flex min-h-10 items-center gap-2 rounded-full px-4 text-sm font-medium transition active:scale-95', categoryId === (c?.id ?? null) ? 'bg-accent/15 text-fg ring-2 ring-inset ring-accent' : 'bg-surface-2 text-fg')}>
+                {c && <span className={cn('h-2.5 w-2.5 rounded-full', toneLook(c.tone, c.color).dot.className)} style={toneLook(c.tone, c.color).dot.style} aria-hidden />}
+                {c ? categoryName(c) : t('calendar.allCategories')}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Button icon={<Tags className="h-4 w-4" aria-hidden />} onClick={() => (setOptions(false), setConfigOpen(true))}>
+              {t('calendar.configButton')}
+            </Button>
+            <Button icon={<Trash2 className="h-4 w-4" aria-hidden />} onClick={() => (setOptions(false), setTrashOpen(true))}>
+              {t('calendar.trashButton')}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
       <CalendarTrashDialog open={trashOpen} onClose={() => setTrashOpen(false)} cal={cal} />
       <CalendarConfigDialog open={configOpen} onClose={() => setConfigOpen(false)} cal={cal} />
     </div>

@@ -236,5 +236,6 @@ describe('ROUTIG Campus (o parque 3D)', () => {
     const nav = screen.getByRole('navigation', { name: 'Menu' });
     expect(within(nav).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '#/dashboard');
     expect(within(nav).getAllByRole('link').length).toBe(18);
-  });
+    // A própria espera acima vai até 8 s: o limite do teste precisa caber nela.
+  }, 12_000);
 });

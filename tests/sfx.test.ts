@@ -48,6 +48,21 @@ describe('efeitos sonoros', () => {
     expect(log.map((l) => l.stopped)).toEqual([true, false]);
   });
 
+  it('três versões de cada som, sem repetir a última', async () => {
+    const played: unknown[] = [];
+    const Ctx = AudioContext as unknown as { prototype: { createBufferSource: () => object } };
+    const make = Ctx.prototype.createBufferSource;
+    Ctx.prototype.createBufferSource = function () {
+      const src = make.call(this) as { buffer: unknown; start: (a: number, b: number) => void };
+      const start = src.start;
+      src.start = (a, b) => (played.push(src.buffer), start(a, b));
+      return src;
+    };
+    for (let i = 0; i < 30; i++) sfx.playSfx('done');
+    expect(new Set(played).size).toBe(3);
+    expect(played.some((b, i) => i > 0 && b === played[i - 1])).toBe(false);
+  });
+
   it('o toque do botão não soa por cima do som da própria ação', async () => {
     sfx.playTap();
     sfx.playSfx('pause');

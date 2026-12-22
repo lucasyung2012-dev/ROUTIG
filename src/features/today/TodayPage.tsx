@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { BellRing, Check, ChevronDown, Flag, Flame, Play, Sparkles } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -19,6 +20,7 @@ import { Dialog } from '@/ui/Dialog';
 import { LoadingState } from '@/ui/States';
 import { useToast } from '@/ui/toast';
 import { Confetti, StreakCelebration, WeekDots } from './Celebrate';
+import { DayPaper, isTablet } from './DayPaper';
 import { FocusJourney } from './FocusJourney';
 import { ROUTE_LOOK, lookStyle } from './routeLook';
 import { Scenery } from './Scenery';
@@ -122,8 +124,11 @@ export function TodayPage() {
   const feast = feastOf(today);
   const tomorrow = next?.stops[0];
 
+  // iPad: a folha para a caneta. No celular ela não aparece.
+  const tablet = isTablet();
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className={tablet ? 'min-[1080px]:grid min-[1080px]:grid-cols-2 min-[1080px]:items-start min-[1080px]:gap-6' : undefined}>
+    <div className="mx-auto w-full max-w-2xl">
       <section className="relative -mx-4 -mt-6 overflow-hidden rounded-b-[2rem] text-white sm:mx-0 sm:mt-0 sm:rounded-[2rem]">
         <Scenery period={period} className="absolute inset-0 h-full w-full" />
         <div className="relative flex min-h-[17rem] flex-col p-5">
@@ -149,9 +154,9 @@ export function TodayPage() {
               <ChevronDown className="h-4 w-4" aria-hidden />
             </button>
             {day.tags.map((g) => (
-              <span key={g.id} className="flex h-10 items-center rounded-full bg-white px-4 text-sm font-semibold text-[#4A22C4]">
+              <Link key={g.id} to="/calendar" className="flex h-10 items-center rounded-full bg-white px-4 text-sm font-semibold text-[#4A22C4] transition active:scale-95">
                 {g.end > g.start ? t('today.season', { name: g.title, n: diffDays(today, g.start) + 1, total: diffDays(g.end, g.start) + 1 }) : g.title}
-              </span>
+              </Link>
             ))}
             {feast && !day.tags.some((g) => g.categoryId === 'holiday') && <span className="flex h-10 items-center rounded-full bg-white px-4 text-sm font-semibold text-[#4A22C4]">{t(`today.feasts.${feast}`)}</span>}
           </div>
@@ -244,6 +249,8 @@ export function TodayPage() {
         />
       )}
       {party && <StreakCelebration streak={party} onClose={() => setParty(null)} />}
+    </div>
+    {tablet && <DayPaper date={today} />}
     </div>
   );
 }

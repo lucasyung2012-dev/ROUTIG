@@ -22,7 +22,10 @@ import { runAutoBackupIfDue } from '@/data/backupRepo';
 import { FocusProvider, useFocus } from '@/features/focus/FocusProvider';
 import { NotificationsProvider } from '@/features/notifications/NotificationsProvider';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
-import { ModuleTip } from '@/features/help/ModuleTip';
+import { usePhone } from '@/ui/useMedia';
+import { ModuleTip, tipModuleFor } from '@/features/help/ModuleTip';
+import { ModuleNow } from '@/features/now/ModuleNow';
+import { HeaderCompact } from '@/ui/PageHeader';
 import { QuickPrivacyButton, QuickPrivacyProvider } from '@/features/security/QuickPrivacy';
 import { formatClock, phaseElapsed, phaseRemaining } from '@/domain/focus';
 
@@ -69,6 +72,7 @@ function Shell() {
   // Lido depois da montagem: o parque grava o lugar ao desmontar, e isso acontece depois deste render.
   const [fromPark, setFromPark] = useState(() => !!readParkContext());
   useEffect(() => setFromPark(!!readParkContext()), []);
+  const phone = usePhone();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
   const location = useLocation();
@@ -156,8 +160,17 @@ function Shell() {
 
         <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto focus:outline-none">
           <div key={location.pathname} className="mx-auto w-full max-w-6xl animate-fade-up px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
-            <ModuleTip pathname={location.pathname} />
-            <Outlet />
+            {!phone && <ModuleTip pathname={location.pathname} />}
+            <ModuleNow pathname={location.pathname} />
+            <HeaderCompact.Provider value={phone && tipModuleFor(location.pathname) !== null}>
+              <Outlet />
+            </HeaderCompact.Provider>
+            {/* No celular a explicação fica no fim: a tela abre no que dá para fazer. */}
+            {phone && (
+              <div className="mt-8">
+                <ModuleTip pathname={location.pathname} />
+              </div>
+            )}
           </div>
         </main>
         <BottomNav />

@@ -55,6 +55,10 @@ export interface CalendarEvent extends BaseEntity {
   moduleRef: ModuleRef | null;
   /** Horário aproximado: aparece com "≈" (opcional; eventos antigos não têm). */
   approx?: boolean;
+  /** Temporada: o ritmo dos dias (V3). */
+  load?: 'free' | 'busy' | 'away';
+  /** Temporada que volta todo ano: o app sugere as datas e a pessoa confirma. */
+  yearly?: boolean;
   /** Série de origem, quando o evento nasceu de "esta e as próximas". */
   seriesOf: string | null;
 }
@@ -108,6 +112,8 @@ export const eventInputSchema = z
     moduleRef: z.object({ module: z.string(), id: z.string() }).nullable(),
     seriesOf: z.string().nullable(),
     approx: z.boolean().optional(),
+    load: z.enum(['free', 'busy', 'away']).optional(),
+    yearly: z.boolean().optional(),
   })
   .refine((e) => e.endDate >= e.start, { message: 'end_before_start', path: ['endDate'] })
   .refine((e) => e.allDay || e.startTime !== null, { message: 'time_required', path: ['startTime'] });

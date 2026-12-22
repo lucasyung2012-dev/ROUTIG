@@ -1,31 +1,12 @@
 import { Link } from 'react-router-dom';
 import { ChevronRight, CircleHelp, Settings, UserRound } from 'lucide-react';
 import { WORLD_PATH } from '@/app/experience';
-import { MODULES, type NavModuleId } from '@/app/modules';
+import { MODULE_COLORS } from '@/app/moduleColors';
+import { MODULES } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { visibleModules } from '@/domain/settings';
 import { Scenery } from '@/features/today/Scenery';
 import { usePeriod } from '@/features/home/period';
-
-/** Cor própria de cada módulo (a mesma em qualquer tema; texto branco por cima). */
-const COLORS: Record<NavModuleId, [string, string]> = {
-  dashboard: ['#7D6BFA', '#5B34C9'],
-  calendar: ['#4B93F0', '#2A5FC0'],
-  academy: ['#9A62F7', '#6A35D4'],
-  languages: ['#12A594', '#0B7168'],
-  tasks: ['#7A5CF5', '#4F33C4'],
-  projects: ['#D9760C', '#A44E07'],
-  music: ['#DB4A86', '#A32A60'],
-  sports: ['#1C9A6C', '#0D6B4B'],
-  focus: ['#6A4BE8', '#33208F'],
-  habits: ['#0E9AA7', '#0A6672'],
-  goals: ['#C9701A', '#943F0C'],
-  finance: ['#3D7BDB', '#234E9E'],
-  notes: ['#B77A0A', '#85540A'],
-  library: ['#4A6FE0', '#2C439F'],
-  insights: ['#CC4470', '#8F2450'],
-  inbox: ['#6B6F92', '#454868'],
-};
 
 /** Todos os módulos numa tela só, com a conta logo abaixo e o mundo 3D por último. */
 export function ModulesPage() {
@@ -45,7 +26,7 @@ export function ModulesPage() {
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {visibleModules(settings).map((id, i) => {
           const Icon = MODULES[id].icon;
-          const [a, b] = COLORS[id];
+          const [a, b] = MODULE_COLORS[id];
           return (
             <li key={id} className="animate-pop" style={{ animationDelay: `${i * 32}ms` }}>
               <Link to={MODULES[id].path} className="group relative flex h-32 flex-col justify-end overflow-hidden rounded-3xl p-4 text-white transition duration-200 hover:-translate-y-0.5 active:scale-95" style={{ backgroundImage: `linear-gradient(150deg, ${a}, ${b})` }}>

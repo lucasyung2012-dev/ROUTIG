@@ -2,7 +2,7 @@
 
 Leia este arquivo no começo de toda conversa nova sobre o ROUTIG. A especificação completa é o "ROUTIG — Prompt Master" (35 partes), fornecido pelo dono do produto. Decisões em [DECISOES.md](DECISOES.md), arquitetura em [ARQUITETURA.md](ARQUITETURA.md).
 
-**Atualizado:** 2026-12-22 (V3: Hoje, + inteligente, Módulos, Google Drive em teste)
+**Atualizado:** 2026-12-22 (V3: Calendar, temporadas, caneta no iPad e cartões de ação nos módulos)
 
 ## Estado da conversa (2026-12-22: V3, etapa 1)
 
@@ -10,7 +10,13 @@ Leia este arquivo no começo de toda conversa nova sobre o ROUTIG. A especifica�
 - **Google Drive:** mesmas funções do Dropbox (`services/google.ts`). Falta criar o ID do cliente ([GOOGLE-CLOUD.md](GOOGLE-CLOUD.md)) e testar com conta e aparelhos reais.
 - **Robô na Cloudflare:** pronto e testado com simulação (`worker/robo.js`, `services/robot.ts`, `data/pushRepo.ts`, `public/push-sw.js`). Falta colocar no ar ([worker/LEIA-ME.md](../worker/LEIA-ME.md)) e preencher `src/config.ts`. Vazio, o app funciona como antes.
 - **Não verificado:** iPhone e iPad reais; avisos do sistema num aparelho real.
-- **Próximo:** Calendar e temporadas, caneta no iPad, depois cada módulo (Academy primeiro). Ordem em [V3-PLANO.md](V3-PLANO.md).
+- **Etapas 2, 4, 5 e 6 (mesmo dia):**
+  - Calendar no celular (`features/calendar/MonthPlan.tsx`) e temporadas (`domain/seasons.ts`, `Seasons.tsx`), que mudam a carga dos dias.
+  - Folha do dia no iPad (`features/today/DayPaper.tsx`): uma nota comum por dia, com id `note-day-AAAA-MM-DD`.
+  - Colar boletim (`domain/reportCard.ts`, `data/reportCardRepo.ts`).
+  - Cartão de ação no topo de 13 módulos (`features/now/ModuleNow.tsx`). No celular, os botões do cabeçalho ficam atrás de "Mais opções" (`HeaderCompact`).
+  - Três versões de cada som; abas em silêncio.
+- **Próximo:** ligar Google e Cloudflare, uso real no iPhone e no iPad, e limpar o miolo de cada módulo (Finanças e Focus são os mais carregados).
 
 ## Estado da conversa (2026-11-14: Campus temático, relevo e terreno)
 

@@ -1,6 +1,6 @@
 # V3: reformulação do Control Room (aprovada em 22/12/2026)
 
-**Data:** 2026-12-22. **Situação:** proposta, aguardando a aprovação do dono do produto. Nada foi construído ainda.
+**Data:** 2026-12-22. **Situação:** aprovada. Etapas 1, 2, 4, 5 e 6 construídas (a primeira versão de cada módulo); a etapa 3 espera as contas Google e Cloudflare. O Inbox não mudou.
 
 ## Problema
 

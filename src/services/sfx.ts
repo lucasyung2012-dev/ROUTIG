@@ -4,15 +4,11 @@
  * neste aparelho. No iPhone, respeitam a chave de silencioso.
  */
 import { sound } from '@/features/focus/sound';
-import tap from '@/assets/sounds/toque.mp3';
-import added from '@/assets/sounds/novo.mp3';
-import start from '@/assets/sounds/comecar.mp3';
-import pause from '@/assets/sounds/pausar.mp3';
-import done from '@/assets/sounds/feito.mp3';
-import finish from '@/assets/sounds/fim.mp3';
-import streak from '@/assets/sounds/chama.mp3';
 
-const FILES = { tap, added, start, pause, done, finish, streak };
+/** Três versões de cada som (toque-1.mp3, toque-2.mp3…): a mesma nunca toca duas vezes seguidas. */
+const URLS = import.meta.glob<string>('../assets/sounds/*.mp3', { eager: true, query: '?url', import: 'default' });
+const NAMES = { tap: 'toque', added: 'novo', start: 'comecar', pause: 'pausar', done: 'feito', finish: 'fim', streak: 'chama' };
+const FILES = Object.fromEntries(Object.entries(NAMES).map(([k, file]) => [k, Object.keys(URLS).filter((p) => p.includes(`/${file}-`)).sort().map((p) => URLS[p]!)])) as Record<keyof typeof NAMES, string[]>;
 export type Sfx = keyof typeof FILES;
 export const SFX = Object.keys(FILES) as Sfx[];
 
@@ -48,7 +44,8 @@ interface Ready {
   /** O MP3 começa com um silêncio curtinho: pula, para o som sair junto com o dedo. */
   skip: number;
 }
-const ready = new Map<Sfx, Ready>();
+const ready = new Map<Sfx, Ready[]>();
+const lastPick = new Map<Sfx, number>();
 let loading: Promise<void> | null = null;
 let playing: { src: AudioBufferSourceNode; gain: GainNode; name: Sfx } | null = null;
 let lastAt = 0;
@@ -71,15 +68,28 @@ export function prepareSfx(): void {
     if (session) session.type = 'ambient';
     await Promise.all(
       SFX.map(async (name) => {
-        const data = await (await fetch(FILES[name])).arrayBuffer();
-        // Forma com retorno de chamada: o Safari antigo não devolve promessa.
-        const buffer = await new Promise<AudioBuffer>((ok, fail) => void ctx.decodeAudioData(data, ok, fail));
-        ready.set(name, { buffer, skip: onset(buffer) });
+        const all = await Promise.all(
+          FILES[name].map(async (url) => {
+            const data = await (await fetch(url)).arrayBuffer();
+            // Forma com retorno de chamada: o Safari antigo não devolve promessa.
+            const buffer = await new Promise<AudioBuffer>((ok, fail) => void ctx.decodeAudioData(data, ok, fail));
+            return { buffer, skip: onset(buffer) };
+          }),
+        );
+        ready.set(name, all);
       }),
     );
   })().catch(() => {
     loading = null;
   });
+}
+
+/** Sorteia uma versão diferente da última. */
+function pickVariant(name: Sfx, count: number): number {
+  const last = lastPick.get(name);
+  const i = last === undefined || count < 2 ? Math.floor(Math.random() * count) : (last + 1 + Math.floor(Math.random() * (count - 1))) % count;
+  lastPick.set(name, i);
+  return i;
 }
 
 /** Toca na hora. Um som novo apaga o anterior depressa, sem embolar. Devolve se tocou. */
@@ -88,14 +98,15 @@ export function playSfx(name: Sfx, late = false): boolean {
   if (!prefs.on || prefs.volume === 0 || (name === 'tap' && !prefs.taps)) return false;
   prepareSfx();
   const ctx = sound.context;
-  const r = ready.get(name);
+  const all = ready.get(name);
   if (name !== 'tap') lastAt = Date.now();
-  if (!ctx || !r) {
+  if (!ctx || !all?.length) {
     // Primeiro toque depois de abrir: os sons ainda estão chegando. Toca se for logo em seguida.
     const at = Date.now();
     if (loading && !late) void loading.then(() => Date.now() - at < 350 && playSfx(name, true));
     return false;
   }
+  const r = all[pickVariant(name, all.length)]!;
   try {
     if (playing && name !== 'tap') {
       playing.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);

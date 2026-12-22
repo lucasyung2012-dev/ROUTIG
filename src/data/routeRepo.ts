@@ -8,6 +8,7 @@ import { scheduleAt, todayStatus } from '@/domain/habits';
 import { completionTimes, isClosedKind, statusKind, emptyTaskInput, type Recurrence } from '@/domain/tasks';
 import { emptyEventInput } from '@/domain/events';
 import { buildDay, computeStreak, currentBook, dayMode, routeOf, type DayMode, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
+import { lightest, seasonLoad, SEASON_LOAD, type SeasonKind } from '@/domain/seasons';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import type { QuickItem } from '@/domain/quickParse';
 import { createEvent, softDeleteEvent } from './eventsRepo';
@@ -93,7 +94,9 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     fixed.push({ ...base, key: `habit:${h.id}`, source: 'habit', refId: h.id, title: h.name, icon: iconFor(h.name, 'habit'), minutes: 5, at: h.time ? toMinutes(h.time) : null, approx: false });
   }
   const tags = allDayOf(occ).map((o) => ({ id: o.event.id, title: o.title, categoryId: o.categoryId, start: o.date, end: o.endDate }));
-  const mode = dayMode(date, { override: dayRow && !dayRow.deletedAt ? dayRow.mode : null, away: tags.some((t) => t.categoryId === 'travel' || t.categoryId === 'holiday'), busyMin: timed.reduce((n, o) => n + o.durationMin, 0) });
+  const mode = dayMode(date, { override: dayRow && !dayRow.deletedAt ? dayRow.mode : null, season: lightest(allDayOf(occ).map((o) => seasonLoad(o.event, date))),
+    // Viagem com ritmo escolhido segue a escolha.
+    away: allDayOf(occ).some((o) => !o.event.load && (o.categoryId === 'travel' || o.categoryId === 'holiday')), busyMin: timed.reduce((n, o) => n + o.durationMin, 0) });
   const weekCount = new Map<string, number>();
   for (const l of logs) if (l.kind === 'done' && l.source === 'goal' && l.refId) weekCount.set(l.refId, (weekCount.get(l.refId) ?? 0) + 1);
   const routed = goals.filter((g) => g.status === 'active' || g.status === 'planned');
@@ -190,7 +193,7 @@ export const QUICK_REMINDERS = [30, 0];
 
 function categoryOf(i: QuickItem): string {
   const p = i.title.toLowerCase();
-  if (i.kind === 'span') return /f[ée]rias|vacation/.test(p) ? 'vacation' : i.icon === 'trip' ? 'travel' : 'holiday';
+  if (i.kind === 'span') return /f[ée]rias|vacation/.test(p) ? 'vacation' : /\b(provas?|exams?)\b/.test(p) ? 'exam' : /\b(aulas?|classes|school)\b/.test(p) ? 'class' : i.icon === 'trip' ? 'travel' : 'holiday';
   if (/\b(prova|exam)\b/.test(p)) return 'exam';
   if (/\b(aula|class)\b/.test(p)) return 'class';
   return i.icon === 'food' || i.icon === 'party' ? 'other' : 'appointment';
@@ -210,10 +213,12 @@ export async function createQuick(i: QuickItem): Promise<{ path: string; undo: (
     return { path: '/tasks', undo: () => softDeleteTask(t.id) };
   }
   const span = i.kind === 'span';
+  const cat = categoryOf(i);
+  const season = span && i.endDate > i.date && cat in SEASON_LOAD ? { load: SEASON_LOAD[cat as SeasonKind], yearly: cat === 'vacation' } : {};
   const e = await createEvent(
     emptyEventInput({
       title: i.title,
-      categoryId: categoryOf(i),
+      categoryId: cat,
       allDay: span,
       start: i.date,
       endDate: span ? i.endDate : i.date,
@@ -222,6 +227,7 @@ export async function createQuick(i: QuickItem): Promise<{ path: string; undo: (
       recurrence: span ? null : recurrence,
       reminders: span ? [] : QUICK_REMINDERS,
       ...(i.approx ? { approx: true } : {}),
+      ...season,
     }),
   );
   return { path: '/calendar', undo: () => softDeleteEvent(e.id) };

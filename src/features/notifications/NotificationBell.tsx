@@ -45,7 +45,7 @@ export function NotificationBell() {
             ) : (
               <ul className="flex flex-col gap-2.5">
                 {list.map((a, i) => {
-                  const { title, body } = n.textOf(a);
+                  const { title } = n.textOf(a);
                   const [Icon, bg] = NOTIF_LOOK[a.category];
                   return (
                     <li key={a.key} style={{ animationDelay: `${i * 50}ms` }} className="flex animate-fade-up items-stretch rounded-3xl bg-surface-2">
@@ -61,8 +61,7 @@ export function NotificationBell() {
                           <Icon className="h-6 w-6" aria-hidden />
                         </span>
                         <span className="min-w-0">
-                          <span className="block font-bold leading-snug text-fg">{bare(title)}</span>
-                          <span className="block text-sm leading-snug text-muted">{bare(body)}</span>
+                          <span className="block font-bold leading-snug text-fg">{title}</span>
                           <span className="mt-1 block text-xs text-subtle">
                             {t(`notif.categories.${a.category}`)} · {time(a.at)}
                           </span>

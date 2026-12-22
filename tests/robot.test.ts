@@ -224,7 +224,7 @@ describe('app: agenda os próximos dias no robô', () => {
     await createQuick(parseQuick('tocar violão 7 vezes por semana', T)!);
     const list = async () => (await upcomingAlerts(cfg, 1, NOON)).map((a) => `${a.category} ${a.at.slice(0, 16)}`);
     expect((await list()).filter((x) => x.startsWith('events'))).toEqual([`events ${addDays(T, 5)}T14:30`, `events ${addDays(T, 5)}T15:00`]);
-    expect((await list()).filter((x) => x.startsWith('route'))).toEqual([0, 1, 2].map((d) => `route ${addDays(T, d)}T19:00`));
+    expect((await list()).filter((x) => x.startsWith('route') && x.endsWith('19:00'))).toEqual([0, 1, 2].map((d) => `route ${addDays(T, d)}T19:00`));
     await completeStop((await loadRouteDay(T, T, 1)).stops.find((s) => s.source === 'goal')!, T);
     expect(await list()).not.toContain(`route ${T}T19:00`);
   });

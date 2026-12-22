@@ -56,6 +56,10 @@ export interface RouteLog extends BaseEntity {
   source: StopSource | null;
   refId: string | null;
   mode: DayMode | null;
+  /** Hábitos que esta parada também marcou, e quanto: desmarcar a parada devolve. */
+  fed?: Array<{ id: string; value: number }>;
+  /** A parada foi feita marcando o hábito na fileira ou no caderno. */
+  via?: 'habit';
 }
 
 export interface RouteGoal {

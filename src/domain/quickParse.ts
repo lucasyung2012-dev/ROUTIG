@@ -125,7 +125,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   const times = x.take(/(\d)\s?(?:x|vez(?:es)?|dias?) (?:por|na|a) semana/) ?? x.take(/(\d) times a week/);
   if (times) perWeek = Math.min(7, Math.max(1, Number(times[1])));
   let chapters: number | null = null;
-  const ch = x.take(/[(,]?\s?(?:com |de )?(\d{1,3}) (?:capitulos|chapters)\)?/);
+  const ch = x.take(/[(,]?\s?(?:\b(?:com|de) )?\b(\d{1,3}) (?:capitulos|chapters)\)?/);
   if (ch) chapters = Number(ch[1]);
 
   /* ---------- Repetição ---------- */

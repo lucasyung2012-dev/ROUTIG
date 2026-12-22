@@ -9,6 +9,7 @@ import type { DateKey } from '@/domain/dates';
 import { occurrencesInRange } from '@/domain/events';
 import { cleanPatch, monthDays, type JournalDay, type JournalPatch, type JournalSheet, type JournalThing } from '@/domain/journal';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
+import { goalsOf } from '@/domain/habitLink';
 import { routeOf, type Stop } from '@/domain/route';
 import { isSeason } from '@/domain/seasons';
 
@@ -38,7 +39,7 @@ export async function loadJournalMonth(month: string, today: DateKey): Promise<J
   const [from, to] = [dates[0]!, dates[dates.length - 1]!];
   const [entries, history, habits, goals, events] = await Promise.all([
     db.journalDays.filter((d) => !d.deletedAt).toArray(),
-    loadHistory(),
+    loadHistory(true),
     db.habits.filter((h) => !h.deletedAt).sortBy('order'),
     db.goals.filter((g) => !g.deletedAt).toArray(),
     db.events.filter((e) => !e.deletedAt).toArray(),
@@ -53,7 +54,8 @@ export async function loadJournalMonth(month: string, today: DateKey): Promise<J
     habits: habits
       .filter((h) => !h.archived || used.has(h.id))
       .map((h) => {
-        const g = goals.find((x) => x.refs.some((r) => r.type === 'habit' && r.id === h.id));
+        const own = goalsOf(h, goals);
+        const g = own.length === 1 ? own[0] : undefined;
         return { id: h.id, name: h.name, color: h.color, goalIcon: g ? routeOf(g).icon : null };
       }),
     days: dates.map((date) => {
@@ -66,7 +68,7 @@ export async function loadJournalMonth(month: string, today: DateKey): Promise<J
         else things.push({ key: `plan:${o.event.id}`, title: o.title, icon: iconFor(o.title, 'star'), done: false, time: o.startTime, minutes: o.durationMin });
       }
       const mine = [...new Set(done.filter((d) => d.source === 'habit').map((d) => d.refId))];
-      return { date, entry: entries.find((e) => e.date === date) ?? null, habits: mine, things, count: things.filter((x) => x.done).length + mine.length };
+      return { date, entry: entries.find((e) => e.date === date) ?? null, habits: mine, things, count: things.filter((x) => x.done).length + mine.filter((id) => !done.some((d) => d.echo && d.refId === id)).length };
     }),
   };
 }

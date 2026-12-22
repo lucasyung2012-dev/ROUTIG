@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { emojiOf } from './emoji';
 import { iconFor, type RouteIcon } from './routeIcons';
+import { DAY_PARTS, type DayPart } from './route';
 import { addDays, diffDays, startOfWeek, toDateKey, type DateKey } from './dates';
 
 /* ---------- Notificações (Parte 23) ---------- */
@@ -67,9 +69,8 @@ export interface Alert {
   /** Chave estável: o mesmo aviso não aparece duas vezes. */
   key: string;
   category: NotifCategory;
-  /** Chave de tradução e variáveis do título e do texto. */
+  /** Uma linha só, com emoji: chave de tradução e variáveis. */
   title: { key: string; vars?: Record<string, string | number> };
-  body: { key: string; vars?: Record<string, string | number> };
   /** A partir de quando o aviso vale (ISO local). */
   at: string;
   path: string;
@@ -107,6 +108,8 @@ export interface AlertInput {
   weekOpen?: boolean;
   /** Hoje ainda não tem nada feito: dias seguidos até ontem (opcional: sem o campo, sem lembrete). */
   routePending?: { streak: number };
+  /** Objetivos da rota de hoje ainda por fazer, na ordem, com a parte do dia que combina (null = sem costume). */
+  toGo?: Array<{ id: string; title: string; chapter: string | null; icon: RouteIcon; minutes: number; part: DayPart | null }>;
 }
 
 /* ---------- Frases com graça ---------- */
@@ -123,11 +126,11 @@ export function pickVariant(seed: string, count: number): number {
   return h % count;
 }
 
-function funText(title: string, date: DateKey, lead: number): { title: string; body: string } {
-  const kind = lead > 0 ? 'soon' : (FUN_OF[iconFor(title)] ?? 'other');
-  const base = `notif.fun.${kind}.v${pickVariant(`${title}${date}`, FUN_VARIANTS)}`;
-  return { title: `${base}.t`, body: `${base}.b` };
-}
+const line = (kind: string, seed: string) => `notif.fun.${kind}.v${pickVariant(seed, FUN_VARIANTS)}`;
+/** A hora do convite em cada parte do dia; à noite, a do lembrete do fim do dia. */
+const PART_TIME: Record<Exclude<DayPart, 'evening'>, string> = { morning: '09:30', afternoon: '15:30' };
+/** Tocar no aviso abre o Hoje com esta parada pronta para começar. */
+export const goPath = (source: 'goal' | 'task', id: string) => `/?go=${source}:${id}`;
 
 /**
  * Todos os avisos que valem até `nowIso` (e os próximos de hoje), a partir dos dados reais.
@@ -137,50 +140,64 @@ export function computeAlerts(input: AlertInput, cfg: NotifConfig): Alert[] {
   const { today } = input;
   const out: Alert[] = [];
   const on = (c: NotifCategory) => cfg.enabled[c];
+  const add = (category: NotifCategory, key: string, at: string, path: string, text: string, vars?: Record<string, string | number>) => out.push({ key, category, title: { key: text, vars }, at, path });
+  const morning = atTime(today, cfg.dailyTime);
+  const night = atTime(today, cfg.habitTime);
   if (on('tasks')) {
     const overdue = input.openTasks.filter((t) => t.dueDate && t.dueDate < today);
-    if (overdue.length) out.push({ key: `tasks-overdue:${today}`, category: 'tasks', title: { key: 'notif.a.overdueTitle' }, body: { key: 'notif.a.overdueBody', vars: { count: overdue.length } }, at: atTime(today, cfg.dailyTime), path: '/tasks' });
-    for (const [i, t] of input.openTasks.filter((x) => x.dueDate === today).entries())
-      out.push({ key: `task:${t.id}:${today}`, category: 'tasks', title: { key: t.dueTime ? 'notif.a.taskAt' : 'notif.a.taskToday', vars: { title: t.title, time: t.dueTime ?? '' } }, body: { key: `notif.fun.task.v${(pickVariant(today, FUN_VARIANTS) + i) % FUN_VARIANTS}.b` }, at: t.dueTime ? minus(today, t.dueTime, 15) : atTime(today, cfg.dailyTime), path: '/tasks' });
+    if (overdue.length) add('tasks', `tasks-overdue:${today}`, morning, '/tasks', 'notif.a.overdue', { count: overdue.length });
+    const mine = input.openTasks.filter((t) => t.dueDate === today);
+    for (const t of mine.filter((x) => x.dueTime)) add('tasks', `task:${t.id}:${today}`, minus(today, t.dueTime!, 15), goPath('task', t.id), 'notif.a.taskAt', { e: emojiOf(t.title, 'task'), title: t.title, time: t.dueTime! });
+    // Sem hora: um aviso só, por mais tarefas que sejam.
+    const loose = mine.filter((x) => !x.dueTime);
+    const t = loose[0];
+    if (t) add('tasks', loose.length > 1 ? `tasks:${today}` : `task:${t.id}:${today}`, morning, goPath('task', t.id), loose.length > 1 ? 'notif.a.tasks' : line('task', today), { e: emojiOf(t.title, 'task'), title: t.title, count: loose.length });
   }
   if (on('assessments'))
     for (const a of input.assessments) {
       const days = diffDays(a.date, today);
       if (days < 0 || days > cfg.assessmentDays) continue;
-      out.push({ key: `assessment:${a.id}:${today}`, category: 'assessments', title: { key: 'notif.a.assessmentTitle' }, body: { key: days === 0 ? 'notif.a.assessmentToday' : 'notif.a.assessmentIn', vars: { name: a.name, subject: a.subject, count: days } }, at: atTime(today, cfg.dailyTime), path: `/academy/assessments/${a.id}` });
+      add('assessments', `assessment:${a.id}:${today}`, morning, `/academy/assessments/${a.id}`, days === 0 ? 'notif.a.assessmentToday' : 'notif.a.assessmentIn', { name: a.name, subject: a.subject, count: days });
     }
   if (on('events'))
     for (const e of input.events) {
       if (!e.startTime) continue;
       const leads = e.reminders.length ? e.reminders : cfg.eventDefaultMin > 0 ? [cfg.eventDefaultMin] : [];
       for (const m of leads) {
-        const fun = funText(e.title, e.date, m);
-        const vars = { title: e.title, time: `${e.approx ? '≈ ' : ''}${e.startTime}`, count: m };
-        out.push({ key: `event:${e.id}:${e.date}:${m}`, category: 'events', title: { key: fun.title, vars }, body: { key: fun.body, vars }, at: minus(e.date, e.startTime, m), path: '/calendar' });
+        const kind = m > 0 ? 'soon' : (FUN_OF[iconFor(e.title)] ?? 'other');
+        add('events', `event:${e.id}:${e.date}:${m}`, minus(e.date, e.startTime, m), '/calendar', line(kind, `${e.title}${e.date}`), { e: emojiOf(e.title), title: e.title, time: `${e.approx ? '≈ ' : ''}${e.startTime}`, lead: m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}` });
       }
     }
-  if (on('habits') && input.habitsDue.length)
-    out.push({ key: `habits:${today}`, category: 'habits', title: { key: 'notif.a.habitsTitle' }, body: { key: 'notif.a.habitsBody', vars: { count: input.habitsDue.length, names: input.habitsDue.slice(0, 3).map((h) => h.name).join(', ') } }, at: atTime(today, cfg.habitTime), path: '/habits' });
+  if (on('habits') && input.habitsDue.length) {
+    const more = input.habitsDue.length - 2;
+    add('habits', `habits:${today}`, night, '/', more > 0 ? 'notif.a.habitsMore' : 'notif.a.habits', { e: emojiOf(input.habitsDue[0]!.name, 'habit'), names: input.habitsDue.slice(0, 2).map((h) => h.name).join(', '), count: more });
+  }
   if (on('goals'))
     for (const g of input.goals) {
       const days = diffDays(g.deadline, today);
       if (days < 0 || days > cfg.goalDays) continue;
-      out.push({ key: `goal:${g.id}:${today}`, category: 'goals', title: { key: 'notif.a.goalTitle' }, body: { key: days === 0 ? 'notif.a.goalToday' : 'notif.a.goalIn', vars: { name: g.name, count: days } }, at: atTime(today, cfg.dailyTime), path: `/goals/${g.id}` });
+      add('goals', `goal:${g.id}:${today}`, morning, `/goals/${g.id}`, days === 0 ? 'notif.a.goalToday' : 'notif.a.goalIn', { name: g.name, count: days });
     }
   // Uma vez por semana basta: visto na segunda, não volta na terça.
-  if (on('backup') && input.backupStale) out.push({ key: `backup:${startOfWeek(today, 1)}`, category: 'backup', title: { key: 'notif.a.backupTitle' }, body: { key: 'notif.a.backupBody' }, at: atTime(today, cfg.dailyTime), path: '/settings/backup' });
-  if (on('storage') && input.storageUse !== null && input.storageUse >= 0.8)
-    out.push({ key: `storage:${today}`, category: 'storage', title: { key: 'notif.a.storageTitle' }, body: { key: 'notif.a.storageBody', vars: { pct: Math.round(input.storageUse * 100) } }, at: atTime(today, cfg.dailyTime), path: '/library' });
+  if (on('backup') && input.backupStale) add('backup', `backup:${startOfWeek(today, 1)}`, morning, '/settings/backup', 'notif.a.backup');
+  if (on('storage') && input.storageUse !== null && input.storageUse >= 0.8) add('storage', `storage:${today}`, morning, '/library', 'notif.a.storage', { pct: Math.round(input.storageUse * 100) });
   if (on('report') && input.weeklyReportDue)
-    for (const [slot, hhmm] of [['afternoon', cfg.reportAfternoon], ['night', cfg.reportNight]] as const) {
-      if (!hhmm) continue;
-      out.push({ key: `report:${slot}:${today}`, category: 'report', title: { key: 'notif.a.reportTitle' }, body: { key: slot === 'afternoon' ? 'notif.a.reportAfternoon' : 'notif.a.reportNight' }, at: atTime(today, hhmm), path: '/insights/weekly' });
+    for (const [slot, hhmm] of [['afternoon', cfg.reportAfternoon], ['night', cfg.reportNight]] as const) if (hhmm) add('report', `report:${slot}:${today}`, atTime(today, hhmm), '/insights/weekly', slot === 'afternoon' ? 'notif.a.reportAfternoon' : 'notif.a.reportNight');
+  if (on('report') && input.weekOpen) add('report', `week:${today}`, night, '/week', 'notif.a.week');
+  if (on('route')) {
+    // Convites: um por parte do dia. Sem costume nenhum, um só, à tarde, enquanto o dia está em branco.
+    const toGo = input.toGo ?? [];
+    const known = DAY_PARTS.flatMap((p) => toGo.filter((g) => g.part === p).slice(0, 1));
+    const go = known.length ? known : input.routePending ? toGo.slice(0, 1) : [];
+    for (const g of go) {
+      const part = g.part ?? 'afternoon';
+      add('route', `go:${g.id}:${today}`, atTime(today, part === 'evening' ? cfg.habitTime : PART_TIME[part]), goPath('goal', g.id), g.chapter ? 'notif.a.goChapter' : line('go', `${g.id}${today}`), { e: emojiOf(g.title, g.icon), title: g.title, n: g.chapter ?? '', min: g.minutes });
     }
-  if (on('report') && input.weekOpen) out.push({ key: `week:${today}`, category: 'report', title: { key: 'notif.a.weekTitle' }, body: { key: 'notif.a.weekBody' }, at: atTime(today, cfg.habitTime), path: '/week' });
-  if (on('route') && input.routePending) {
-    const { streak } = input.routePending;
-    const base = `notif.fun.${streak > 0 ? 'streak' : 'start'}.v${pickVariant(today, FUN_VARIANTS)}`;
-    out.push({ key: `route:${today}`, category: 'route', title: { key: `${base}.t`, vars: { count: streak } }, body: { key: `${base}.b`, vars: { count: streak } }, at: atTime(today, cfg.habitTime), path: '/' });
+    // De noite basta um: o convite já faz o papel do lembrete.
+    if (input.routePending && !go.some((g) => g.part === 'evening')) {
+      const { streak } = input.routePending;
+      add('route', `route:${today}`, night, toGo[0] ? goPath('goal', toGo[0].id) : '/', line(streak > 0 ? 'streak' : 'start', today), { count: streak });
+    }
   }
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }

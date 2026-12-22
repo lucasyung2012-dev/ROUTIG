@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { CalendarDays, Check, Gauge, Minus, NotebookPen, Palette, Plus, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { createHabit, HabitRuleError, restoreHabitLog, setHabitLog, softDeleteHabitLog, updateHabit } from '@/data/habitsRepo';
+import { toggleHabitOn } from '@/data/journalRepo';
 import { addDays, formatDateKey, parseDateKey, startOfWeek, todayKey, type DateKey } from '@/domain/dates';
 import {
   dayState,
@@ -188,9 +189,8 @@ export function QuickLog({ habit, log, date, onOpen }: { habit: Habit; log: Habi
         aria-pressed={met}
         onClick={() => {
           if (log) {
-            const id = log.id;
-            void softDeleteHabitLog(id).then(() => toast.show(t('habits.unchecked'), 'success', { label: t('notes.undo'), run: () => void restoreHabitLog(id) }));
-          } else void setHabitLog(habit.id, date, 1, '').then(() => playSfx('done'), fail);
+            void toggleHabitOn(habit, date, true).then(() => toast.show(t('habits.unchecked'), 'success', { label: t('notes.undo'), run: () => void toggleHabitOn(habit, date, false).catch(fail) }), fail);
+          } else void toggleHabitOn(habit, date, false).then(() => playSfx('done'), fail);
         }}
       >
         {met ? t('habits.done') : t('habits.markDone')}

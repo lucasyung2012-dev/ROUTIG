@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { BellRing, CalendarHeart, Check, Clapperboard, Flag, MoreHorizontal, Play, Plus, SlidersHorizontal, Sparkles, Sprout, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -90,6 +90,18 @@ export function TodayPage() {
   const [burst, setBurst] = useState<string | null>(null);
   const [party, setParty] = useState<Streak | null>(null);
   const busy = useRef(false);
+  // Veio de um aviso: a parada dele já aparece aberta, com o Começar.
+  const [query, setQuery] = useSearchParams();
+  const go = query.get('go');
+  useEffect(() => {
+    if (!go || !day) return;
+    const s = day.stops.find((x) => !x.done && `${x.source}:${x.refId}` === go);
+    if (s) {
+      setChosen(s.key);
+      window.setTimeout(() => document.querySelector(`[data-stop="${CSS.escape(s.key)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
+    }
+    setQuery({}, { replace: true });
+  }, [go, day, setQuery]);
 
   if (!day || !streak) return <LoadingState label={t('common.loading')} lines={5} />;
 
@@ -131,7 +143,7 @@ export function TodayPage() {
       navigator.vibrate?.(30);
       playSfx('done');
       // O hábito já mostra na própria bolinha, e segurar de novo desmarca: sem aviso por cima da tela.
-      if (stop.source !== 'habit') toast.show([t('today.done', { title: titleOf(stop) }), growth(stop)].filter(Boolean).join(' '), 'success', { label: t('today.undo'), run: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) });
+      if (stop.source !== 'habit') toast.show([t('today.done', { title: titleOf(stop) }), growth(stop)].filter(Boolean).join('. '), 'success', { label: t('today.undo'), run: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) });
       if (stop.source === 'goal' && !stop.short) {
         const g = await getDb().goals.get(stop.refId);
         // Último capítulo ou último passo: o objetivo chegou ao fim.
@@ -471,7 +483,7 @@ function Route({ onPick, lit: litTo, stops, nextIndex, burst, titleOf, activeKey
           const chapter = s.done || s.short ? null : /^chapter:(\d+)$/.exec(s.from)?.[1];
           const meta = [chapter ? t('today.chapterOnly', { n: chapter }) : '', s.done ? t('today.doneLabel') : s.at !== null ? `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', !s.done ? t('today.minutes', { count: s.minutes }) : ''].filter(Boolean).join(' · ');
           return (
-            <li key={s.key} {...hold(s.key)} className="relative animate-fade-up pl-[104px] pr-12 [-webkit-touch-callout:none] [touch-action:pan-y] select-none" style={{ height: isNext ? NEXT_ROW : ROW, animationDelay: `${Math.min(i, 7) * 55}ms` }}>
+            <li key={s.key} data-stop={s.key} {...hold(s.key)} className="relative animate-fade-up pl-[104px] pr-12 [-webkit-touch-callout:none] [touch-action:pan-y] select-none" style={{ height: isNext ? NEXT_ROW : ROW, animationDelay: `${Math.min(i, 7) * 55}ms` }}>
               <button
                 type="button"
                 disabled={s.done}

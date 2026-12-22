@@ -72,7 +72,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const textOf = useCallback(
-    (a: Alert, forDevice = false) => (forDevice && config.hideContent ? { title: 'ROUTIG', body: t('notif.hidden') } : { title: t(a.title.key as 'notif.hidden', a.title.vars), body: t(a.body.key as 'notif.hidden', a.body.vars) }),
+    (a: Alert, forDevice = false) => (forDevice && config.hideContent ? { title: 'ROUTIG', body: t('notif.hidden') } : { title: t(a.title.key as 'notif.hidden', a.title.vars), body: '' }),
     [config.hideContent, t],
   );
 
@@ -88,7 +88,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       for (const a of fresh.slice(0, 5)) {
         const { title, body } = textOf(a, true);
         // O robô já mandou este: mostrar de novo repetiria o aviso.
-        if (robotHandles(a.key) || (await showDeviceNotification(title, body, a.key))) delivered[a.key] = today;
+        if (robotHandles(a.key) || (await showDeviceNotification(title, body, a.key, a.path))) delivered[a.key] = today;
       }
       persist({ ...stateRef.current, delivered });
     })();

@@ -106,18 +106,18 @@ describe('rota: os módulos viram paradas e concluir volta para eles', () => {
     expect(e).toMatchObject({ title: 'Almoço de família', startTime: '12:10', durationMin: 110, approx: true, reminders: [30, 0] });
     const alerts = computeAlerts(await gatherAlertInput(1), DEFAULT_NOTIF_CONFIG).filter((a) => a.category === 'events');
     expect(alerts.map((a) => a.at.slice(11, 16))).toEqual(['11:40', '12:10']);
-    expect(alerts[0]!.title.key).toMatch(/^notif\.fun\.soon\.v\d\.t$/);
-    expect(alerts[1]!.title.key).toMatch(/^notif\.fun\.food\.v\d\.t$/);
-    expect(alerts[1]!.body.vars!.time).toBe('≈ 12:10');
+    expect(alerts[0]!.title.key).toMatch(/^notif\.fun\.soon\.v\d$/);
+    expect(alerts[1]!.title.key).toMatch(/^notif\.fun\.food\.v\d$/);
+    expect(alerts[1]!.title.vars!.time).toBe('≈ 12:10');
   });
 
   it('lembrete da rota só enquanto o dia não conta; todas as frases existem nos dois idiomas', async () => {
     await add('tocar violão 7 vezes por semana');
-    const route = async () => computeAlerts(await gatherAlertInput(1), DEFAULT_NOTIF_CONFIG).filter((a) => a.category === 'route');
+    const route = async () => computeAlerts(await gatherAlertInput(1), DEFAULT_NOTIF_CONFIG).filter((a) => a.key.startsWith('route:'));
     expect(await route()).toHaveLength(1);
     await completeStop((await open())[0]!, T);
     expect(await route()).toHaveLength(0);
-    for (const kind of Object.values({ ...pt.notif.fun, ...en.notif.fun })) expect(Object.keys(kind)).toHaveLength(FUN_VARIANTS);
+    for (const kind of Object.values({ ...pt.notif.fun, ...en.notif.fun })) expect(Object.keys(kind).filter((k) => !k.endsWith('_one'))).toHaveLength(FUN_VARIANTS);
   });
 });
 
@@ -128,6 +128,17 @@ describe('tela Hoje', () => {
     await saveSettings(s);
     render(<App />);
   };
+
+  it('tocar no aviso abre o Hoje com a parada dele pronta para começar', async () => {
+    await add('tocar violão 7 vezes por semana');
+    await add('estudar alemão 7 vezes por semana');
+    const last = (await open()).at(-1)!;
+    window.location.hash = `#/?go=goal:${last.refId}`;
+    await start();
+    await waitFor(() => expect(window.location.hash).not.toContain('go='));
+    const li = await waitFor(() => document.querySelector(`[data-stop="${last.key}"]`)!);
+    expect(within(li as HTMLElement).getByRole('button', { name: /^Começar/ })).toBeInTheDocument();
+  });
 
   it('vazia, convida a contar objetivos; as linhas escritas viram paradas', async () => {
     const user = userEvent.setup();

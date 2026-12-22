@@ -4,6 +4,7 @@ import type { ChangeEntry } from '@/domain/entity';
 import { capitalizeFirst, addDays, diffDays, startOfWeek, toDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { coversDay, occurrencesInRange, toMinutes, type EventOccurrence } from '@/domain/events';
 import { isOpenGoal, emptyGoalInput, type Goal, type GoalArea } from '@/domain/goals';
+import { goalsOf, habitsFedBy } from '@/domain/habitLink';
 import { scheduleAt, todayStatus } from '@/domain/habits';
 import { completionTimes, isClosedKind, statusKind, emptyTaskInput, type Recurrence } from '@/domain/tasks';
 import { emptyEventInput } from '@/domain/events';
@@ -83,6 +84,8 @@ export interface RouteDay {
   spare: SpareGoal[];
   /** Hábitos de hoje: ficam na fileira de bolinhas, fora da rota. */
   habits: DayHabit[];
+  /** Em que parte do dia cada objetivo combina mais. */
+  parts: ReadonlyMap<string, DayPart>;
 }
 
 export interface DayHabit {
@@ -157,7 +160,9 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     const v = byHabit.get(h.id)?.get(today)?.value ?? 0;
     const done = v > 0 && (h.method === 'check' || h.method === 'scale' || v >= (scheduleAt(h, today)?.target ?? 1));
     if (!st.due && !done) continue;
-    const g = goals.find((x) => x.refs.some((r) => r.type === 'habit' && r.id === h.id));
+    // Dois objetivos para o mesmo hábito (dois livros e "Ler"): a bolinha fica com a cor dela.
+    const own = goalsOf(h, goals);
+    const g = own.length === 1 ? own[0] : undefined;
     dayHabits.push({ id: h.id, name: h.name, color: h.color, done, goalName: g?.name ?? null, goalIcon: g ? routeOf(g).icon : null });
   }
   const tags = allDayOf(occ).map((o) => ({ id: o.event.id, title: o.title, categoryId: o.categoryId, start: o.date, end: o.endDate }));
@@ -189,7 +194,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   const stops = buildDay({ date, mode, goals: routed, weekCount, fixed, logs, extra, now: date === today ? dayPart(now) : undefined, parts }).filter((s) => !(s.done && s.source === 'habit')).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
   const on = new Set(stops.filter((s) => !s.done && s.source === 'goal').map((s) => s.refId));
   const spare = routed.filter((g) => !on.has(g.id) && !isRouteOver(g)).map((g) => ({ id: g.id, name: g.name, icon: routeOf(g).icon, minutes: routeOf(g).minutes, doneToday: doneRefs.has(`goal:${g.id}`) }));
-  return { date, mode, chosen: !!dayRow?.mode && !dayRow.deletedAt, stops, tags, hasGoals: goals.length > 0, spare, habits: dayHabits };
+  return { date, mode, chosen: !!dayRow?.mode && !dayRow.deletedAt, stops, tags, hasGoals: goals.length > 0, spare, habits: dayHabits, parts };
 }
 
 /** Troca o tipo do dia (null volta ao automático). */
@@ -220,12 +225,64 @@ export async function setGoalRoute(id: string, route: GoalRoute): Promise<void> 
 
 /* ---------- Concluir ---------- */
 
+/* ---------- Hábito e objetivo andam juntos ---------- */
+
+/** O objetivo de ritmo que este hábito cumpre, se for um só e ainda não estiver feito no dia. Livro e etapas pedem saber o que foi feito. */
+async function goalOfHabit(habitId: string, date: DateKey): Promise<Goal | null> {
+  const db = getDb();
+  const [h, all] = await Promise.all([db.habits.get(habitId), db.goals.filter((g) => !g.deletedAt).toArray()]);
+  const list = h ? goalsOf(h, all) : [];
+  const g = list.length === 1 ? all.find((x) => x.id === list[0]!.id)! : null;
+  if (!g || routeOf(g).kind !== 'rhythm' || routeOf(g).off || (g.status !== 'active' && g.status !== 'planned')) return null;
+  const done = await db.routeLogs.where('date').equals(date).filter((l) => l.kind === 'done' && l.source === 'goal' && l.refId === g.id && !l.deletedAt).count();
+  return done ? null : g;
+}
+
+/** Marca os hábitos que esta parada também cumpre. O que a pessoa já tinha marcado fica como estava. */
+async function feedHabits(stop: Stop, date: DateKey, minutes: number, force?: string): Promise<Array<{ id: string; value: number }>> {
+  const db = getDb();
+  if (stop.source === 'habit') return [];
+  const [habits, goals] = await Promise.all([db.habits.filter((h) => !h.deletedAt && !h.archived).toArray(), db.goals.filter((g) => !g.deletedAt).toArray()]);
+  const list = habitsFedBy(stop, habits, goals);
+  const fed: Array<{ id: string; value: number }> = [];
+  for (const h of habits.filter((x) => x.id === force || list.includes(x))) {
+    const plan = scheduleAt(h, date);
+    if (!plan) continue;
+    const target = plan.target ?? 1;
+    const cur = (await db.habitLogs.where('[habitId+date]').equals([h.id, date]).filter((l) => !l.deletedAt).first());
+    const had = cur?.value ?? 0;
+    // Marcado pela própria bolinha: vale a meta inteira. Nota quem dá é a pessoa.
+    const value = h.id === force ? (h.method === 'check' ? 1 : Math.max(1, target)) - had : h.method === 'check' ? 1 - had : h.method === 'duration' ? Math.round(minutes) : h.method === 'quantity' ? 1 : 0;
+    if (value <= 0) continue;
+    await setHabitLog(h.id, date, had + value, cur?.note ?? '');
+    fed.push({ id: h.id, value });
+  }
+  return fed;
+}
+
+/** Devolve o que uma parada tinha marcado, menos o que outra parada do mesmo dia também cumpriu. */
+async function unfeed(fed: Array<{ id: string; value: number }>, date: DateKey, except?: string): Promise<void> {
+  const db = getDb();
+  for (const f of fed) {
+    const l = await db.habitLogs.where('[habitId+date]').equals([f.id, date]).filter((x) => !x.deletedAt).first();
+    if (!l) continue;
+    const other = except && (await db.habits.get(f.id))?.method === 'check' ? await db.routeLogs.where('date').equals(date).filter((r) => r.id !== except && !r.deletedAt && !!r.fed?.some((x) => x.id === f.id)).count() : 0;
+    if (other) continue;
+    if (l.value - f.value > 0) await setHabitLog(f.id, date, l.value - f.value, l.note);
+    else await softDeleteHabitLog(l.id);
+  }
+}
+
 /**
  * Conclui uma parada no módulo de onde ela veio (a tarefa fica concluída no Tasks, o hábito marcado no
  * Habits, o capítulo ou o passo avança no objetivo) e devolve como desfazer.
  */
-export async function completeStop(stop: Stop, date: DateKey, minutes = stop.minutes): Promise<() => Promise<void>> {
+export async function completeStop(stop: Stop, date: DateKey, minutes = stop.minutes, viaHabit?: string): Promise<() => Promise<void>> {
   const db = getDb();
+  if (stop.source === 'habit') {
+    const goal = await goalOfHabit(stop.refId, date);
+    if (goal) return completeStop({ ...stop, key: `goal:${goal.id}`, source: 'goal', refId: goal.id, title: goal.name, icon: routeOf(goal).icon, minutes: 0 }, date, 0, stop.refId);
+  }
   const undo: Array<() => Promise<unknown>> = [];
   if (stop.source === 'task') {
     const before = await db.tasks.get(stop.refId);
@@ -262,8 +319,10 @@ export async function completeStop(stop: Stop, date: DateKey, minutes = stop.min
         });
     }
   }
+  const fed = await feedHabits(stop, date, minutes, viaHabit);
+  if (fed.length) undo.push(() => unfeed(fed, date));
   const at = nowIso();
-  const row: RouteLog = { id: newId('rlog'), kind: 'done', date, title: stop.title, icon: stop.icon, minutes: Math.max(0, Math.round(minutes)), source: stop.source, refId: stop.refId, mode: null, createdAt: at, updatedAt: at, deletedAt: null, rev: 1 };
+  const row: RouteLog = { id: newId('rlog'), kind: 'done', date, title: stop.title, icon: stop.icon, minutes: Math.max(0, Math.round(minutes)), source: stop.source, refId: stop.refId, mode: null, ...(fed.length ? { fed } : {}), ...(viaHabit ? { via: 'habit' as const } : {}), createdAt: at, updatedAt: at, deletedAt: null, rev: 1 };
   await db.transaction('rw', db.routeLogs, db.changelog, async () => {
     await db.routeLogs.add(row);
     await log({ entityType: 'route', entityId: row.id, action: 'complete' });
@@ -332,6 +391,18 @@ export async function uncheckStop(stop: Stop, date: DateKey): Promise<void> {
     }
     const step = r?.kind === 'steps' ? g!.milestones.find((m) => m.done && m.title === stop.title) : undefined;
     if (g && step) await toggleMilestone(g.id, step.id);
+  }
+  if (stop.source === 'habit') {
+    // O hábito veio de uma parada: marcado por ele, sai inteiro; feito pela parada, só o hábito volta.
+    for (const l of await db.routeLogs.where('date').equals(date).filter((x) => !x.deletedAt && !!x.fed?.some((f) => f.id === stop.refId)).toArray()) {
+      if (l.via) {
+        await unfeed(l.fed!.filter((f) => f.id !== stop.refId), date, l.id);
+        await dropLog(l.id);
+      } else await db.routeLogs.put({ ...l, fed: l.fed!.filter((f) => f.id !== stop.refId), updatedAt: nowIso(), rev: l.rev + 1 });
+    }
+  } else {
+    const row = await db.routeLogs.get(stop.key);
+    if (row?.fed && !row.deletedAt) await unfeed(row.fed, date, row.id);
   }
   // Marcado na fileira, o registro da rota é achado pelo hábito.
   const own = stop.source === 'habit' ? await db.routeLogs.where('date').equals(date).filter((l) => l.kind === 'done' && l.source === 'habit' && l.refId === stop.refId && !l.deletedAt).toArray() : [];

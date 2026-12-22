@@ -9,6 +9,8 @@ export interface Done {
   minutes: number;
   source: string;
   refId: string;
+  /** Hábito marcado por uma parada: é a mesma coisa feita, não conta de novo. */
+  echo?: true;
 }
 
 /* ---------- Parque: a paisagem do Hoje cresce com o que a pessoa faz ---------- */

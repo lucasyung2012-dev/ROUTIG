@@ -10,8 +10,9 @@ import { migrateNotifConfig, pruneKeys, type AlertInput, type NotifConfig } from
 import { loadTasksConfig } from './tasksRepo';
 import { currentCounts, listExports, loadBackupPrefs } from './backupRepo';
 import { loadReportPrefs } from './weeklyReportRepo';
-import { loadStreak } from './routeRepo';
+import { loadRouteDay, loadStreak } from './routeRepo';
 import { loadWeekPlan } from './historyRepo';
+import { shortName } from '@/domain/route';
 import { reportDueToday, reportWeek } from '@/domain/weeklyReport';
 
 const CONFIG_KEY = 'notifications';
@@ -74,7 +75,7 @@ export async function gatherAlertInput(weekStartsOn: 0 | 1, now = new Date()): P
   } catch {
     storageUse = null;
   }
-  const streak = await loadStreak(today, weekStartsOn);
+  const [streak, day] = await Promise.all([loadStreak(today, weekStartsOn), loadRouteDay(today, today, weekStartsOn)]);
   return {
     today,
     openTasks: tasks.filter((t) => !isClosedKind(statusKind(tasksCfg, t.statusId))).map((t) => ({ id: t.id, title: t.title, dueDate: t.dueDate, dueTime: t.dueTime })),
@@ -87,6 +88,8 @@ export async function gatherAlertInput(weekStartsOn: 0 | 1, now = new Date()): P
     goals: goals.filter((g) => isOpenGoal(g) && !!g.deadline).map((g) => ({ id: g.id, name: g.name, deadline: g.deadline! })),
     backupStale: isBackupStale(exports[0]?.at ?? null, backupPrefs, hasUserData(counts), now),
     storageUse,
+    // Dia fora não tem convite.
+    toGo: day.mode === 'away' ? [] : day.stops.filter((s) => !s.done && s.source === 'goal').map((s) => ({ id: s.refId, title: shortName(s.title), chapter: s.short ? null : (/^chapter:(\d+)$/.exec(s.from)?.[1] ?? null), icon: s.icon, minutes: s.minutes, part: day.parts.get(s.refId) ?? null })),
     weeklyReportDue: reportDueToday(today, reportPrefs),
     ...(weekday(today) === 0 && (streak.days > 0 || goals.some((g) => isOpenGoal(g))) && (await loadWeekPlan()).closed !== reportWeek(today).to ? { weekOpen: true } : {}),
     // Só lembra quem já usa a rota (tem objetivo ou já concluiu alguma parada).
@@ -114,11 +117,11 @@ export async function requestDevicePermission(): Promise<DeviceSupport> {
 }
 
 /** Mostra um aviso do aparelho (pelo service worker, quando houver). Devolve se conseguiu. */
-export async function showDeviceNotification(title: string, body: string, tag: string): Promise<boolean> {
+export async function showDeviceNotification(title: string, body: string, tag: string, path = '/'): Promise<boolean> {
   if (deviceSupport() !== 'granted') return false;
   try {
     const reg = await navigator.serviceWorker?.getRegistration?.();
-    if (reg) await reg.showNotification(title, { body, tag, icon: `${import.meta.env.BASE_URL}brand/routig-logo-original.png` });
+    if (reg) await reg.showNotification(title, { body, tag, data: { path }, icon: `${import.meta.env.BASE_URL}brand/routig-logo-original.png` });
     else new Notification(title, { body, tag });
     return true;
   } catch {

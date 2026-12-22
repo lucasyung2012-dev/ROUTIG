@@ -1,12 +1,15 @@
 import { daysInMonth, type DateKey } from './dates';
 import type { BaseEntity } from './entity';
+import { cleanFeels, upOf, type Feel } from './moods';
 import type { RouteIcon } from './routeIcons';
 
 /** O que a pessoa escreve no caderno. O resto da folha (hábitos, paradas, compromissos) vem dos módulos, sem cópia. */
 export interface JournalDay extends BaseEntity {
   date: DateKey;
-  /** 0 (péssimo) a 4 (ótimo). */
+  /** 0 (péssimo) a 4 (ótimo): sai de `feels` e serve para comparar os dias. */
   mood: number | null;
+  /** Como a pessoa disse que estava, na ordem do dia. */
+  feels?: Feel[];
   /** Dormiu e acordou, em minutos do dia. */
   bed: number | null;
   wake: number | null;
@@ -34,14 +37,19 @@ export function placeLine(lines: readonly JournalLine[], l: JournalLine): Journa
   const i = l.at === null ? -1 : rest.findIndex((x) => x.at !== null && x.at > l.at!);
   return i < 0 ? [...rest, l] : [...rest.slice(0, i), l, ...rest.slice(i)];
 }
-export type JournalPatch = Partial<Pick<JournalDay, 'mood' | 'bed' | 'wake' | 'screen' | 'phrase' | 'photoId'>>;
+export type JournalPatch = Partial<Pick<JournalDay, 'mood' | 'bed' | 'wake' | 'screen' | 'phrase' | 'photoId' | 'feels'>>;
 
-export const PHRASE_MAX = 120;
+export const PHRASE_MAX = 1000;
 
 const whole = (v: unknown, min: number, max: number): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : null);
 export function cleanPatch(p: JournalPatch): JournalPatch {
   const out: JournalPatch = {};
   if ('mood' in p) out.mood = whole(p.mood, 0, 4);
+  if (p.feels) {
+    out.feels = cleanFeels(p.feels);
+    const last = out.feels.at(-1);
+    out.mood = last ? Math.round(upOf(last.moods)) : null;
+  }
   if ('bed' in p) out.bed = whole(p.bed, 0, 1439);
   if ('wake' in p) out.wake = whole(p.wake, 0, 1439);
   if ('screen' in p) {

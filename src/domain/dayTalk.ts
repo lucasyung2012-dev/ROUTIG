@@ -1,5 +1,6 @@
 import { addDays, weekday, type DateKey } from './dates';
 import { iconFor, plain, type RouteIcon } from './routeIcons';
+import { readMoods, saysMood, type MoodId } from './moods';
 import { splitDates } from './manyDates';
 import { parseMoney, type QuickMoney } from './quickMoney';
 import { parseQuick, type QuickItem } from './quickParse';
@@ -11,7 +12,7 @@ import { parseQuick, type QuickItem } from './quickParse';
 export type DayFact =
   | { type: 'sleep'; date: DateKey; bed: number | null; wake: number | null; hours: number | null }
   | { type: 'screen'; date: DateKey; hours: number }
-  | { type: 'mood'; date: DateKey; mood: number }
+  | { type: 'mood'; date: DateKey; moods: MoodId[]; text: string }
   | { type: 'money'; date: DateKey; money: QuickMoney }
   | { type: 'did'; date: DateKey; title: string; icon: RouteIcon; at: number | null; approx: boolean; minutes: number; chapters: number | null; upTo: number | null };
 
@@ -100,19 +101,12 @@ const MEALS: Array<[RegExp, string]> = [
   [/\blanchei\b/, 'lanche'],
   [/\btomei (?:o )?cafe(?: da manha)?\b/, 'café da manhã'],
 ];
-const MOODS: Array<[RegExp, number]> = [
-  [/\b(?:otimo|incrivel|perfeito|maravilhoso|great|amazing)\b/, 4],
-  [/\b(?:bom|legal|good|nice)\b/, 3],
-  [/\b(?:ok|normal|mais ou menos|okay)\b/, 2],
-  [/\b(?:pessimo|horrivel|terrivel|awful|terrible)\b/, 0],
-  [/\b(?:ruim|chato|cansativo|bad)\b/, 1],
-];
 const DAYS = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
 
 function pastFact(raw: string, date: DateKey, today: DateKey): DayFact | null {
   const p = digits(raw);
-  const mood = /\b(?:o |meu )?(?:dia|hoje) (?:foi|ta|esta|esteve|was)\b/.test(p) ? MOODS.find(([re]) => re.test(p)) : undefined;
-  if (mood) return { type: 'mood', date, mood: mood[1] };
+  const moods = /\b(?:o |meu )?(?:dia|hoje) (?:foi|ta|esta|esteve|was)\b/.test(p) ? readMoods(raw) : saysMood(raw);
+  if (moods.length) return { type: 'mood', date, moods, text: capital(raw.trim()) };
   if (/\b(?:celular|telefone|tela|phone|screen)\b/.test(p) && !/\b(?:sem|menos)\b/.test(p)) {
     const min = span(p);
     if (min !== null && min <= 1440) return { type: 'screen', date, hours: min / 60 };
@@ -163,7 +157,8 @@ export function parseTalk(line: string, today: DateKey, date: DateKey = today): 
   const starts = plain(bare(line));
   const chain = (flat(line).match(/\bdepois\b(?! d[aeo]s? )/g) ?? []).length > 0 && parts.length > 1;
   const single = /^(?:o |meu )?(?:dia|hoje) (?:foi|ta|esta)\b/.test(plain(line).trim());
-  if (!over && !parts.some((c) => isPast(bare(c))) && !single && !(/^agora\b/.test(starts) && parts.length > 0) && !chain) return null;
+  const feels = parts.some((c) => saysMood(c).length > 0);
+  if (!over && !parts.some((c) => isPast(bare(c))) && !single && !feels && !(/^agora\b/.test(starts) && parts.length > 0) && !chain) return null;
 
   const out: DayTalk = { facts: [], plans: [] };
   let past = over;
@@ -172,6 +167,13 @@ export function parseTalk(line: string, today: DateKey, date: DateKey = today): 
   for (const raw of parts) {
     let c = raw;
     const low = plain(c);
+    // "Tô cansado, mas feliz": é uma coisa só.
+    const felt = out.facts.at(-1);
+    if (felt?.type === 'mood' && past && /^(?:mas|porem|e|but|and) /.test(low) && readMoods(c).length && !isPast(bare(c.replace(/^\S+\s+/, '').split(/\b(?:porque|pq|because)\b/i)[0]!))) {
+      felt.text = `${felt.text}, ${c}`;
+      felt.moods = [...new Set([...felt.moods, ...readMoods(c)])].slice(0, 2);
+      continue;
+    }
     if (/\banteontem\b/.test(low)) day = addDays(today, -2);
     else if (/\bontem\b|\byesterday\b/.test(low)) day = addDays(today, -1);
     else if (/\bhoje\b/.test(low) && !over) day = today;
@@ -184,7 +186,7 @@ export function parseTalk(line: string, today: DateKey, date: DateKey = today): 
       if (now && !over) past = false;
       continue;
     }
-    const did = isPast(c) || /^(?:hoje )?(?:o |meu )?(?:dia|hoje) (?:foi|ta|esta)/.test(plain(c));
+    const did = saysMood(c).length > 0 || isPast(c) || /^(?:hoje )?(?:o |meu )?(?:dia|hoje) (?:foi|ta|esta)/.test(plain(c));
     if (ONLY_TIME.test(`${flat(c)} `.replace(/\bmeio[- ]dia\b/, '12h'))) {
       const last = out.facts.at(-1);
       if (past && last?.type === 'did' && last.at === null) {

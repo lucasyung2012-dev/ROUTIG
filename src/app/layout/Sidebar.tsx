@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
-import { PanelLeftClose, PanelLeftOpen, Route, Settings, Star, type LucideIcon } from 'lucide-react';
+import { NotebookText, PanelLeftClose, PanelLeftOpen, Route, Settings, Star, type LucideIcon } from 'lucide-react';
 import { MODULES, TONE_CLASSES, type ModuleId } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { visibleModules } from '@/domain/settings';
@@ -34,6 +34,7 @@ export function Sidebar() {
 
       <nav aria-label={t('nav.main')} className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3">
         <Extra to="/" icon={Route} label={t('today.title')} compact={compact} />
+        <Extra to="/journal" icon={NotebookText} label={t('journal.title')} compact={compact} />
         {favorites.length > 0 && (
           <Group label={t('nav.favorites')} compact={compact}>
             {favorites.map((id) => (

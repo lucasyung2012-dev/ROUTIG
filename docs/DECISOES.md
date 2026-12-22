@@ -68,3 +68,10 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 - **"+" com várias datas** (`domain/manyDates.ts`): cada data da frase vira uma coisa. Data comemorativa ocupa o dia todo; o que vem junto ("comemoração à noite") vira compromisso, com hora aproximada (manhã 9h, tarde 15h, noite 20h).
 - **Calendário no celular** (`PhoneViews.tsx`): Dia, Semana, Mês, Ano e Agenda sempre à vista. A semana cabe numa tela, e tocar num dia abre ele. As temporadas ficam embaixo do mês.
 - **Uma cor por assunto** (`domain/tints.ts`): a cor escolhida no hábito vale no objetivo, na parada, no calendário e no caderno. Sem cor no hábito, vale a do objetivo; sem nenhuma, a do assunto.
+
+## Caderno com aba própria, humor nas palavras da pessoa e o mês em linhas (22/12/2026)
+
+- **Aba:** Caderno entra na barra de baixo no lugar de Goals, que continua em Módulos.
+- **Humor** (`domain/moods.ts`): a pessoa escreve ou dita como está, ou toca em até duas de dez carinhas. Cada vez fica guardada com a hora (`JournalDay.feels`). `mood` (0 a 4) passa a sair daí e serve só para comparar dias. Palavra desconhecida: o app pergunta a carinha uma vez e aprende (`kv journalMoodWords`).
+- **Mês:** uma linha por dia, com os quadradinhos dos hábitos, a carinha e a frase inteira. Com mais de 3 hábitos ou frase comprida, a frase desce uma linha. Em cima, a frase do mês e os gráficos de hábitos e sono, cada um na sua escala.
+- **Hoje:** o cartão do caderno mostra a folha do dia e a semana em carinhas.

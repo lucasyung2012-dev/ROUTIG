@@ -328,7 +328,7 @@ export function TodayPage() {
         </>
       )}
 
-      <JournalCard today={today} evening={period === 'night'} />
+      <JournalCard today={today} evening={period === 'night'} habits={day.habits} />
       <Missions today={today} onStart={(m) => void startMission(m)} />
       <div className="mt-5 grid grid-cols-2 gap-3">
         <DrawButton onClick={() => setDrawing(true)} />

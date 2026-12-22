@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { loadJournalMonth } from '@/data/journalRepo';
 import { isDateKey, todayKey, type DateKey } from '@/domain/dates';
@@ -143,11 +142,7 @@ export function JournalPage() {
   return (
     <div className="jn -mx-4 -mt-6 min-h-[calc(100dvh-8rem)] px-4 pb-10 pt-2 sm:mx-0 sm:mt-0 sm:rounded-3xl">
       <div className="mx-auto flex h-12 max-w-[960px] items-center gap-2 text-white">
-        <Link to="/" className="-ml-2 mr-auto flex h-11 items-center gap-1 rounded-full pl-1 pr-3 text-lg">
-          <ChevronLeft className="h-6 w-6" aria-hidden />
-          {t('journal.home')}
-        </Link>
-        <h1 className="sr-only">{t('journal.title')}</h1>
+        <h1 className="mr-auto text-2xl">{t('journal.title')}</h1>
         {cur > (wide ? 0 : 1) || cur === 0 ? null : (
           <button type="button" onClick={() => go(0)} className={pill}>
             {t('journal.cover')}

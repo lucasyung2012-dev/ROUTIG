@@ -1,5 +1,5 @@
 import { getDb } from './db';
-import { addLine, loadJournalDay, removeLine, saveJournalDay } from './journalRepo';
+import { addLine, loadJournalDay, removeLine, saveJournalDay, sayDayMood } from './journalRepo';
 import { completeStop, createQuick, setExtraStop, setGoalRoute, setRouteOrder } from './routeRepo';
 import { saveMoney, softDeleteBudgetEntry } from './financePlanRepo';
 import type { DayFact } from '@/domain/dayTalk';
@@ -27,9 +27,15 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
     const e = await saveMoney(f.money, o.category, f.date, o.today);
     return () => softDeleteBudgetEntry(e.id);
   }
+  if (f.type === 'mood') {
+    const before = (await loadJournalDay(f.date))?.feels ?? [];
+    const now = new Date();
+    await sayDayMood(f.date, f.text, f.moods, f.date === o.today ? now.getHours() * 60 + now.getMinutes() : null);
+    return () => saveJournalDay(f.date, { feels: before });
+  }
   if (f.type !== 'did') {
     const cur = await loadJournalDay(f.date);
-    const patch: JournalPatch = f.type === 'sleep' ? { bed: o.sleep[0], wake: o.sleep[1] } : f.type === 'screen' ? { screen: f.hours } : { mood: f.mood };
+    const patch: JournalPatch = f.type === 'sleep' ? { bed: o.sleep[0], wake: o.sleep[1] } : { screen: f.hours };
     await saveJournalDay(f.date, patch);
     return () => saveJournalDay(f.date, Object.fromEntries(Object.keys(patch).map((k) => [k, cur?.[k as keyof JournalPatch] ?? null])) as JournalPatch);
   }

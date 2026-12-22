@@ -7,6 +7,7 @@
   --edge: #e6e2d4;
   --edge2: #cfcab8;
   --grid: #e2ebf5;
+  --jline: #c5cbe6;
   --jbtn: #e4e9fb;
   --jink: #23233a;
   --jsoft: #5d5d78;
@@ -24,6 +25,7 @@
     --edge: #2b2838;
     --edge2: #211e2d;
     --grid: #2c293b;
+  --jline: #4a4568;
     --jbtn: #302c48;
     --jink: #f2f0fa;
     --jsoft: #b5b2c8;
@@ -39,6 +41,7 @@
   --edge: #2b2838;
   --edge2: #211e2d;
   --grid: #2c293b;
+  --jline: #4a4568;
   --jbtn: #302c48;
   --jink: #f2f0fa;
   --jsoft: #b5b2c8;
@@ -109,6 +112,11 @@
   border-radius: 14px 6px 6px 14px;
   background: var(--paper);
   box-shadow: inset -30px 0 40px -20px #0004;
+}
+/* A prévia do Hoje: a mesma folha, em tamanho de cartão. */
+.jn-card {
+  background: linear-gradient(var(--grid) 1px, #0000 1px) 0 0 / 22px 22px, linear-gradient(90deg, var(--grid) 1px, #0000 1px) 0 0 / 22px 22px, var(--paper);
+  box-shadow: 3px 4px 0 var(--edge2), 0 14px 30px #1e145a2e;
 }
 .jn-grid {
   position: relative;

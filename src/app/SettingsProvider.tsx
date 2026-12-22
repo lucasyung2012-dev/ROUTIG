@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { liveQuery } from 'dexie';
 import { getDb } from '@/data/db';
 import { saveSettings, SETTINGS_KEY } from '@/data/settingsRepo';
+import { MOOD_WORDS_KEY } from '@/data/journalRepo';
+import { learnMoods } from '@/domain/moods';
 import { buildTints, setTints } from '@/domain/tints';
 import { defaultSettings, migrateSettings, type Settings } from '@/domain/settings';
 import { applyAppearance } from '@/services/theme';
@@ -46,6 +48,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const sub = liveQuery(async () => {
       const db = getDb();
+      learnMoods((await db.kv.get(MOOD_WORDS_KEY))?.value);
       return buildTints(await db.habits.filter((h) => !h.deletedAt).toArray(), await db.goals.filter((g) => !g.deletedAt).toArray());
     }).subscribe({ next: (m) => setTints(m) && setTintRev((n) => n + 1), error: () => undefined });
     return () => sub.unsubscribe();

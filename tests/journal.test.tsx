@@ -4,12 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { App } from '@/App';
 import { getDb, RoutigDB, setDbForTests } from '@/data/db';
 import { createHabit } from '@/data/habitsRepo';
-import { loadJournalDay, loadJournalMonth, saveJournalDay, setDayPhoto, toggleHabitOn } from '@/data/journalRepo';
+import { loadJournalDay, loadJournalMonth, loadMotto, saveJournalDay, setDayPhoto, toggleHabitOn } from '@/data/journalRepo';
 import { completeStop, createQuick, loadRouteDay } from '@/data/routeRepo';
 import { saveSettings } from '@/data/settingsRepo';
 import { addDays, todayKey } from '@/domain/dates';
 import { emptyHabitInput } from '@/domain/habits';
 import { clock, findings, hoursText, monthDays, shiftMonth, sleepHours, stickers, type JournalDay, type JournalSheet } from '@/domain/journal';
+import { readMoods } from '@/domain/moods';
 import { parseQuick } from '@/domain/quickParse';
 import { defaultSettings } from '@/domain/settings';
 
@@ -81,10 +82,10 @@ describe('caderno: a folha se escreve sozinha', () => {
 
   it('guarda só o que mudou, com limites, numa folha por dia', async () => {
     await saveJournalDay(T, { mood: 3 });
-    await saveJournalDay(T, { phrase: 'x'.repeat(500), screen: 40 });
+    await saveJournalDay(T, { phrase: 'x'.repeat(5000), screen: 40 });
     await saveJournalDay(T, { bed: 1380, wake: 420 });
     const d = (await loadJournalDay(T))!;
-    expect([d.mood, d.phrase.length, d.screen, sleepHours(d), d.rev]).toEqual([3, 120, 24, 8, 3]);
+    expect([d.mood, d.phrase.length, d.screen, sleepHours(d), d.rev]).toEqual([3, 1000, 24, 8, 3]);
     expect(await getDb().journalDays.count()).toBe(1);
   });
 
@@ -111,8 +112,18 @@ describe('caderno: telas', () => {
     await saveJournalDay(addDays(T, -40), { mood: 2 });
     window.location.hash = '#/journal';
     render(<App />);
-    await user.click(await screen.findByRole('button', { name: 'Bom' }));
+    await user.click(await screen.findByRole('button', { name: 'Bem' }));
     await waitFor(async () => expect((await loadJournalDay(T))?.mood).toBe(3));
+    // As palavras entram na carinha tocada agora; as que o app não conhece, a pessoa mostra uma vez.
+    const how = screen.getByRole('textbox', { name: 'Como você está?' });
+    await user.type(how, 'cansado, mas feliz{Enter}');
+    await waitFor(async () => expect((await loadJournalDay(T))?.feels?.map((f) => [f.text, ...f.moods])).toEqual([['cansado, mas feliz', 'tired', 'happy']]));
+    expect(await screen.findByText('cansado, mas feliz')).toBeInTheDocument();
+    await user.type(how, 'tô meio blé{Enter}');
+    expect(await screen.findByText(/Qual carinha é "tô meio blé"/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Normal' }));
+    await waitFor(async () => expect((await loadJournalDay(T))?.feels?.at(-1)?.moods).toEqual(['ok']));
+    await waitFor(() => expect(readMoods('blé')).toEqual(['ok']));
     // Encostar não marca o hábito.
     await user.click(screen.getByRole('button', { name: 'Beber água' }));
     expect(await screen.findByText('Segure para marcar')).toBeInTheDocument();
@@ -122,6 +133,7 @@ describe('caderno: telas', () => {
     expect(await screen.findByText('Dormi 8h')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Fui dormir: 30 min depois' }));
     expect(await screen.findByText('Dormi 7h30')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Pronto' }));
     await user.click(screen.getByRole('button', { name: 'Marcar o tempo de tela' }));
     for (let h = 3; h <= 7; h++) {
       await user.click((await screen.findAllByRole('button', { name: /Horas/ })).at(-1)!);
@@ -129,10 +141,15 @@ describe('caderno: telas', () => {
     }
     await user.click(screen.getAllByRole('button', { name: /Minutos/ }).at(-1)!);
     expect(await screen.findByText('Fiquei 7h10 na tela')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Pronto' }));
     await user.type(screen.getByRole('textbox', { name: 'Frase do dia' }), 'Acorde novo{Enter}');
     await waitFor(async () => expect((await loadJournalDay(T))?.phrase).toBe('Acorde novo'));
     await user.click(screen.getByRole('button', { name: 'Ver o mês' }));
     expect(await screen.findByRole('heading', { name: 'Descobertas' })).toBeInTheDocument();
+    // No mês, a frase fica na linha do dia, inteira.
+    expect(await screen.findByRole('button', { name: /Normal.*Acorde novo/ })).toBeInTheDocument();
+    await user.type(await screen.findByRole('textbox', { name: 'Frase do mês' }), 'Um pouco todo dia{Enter}');
+    await waitFor(async () => expect(await loadMotto(M)).toBe('Um pouco todo dia'));
     await user.click(screen.getByRole('button', { name: 'Ver o dia' }));
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Frase do dia' })).toHaveValue('Acorde novo'));
     // A frase que chega depois (outro aparelho) aparece na folha já aberta.

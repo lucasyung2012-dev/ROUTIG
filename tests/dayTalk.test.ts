@@ -3,7 +3,7 @@ import { fillSleep, parseAll, parseTalk } from '@/domain/dayTalk';
 
 // Terça-feira.
 const T = '2026-12-22';
-const facts = (s: string, date = T) => (parseTalk(s, T, date)?.facts ?? []).map((f) => (f.type === 'did' ? [f.title, f.at, f.approx, f.minutes] : f.type === 'sleep' ? ['sono', f.bed, f.wake, f.hours] : f.type === 'screen' ? ['tela', f.hours] : f.type === 'mood' ? ['humor', f.mood] : ['dinheiro', f.money.amount]));
+const facts = (s: string, date = T) => (parseTalk(s, T, date)?.facts ?? []).map((f) => (f.type === 'did' ? [f.title, f.at, f.approx, f.minutes] : f.type === 'sleep' ? ['sono', f.bed, f.wake, f.hours] : f.type === 'screen' ? ['tela', f.hours] : f.type === 'mood' ? ['humor', ...f.moods] : ['dinheiro', f.money.amount]));
 const plans = (s: string) => parseAll(s, T).plans.map((p) => [p.kind, p.title]);
 
 describe('o dia contado de uma vez', () => {
@@ -37,7 +37,7 @@ describe('o dia contado de uma vez', () => {
   it('tempo de tela, humor e dinheiro', () => {
     expect(facts('fiquei 7h20 no celular')).toEqual([['tela', 7 + 1 / 3]]);
     expect(facts('gastei 25 no lanche')).toEqual([['dinheiro', 25]]);
-    expect(facts('hoje foi ótimo')).toEqual([['humor', 4]]);
+    expect(facts('hoje foi ótimo')).toEqual([['humor', 'great']]);
   });
   it('quanto tempo não é que horas; ontem e domingo são os que passaram', () => {
     expect(facts('toquei violão 1 hora')).toEqual([['Toquei violão', null, false, 60]]);

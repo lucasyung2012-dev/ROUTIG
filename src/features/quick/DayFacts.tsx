@@ -20,7 +20,7 @@ export function factText(f: DayFact, sleep: [number, number], o: { t: T; locale:
   const join = (...x: Array<string | false | null | undefined>) => x.filter(Boolean).join(' · ');
   if (f.type === 'sleep') return { title: t('journal.slept', { time: hoursText(((sleep[1] - sleep[0] + 1440) % 1440) / 60) }), sub: join(`${clock(sleep[0])} – ${clock(sleep[1])}`, day) };
   if (f.type === 'screen') return { title: t('journal.screenDone', { time: hoursText(f.hours) }), sub: join(t('dayTalk.screen'), day) };
-  if (f.type === 'mood') return { title: t('journal.moodAsk'), sub: join(t(`journal.moods.${(['awful', 'bad', 'ok', 'good', 'great'] as const)[f.mood]!}`), day) };
+  if (f.type === 'mood') return { title: f.text, sub: join(f.moods.map((m) => t(`journal.moods.${m}`)).join(' + '), day) };
   if (f.type === 'money') return { title: `${f.money.kind === 'income' ? '+' : '−'}${new Intl.NumberFormat(locale, { style: 'currency', currency: 'BRL' }).format(f.money.amount)}`, sub: join(f.money.title, t('modules.finance'), day) };
   const goal = f.icon === 'food' ? undefined : matchGoal(o.goals, f.title, f.icon, true);
   return { title: f.title, sub: join(f.at !== null && `${f.approx ? '≈ ' : ''}${fromMinutes(f.at)}`, f.minutes > 0 && t('quickAdd.minutes', { count: f.minutes }), day, goal && t('dayTalk.marks', { name: goal.name })) || t('dayTalk.noTime') };
@@ -28,7 +28,7 @@ export function factText(f: DayFact, sleep: [number, number], o: { t: T; locale:
 
 export function FactIcon({ fact }: { fact: DayFact }) {
   const box = 'flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white';
-  if (fact.type === 'mood') return <Face mood={fact.mood} className="h-12 w-12 shrink-0" />;
+  if (fact.type === 'mood') return <Face moods={fact.moods} className="h-12 w-12 shrink-0" />;
   if (fact.type === 'did') {
     const look = lookFor(fact.title, fact.icon);
     const Icon = look.icon;

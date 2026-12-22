@@ -1,14 +1,30 @@
+import { MOOD, upOf, type MoodId } from '@/domain/moods';
 import { cn } from '@/ui/cn';
 
-/** Desenhos à caneta do caderno: carinha, marca-texto e o círculo em volta. */
-export const MOOD_COLORS = ['#8fa3bf', '#7cc4ff', '#c9b6ff', '#ffd24a', '#5fdc97'] as const;
+/** Olhos e boca de cada humor. */
+const EYES: Partial<Record<MoodId, string>> = {
+  angry: 'M5.8 6.2l2.4 1.200M14.2 6.2l-2.400 1.200M7 8.400v.5M13 8.400v.5',
+  anxious: 'M7 6.600v1.600M13 6.600v1.600M5.900 4.900l2-.7M14.100 4.900l-2-.7',
+  tired: 'M5.900 8h2.300M11.800 8h2.300',
+  calm: 'M5.900 7.700q1.150 1.200 2.300 0M11.800 7.700q1.150 1.200 2.300 0',
+  happy: 'M5.900 8.200q1.150-1.500 2.300 0M11.800 8.200q1.150-1.500 2.300 0',
+  great: 'M5.900 8.200q1.150-1.900 2.300 0M11.800 8.200q1.150-1.900 2.300 0',
+};
+const mouth = (up: number) => {
+  const c = [-3, -1.8, 0, 2, 3.6][Math.round(up)]!;
+  return `M6.4 ${12.8 - c * 0.35}Q10 ${12.8 + c} 13.6 ${12.8 - c * 0.35}`;
+};
 
-export function Face({ mood, className }: { mood: number; className?: string }) {
-  const c = [-3, -1.6, 0, 2, 3.6][mood] ?? 0;
+/** A carinha: com dois sentimentos, metade de cada cor. */
+export function Face({ moods, className }: { moods: readonly MoodId[]; className?: string }) {
+  const [a, b] = moods;
+  if (!a) return null;
+  const lips = a === 'anxious' && !b ? 'M6.2 13.200l1.300-1.100 1.300 1.100 1.300-1.100 1.300 1.100 1.300-1.100 1.100 1' : a === 'tired' && !b ? 'M8 13.300q2-1.300 4 0' : mouth(upOf(moods));
   return (
     <svg viewBox="0 0 20 20" className={className} aria-hidden>
-      <rect x="1.5" y="1.5" width="17" height="17" rx="4" fill={MOOD_COLORS[mood]} />
-      <path className="jn-ink" stroke="#23233a" strokeWidth="1.4" d={`M7 7.6v.6M13 7.6v.6M6.4 ${12.8 - c * 0.35}Q10 ${12.8 + c} 13.6 ${12.8 - c * 0.35}`} />
+      <rect x="1.5" y="1.5" width="17" height="17" rx="4.500" fill={MOOD[a].color} />
+      {b && <path d="M18.5 3v11a4.500 4.500 0 0 1-4.500 4.500H3z" fill={MOOD[b].color} />}
+      <path className="jn-ink" stroke="#23233a" strokeWidth="1.4" d={`${EYES[a] ?? 'M7 7.6v.6M13 7.6v.6'}${lips}`} />
     </svg>
   );
 }

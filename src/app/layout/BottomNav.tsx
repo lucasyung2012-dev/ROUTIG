@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { CalendarDays, LayoutGrid, Plus, Route, Target, type LucideIcon } from 'lucide-react';
+import { CalendarDays, LayoutGrid, NotebookText, Plus, Route, type LucideIcon } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { cn } from '@/ui/cn';
@@ -15,7 +15,7 @@ export function BottomNav() {
       <button type="button" onClick={() => quick.open()} aria-label={t('quickAdd.open')} className="group mx-auto -mt-6 flex h-[60px] w-[60px] items-center justify-center rounded-full bg-brand text-white ring-[5px] ring-surface transition active:scale-90">
         <Plus className="h-8 w-8 transition-transform duration-300 group-active:rotate-90" strokeWidth={2.6} aria-hidden />
       </button>
-      <Tab to="/goals" icon={Target} label={t('modules.goals')} />
+      <Tab to="/journal" icon={NotebookText} label={t('journal.title')} />
       <Tab to="/modules" icon={LayoutGrid} label={t('hub.title')} />
     </nav>
   );

@@ -1,20 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Camera, Minus, Moon, PenLine, Plus, Smartphone, X } from 'lucide-react';
+import { Camera, Minus, PenLine, Plus, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import type { JournalHabit } from '@/data/journalRepo';
 import { saveJournalDay, setDayPhoto, toggleHabitOn } from '@/data/journalRepo';
 import { loadDaySheet } from '@/data/notesRepo';
 import { capitalizeFirst, formatDateKey, type DateKey } from '@/domain/dates';
-import { clock, hoursText, PHRASE_MAX, sleepHours, type JournalPatch, type JournalSheet } from '@/domain/journal';
+import { clock, hoursText, PHRASE_MAX, sleepHours, type JournalDay, type JournalPatch, type JournalSheet } from '@/domain/journal';
+import { dayMoods } from '@/domain/moods';
 import { strokePath, strokeWidth } from '@/domain/notes';
 import { isTablet, PaperScreen } from '@/features/today/DayPaper';
 import { useObjectUrl } from '@/features/files/useObjectUrl';
 import { playSfx } from '@/services/sfx';
+import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
+import { Dialog } from '@/ui/Dialog';
 import { useToast } from '@/ui/toast';
 import { DayLines } from './DayLines';
-import { Face, Marker, Ring, Tick } from './ink';
+import { Marker, Tick } from './ink';
+import { Mood } from './Mood';
 import { Label, PageHead } from './pages';
 import { habitColor } from '@/features/today/routeLook';
 import { shrinkPhoto } from './photo';
@@ -48,36 +52,16 @@ export function DayPage({ sheet, habits, today, usual, onPrev, onNext }: Props) 
     <div className="jn-grid">
       <PageHead title={capitalizeFirst(formatDateKey(date, settings.locale, { weekday: 'long', day: 'numeric' })).replace('-feira', '')} prev={t('journal.prevDay')} next={t('journal.nextDay')} onPrev={onPrev} onNext={onNext} />
 
-      <Label>{t('journal.moodAsk')}</Label>
-      <div role="group" aria-label={t('journal.moodAsk')} className="grid h-14 grid-cols-5 gap-1.5 px-4">
-        {(['awful', 'bad', 'ok', 'good', 'great'] as const).map((name, m) => (
-          <button
-            key={m}
-            type="button"
-            aria-pressed={entry?.mood === m}
-            aria-label={t(`journal.moods.${name}`)}
-            onClick={() => {
-              setFresh(`m${m}`);
-              playSfx('tap');
-              save({ mood: entry?.mood === m ? null : m });
-            }}
-            className="relative mx-auto flex w-full max-w-14 items-center justify-center"
-          >
-            <Face mood={m} className="w-[80%]" />
-            {entry?.mood === m && <Ring fresh={fresh === `m${m}`} />}
-          </button>
-        ))}
-      </div>
+      <Mood key={`m${date}`} date={date} feels={entry?.feels ?? []} shown={dayMoods(entry)} />
 
       <Phrase key={date} initial={entry?.phrase ?? ''} onSave={(phrase) => save({ phrase })} />
 
-      <Label>{t('journal.things')}</Label>
-      <DayLines date={date} things={sheet.things} empty={t(date === today ? 'journal.nothingYet' : 'journal.nothing')} />
+      <Numbers entry={entry} usual={usual} done={sheet.habits.length} total={habits.length} onSave={save} />
 
       {habits.length > 0 && (
         <>
           <Label>{hint ? t('habitRow.hold') : t('habitRow.title')}</Label>
-          <ul className="grid grid-cols-2 gap-x-2 px-4">
+          <ul className="grid grid-cols-2 gap-x-6 px-4">
             {habits.map((h) => (
               <Habit
                 key={h.id}
@@ -96,8 +80,9 @@ export function DayPage({ sheet, habits, today, usual, onPrev, onNext }: Props) 
         </>
       )}
 
-      <Sleep bed={entry?.bed ?? null} wake={entry?.wake ?? null} usual={usual} onSave={(bed, wake) => save({ bed, wake })} />
-      <Screen hours={entry?.screen ?? null} onSave={(screen) => save({ screen })} />
+      <Label>{t('journal.things')}</Label>
+      <DayLines date={date} things={sheet.things} empty={t(date === today ? 'journal.nothingYet' : 'journal.nothing')} />
+
       <Photo date={date} fileId={entry?.photoId ?? null} />
       <Drawing date={date} />
     </div>
@@ -149,100 +134,102 @@ function Habit({ habit, done, fresh, onToggle, onShort }: { habit: JournalHabit;
 
 const dashed = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--jsoft)] px-3 text-lg text-[var(--jsoft)] transition active:scale-[0.98]';
 
-/** Um toque põe o sono de costume; os botões acertam de meia em meia hora. */
-function Sleep({ bed, wake, usual, onSave }: { bed: number | null; wake: number | null; usual: [number, number]; onSave: (bed: number | null, wake: number | null) => void }) {
+/** Sono, tela e hábitos do dia em três quadros. Tocar em um acerta o número. */
+function Numbers({ entry, usual, done, total, onSave }: { entry: JournalDay | null; usual: [number, number]; done: number; total: number; onSave: (p: JournalPatch) => void }) {
   const { t } = useSettings();
-  const hours = sleepHours({ bed, wake });
-  if (bed === null || wake === null || hours === null)
-    return (
-      <div className="mt-6 px-4">
-        <button type="button" onClick={() => onSave(...usual)} className={dashed}>
-          <Moon className="h-5 w-5" aria-hidden />
-          {t('journal.sleepAsk')}
-        </button>
-      </div>
-    );
+  const [open, setOpen] = useState<'sleep' | 'screen' | null>(null);
+  const slept = sleepHours(entry);
+  const screen = entry?.screen ?? null;
+  const bed = entry?.bed ?? usual[0];
+  const wake = entry?.wake ?? usual[1];
+  const min = Math.round((screen ?? 2) * 60);
   const turn = (v: number, by: number) => (v + by * 30 + 1440) % 1440;
-  const step = (label: string, value: number, set: (v: number) => void) => (
-    <div role="group" aria-label={label} className="text-center">
-      <span className="text-base text-[var(--jsoft)]">{label}</span>
-      <div className="flex items-center justify-between">
-        <button type="button" aria-label={t('journal.earlier', { what: label })} onClick={() => set(turn(value, -1))} className={round}>
-          <Minus className="h-5 w-5" aria-hidden />
-        </button>
-        <span className="text-2xl tabular-nums" aria-live="polite">
-          {clock(value)}
-        </span>
-        <button type="button" aria-label={t('journal.later', { what: label })} onClick={() => set(turn(value, 1))} className={round}>
-          <Plus className="h-5 w-5" aria-hidden />
-        </button>
-      </div>
-    </div>
-  );
+  const close = () => setOpen(null);
+  const box = 'flex min-h-[4.5rem] flex-col items-center justify-center rounded-2xl border-2 bg-[var(--paper)] px-1 text-center transition';
+  const value = (v: string | null) => (v ? <span className="text-[1.45rem] leading-tight">{v}</span> : <Plus className="mt-0.5 h-6 w-6" aria-hidden />);
   return (
-    <>
-      <div className="mt-5 flex items-center justify-between pl-4 pr-2">
-        <h3 className="text-lg text-[var(--jpen)]">{t('journal.slept', { time: hoursText(hours) })}</h3>
-        <button type="button" onClick={() => onSave(null, null)} aria-label={t('journal.clearSleep')} className="-my-2 flex h-11 w-11 items-center justify-center text-[var(--jsoft)]">
-          <X className="h-5 w-5" aria-hidden />
-        </button>
+    <div className="mt-5 grid grid-cols-3 gap-2 px-4">
+      <button
+        type="button"
+        aria-label={slept === null ? t('journal.sleepAsk') : t('journal.slept', { time: hoursText(slept) })}
+        onClick={() => {
+          if (slept === null) onSave({ bed, wake });
+          setOpen('sleep');
+        }}
+        className={cn(box, 'active:scale-95')}
+        style={{ borderColor: '#6a7cf0' }}
+      >
+        <span className="text-base text-[var(--jsoft)]">{t('journal.sleep')}</span>
+        {value(slept === null ? null : hoursText(slept))}
+      </button>
+      <button
+        type="button"
+        aria-label={screen === null ? t('journal.screenAsk') : t('journal.screenDone', { time: hoursText(screen) })}
+        onClick={() => {
+          if (screen === null) onSave({ screen: 2 });
+          setOpen('screen');
+        }}
+        className={cn(box, 'active:scale-95')}
+        style={{ borderColor: '#e8609a' }}
+      >
+        <span className="text-base text-[var(--jsoft)]">{t('journal.screen')}</span>
+        {value(screen === null ? null : hoursText(screen))}
+      </button>
+      <div className={box} style={{ borderColor: '#30a46c' }}>
+        <span className="text-base text-[var(--jsoft)]">{t('habitRow.title')}</span>
+        {value(t('journal.ofTotal', { done, total }))}
       </div>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-x-4 gap-y-2 px-4">
-        {step(t('journal.bedAt'), bed, (v) => v !== wake && onSave(v, wake))}
-        {step(t('journal.wakeAt'), wake, (v) => v !== bed && onSave(bed, v))}
-      </div>
-    </>
+      <Dialog open={open !== null} onClose={close} closeLabel={t('common.close')} plain size="sm" title={open === 'screen' ? t('journal.screenDone', { time: hoursText(screen ?? 2) }) : t('journal.slept', { time: hoursText(slept ?? sleepHours({ bed, wake })!) })}>
+        <div className="flex flex-col gap-3 pb-2">
+          {open === 'sleep' ? (
+            <>
+              <Step label={t('journal.bedAt')} value={clock(bed)} less={t('journal.earlier', { what: t('journal.bedAt') })} more={t('journal.later', { what: t('journal.bedAt') })} onStep={(by) => turn(bed, by) !== wake && onSave({ bed: turn(bed, by), wake })} />
+              <Step label={t('journal.wakeAt')} value={clock(wake)} less={t('journal.earlier', { what: t('journal.wakeAt') })} more={t('journal.later', { what: t('journal.wakeAt') })} onStep={(by) => turn(wake, by) !== bed && onSave({ bed, wake: turn(wake, by) })} />
+            </>
+          ) : (
+            ([['journal.hours', Math.floor(min / 60), 60], ['journal.minutes', min % 60, 10]] as const).map(([k, v, by]) => (
+              <Step key={k} label={t(k)} value={String(v)} less={t('today.goal.less', { name: t(k) })} more={t('today.goal.more', { name: t(k) })} onStep={(d) => min + d * by >= 0 && min + d * by <= 1440 && onSave({ screen: (min + d * by) / 60 })} />
+            ))
+          )}
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Button
+              onClick={() => {
+                onSave(open === 'screen' ? { screen: null } : { bed: null, wake: null });
+                close();
+              }}
+            >
+              {t(open === 'screen' ? 'journal.clearScreen' : 'journal.clearSleep')}
+            </Button>
+            <Button variant="primary" onClick={close}>
+              {t('common.done')}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+    </div>
   );
 }
-const round = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--jbtn)] text-[var(--jpen)] transition active:scale-90 disabled:opacity-40';
 
-/** O tempo de tela do dia: horas e minutos, como o iPhone mostra em Tempo de Uso. */
-function Screen({ hours, onSave }: { hours: number | null; onSave: (h: number | null) => void }) {
-  const { t } = useSettings();
-  if (hours === null)
-    return (
-      <div className="mt-6 px-4">
-        <button type="button" onClick={() => onSave(2)} className={dashed}>
-          <Smartphone className="h-5 w-5" aria-hidden />
-          {t('journal.screenAsk')}
-        </button>
-      </div>
-    );
-  const min = Math.round(hours * 60);
-  const step = (label: string, value: number, by: number) => (
-    <div role="group" aria-label={label} className="text-center">
-      <span className="text-base text-[var(--jsoft)]">{label}</span>
-      <div className="flex items-center justify-between">
-        <button type="button" disabled={min - by < 0} aria-label={t('today.goal.less', { name: label })} onClick={() => onSave((min - by) / 60)} className={round}>
-          <Minus className="h-5 w-5" aria-hidden />
-        </button>
-        <span className="text-2xl tabular-nums" aria-live="polite">
-          {value}
-        </span>
-        <button type="button" disabled={min + by > 1440} aria-label={t('today.goal.more', { name: label })} onClick={() => onSave((min + by) / 60)} className={round}>
-          <Plus className="h-5 w-5" aria-hidden />
-        </button>
-      </div>
-    </div>
-  );
+function Step({ label, value, less, more, onStep }: { label: string; value: string; less: string; more: string; onStep: (by: 1 | -1) => void }) {
+  const round = 'flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent transition active:scale-90';
   return (
-    <>
-      <div className="mt-5 flex items-center justify-between pl-4 pr-2">
-        <h3 className="text-lg text-[var(--jpen)]">{t('journal.screenDone', { time: hoursText(hours) })}</h3>
-        <button type="button" onClick={() => onSave(null)} aria-label={t('journal.clearScreen')} className="-my-2 flex h-11 w-11 items-center justify-center text-[var(--jsoft)]">
-          <X className="h-5 w-5" aria-hidden />
-        </button>
-      </div>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-x-4 gap-y-2 px-4">
-        {step(t('journal.hours'), Math.floor(min / 60), 60)}
-        {step(t('journal.minutes'), min % 60, 10)}
-      </div>
-    </>
+    <div role="group" aria-label={label} className="flex items-center gap-2 rounded-2xl bg-surface-2 p-2 pl-4">
+      <span className="mr-auto font-medium text-fg">{label}</span>
+      <button type="button" aria-label={less} onClick={() => onStep(-1)} className={round}>
+        <Minus className="h-5 w-5" aria-hidden />
+      </button>
+      <span className="w-16 text-center text-2xl font-bold tabular text-fg" aria-live="polite">
+        {value}
+      </span>
+      <button type="button" aria-label={more} onClick={() => onStep(1)} className={round}>
+        <Plus className="h-5 w-5" aria-hidden />
+      </button>
+    </div>
   );
 }
 
 /** A frase se guarda sozinha enquanto a pessoa escreve (e ao virar a folha ou sair do app). */
-function Phrase({ initial, onSave }: { initial: string; onSave: (v: string) => void }) {
+export function Phrase({ initial, onSave, motto }: { initial: string; onSave: (v: string) => void; motto?: boolean }) {
   const { t } = useSettings();
   const [text, setText] = useState(initial);
   const dirty = useRef<string | null>(null);
@@ -255,6 +242,13 @@ function Phrase({ initial, onSave }: { initial: string; onSave: (v: string) => v
   const ref = useRef(flush);
   ref.current = flush;
   const box = useRef<HTMLTextAreaElement>(null);
+  // A folha cresce com a frase: nada fica cortado.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
   // A frase guardada pode chegar depois da folha (troca rápida ou outro aparelho). Nunca por cima de quem está escrevendo.
   useEffect(() => {
     if (dirty.current === null && document.activeElement !== box.current) setText(initial);
@@ -269,14 +263,14 @@ function Phrase({ initial, onSave }: { initial: string; onSave: (v: string) => v
   }, []);
   return (
     <>
-      <Label>{t('journal.phrase')}</Label>
+      {!motto && <Label>{t('journal.phrase')}</Label>}
       <textarea
         ref={box}
-        className="jn-write px-4"
-        rows={2}
-        maxLength={PHRASE_MAX}
-        aria-label={t('journal.phrase')}
-        placeholder={t('journal.phraseAsk')}
+        className={cn('jn-write px-4', motto && 'text-center')}
+        rows={motto ? 1 : 2}
+        maxLength={motto ? 160 : PHRASE_MAX}
+        aria-label={t(motto ? 'journal.motto' : 'journal.phrase')}
+        placeholder={t(motto ? 'journal.mottoAsk' : 'journal.phraseAsk')}
         value={text}
         onKeyDown={(e) => {
           e.stopPropagation();

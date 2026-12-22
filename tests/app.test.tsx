@@ -81,7 +81,7 @@ describe('navegação (Parte 4)', () => {
     await finishOnboarding();
     render(<App />);
     const nav = await screen.findByRole('navigation', { name: 'Menu principal' });
-    expect(within(nav).getAllByRole('link')).toHaveLength(15);
+    expect(within(nav).getAllByRole('link')).toHaveLength(16);
     expect(within(nav).queryByRole('link', { name: 'Dashboard' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Perfil' }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('link', { name: 'Mundo 3D' })).not.toBeInTheDocument();
@@ -99,7 +99,7 @@ describe('navegação (Parte 4)', () => {
     window.location.hash = '#/tasks';
     const nav = await screen.findByRole('navigation', { name: 'Menu principal' });
     expect(within(nav).queryByRole('link', { name: /Finanças/ })).not.toBeInTheDocument();
-    expect(within(nav).getAllByRole('link')).toHaveLength(14);
+    expect(within(nav).getAllByRole('link')).toHaveLength(15);
   });
 
   it('favoritar coloca o módulo no grupo Favoritos do Control Room', async () => {

@@ -3,11 +3,12 @@ import { completeStop, uncheckStop } from './routeRepo';
 import { loadHistory } from './historyRepo';
 import { isFileUsed } from './libraryRepo';
 import { storeNoteFile } from './notesRepo';
-import { nowIso } from '@/domain/ids';
+import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
 import type { DateKey } from '@/domain/dates';
 import { fromMinutes, occurrencesInRange } from '@/domain/events';
 import { cleanPatch, monthDays, placeLine, type JournalDay, type JournalLine, type JournalPatch, type JournalSheet, type JournalThing } from '@/domain/journal';
+import { learnKey, sayFeel, tapMood, type Feel, type MoodId } from '@/domain/moods';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { goalsOf } from '@/domain/habitLink';
 import { routeOf, type Stop } from '@/domain/route';
@@ -115,6 +116,37 @@ async function setLines(date: DateKey, change: (l: JournalLine[]) => JournalLine
 /** Escreve (ou corrige) uma linha do dia. */
 export const addLine = (date: DateKey, l: JournalLine) => setLines(date, (all) => placeLine(all, l));
 export const removeLine = (date: DateKey, id: string) => setLines(date, (all) => all.filter((x) => x.id !== id));
+
+async function setFeels(date: DateKey, change: (l: Feel[]) => Feel[]): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', db.journalDays, db.changelog, async () => saveJournalDay(date, { feels: change((await loadJournalDay(date))?.feels ?? []) }));
+}
+/** `now`: minutos do dia, ou null numa folha de outro dia. */
+export const tapDayMood = (date: DateKey, mood: MoodId, now: number | null) => setFeels(date, (l) => tapMood(l, mood, now, newId('jf')));
+export const sayDayMood = (date: DateKey, text: string, moods: MoodId[], now: number | null) => setFeels(date, (l) => sayFeel(l, text, moods, now, newId('jf')));
+export const removeFeel = (date: DateKey, id: string) => setFeels(date, (l) => l.filter((f) => f.id !== id));
+
+export const MOOD_WORDS_KEY = 'journalMoodWords';
+/** A pessoa mostrou a carinha destas palavras: da próxima vez, o app já sabe. */
+export async function learnMood(text: string, mood: MoodId): Promise<void> {
+  const k = learnKey(text);
+  if (!k) return;
+  const db = getDb();
+  await db.transaction('rw', db.kv, async () => {
+    const cur = (await db.kv.get(MOOD_WORDS_KEY))?.value;
+    await db.kv.put({ key: MOOD_WORDS_KEY, value: { ...(cur && typeof cur === 'object' ? cur : {}), [k]: mood }, updatedAt: nowIso() });
+  });
+}
+
+/** A frase que a pessoa escolheu para o mês. */
+const mottoKey = (month: string) => `journalMotto:${month}`;
+export const loadMotto = async (month: string): Promise<string> => {
+  const v = (await getDb().kv.get(mottoKey(month)))?.value;
+  return typeof v === 'string' ? v : '';
+};
+export const saveMotto = async (month: string, text: string): Promise<void> => {
+  await getDb().kv.put({ key: mottoKey(month), value: text.slice(0, 160), updatedAt: nowIso() });
+};
 
 /** Troca (ou tira) a foto do dia. A antiga só sai do aparelho se nada mais usa ela. */
 export async function setDayPhoto(date: DateKey, photo: Blob | null): Promise<void> {

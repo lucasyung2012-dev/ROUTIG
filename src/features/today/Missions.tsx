@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { loadMissions } from '@/data/historyRepo';
 import { startOfWeek, type DateKey } from '@/domain/dates';
 import type { Mission } from '@/domain/missions';
 import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
+import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { Confetti } from './Celebrate';
 import { ROUTE_LOOK, lookStyle } from './routeLook';
 
@@ -21,6 +22,7 @@ export function useMissionText() {
 export function Missions({ today }: { today: DateKey }) {
   const { t, settings } = useSettings();
   const text = useMissionText();
+  const quick = useQuickAdd();
   const list = useLiveQuery(() => loadMissions(today, settings.weekStartsOn), [today, settings.weekStartsOn]);
   const week = startOfWeek(today, settings.weekStartsOn);
   const [fresh, setFresh] = useState<string[]>([]);
@@ -75,6 +77,14 @@ export function Missions({ today }: { today: DateKey }) {
           );
         })}
       </ul>
+      {list.length === 1 && (
+        <button type="button" onClick={() => quick.open('goal')} className="mt-2.5 flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 border-dashed border-line p-3 text-left transition active:scale-[0.98]">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-white">
+            <Plus className="h-5 w-5" aria-hidden />
+          </span>
+          <span className="font-semibold leading-snug text-fg">{t('missions.more')}</span>
+        </button>
+      )}
     </section>
   );
 }

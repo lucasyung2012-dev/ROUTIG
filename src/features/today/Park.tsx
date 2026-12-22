@@ -5,7 +5,7 @@ import type { Park, Place } from '@/domain/history';
 
 const WIN = '#FFE29A';
 /** Cada lugar desenhado com a base em (0, 0). Os detalhes chegam com o nível. */
-const DRAW: Record<Place, (l: number) => ReactNode> = {
+export const DRAW: Record<Place, (l: number) => ReactNode> = {
   library: (l) => (
     <>
       <path d="M-15 0v-18h30V0z" fill="#F0A04B" />

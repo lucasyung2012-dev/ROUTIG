@@ -16,6 +16,8 @@ export interface Done {
 export const PLACES = ['library', 'school', 'court', 'stage', 'flags', 'lab', 'cafe'] as const;
 export type Place = (typeof PLACES)[number];
 const PLACE_OF: Partial<Record<RouteIcon, Place>> = { book: 'library', study: 'school', sport: 'court', music: 'stage', language: 'flags', code: 'lab', game: 'lab', food: 'cafe', party: 'cafe', trip: 'cafe' };
+/** O lugar que cresce com este tipo de coisa (tarefa comum não tem lugar, mas o dia dela rende uma muda). */
+export const placeOf = (i: RouteIcon): Place | null => PLACE_OF[i] ?? null;
 /** Quantas vezes para cada tamanho. */
 export const LEVELS = [1, 5, 15, 40] as const;
 

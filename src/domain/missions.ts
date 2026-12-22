@@ -60,6 +60,6 @@ export function buildMissions(o: MissionInput): Mission[] {
 
   if (o.tasks.total) out.push({ id: 'tasks', kind: 'tasks', icon: 'task', name: '', ...{ done: o.tasks.done, target: o.tasks.total } });
   // Um dia a mais que na semana passada, entre 3 e 6: dá para cumprir e sobra folga.
-  if (out.length) out.push({ id: 'days', kind: 'days', icon: 'star', name: '', done: o.days, target: Math.min(6, Math.max(3, o.lastWeekDays + 1)) });
+  out.push({ id: 'days', kind: 'days', icon: 'star', name: '', done: o.days, target: Math.min(6, Math.max(3, o.lastWeekDays + 1)) });
   return out.slice(0, 5).map((m) => ({ ...m, done: Math.min(m.done, m.target) }));
 }

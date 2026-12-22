@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BellRing, CalendarHeart, Check, Clapperboard, Flag, Flame, MoreHorizontal, Play, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { BellRing, CalendarHeart, Check, Clapperboard, Flag, MoreHorizontal, Play, SlidersHorizontal, Sparkles, Sprout, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { setGoalStatus } from '@/data/goalsRepo';
@@ -11,7 +11,10 @@ import { createTask, softDeleteTask } from '@/data/tasksRepo';
 import { addDays, capitalizeFirst, diffDays, formatDateKey, todayKey, weekday, type DateKey } from '@/domain/dates';
 import { fromMinutes } from '@/domain/events';
 import type { FocusKind } from '@/domain/focus';
-import { parkOf, type Park } from '@/domain/history';
+import { parkOf, placeOf, type Park } from '@/domain/history';
+import { grown, nearest, seedsLeft } from '@/domain/myPark';
+import { loadPlan } from '@/data/myParkRepo';
+import { Growth } from '@/features/mypark/Growth';
 import type { Idea } from '@/domain/ideas';
 import { DAY_MODES, feastOf, isRouteOver, routeOf, type Stop, type Streak } from '@/domain/route';
 import { isSeason } from '@/domain/seasons';
@@ -29,7 +32,9 @@ import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
 import { LoadingState } from '@/ui/States';
 import { useToast } from '@/ui/toast';
-import { Confetti, StreakCelebration, WeekDots } from './Celebrate';
+import { Confetti, StreakCelebration } from './Celebrate';
+import { FlameArt } from './FlameArt';
+import { StreakSheet } from './StreakSheet';
 import { DayPaper, isTablet } from './DayPaper';
 import { DrawButton, DrawIdea } from './DrawIdea';
 import { FocusJourney } from './FocusJourney';
@@ -100,6 +105,14 @@ export function TodayPage() {
     }
   };
 
+  /** O que esta parada fez pelo parque: a ligação entre fazer e crescer fica dita na hora. */
+  const growth = (stop: Stop) => {
+    const p = park?.places.find((x) => x.id === placeOf(stop.icon));
+    if (!p) return '';
+    const name = t(`park2d.places.${p.id}`);
+    if (p.next === null) return '';
+    return p.count + 1 >= p.next ? t(p.level ? 'park2d.grew' : 'park2d.opened', { name }) : t('park2d.toast', { name, n: p.count + 1, total: p.next });
+  };
   const complete = async (stop: Stop, minutes?: number, date = today) => {
     if (busy.current) return;
     busy.current = true;
@@ -110,7 +123,7 @@ export function TodayPage() {
       window.setTimeout(() => setBurst(null), 1500);
       navigator.vibrate?.(30);
       playSfx('done');
-      toast.show(t('today.done', { title: titleOf(stop) }), 'success', { label: t('today.undo'), run: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) });
+      toast.show([t('today.done', { title: titleOf(stop) }), growth(stop)].filter(Boolean).join(' '), 'success', { label: t('today.undo'), run: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) });
       if (stop.source === 'goal' && !stop.short) {
         const g = await getDb().goals.get(stop.refId);
         // Último capítulo ou último passo: o objetivo chegou ao fim.
@@ -214,7 +227,7 @@ export function TodayPage() {
               aria-label={t('today.streakLabel', { count: streak.days })}
               className="flex h-12 shrink-0 animate-pop items-center gap-1.5 rounded-full bg-[#0B1030]/45 pl-3 pr-4 text-xl font-bold tabular backdrop-blur transition active:scale-90"
             >
-              <Flame className={cn('h-6 w-6 origin-bottom', streak.todayCounts ? 'animate-flame fill-[#FFC24B] text-[#FF8A3D]' : 'text-white/80')} aria-hidden />
+              <FlameArt days={streak.days} awake={streak.todayCounts} className="-my-1 h-9 w-8" />
               {streak.days}
             </button>
           </div>
@@ -259,6 +272,7 @@ export function TodayPage() {
       )}
 
       <DrawButton onClick={() => setDrawing(true)} />
+      {park && <ParkCard park={park} />}
       <Missions today={today} />
       <WeekCard today={today} />
       <FilmCard today={today} />
@@ -295,21 +309,7 @@ export function TodayPage() {
         </div>
       </Dialog>
 
-      <Dialog open={sheet === 'streak'} onClose={() => setSheet(null)} closeLabel={t('common.close')} title={t('today.streak.title')} size="sm">
-        <div className="flex flex-col items-center gap-5 pb-6 text-center">
-          <span className="flex h-28 w-28 animate-pop items-center justify-center rounded-full bg-gradient-to-br from-[#FFB23E] to-[#EE4B7A]">
-            <Flame className="h-16 w-16 origin-bottom animate-flame fill-white text-white" aria-hidden />
-          </span>
-          <p className="text-3xl font-bold text-fg">{t('today.days', { count: streak.days })}</p>
-          <div className="w-full">
-            <WeekDots streak={streak} />
-          </div>
-          {park && park.days > 0 && <ParkList park={park} />}
-          <p className="text-sm leading-relaxed text-muted">
-            {t('today.streak.body')} {streak.rests > 0 ? t('today.streak.rests', { count: streak.rests }) : t('today.streak.noRests')}
-          </p>
-        </div>
-      </Dialog>
+      {sheet === 'streak' && <StreakSheet streak={streak} today={today} onClose={() => setSheet(null)} />}
 
       {picked && (
         <StopSheet
@@ -474,28 +474,40 @@ function Route({ stops, nextIndex, burst, titleOf, activeKey, onComplete, onStar
 }
 
 /** Os lugares do parque: o que já existe e quanto falta para o próximo tamanho. */
-function ParkList({ park }: { park: Park }) {
+const cardClass = 'mt-4 flex w-full animate-fade-up items-center gap-4 rounded-3xl p-4 text-left text-white transition active:scale-[0.98]';
+
+/** A porta do parque: mostra o lugar mais perto de crescer e as mudas esperando. */
+function ParkCard({ park }: { park: Park }) {
   const { t } = useSettings();
+  const plan = useLiveQuery(() => loadPlan(), []);
+  if (!plan) return null;
+  const news = grown(park, plan);
+  const p = park.places.find((x) => x.id === news[0]) ?? nearest(park);
+  const seeds = seedsLeft(park, plan);
+  const name = p ? t(`park2d.places.${p.id}`) : '';
   return (
-    <section className="w-full text-left">
-      <h3 className="text-lg font-bold text-fg">{t('park2d.title')}</h3>
-      <p className="text-sm text-muted">{t('park2d.hint')}</p>
-      <ul className="mt-3 grid grid-cols-1 gap-2">
-        {park.places.map((p) => (
-          <li key={p.id} className="flex items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2">
-            <PlaceArt id={p.id} level={p.level} />
-            <span className="min-w-0 flex-1">
-              <span className="block font-semibold text-fg">{t(`park2d.places.${p.id}`)}</span>
-              <span className="block text-sm text-muted">{p.next === null ? t('park2d.full') : t(p.level ? 'park2d.next' : `park2d.how.${p.id}`, { count: p.next - p.count })}</span>
+    <Link to="/my-park" className={cn(cardClass, 'bg-[linear-gradient(120deg,#0E7F6B,#2F6FCC)]')}>
+      {p && <PlaceArt id={p.id} level={Math.max(1, p.level)} />}
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2 text-lg font-bold leading-tight">
+          {t('park2d.title')}
+          {seeds > 0 && (
+            <span className="flex h-7 items-center gap-1 rounded-full bg-white px-2.5 text-sm text-[#0B5E50]" aria-label={t('park2d.seeds', { count: seeds })}>
+              <Sprout className="h-4 w-4" aria-hidden />
+              {seeds}
             </span>
-          </li>
-        ))}
-      </ul>
-    </section>
+          )}
+        </span>
+        <span className="block text-sm">{!p ? t('park2d.full') : news.length ? t(p.level === 1 ? 'park2d.opened' : 'park2d.grew', { name }) : p.level ? `${name}: ${t('park2d.next', { count: p.next! - p.count }).toLowerCase()}` : `${name}: ${t(`park2d.how.${p.id}`).toLowerCase()}`}</span>
+        {p && !news.length && p.level > 0 && (
+          <span className="mt-2 block">
+            <Growth light count={p.count} level={p.level} next={p.next} />
+          </span>
+        )}
+      </span>
+    </Link>
   );
 }
-
-const cardClass = 'mt-4 flex w-full animate-fade-up items-center gap-4 rounded-3xl p-4 text-left text-white transition active:scale-[0.98]';
 
 /** De sexta a domingo, até a revisão da semana ser feita. */
 function WeekCard({ today }: { today: DateKey }) {

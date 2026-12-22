@@ -163,6 +163,8 @@ export interface Streak {
   /** Folgas que ainda sobram nesta semana. */
   rests: number;
   todayCounts: boolean;
+  /** Dias que viraram folga sem quebrar a sequência. */
+  rested: DateKey[];
   week: Array<{ date: DateKey; state: 'done' | 'rest' | 'today' | 'future' | 'none' }>;
 }
 
@@ -194,5 +196,20 @@ export function computeStreak(counted: ReadonlySet<DateKey>, today: DateKey, wee
     date,
     state: counted.has(date) ? ('done' as const) : date === today ? ('today' as const) : date > today ? ('future' as const) : alive && rested.has(date) ? ('rest' as const) : ('none' as const),
   }));
-  return { days, rests: Math.max(0, RESTS_PER_WEEK - (used.get(w0) ?? 0)), todayCounts: counted.has(today), week };
+  // Folga antes do primeiro dia da sequência não ligou nada.
+  const oldest = [...counted].filter((d) => d <= today).sort((a, b) => b.localeCompare(a))[days - 1];
+  return { days, rested: alive && oldest ? [...rested].filter((d) => d > oldest) : [], rests: Math.max(0, RESTS_PER_WEEK - (used.get(w0) ?? 0)), todayCounts: counted.has(today), week };
+}
+
+/** Marcos da sequência. */
+export const MARKS = [3, 7, 14, 30, 50, 100, 200, 365] as const;
+/** Depois de um ano, um marco a cada 100 dias. */
+export const nextMark = (days: number): number => MARKS.find((m) => m > days) ?? Math.floor(days / 100) * 100 + 100;
+
+/** A maior sequência já feita, com a mesma regra de folgas. */
+export function bestStreak(counted: ReadonlySet<DateKey>, weekStartsOn: 0 | 1): number {
+  let best = 0;
+  // Só o último dia de cada trecho interessa: os do meio têm sequência menor.
+  for (const d of counted) if (!counted.has(addDays(d, 1))) best = Math.max(best, computeStreak(counted, d, weekStartsOn).days);
+  return best;
 }

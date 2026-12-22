@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '@/domain/dates';
-import { buildDay, computeStreak, dayMode, type DayInput, type RouteGoal, type RouteLog, type Stop } from '@/domain/route';
+import { bestStreak, buildDay, computeStreak, dayMode, nextMark, type DayInput, type RouteGoal, type RouteLog, type Stop } from '@/domain/route';
 
 const D = '2026-12-22';
 const goal = (id: string, over: Partial<RouteGoal> = {}): RouteGoal => ({ id, name: `Objetivo ${id}`, milestones: [], ...over });
@@ -57,5 +57,12 @@ describe('sequência', () => {
     expect(computeStreak(set(0, 1, 2, 5, 6), D, 1).days).toBe(5);
     expect(computeStreak(set(0, 1, 2, 6, 7), D, 1).days).toBe(3);
     expect(computeStreak(set(0, 2), D, 1)).toMatchObject({ days: 2, rests: 1 });
+  });
+  it('maior sequência, próximo marco e as folgas que ligam os dias', () => {
+    expect(bestStreak(set(0, 20, 21, 22, 23, 24), 1)).toBe(5);
+    expect(bestStreak(new Set(), 1)).toBe(0);
+    expect([0, 7, 364, 365, 412].map(nextMark)).toEqual([3, 14, 365, 400, 500]);
+    expect(computeStreak(set(0, 2), D, 1).rested).toEqual(['2026-12-21']);
+    expect(computeStreak(set(0, 1), D, 1).rested).toEqual([]);
   });
 });

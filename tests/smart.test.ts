@@ -73,7 +73,7 @@ describe('missões da semana', () => {
   const g = (id: string, over: Partial<RouteGoal> = {}): RouteGoal => ({ id, name: id, milestones: [], ...over });
   const base: MissionInput = { week: '2026-12-21', goals: [], picks: [], weekCount: new Map(), exams: [], tasks: { done: 0, total: 0 }, days: 0, lastWeekDays: 0 };
   const book = g('l', { route: { icon: 'book', kind: 'book', minutes: 25, perWeek: 5, books: [{ title: 'Um', chapters: 10, read: 7 }] } });
-  it('nada no app, nenhuma missão', () => expect(buildMissions(base)).toEqual([]));
+  it('nada no app: só a missão de aparecer', () => expect(buildMissions(base).map((m) => m.id)).toEqual(['days']));
   it('livro acabando pede só o que falta; a meta não muda enquanto lê', () => {
     expect(buildMissions({ ...base, goals: [book] })[0]).toMatchObject({ kind: 'chapters', name: 'Um', done: 0, target: 3 });
     const after = { ...book, route: { ...book.route!, books: [{ title: 'Um', chapters: 10, read: 9 }] } };

@@ -41,7 +41,9 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   stateRef.current = state;
 
   useEffect(() => {
+    let alive = true;
     void Promise.all([loadNotifConfig(), loadNotifState()]).then(([c, s]) => {
+      if (!alive) return;
       setConfigState(c);
       setState(s);
     });
@@ -49,6 +51,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     const onVisible = () => document.visibilityState === 'visible' && setNow(new Date());
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      alive = false;
       window.clearInterval(id);
       document.removeEventListener('visibilitychange', onVisible);
     };

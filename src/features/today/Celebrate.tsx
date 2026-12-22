@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Flame, Moon } from 'lucide-react';
+import { Flame, Moon } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { formatDateKey } from '@/domain/dates';
-import type { Streak } from '@/domain/route';
+import { MARKS, type Streak } from '@/domain/route';
 import { reducedMotion } from '@/features/home/period';
 import { cn } from '@/ui/cn';
+import { FlameArt } from './FlameArt';
 
 const COLORS = ['#7B3FF6', '#EE4B7A', '#FFC24B', '#2DD4BF', '#438BEA', '#FFFFFF'];
 
@@ -34,9 +35,11 @@ export function Confetti({ count = 26, reach = 150 }: { count?: number; reach?: 
 export function WeekDots({ streak, light = false }: { streak: Streak; light?: boolean }) {
   const { t, settings } = useSettings();
   return (
-    <ul className="grid grid-cols-7 gap-1.5">
+    <ul className="relative grid grid-cols-7 gap-1.5">
       {streak.week.map((d, i) => (
-        <li key={d.date} className="flex flex-col items-center gap-1.5 text-xs font-medium" aria-label={`${formatDateKey(d.date, settings.locale, { weekday: 'long' })}: ${t(`today.streak.state.${d.state}`)}`}>
+        <li key={d.date} className="relative flex flex-col items-center gap-1.5 text-xs font-medium" aria-label={`${formatDateKey(d.date, settings.locale, { weekday: 'long' })}: ${t(`today.streak.state.${d.state}`)}`}>
+          {/* A rota liga os dias que seguraram a sequência. */}
+          {i > 0 && ['done', 'rest'].includes(d.state) && ['done', 'rest'].includes(streak.week[i - 1]!.state) && <span aria-hidden className="absolute bottom-[17px] right-1/2 h-1.5 w-full bg-[#FFB23E]" />}
           <span aria-hidden className={light ? 'text-white/80' : 'text-muted'}>
             {formatDateKey(d.date, settings.locale, { weekday: 'narrow' })}
           </span>
@@ -44,12 +47,12 @@ export function WeekDots({ streak, light = false }: { streak: Streak; light?: bo
             aria-hidden
             style={{ animationDelay: `${180 + i * 70}ms` }}
             className={cn(
-              'flex h-9 w-9 animate-pop items-center justify-center rounded-full',
-              d.state === 'done' ? 'bg-gradient-to-br from-[#FFB23E] to-[#EE4B7A] text-white' : d.state === 'rest' ? (light ? 'bg-white/25 text-white' : 'bg-accent/15 text-accent') : light ? 'bg-white/10 text-white/60' : 'bg-surface-2 text-subtle',
+              'relative z-10 flex h-10 w-10 animate-pop items-center justify-center rounded-full',
+              d.state === 'done' ? 'bg-gradient-to-br from-[#FFB23E] to-[#EE4B7A] text-white' : d.state === 'rest' ? (light ? 'bg-[#6C4BE0] text-white' : 'bg-accent text-white') : light ? 'bg-white/10 text-white/60' : 'bg-surface-2 text-subtle',
               d.state === 'today' && 'ring-2 ring-[#EE4B7A]',
             )}
           >
-            {d.state === 'done' ? <Check className="h-4 w-4" strokeWidth={3} /> : d.state === 'rest' ? <Moon className="h-4 w-4" /> : null}
+            {d.state === 'done' ? <Flame className="h-5 w-5 fill-white" /> : d.state === 'rest' ? <Moon className="h-4 w-4" /> : null}
           </span>
         </li>
       ))}
@@ -81,14 +84,17 @@ export function StreakCelebration({ streak, onClose }: { streak: Streak; onClose
       </span>
       <div className="relative">
         <Confetti count={44} reach={260} />
-        <span className="flex h-36 w-36 animate-pop items-center justify-center rounded-full bg-white/15">
-          <Flame className="h-24 w-24 origin-bottom animate-flame fill-[#FFC24B] text-[#FF8A3D]" aria-hidden />
-        </span>
+        <FlameArt days={streak.days} awake className="h-48 w-40 animate-pop" />
       </div>
       <div className="relative">
         <p className="animate-pop text-4xl font-bold tracking-tight" style={{ animationDelay: '160ms' }}>
           {title}
         </p>
+        {(MARKS as readonly number[]).includes(streak.days) && (
+          <p className="mx-auto mt-3 w-fit animate-pop rounded-full bg-[#FFC24B] px-5 py-2 text-lg font-extrabold text-[#3B1500]" style={{ animationDelay: '420ms' }}>
+            {t('today.streak.markOn', { n: streak.days })}
+          </p>
+        )}
         <p className="mt-2 text-lg text-white/90">{t(`today.celebrate.b${(streak.days % 3) as 0 | 1 | 2}`)}</p>
       </div>
       <div className="relative w-full max-w-xs">

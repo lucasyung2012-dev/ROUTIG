@@ -265,3 +265,18 @@ body {
     min-height: 24rem;
   }
 }
+
+/* Quem passeia no parque: vai até o fim da rua e volta. */
+@keyframes park-walk {
+  from { transform: translateX(-40px); }
+  to { transform: translateX(1220px); }
+}
+@keyframes park-step {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: translateY(-3px) rotate(3deg); }
+}
+.park-walk { animation: park-walk 40s linear infinite alternate; }
+.park-step { animation: park-step 700ms ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .park-walk { animation-play-state: paused !important; }
+}

@@ -2186,6 +2186,9 @@ export const en: Messages = {
     },
   },
   dayTalk: {
+    nameOf: 'Name of {title}',
+    startOf: 'Start of {title}',
+    endOf: 'End of {title}',
     done: 'Already happened, goes to the notebook',
     next: 'Still to come, goes to the route',
     saved: 'It is in the notebook!',

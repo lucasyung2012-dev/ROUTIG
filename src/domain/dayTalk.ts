@@ -14,7 +14,7 @@ export type DayFact =
   | { type: 'screen'; date: DateKey; hours: number }
   | { type: 'mood'; date: DateKey; moods: MoodId[]; text: string }
   | { type: 'money'; date: DateKey; money: QuickMoney }
-  | { type: 'did'; date: DateKey; title: string; icon: RouteIcon; at: number | null; approx: boolean; minutes: number; chapters: number | null; upTo: number | null };
+  | { type: 'did'; date: DateKey; title: string; icon: RouteIcon; at: number | null; approx: boolean; minutes: number; chapters: number | null; upTo: number | null; until?: number };
 
 export interface DayTalk {
   facts: DayFact[];
@@ -28,10 +28,10 @@ const words = (s: string) => plain(s).split(/[^a-z0-9]+/).filter(Boolean);
 /** O verbo no passado aparece logo no começo do pedaço. */
 const isPast = (s: string) => words(s).slice(0, 5).some((w) => DID.test(w) && !NOT_DID.has(w));
 
-const WANT = /^(?:(?:eu|ja|tambem|so) )*(?:quero|vou|preciso|pretendo|espero|queria|falta|tenho que|tenho de|gostaria de|i want to|i will|i need to|going to)\b(?: (?:comecar a|so))?/;
+const WANT = /^(?:(?:eu|ja|tambem|so) )*(?:quero|vou|irei|preciso|pretendo|espero|queria|falta|tenho que|tenho de|gostaria de|i want to|i will|i need to|going to)\b(?: (?:comecar a|so))?/;
 const INF = '[a-z]+(?:ar|er|ir)';
 const isInf = (s: string) => new RegExp(`^(?:ler|ir|ver|${INF})\\b`).test(plain(s).trim());
-const FILL = /^(?:[\s,.;:-]+|(?:e|ai|dai|entao|tipo|ne|hoje|eu|sei la|mais tarde|logo|then|and|today|so)(?=[\s,]|$))/;
+const FILL = /^(?:[\s,.;:-]+|(?:e|ai|dai|entao|tipo|ne|hoje|eu|la|sei la|mais tarde|logo|then|and|today|so)(?=[\s,]|$))/;
 
 /** Corta pela versão sem acento, que tem o mesmo tamanho do texto. */
 const flat = (s: string) => [...s].map((c) => (plain(c).length === 1 ? plain(c) : c)).join('');
@@ -50,9 +50,9 @@ function bare(s: string): string {
 }
 
 const BREAK = new RegExp(
-  `[.;!]\\s+|,\\s+|\\s+(?=(?:e )?(?:ai|dai|entao|em seguida|por ultimo|agora|depois(?! d[aeo]s? ))(?:[\\s,]|$))|\\s+e\\s+(?=(?:eu |ja )?(?:(?:ler|ir|ver|${INF})\\b|(?:[a-z]+ei|fiz|fui|li|vi|comi|corri|dormi|sai)\\b))|\\s+(?:and )?then\\s+|\\s+and\\s+(?=i )`,
+  `\\s*[.;!]\\s+|,\\s+|\\s+(?=(?:e )?(?:ai|dai|entao|em seguida|a seguir|por ultimo|por fim|apos isso|logo apos|logo depois|agora|depois(?! d[aeo]s? ))(?:[\\s,]|$))|\\s+e\\s+(?=(?:eu |ja )?(?:(?:ler|ir|ver|${INF})\\b|(?:[a-z]+ei|fiz|fui|li|vi|comi|corri|dormi|sai)\\b))|\\s+(?:and )?then\\s+|\\s+and\\s+(?=i )`,
 );
-function clauses(s: string): string[] {
+function pieces(s: string): string[] {
   const out: string[] = [];
   let rest = s.trim();
   for (let i = 0; i < 60; i++) {
@@ -62,6 +62,74 @@ function clauses(s: string): string[] {
     rest = rest.slice(m.index + m[0].length);
   }
   return [...out, rest].map((c) => c.trim()).filter(Boolean);
+}
+
+/* ---------- Ditado: sem vírgula, quem separa é o verbo ---------- */
+
+const T_ONE = '(?:\\d{1,2}(?::\\d\\d|\\s?h(?:oras?)?(?:\\s?\\d\\d)?(?![a-z]))?(?: e meia)?(?: da (?:manha|tarde|noite|madrugada))?|meio[- ]dia(?: e meia)?|meia[- ]noite)';
+const T_PRE = '(?:(?:mais ou menos|por volta d[aeo]s?|la pel[ao]s?|umas|as|das|pelas|ate as|ate) )*';
+/** Uma hora, ou "das 21 até 21h40". */
+const T_ANY = `${T_PRE}${T_ONE}(?: (?:as|ate as|ate) ${T_ONE})?`;
+const FUTURE = '(?:vou|irei|quero|preciso|pretendo|tenho que|gostaria de)';
+/** Antes disto, o verbo continua a frase: "o jogo que terminei", "feliz porque ganhei". */
+const HOLDS = /\b(?:que|porque|pq|quando|enquanto|onde|se|como|nao|ja|because|when|while|that|i)\s*$/;
+const hasTime = (s: string) => new RegExp(`(?<!por|durante)(?:^|\\s)(?:(?:as|das|pelas|umas|ate) \\d|\\d{1,2}(?::\\d|\\s?h)|meio[- ]dia|meia[- ]noite)`).test(s);
+
+/** "acordei às 7 tomei café às 8 às 9 eu vou sair": corta antes de cada verbo novo, com a hora do lado certo. */
+function byVerb(s: string): string[] {
+  const p = flat(s);
+  const cuts: number[] = [];
+  let from = 0;
+  let open = false;
+  let future = false;
+  for (const m of p.matchAll(new RegExp(`(?<![a-z0-9])(?:eu )?(?:(?:ja|tambem) )?(?:(${FUTURE})(?= )|([a-z]+))(?![a-z])`, 'g'))) {
+    const verb = m[1] ?? (DID.test(m[2]!) && !NOT_DID.has(m[2]!) ? m[2] : undefined);
+    if (!verb) continue;
+    const before = p.slice(from, m.index);
+    if (!open) {
+      open = true;
+      future = !!m[1];
+      continue;
+    }
+    if (HOLDS.test(before)) continue;
+    let at = m.index;
+    // "Por 2 horas" é duração, não hora.
+    const lead = new RegExp(`(?<![a-z0-9])(?<!(?:por|durante|umas) )${T_ANY}\\s+$`).exec(before);
+    // A hora entre dois verbos é do de trás, a não ser que ele já tenha a sua ou que dali em diante seja plano.
+    if (lead?.[0].trim()) {
+      const rest = before.slice(0, lead.index);
+      if (hasTime(rest) || (!!m[1] && !future)) at = from + lead.index;
+    }
+    if (at > from) cuts.push(at);
+    future = !!m[1];
+    from = at;
+  }
+  return [0, ...cuts].map((c, i) => s.slice(c, cuts[i]).trim().replace(/(?:\s+(?:e|a[íi]|da[íi]|eu))+$/i, '')).filter(Boolean);
+}
+
+/** O ditador repete a preposição quando a pessoa hesita: "até as até meio-dia", "ler as das 21". */
+function unstutter(s: string): string {
+  const re = /(^|\s)((?:(?:ate|as|das) )+)(?=\d|meio|meia)/g;
+  let out = '';
+  let last = 0;
+  for (const m of flat(s).matchAll(re)) {
+    const w = m[2]!.trim().split(' ');
+    if (w.length < 2 || (w.length === 2 && w[0] === 'ate' && w[1] === 'as')) continue;
+    const start = m.index + m[1]!.length;
+    out += s.slice(last, start) + (w.includes('ate') ? 'até ' : 'das ');
+    last = start + m[2]!.length;
+  }
+  return out + s.slice(last);
+}
+
+const clauses = (s: string) => pieces(unstutter(s.replace(/\s+/g, ' '))).flatMap(byVerb);
+
+/** "18h30 eu vou jantar" → "eu vou jantar às 18h30". */
+function timeLast(c: string): string {
+  const m = new RegExp(`^(${T_ANY}),?\\s+(?=[a-z])`).exec(flat(c));
+  if (!m || !m[1]!.trim()) return c;
+  const time = c.slice(0, m[1]!.length).trim();
+  return `${c.slice(m[0].length)} ${/^\d/.test(time) ? `às ${time}` : time}`;
 }
 
 /* ---------- Horas ---------- */
@@ -119,6 +187,10 @@ function pastFact(raw: string, date: DateKey, today: DateKey): DayFact | null {
     if (!/\b(?:as|at|pelas|umas|volta)\b/.test(p) && !/ da (?:manha|tarde|noite|madrugada)/.test(p) && long !== null && long >= 60 && long <= 14 * 60) return { type: 'sleep', date, bed: null, wake: null, hours: long / 60 };
     return { type: 'sleep', date, bed: bedAt(p), wake: null, hours: null };
   }
+  // "Fiquei programando até as 4": o começo sai do que veio antes.
+  const til = new RegExp(`\\bate (?:as )?(${T_ONE})(?=$|\\s)`).exec(flat(raw));
+  const end = til && !new RegExp(`(?:das?|as|de) ${T_ONE} ate`).test(flat(raw)) ? parseQuick(`x às ${til[1]}`, today)?.time : null;
+  if (til && end) raw = `${raw.slice(0, til.index)}${raw.slice(til.index + til[0].length)}`;
   if (/\b(?:gastei|paguei|ganhei|recebi|comprei)\b/.test(p)) {
     const money = parseMoney(raw);
     if (money) return { type: 'money', date, money };
@@ -134,13 +206,12 @@ function pastFact(raw: string, date: DateKey, today: DateKey): DayFact | null {
   } else
     // "Toquei 1 hora" é quanto tempo, não a que horas.
     text = text.replace(/(^|\s)(às|as|das|até|ate|pelas|umas|uns|por|durante|e)?(\s?)(\d)(\s?h(?:oras?)?)(?![a-z])/gi, (all, a: string, before: string | undefined, _s: string, n: string, h: string) => (before ? all : `${a}por ${n}${h}`));
-  const long = /\bpor \d|\bdurante \d|\d\s?min|meia hora/.test(flat(text)) || /\bdas? .*\d.*\b(?:as|ate)\b.*\d/.test(flat(text));
   // "3 capítulos" e "capítulo 5" ficam no texto, fora da leitura de números.
   const cap = /\b(?:\d{1,3} capitulos?|capitulo \d{1,3})\b/.exec(flat(text));
   const kept = cap ? text.slice(cap.index, cap.index + cap[0].length) : '';
   const q = parseQuick(cap ? `${text.slice(0, cap.index)}qqcap${text.slice(cap.index + cap[0].length)}` : text, today);
   if (!q) return null;
-  return { type: 'did', date, title: capital(q.title.replace(/qqcap/i, kept)), icon: iconFor(text), at: q.time ? +q.time.slice(0, 2) * 60 + +q.time.slice(3) : null, approx: q.approx, minutes: long ? q.durationMin : 0, chapters: count ? Number(count[1]) : null, upTo: upTo ? Number(upTo[1]) : null };
+  return { type: 'did', date, title: capital(q.title.replace(/qqcap/i, kept)), icon: iconFor(text), at: q.time ? +q.time.slice(0, 2) * 60 + +q.time.slice(3) : null, approx: q.approx, minutes: q.ends ? q.durationMin : 0, chapters: count ? Number(count[1]) : null, upTo: upTo ? Number(upTo[1]) : null, ...(end ? { until: +end.slice(0, 2) * 60 + +end.slice(3) } : {}) };
 }
 const capital = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
 
@@ -158,9 +229,10 @@ export function parseTalk(line: string, today: DateKey, date: DateKey = today): 
   const chain = (flat(line).match(/\bdepois\b(?! d[aeo]s? )/g) ?? []).length > 0 && parts.length > 1;
   const single = /^(?:o |meu )?(?:dia|hoje) (?:foi|ta|esta)\b/.test(plain(line).trim());
   const feels = parts.some((c) => saysMood(c).length > 0);
-  if (!over && !parts.some((c) => isPast(bare(c))) && !single && !feels && !(/^agora\b/.test(starts) && parts.length > 0) && !chain) return null;
+  if (!over && !parts.some((c) => isPast(bare(c))) && !single && !feels && !(/^agora\b/.test(starts) && parts.length > 0) && !chain && parts.filter((c) => WANT.test(plain(timeLast(bare(c))))).length < 2) return null;
 
   const out: DayTalk = { facts: [], plans: [] };
+  let nowAt: number | null = null;
   let past = over;
   let day = date;
   let planDate: DateKey | null = null;
@@ -180,7 +252,8 @@ export function parseTalk(line: string, today: DateKey, date: DateKey = today): 
     c = bare(cut(c, /\b(?:ante)?ontem\b(?: a noite| de manha| a tarde)?|\byesterday\b/));
     const now = /^agora\b/.test(plain(c));
     if (now) c = bare(c.slice(5));
-    c = bare(cut(c, /^(?:em seguida|por ultimo|depois(?! d[aeo]s? )(?: disso)?)\b/));
+    c = bare(cut(c, /^(?:em seguida|a seguir|por ultimo|por fim|apos isso|logo apos|logo depois|depois(?! d[aeo]s? )(?: disso)?)\b/));
+    c = bare(timeLast(c));
     if (/^(?:hoje )?(?:o |meu )?(?:dia|hoje) (?:foi|ta|esta)/.test(plain(raw).trim())) c = raw.trim();
     if (!c || !/[a-zà-ú0-9]/i.test(c)) {
       if (now && !over) past = false;
@@ -207,7 +280,7 @@ export function parseTalk(line: string, today: DateKey, date: DateKey = today): 
         }
       }
       const f = pastFact(c, at, today);
-      if (!f) continue;
+      if (!f || (f.type === 'sleep' && f.bed === null && f.wake === null && f.hours === null)) continue;
       const before = f.type === 'sleep' ? out.facts.find((x) => x.type === 'sleep' && x.date === f.date) : undefined;
       // "Fui dormir às 3 e acordei meio-dia" é um sono só.
       if (before?.type === 'sleep' && f.type === 'sleep') Object.assign(before, { bed: f.bed ?? before.bed, wake: f.wake ?? before.wake, hours: f.hours ?? before.hours });
@@ -215,13 +288,59 @@ export function parseTalk(line: string, today: DateKey, date: DateKey = today): 
       continue;
     }
     c = bare(cut(c, WANT));
+    // "Vou voltar e tomar banho": o que conta é o banho.
+    c = c.replace(/^voltar (?:e |de |para |pra |a )?(?:casa )?(?:e |para |pra )?(?=[a-z]+[aei]r\b)/i, '');
     const q = c ? parseQuick(c, today) : null;
     if (!q) continue;
     const goal = q.kind === 'goal' && (q.perWeek !== null || q.chapters !== null || !!q.untilSeason || /\b(?:objetivo|meta|goal)\b/.test(plain(c)));
     if (q.hasDate) planDate = q.date;
+    if (now && q.time) nowAt = minutesIn(q.time);
     out.plans.push({ ...q, kind: q.kind === 'goal' && !goal ? 'task' : q.kind, ...(q.hasDate || goal || !planDate ? {} : { date: planDate, endDate: planDate, hasDate: true }), ...(goal || q.kind === 'span' ? {} : { queue: true }) });
   }
+  flowPast(out.facts, nowAt ?? firstTime(out.plans, today), today);
+  flowNext(out.plans);
   return out.facts.length || out.plans.length ? out : null;
+}
+
+const minutesIn = (time: string) => +time.slice(0, 2) * 60 + +time.slice(3);
+const firstTime = (plans: QuickItem[], today: DateKey) => (plans[0]?.time && plans[0].date === today ? minutesIn(plans[0].time) : null);
+
+/** Uma coisa começa quando a outra acaba: completa as horas que dá para saber, sempre como aproximadas. */
+function flowPast(facts: DayFact[], now: number | null, today: DateKey): void {
+  let cursor: number | null = null;
+  let day = '';
+  facts.forEach((f, i) => {
+    if (f.date !== day) [cursor, day] = [null, f.date];
+    if (f.type === 'sleep') cursor = f.wake;
+    if (f.type !== 'did') return;
+    const next = facts.slice(i + 1).find((x) => x.type === 'did');
+    const stop = f.until ?? (next?.type === 'did' && next.date === f.date ? next.at : !next && f.date === today ? now : null);
+    if (f.at === null && cursor !== null) {
+      if (f.minutes || (stop !== null && stop > cursor)) Object.assign(f, { at: cursor, approx: true, minutes: f.minutes || stop! - cursor });
+    } else if (f.at !== null && f.until && !f.minutes && f.until > f.at) f.minutes = f.until - f.at;
+    // Uma refeição sem fim dito leva uma meia hora.
+    cursor = f.at === null ? (f.until ?? null) : f.minutes ? f.at + f.minutes : f.icon === 'food' ? f.at + 30 : null;
+  });
+}
+
+/** O plano sem fim dito acaba quando começa o próximo; o que vem depois do último horário começa ali. */
+function flowNext(plans: QuickItem[]): void {
+  let end: number | null = null;
+  let day = '';
+  plans.forEach((q, i) => {
+    if (!q.queue || q.date !== day) [end, day] = [null, q.date];
+    if (q.time) {
+      const at = minutesIn(q.time);
+      const next = plans[i + 1];
+      const stop = next?.time && next.date === q.date ? minutesIn(next.time) : null;
+      if (!q.ends && stop !== null && stop > at) q.durationMin = Math.min(q.durationMin, stop - at);
+      end = at + q.durationMin;
+    } else if (end !== null && end < 1440 && q.queue && q.kind === 'task') {
+      const time = `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+      Object.assign(q, { time, approx: true });
+      end = null;
+    }
+  });
 }
 
 /** Tudo o que foi escrito no "+": cada linha é um dia contado ou uma coisa só. */

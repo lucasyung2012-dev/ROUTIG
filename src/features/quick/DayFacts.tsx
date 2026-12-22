@@ -23,7 +23,7 @@ export function factText(f: DayFact, sleep: [number, number], o: { t: T; locale:
   if (f.type === 'mood') return { title: f.text, sub: join(f.moods.map((m) => t(`journal.moods.${m}`)).join(' + '), day) };
   if (f.type === 'money') return { title: `${f.money.kind === 'income' ? '+' : '−'}${new Intl.NumberFormat(locale, { style: 'currency', currency: 'BRL' }).format(f.money.amount)}`, sub: join(f.money.title, t('modules.finance'), day) };
   const goal = f.icon === 'food' ? undefined : matchGoal(o.goals, f.title, f.icon, true);
-  return { title: f.title, sub: join(f.at !== null && `${f.approx ? '≈ ' : ''}${fromMinutes(f.at)}`, f.minutes > 0 && t('quickAdd.minutes', { count: f.minutes }), day, goal && t('dayTalk.marks', { name: goal.name })) || t('dayTalk.noTime') };
+  return { title: f.title, sub: join(f.at !== null && `${f.approx ? '≈ ' : ''}${fromMinutes(f.at)}${f.minutes > 0 ? ` – ${fromMinutes((f.at + f.minutes) % 1440)}` : ''}`, f.minutes > 0 && hoursText(f.minutes / 60), day, goal && t('dayTalk.marks', { name: goal.name })) || t('dayTalk.noTime') };
 }
 
 export function FactIcon({ fact }: { fact: DayFact }) {
@@ -50,11 +50,11 @@ export function FactIcon({ fact }: { fact: DayFact }) {
 export function DayFacts({ facts, goals, today, sleepOf, onSleep, onRemove }: { facts: DayFact[]; goals: readonly Goal[]; today: DateKey; sleepOf: (f: DayFact) => [number, number]; onSleep: (f: DayFact, v: [number, number]) => void; onRemove: (f: DayFact) => void }) {
   const { t, settings } = useSettings();
   return (
-    <ul aria-label={t('dayTalk.done')} className="flex flex-col gap-2">
+    <ul aria-label={t('dayTalk.done')} className="flex flex-col divide-y divide-line/60 overflow-hidden rounded-3xl bg-surface-2">
       {facts.map((f) => {
         const { title, sub } = factText(f, sleepOf(f), { t, locale: settings.locale, today, goals });
         return (
-          <li key={factKey(f)} className="flex animate-pop flex-wrap items-center gap-3 rounded-3xl bg-surface-2 p-3">
+          <li key={factKey(f)} className="flex flex-wrap items-center gap-3 py-2 pl-3 pr-1">
             <FactIcon fact={f} />
             <div className="min-w-0 flex-1">
               <p className="line-clamp-3 font-semibold leading-tight text-fg">{title}</p>

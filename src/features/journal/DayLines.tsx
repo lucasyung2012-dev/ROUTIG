@@ -4,7 +4,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { addLine, removeLine } from '@/data/journalRepo';
 import type { DateKey } from '@/domain/dates';
 import { fromMinutes, toMinutes } from '@/domain/events';
-import type { JournalLine, JournalThing } from '@/domain/journal';
+import { hoursText, type JournalLine, type JournalThing } from '@/domain/journal';
 import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { lookFor } from '@/features/today/routeLook';
 import { Button } from '@/ui/Button';
@@ -28,7 +28,7 @@ export function DayLines({ date, things, empty }: { date: DateKey; things: Journ
                 <span className="w-14 shrink-0 text-base tabular-nums text-[var(--jsoft)]">{x.time ? `${x.approx ? '≈' : ''}${x.time}` : ''}</span>
                 <Icon className="mt-1 h-5 w-5 shrink-0" style={{ color: from }} aria-hidden />
                 <span className="min-w-0 flex-1">{x.title}</span>
-                {x.minutes > 0 && x.done && <span className="shrink-0 text-base text-[var(--jsoft)]">{`${x.minutes} min`}</span>}
+                {x.minutes > 0 && x.done && <span className="shrink-0 text-base text-[var(--jsoft)]">{hoursText(x.minutes / 60)}</span>}
               </>
             );
             const look = 'flex w-full items-start gap-2 py-2 text-left text-lg leading-snug';

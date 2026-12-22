@@ -1,7 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarPlus, Camera, ChevronRight, FileUp, FolderKanban, GraduationCap, Inbox, ListTodo, Mic, NotebookPen, Repeat, Sparkles, Square, Target, Timer, Trash2 } from 'lucide-react';
+import { CalendarPlus, Camera, ChevronRight, FileUp, FolderKanban, GraduationCap, Inbox, ListTodo, Mic, NotebookPen, Repeat, Sparkles, Square, Target, Timer, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { captureFile, captureText, InboxRuleError, softDeleteItem } from '@/data/inboxRepo';
@@ -12,6 +12,7 @@ import { addDays, capitalizeFirst, formatDateKey, todayKey, type DateKey } from 
 import { fromMinutes, toMinutes } from '@/domain/events';
 import { fillSleep, parseAll, type DayFact } from '@/domain/dayTalk';
 import { type QuickItem, type QuickKind } from '@/domain/quickParse';
+import { iconFor } from '@/domain/routeIcons';
 import { isExamTitle, studyDays } from '@/domain/study';
 import { useEventEditor } from '@/features/calendar/EventEditor';
 import { GoalDialog } from '@/features/goals/goalsUi';
@@ -69,6 +70,16 @@ const KINDS: QuickKind[] = ['event', 'task', 'goal'];
 function withKind(i: QuickItem, kind: QuickKind): QuickItem {
   if (kind === i.kind) return i;
   return { ...i, kind, time: kind === 'event' ? (i.time ?? '15:00') : kind === 'goal' ? null : i.time, durationMin: kind === 'goal' ? Math.min(i.durationMin, 60) : i.durationMin };
+}
+
+const keyOf = (i: QuickItem) => `${i.title}:${i.date}:${i.time ?? ''}`;
+function edited(i: QuickItem, e: { title?: string; time?: string; end?: string } | undefined): QuickItem {
+  if (!e) return i;
+  const time = e.time ?? i.time;
+  const title = e.title?.trim() || i.title;
+  // Mudar só o começo leva o fim junto.
+  const durationMin = e.end && time ? (toMinutes(e.end) - toMinutes(time) + 1440) % 1440 || i.durationMin : i.durationMin;
+  return { ...i, title, time, durationMin, ...(e.title?.trim() ? { icon: iconFor(title, i.icon) } : {}), approx: i.approx && !e.time };
 }
 
 interface Saved {
@@ -146,6 +157,8 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const [gone, setGone] = useState<string[]>([]);
   const [sleeps, setSleeps] = useState<Record<string, [number, number]>>({});
   const [kinds, setKinds] = useState<Record<string, QuickKind>>({});
+  /** O que a pessoa corrigiu nos cartões. */
+  const [edits, setEdits] = useState<Record<string, { title?: string; time?: string; end?: string }>>({});
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<Saved | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -154,12 +167,18 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   useEffect(() => {
     if (!saved) area.current?.focus();
   }, [saved]);
+  // A caixa cresce com o texto ditado (o Safari antigo não conhece field-sizing).
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
 
-  const keyOf = (i: QuickItem) => `${i.kind}:${i.title}`;
   const over = !!day && day < today;
   const all = useMemo(() => parseAll(text, today, over ? day! : today), [text, today, over, day]);
-  const parsed = useMemo(() => all.plans.map((i) => (asGoal && i.kind === 'task' && !i.hasDate ? withKind(i, 'goal') : day && !over && !i.hasDate && i.kind !== 'goal' ? { ...i, date: day, endDate: day, hasDate: true } : i)), [all, asGoal, day, over]);
-  const items = parsed.map((i) => withKind(i, kinds[keyOf(i)] ?? i.kind)).map((i) => (i.kind === 'goal' && !i.chapters && chapters[i.title] ? { ...i, chapters: chapters[i.title]! } : i));
+  const parsed = useMemo(() => all.plans.filter((i) => !gone.includes(keyOf(i))).map((i) => (asGoal && i.kind === 'task' && !i.hasDate ? withKind(i, 'goal') : day && !over && !i.hasDate && i.kind !== 'goal' ? { ...i, date: day, endDate: day, hasDate: true } : i)), [all, asGoal, day, over, gone]);
+  const items = parsed.map((i) => edited(withKind(i, kinds[keyOf(i)] ?? i.kind), edits[keyOf(i)])).map((i) => (i.kind === 'goal' && !i.chapters && chapters[i.title] ? { ...i, chapters: chapters[i.title]! } : i));
   const goals = useLiveQuery(openGoals, []) ?? [];
   const usual = useLiveQuery(usualSleep, []) ?? ([23 * 60, 7 * 60] as [number, number]);
   const facts = all.facts.filter((f) => !gone.includes(factKey(f)));
@@ -281,6 +300,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void save();
           }}
           rows={3}
+          style={{ fieldSizing: 'content', maxHeight: '38dvh' } as CSSProperties}
           aria-label={t('quickAdd.title')}
           placeholder={t(over ? 'dayTalk.phPast' : asGoal ? 'quickAdd.placeholder' : 'dayTalk.ph')}
           className="w-full resize-none rounded-2xl bg-surface-2 px-4 py-3 text-lg leading-snug text-fg outline-none ring-2 ring-inset ring-line transition placeholder:text-muted focus:ring-accent"
@@ -294,28 +314,46 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                 {items.length > 0 && <p className="-mb-2 text-sm font-semibold text-muted">{t('dayTalk.next')}</p>}
               </>
             )}
-            <ul aria-label={t('quickAdd.understood')} className="flex flex-col gap-2 empty:hidden">
+            <ul aria-label={t('quickAdd.understood')} className="flex flex-col divide-y divide-line/60 overflow-hidden rounded-3xl bg-surface-2 empty:hidden">
               {items.map((i, n) => {
                 const look = lookFor(i.title, i.icon);
                 const Icon = look.icon;
                 const goal = planGoal(i, goals, today);
                 const book = i.kind === 'goal' && !parsed[n]!.chapters ? bookTitleOf(i.title) : '';
                 return (
-                  <li key={n} className="flex animate-pop flex-wrap items-center gap-3 rounded-3xl bg-surface-2 p-3">
+                  <li key={keyOf(parsed[n]!)} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 pl-3 pr-1">
                     <span key={look.icon.displayName} style={paint(look)} className="flex h-12 w-12 shrink-0 animate-pop items-center justify-center rounded-2xl text-white">
                       <Icon className="h-6 w-6" aria-hidden />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="line-clamp-2 font-semibold leading-tight text-fg">{i.title}</p>
-                      <p className="text-sm text-muted">{goal ? t('dayTalk.fromGoal', { name: goal.name }) : describe(i)}</p>
+                      <input
+                        aria-label={t('dayTalk.nameOf', { title: parsed[n]!.title })}
+                        defaultValue={i.title}
+                        maxLength={160}
+                        onBlur={(e) => e.target.value !== i.title && setEdits((x) => ({ ...x, [keyOf(parsed[n]!)]: { ...x[keyOf(parsed[n]!)], title: e.target.value } }))}
+                        className="w-full truncate rounded-lg bg-transparent py-0.5 font-semibold text-fg outline-none focus:bg-surface focus:px-2"
+                      />
+                      {i.kind === 'event' && i.time && !i.repeat.length ? (
+                        <p className="flex items-center gap-1 text-sm text-muted">
+                          {i.date !== today && <span className="truncate">{dayName(i.date)},</span>}
+                          {i.approx && '≈'}
+                          <TimeBox label={t('dayTalk.startOf', { title: i.title })} value={i.time} onChange={(time) => setEdits((x) => ({ ...x, [keyOf(parsed[n]!)]: { ...x[keyOf(parsed[n]!)], time } }))} />–
+                          <TimeBox label={t('dayTalk.endOf', { title: i.title })} value={fromMinutes((toMinutes(i.time) + i.durationMin) % 1440)} onChange={(end) => setEdits((x) => ({ ...x, [keyOf(parsed[n]!)]: { ...x[keyOf(parsed[n]!)], end } }))} />
+                        </p>
+                      ) : (
+                        <p className="text-sm text-muted">{goal ? t('dayTalk.fromGoal', { name: goal.name }) : describe(i)}</p>
+                      )}
                     </div>
+                    <button type="button" onClick={() => setGone((x) => [...x, keyOf(parsed[n]!)])} aria-label={t('quickAdd.remove', { title: i.title })} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted active:scale-90">
+                      <X className="h-5 w-5" aria-hidden />
+                    </button>
                     {book && (
                       <label className="flex w-full items-center justify-between gap-3 text-sm text-fg">
                         {t('dayTalk.chapters')}
                         <input type="number" inputMode="numeric" min={1} max={300} value={chapters[i.title] ?? ''} onChange={(e) => setChapters((x) => ({ ...x, [i.title]: Math.min(300, Math.max(0, Math.round(Number(e.target.value)))) }))} className="h-11 w-20 rounded-xl bg-surface text-center text-lg font-bold text-fg" />
                       </label>
                     )}
-                    {i.kind !== 'span' && !goal && (
+                    {i.kind !== 'span' && !goal && items.length <= 2 && (
                       <div className="w-full">
                         <Select compact aria-label={t('quickAdd.kindOf', { title: i.title })} value={i.kind} onChange={(e) => setKinds((x) => ({ ...x, [keyOf(parsed[n]!)]: e.target.value as QuickKind }))}>
                           {KINDS.map((x) => (
@@ -392,6 +430,30 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
         )}
       </div>
     </Dialog>
+  );
+}
+
+/** Uma hora que se corrige no próprio cartão, com o relógio do aparelho. */
+function TimeBox({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="relative inline-flex h-9 items-center rounded-lg bg-surface px-2.5 text-sm font-semibold tabular text-fg focus-within:ring-2 focus-within:ring-accent">
+      <span aria-hidden>{value}</span>
+      {/* O relógio do aparelho por cima, invisível: assim a hora aparece sempre em 24 horas e nunca cortada. */}
+      <input
+        type="time"
+        aria-label={label}
+        value={value}
+        onChange={(e) => e.target.value && onChange(e.target.value)}
+        onClick={(e) => {
+          try {
+            e.currentTarget.showPicker?.();
+          } catch {
+            /* o toque já abre o relógio */
+          }
+        }}
+        className="absolute inset-0 h-full w-full min-w-0 cursor-pointer opacity-0"
+      />
+    </label>
   );
 }
 

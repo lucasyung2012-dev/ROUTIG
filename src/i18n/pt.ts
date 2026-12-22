@@ -2184,6 +2184,9 @@ export const pt = {
     },
   },
   dayTalk: {
+    nameOf: 'Nome de {title}',
+    startOf: 'Começo de {title}',
+    endOf: 'Fim de {title}',
     done: 'Já aconteceu, vai para o caderno',
     next: 'Ainda vai acontecer, vai para a rota',
     saved: 'Está no caderno!',

@@ -32,6 +32,8 @@ export interface QuickItem {
   untilSeason?: boolean;
   /** "de manhã", "à noite": quando o objetivo combina mais. */
   when?: DayPart;
+  /** A pessoa disse quanto dura ou até que horas. */
+  ends?: boolean;
   /** Dito em sequência ("depois…, depois…"): entra na rota nessa ordem. */
   queue?: boolean;
 }
@@ -258,6 +260,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     steps: chapters === null && /\b(terminar|finalizar|acabar|concluir|desenvolver|lancar|construir|montar|criar|finish|build)\b/.test(all),
     ...(untilSeason ? { untilSeason } : {}),
     ...(when ? { when } : {}),
+    ...(duration !== null ? { ends: true } : {}),
   };
 }
 

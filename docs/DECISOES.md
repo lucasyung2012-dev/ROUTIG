@@ -92,3 +92,9 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 
 - Uma pergunta só: "Como você avança?" (toda semana, tem fim, é um livro, até um número), adivinhada pelo nome (`domain/goalWay.ts`). Dela saem o tipo guardado e o jeito na rota. Qualitativo, habilidade, área, horizonte e prioridade saíram da tela; os dados antigos continuam guardados (inclusive nível de habilidade).
 - Marcos viraram **etapas** em Goals. A tela do objetivo não tem abas: progresso, etapas, como está indo, ligado a (hábito e livro de mesmo nome entram sozinhos), na rota e o que mudou.
+
+## "+" entende ditado sem vírgula (22/12/2026)
+
+- O ditador não põe vírgula: quem separa as coisas é o verbo e a hora (`byVerb` em `domain/dayTalk.ts`). Preposições repetidas pela hesitação são limpas.
+- Uma coisa começa quando a outra acaba (`flowPast`, `flowNext`): o app completa as horas que dá para saber e marca com "≈".
+- No "+", cada cartão deixa corrigir nome e hora ali mesmo e tem um X. A escolha de tipo só aparece com até duas coisas.

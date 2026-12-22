@@ -11,7 +11,8 @@ describe('o dia contado de uma vez', () => {
     const s = 'Hoje acordei meio-dia, aí eu fiquei fazendo com o Claude os jogos e os aplicativos, depois eu almocei mais ou menos 2h30, aí depois continuei trabalhando no jogo. Agora eu quero terminar meus aplicativos e começar a ler o livro, depois tocar violão, depois fazer Kumon, depois ir na academia, depois estudar alemão';
     expect(facts(s)).toEqual([
       ['sono', null, 720, null],
-      ['Fiquei fazendo com o Claude os jogos e os aplicativos', null, false, 0],
+      // Do acordar até o almoço.
+      ['Fiquei fazendo com o Claude os jogos e os aplicativos', 720, true, 150],
       ['Almoço', 870, true, 0],
       ['Continuei trabalhando no jogo', null, false, 0],
     ]);
@@ -57,5 +58,66 @@ describe('o dia contado de uma vez', () => {
   it('o que não é dia contado segue como antes', () => {
     for (const s of ['almoço de família sábado, umas 12h10 até 14h', 'Dentista amanhã 15h', 'Ler um livro de 27 capítulos', 'prova de história dia 12', 'fazer Kumon todo dia', 'Férias de 20/12 a 31/1']) expect(parseTalk(s, T)).toBeNull();
     expect(parseAll('Dentista amanhã 15h; comprar pão', T).plans).toHaveLength(2);
+  });
+});
+
+describe('ditado sem vírgula nem ponto', () => {
+  const D = 'Eu dormi das 2h30 da manhã até as até meio-dia acordei e fiquei programando no ROUTIG aí eu almocei 2h00 da Tarde aí fiquei programando até as 4h00 da tarde Depois toquei violão por uma hora e meia Depois continuei programando os meus aplicativos agora 18h30 eu vou continuar a fazer os apps . Às 19 eu vou jantar depois às 19h30 eu vou ir na academia aí às 20h30 eu vou voltar de tomar banho Após isso irei ler as das 21 até 21h40 Por fim eu irei me arrumar para dormir';
+  it('o dia inteiro, cada coisa no seu lugar e na sua hora', () => {
+    expect(facts(D)).toEqual([
+      ['sono', 150, 720, null],
+      ['Fiquei programando no ROUTIG', 720, true, 120],
+      ['Almoço', 840, false, 0],
+      ['Fiquei programando', 870, true, 90],
+      ['Toquei violão', 960, true, 90],
+      ['Continuei programando os meus aplicativos', 1050, true, 60],
+    ]);
+    expect(parseAll(D, T).plans.map((p) => [p.kind, p.title, p.time, p.durationMin])).toEqual([
+      ['event', 'Continuar a fazer os apps', '18:30', 30],
+      ['event', 'Jantar', '19:00', 30],
+      ['event', 'Ir na academia', '19:30', 60],
+      ['event', 'Tomar banho', '20:30', 30],
+      ['event', 'Ler', '21:00', 40],
+      ['task', 'Me arrumar para dormir', '21:40', 60],
+    ]);
+  });
+  it('a hora fica com o verbo certo', () => {
+    expect(facts('acordei às 7 tomei café às 8 fui para a escola às 9 voltei meio-dia')).toEqual([
+      ['sono', null, 420, null],
+      ['Café da manhã', 480, false, 0],
+      ['Fui para a escola', 540, false, 0],
+      ['Voltei', 720, false, 0],
+    ]);
+    expect(facts('acordei às 7 eu fiz Kumon às 9 eu almocei meio-dia e meia')).toEqual([
+      ['sono', null, 420, null],
+      ['Fiz Kumon', 540, false, 0],
+      ['Almoço', 750, false, 0],
+    ]);
+    expect(facts('fiz Kumon às 19h eu vou jantar')[0]).toEqual(['Fiz Kumon', null, false, 0]);
+    expect(facts('acordei 10h eu joguei videogame por 2 horas eu almocei 1h da tarde')).toEqual([
+      ['sono', null, 600, null],
+      ['Joguei videogame', 600, true, 120],
+      ['Almoço', 780, false, 0],
+    ]);
+    expect(parseAll('às 15h eu vou ao dentista às 17h eu vou tocar violão às 20h eu vou jantar', T).plans.map((p) => [p.title, p.time])).toEqual([
+      ['Ao dentista', '15:00'],
+      ['Tocar violão', '17:00'],
+      ['Jantar', '20:00'],
+    ]);
+    expect(parseAll('vou estudar alemão às 16h vou correr às 18h', T).plans.map((p) => [p.title, p.time])).toEqual([
+      ['Estudar alemão', '16:00'],
+      ['Correr', '18:00'],
+    ]);
+  });
+  it('sono dito de vários jeitos', () => {
+    expect(facts('dormi 2h30 da manhã e acordei meio-dia')).toEqual([['sono', 150, 720, null]]);
+    expect(facts('dormi às 2 e meia da manhã acordei meio-dia')).toEqual([['sono', 150, 720, null]]);
+    expect(facts('fui dormir meia-noite e acordei às 8')).toEqual([['sono', 0, 480, null]]);
+    expect(facts('eu dormi de 1h da manhã até 10h')).toEqual([['sono', 60, 600, null]]);
+    expect(facts('acordei meio-dia fui dormir 2h30 da manhã')).toEqual([['sono', 150, 720, null]]);
+  });
+  it('o verbo que continua a frase não corta', () => {
+    expect(facts('terminei o jogo que comecei ontem')).toHaveLength(1);
+    expect(facts('tô feliz porque terminei o jogo')).toEqual([['humor', expect.anything()]]);
   });
 });

@@ -64,7 +64,7 @@ export async function loadJournalMonth(month: string, today: DateKey): Promise<J
       const things: JournalThing[] = done.filter((d) => d.source !== 'habit').map((d, i) => ({ key: `${d.source}:${d.refId}:${i}`, title: d.title, icon: d.icon, done: true, time: null, minutes: d.minutes }));
       for (const o of planned) {
         if (o.date !== date) continue;
-        const same = things.find((x) => x.key.startsWith('event:') && x.title === o.title);
+        const same = things.find((x) => !x.time && /^(?:event|goal):/.test(x.key) && x.title === o.title);
         if (same) same.time = o.startTime;
         else things.push({ key: `plan:${o.event.id}`, title: o.title, icon: iconFor(o.title, 'star'), done: false, time: o.startTime, minutes: o.durationMin });
       }

@@ -64,6 +64,10 @@ export interface RouteLog extends BaseEntity {
   via?: 'habit';
   /** Veio de um registro feito no módulo (prática, atividade ou sessão de idioma). */
   session?: string;
+  /** O compromisso ou a tarefa que cumpriu este objetivo ("event:id:data", "task:id"). */
+  of?: string;
+  /** Livro e capítulos que ela avançou: desmarcar devolve. */
+  read?: { title: string; count: number };
 }
 
 export interface RouteGoal {
@@ -88,6 +92,8 @@ export interface Stop {
   done: boolean;
   /** Versão curta (dia corrido ou fora): não avança capítulo nem passo. */
   short: boolean;
+  /** O objetivo que este compromisso ou tarefa também cumpre. */
+  goal?: { id: string; name: string };
 }
 
 export function routeOf(g: Pick<RouteGoal, 'name' | 'route' | 'milestones'>): GoalRoute {
@@ -159,12 +165,14 @@ export function buildDay(o: DayInput): Stop[] {
 
   const pool = o.goals.filter((g) => !isRouteOver(g)).sort((a, b) => a.id.localeCompare(b.id));
   const extra = new Set(o.extra);
+  // O compromisso que já é o objetivo do dia ("ler às 21h") entra no lugar da parada dele.
+  const held = new Set(o.fixed.flatMap((f) => (f.goal ? [f.goal.id] : [])));
   const n = pool.length;
   const shift = n ? (((diffDays(o.date, '2026-01-05') * Math.min(load.stops, 8)) % n) + n) % n : 0;
   const goals: Stop[] = pool
     .map((_, i) => pool[(i + shift) % n]!)
-    .filter((g) => !extra.has(g.id) && !doneGoals.has(g.id) && (o.weekCount.get(g.id) ?? 0) < routeOf(g).perWeek)
-    .slice(0, Math.max(0, load.stops - doneGoals.size))
+    .filter((g) => !extra.has(g.id) && !held.has(g.id) && !doneGoals.has(g.id) && (o.weekCount.get(g.id) ?? 0) < routeOf(g).perWeek)
+    .slice(0, Math.max(0, load.stops - doneGoals.size - held.size))
     .concat(pool.filter((g) => extra.has(g.id)))
     .map((g) => {
       const r = routeOf(g);

@@ -2041,6 +2041,7 @@ export const pt = {
     ideas: { water: 'Beber água', bed: 'Arrumar a cama', sleep: 'Dormir cedo', phone: 'Menos celular' },
   },
   today: {
+    countsFor: 'vale para {name}',
     routeTitle: 'Sua rota',
     anyOrder: 'Faltam {time} · na ordem que quiser',
     pick: 'Fazer agora: {title}',
@@ -2184,6 +2185,7 @@ export const pt = {
     },
   },
   dayTalk: {
+    addTime: 'pôr a hora',
     nameOf: 'Nome de {title}',
     startOf: 'Começo de {title}',
     endOf: 'Fim de {title}',

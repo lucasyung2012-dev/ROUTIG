@@ -66,6 +66,7 @@ export function cleanPatch(p: JournalPatch): JournalPatch {
 export const sleepHours = (d: Pick<JournalDay, 'bed' | 'wake'> | null): number | null => (!d || d.bed === null || d.wake === null ? null : ((d.wake - d.bed + 1440) % 1440) / 60);
 export const clock = (min: number): string => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
 export const hoursText = (h: number): string => {
+  if (h > 0 && h < 1) return `${Math.round(h * 60)} min`;
   const m = Math.round(h * 60);
   return m % 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${m / 60}h`;
 };

@@ -113,6 +113,8 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
 
   // Números falados antes de "vezes", "horas", "minutos" e "capítulos".
   x.swap(new RegExp(`${B}(${Object.keys(NUMBERS).join('|')}) (?=vez|hora|min|capitulo|dias por)`), (m) => ` ${NUMBERS[m[1]!]} `);
+  // "Entre 16h e 17h" é o mesmo que "das 16h às 17h".
+  x.swap(/ (?:entre|between) (?:as |o )?((?:\d\S*|meio[- ]dia|meia[- ]noite)(?: e meia)?(?: da (?:manha|tarde|noite))?) (?:e|and) (?:as |o )?(?=\d|mei[oa][- ])/, (m) => ` das ${m[1]} as `);
   // Meio-dia e meia-noite viram hora.
   x.swap(/meio[- ]dia(?: e (meia|[0-5]?\d)(?!\d|\s?(?:h|:)))?/, (m) => `12:${m[1] === 'meia' ? '30' : (m[1] ?? '0').padStart(2, '0')}`);
   x.swap(/meia[- ]noite/, () => '00:00');
@@ -123,6 +125,8 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   if (x.take(word('aproximadamente|mais ou menos|por volta d[aeo]s?|la pel[ao]s?|cerca d[aeo]s?|approximately|around'))) approx = true;
   while (x.take(word('aproximadamente|mais ou menos|por volta d[aeo]s?|la pel[ao]s?|cerca d[aeo]s?'))) approx = true;
   if (x.take(new RegExp(`${B}(?:umas|uns|tipo)(?= (?:as )?\\d)`))) approx = true;
+  // "De 12:00 até mais ou menos 14:00": tirado o meio, as duas horas voltam a ficar juntas.
+  x.swap(/ {2,}/, () => ' ');
 
   /* ---------- Objetivo: ritmo e capítulos ---------- */
   let perWeek: number | null = null;
@@ -183,7 +187,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
 
   /* ---------- Horas ---------- */
   let start: number | null = null;
-  const between = x.take(new RegExp(`${B}(?:(?:d?[ao]s|de|from) )?${HOUR}\\s?(?:ate|as|a|-|to|until)\\s?(?:(?:as|a) )?${HOUR}${E}`));
+  const between = x.take(new RegExp(`${B}(?:(?:d?[ao]s|do|de|from|desde(?: as| o)?|a partir d[aeo]s?) )?${HOUR}\\s?(?:ate|as|a|-|to|until)\\s?(?:(?:as|a) )?${HOUR}${E}`));
   if (between) {
     const a = between.slice(1, 6);
     const b = between.slice(6, 11);
@@ -213,7 +217,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   if (wantsGoal && repeat.length === 7 && start === null && perWeek === null) perWeek = 7;
   for (let i = 0; i < 4; i++)
     title = title
-      .replace(/^(?:(?:meu |novo )?(?:objetivo|meta|goal)(?: [ée])?:?|eu (?:tenho|vou ter|quero)|tenho|vou ter|quero|adicion(?:ar?|e)|coloc(?:ar?|que)|bota(?:r)?)\s+/i, '')
+      .replace(/^(?:(?:meu |novo )?(?:objetivo|meta|goal)(?: [ée])?:?|eu (?:tenho|vou ter|quero)|tenho|vou ter|quero|(?:eu )?(?:vou|irei|preciso|pretendo)(?= [a-zà-ú]+r\b)|adicion(?:ar?|e)|coloc(?:ar?|que)|bota(?:r)?)\s+/i, '')
       .replace(/^(?:[,.;:-]|(?:e|de|do|da|no|na|às|as|em|um|uma)(?=\s))\s*/i, '')
       .replace(/(?:[\s,.;:-]+(?:e|de|do|da|no|na|às|as|em|até|a|o|das|dos|por|at|on))$|[\s,.;:-]+$/i, '')
       .trim();

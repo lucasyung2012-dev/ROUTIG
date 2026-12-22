@@ -121,3 +121,56 @@ describe('ditado sem vírgula nem ponto', () => {
     expect(facts('tô feliz porque terminei o jogo')).toEqual([['humor', expect.anything()]]);
   });
 });
+
+describe('intervalos de hora não deixam restos no nome', () => {
+  it('a frase do print', () => {
+    expect(facts('Eu dormi às 2h30 da manhã até Meio-dia depois eu Programei o ROUTIG de 12:00 até mais ou menos 2h00 da tarde')).toEqual([
+      ['sono', 150, 720, null],
+      ['Programei o ROUTIG', 720, true, 120],
+    ]);
+  });
+  it.each([
+    'programei o ROUTIG do meio-dia até as 2 da tarde',
+    'programei o ROUTIG do meio-dia até umas 2 da tarde',
+    'programei o ROUTIG de meio-dia às 14h',
+    'programei o ROUTIG de meio-dia a 2h da tarde',
+    'programei o ROUTIG das 12h até por volta das 14h',
+    'programei o ROUTIG das 12 às 14',
+    'programei o ROUTIG das 12:00 até as 14:00',
+    'programei o ROUTIG entre meio-dia e 2 da tarde',
+    'programei o ROUTIG mais ou menos do meio-dia até as 2h da tarde',
+    'do meio-dia até as 2 da tarde eu programei o ROUTIG',
+    'das 12h às 14h programei o ROUTIG',
+    'programei o ROUTIG a partir do meio-dia até as 14h',
+    'programei o ROUTIG desde meio-dia até 2h00 da tarde',
+  ])('%s', (x) => {
+    const [title, at, , minutes] = facts(x)[0]!;
+    expect([title, at, minutes]).toEqual(['Programei o ROUTIG', 720, 120]);
+  });
+  it.each(['vou estudar alemão das 16h até mais ou menos 17h', 'vou estudar alemão de 4h até umas 5h da tarde', 'das 16h às 17h vou estudar alemão', 'vou estudar alemão entre 16h e 17h'])('%s', (x) => {
+    const p = parseAll(x, T).plans[0]!;
+    expect([p.title, p.time, p.durationMin]).toEqual(['Estudar alemão', '16:00', 60]);
+  });
+});
+
+it('a sequência do print: "até mais ou menos 5h30" é a hora do fim, não a duração', () => {
+  expect(facts('Eu dormi às 2h30 da manhã até Meio-dia depois eu Programei o ROUTIG de 12:00 até mais ou menos 2h00 da tarde depois almocei das 2h00 às 2h30 depois continuei programando até as 4h00 da tarde depois toquei violão Até mais ou menos 5h30 da tarde')).toEqual([
+    ['sono', 150, 720, null],
+    ['Programei o ROUTIG', 720, true, 120],
+    ['Almoço', 840, false, 30],
+    ['Continuei programando', 870, true, 90],
+    ['Toquei violão', 960, true, 90],
+  ]);
+});
+
+it('o fim de uma coisa e o começo da outra, lado a lado', () => {
+  const plan = (x: string) => parseAll(x, T).plans.map((p) => [p.title, p.time, p.durationMin]);
+  const a = 'toquei violão até mais ou menos 5h30 da tarde às 19h eu vou jantar das 21 até 21h40 vou ler';
+  expect(plan(a)).toEqual([['Jantar', '19:00', 120], ['Ler', '21:00', 40]]);
+  expect(plan('vou estudar das 16h às 17h às 19h vou jantar')).toEqual([['Estudar', '16:00', 60], ['Jantar', '19:00', 120]]);
+  expect(plan('vou estudar às 16h das 17h às 18h vou correr')).toEqual([['Estudar', '16:00', 60], ['Correr', '17:00', 60]]);
+  expect(facts('programei até as 4h da tarde às 5h da tarde eu fui correr')).toEqual([
+    ['Programei', null, false, 0],
+    ['Fui correr', 1020, false, 0],
+  ]);
+});

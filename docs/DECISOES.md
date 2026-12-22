@@ -98,3 +98,9 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 - O ditador não põe vírgula: quem separa as coisas é o verbo e a hora (`byVerb` em `domain/dayTalk.ts`). Preposições repetidas pela hesitação são limpas.
 - Uma coisa começa quando a outra acaba (`flowPast`, `flowNext`): o app completa as horas que dá para saber e marca com "≈".
 - No "+", cada cartão deixa corrigir nome e hora ali mesmo e tem um X. A escolha de tipo só aparece com até duas coisas.
+
+## Compromisso que já é o objetivo (22/12/2026)
+
+- "Ler às 21h" ou "Kumon" no calendário valem pelo objetivo do mesmo assunto (`goalFor`): ocupam o lugar da parada dele, uma vez por dia. Prova não conta como estudo.
+- Feito, o registro é do objetivo e guarda de onde veio (`of`) e os capítulos que avançou (`read`). Desmarcar devolve tudo.
+- No "+", o que já aconteceu também deixa corrigir nome e hora.

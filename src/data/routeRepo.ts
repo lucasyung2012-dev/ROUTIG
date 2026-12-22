@@ -4,7 +4,7 @@ import type { ChangeEntry } from '@/domain/entity';
 import { capitalizeFirst, addDays, diffDays, startOfWeek, toDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { coversDay, occurrencesInRange, toMinutes, type EventOccurrence } from '@/domain/events';
 import { isOpenGoal, emptyGoalInput, type Goal, type GoalArea } from '@/domain/goals';
-import { goalsOf, habitsFedBy, sameThing } from '@/domain/habitLink';
+import { goalsOf, habitsFedBy, sameThing, chaptersOf, goalFor } from '@/domain/habitLink';
 import { habitInputOf, scheduleAt, todayStatus, type Habit } from '@/domain/habits';
 import { completionTimes, isClosedKind, statusKind, emptyTaskInput, type Recurrence } from '@/domain/tasks';
 import { emptyEventInput } from '@/domain/events';
@@ -155,7 +155,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   ]);
   const extra = readExtra(extraRow?.value, date);
   const occ = events.flatMap((e) => occurrencesInRange(e, date, date)).filter((o) => coversDay(o, date));
-  const doneRefs = new Set(logs.filter((l) => l.kind === 'done' && l.date === date).map((l) => `${l.source}:${l.refId}`));
+  const doneRefs = new Set(logs.filter((l) => l.kind === 'done' && l.date === date).flatMap((l) => [`${l.source}:${l.refId}`, l.of ?? '']));
   const base = { from: '', done: false, short: false };
   const timed = occ.filter((o) => !o.allDay && o.startTime);
   const fixed: Stop[] = timed
@@ -206,8 +206,19 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   const routed = goals.filter((g) => g.status === 'active' || g.status === 'planned');
   // "Hoje não": sai deste dia, sem apagar de onde veio e sem outra entrar no lugar.
   const skipped = new Set(logs.filter((l) => l.kind === 'skip' && l.date === date).map((l) => `${l.source}:${l.refId}`));
+  // Compromisso ou tarefa do mesmo assunto de um objetivo vale por ele, uma vez por dia.
+  const free = routed.filter((g) => !isRouteOver(g) && !doneRefs.has(`goal:${g.id}`));
+  for (const s of fixed) {
+    if ((s.source !== 'event' && s.source !== 'task') || skipped.has(`${s.source}:${s.refId}`)) continue;
+    const g = goalFor(free, s.title, s.icon);
+    if (!g) continue;
+    free.splice(free.indexOf(g), 1);
+    s.goal = { id: g.id, name: g.name };
+    const book = routeOf(g).kind === 'book' && !/\d/.test(s.title) ? currentBook(routeOf(g)) : undefined;
+    if (book) s.from = `chapter:${book.read + 1}`;
+  }
   const stops = buildDay({ date, mode, goals: routed, weekCount, fixed, logs, extra, order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts }).filter((s) => !(s.done && s.source === 'habit')).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
-  const on = new Set(stops.filter((s) => !s.done && s.source === 'goal').map((s) => s.refId));
+  const on = new Set(stops.filter((s) => !s.done && (s.source === 'goal' || s.goal)).map((s) => s.goal?.id ?? s.refId));
   const spare = routed.filter((g) => !on.has(g.id) && !isRouteOver(g)).map((g) => ({ id: g.id, name: g.name, icon: routeOf(g).icon, minutes: routeOf(g).minutes, doneToday: doneRefs.has(`goal:${g.id}`) }));
   return { date, mode, chosen: !!dayRow?.mode && !dayRow.deletedAt, stops, tags, hasGoals: goals.length > 0, spare, habits: dayHabits, parts };
 }
@@ -267,11 +278,11 @@ async function goalOfHabit(habitId: string, date: DateKey): Promise<Goal | null>
 }
 
 /** Marca os hábitos que esta parada também cumpre. O que a pessoa já tinha marcado fica como estava. */
-async function feedHabits(stop: Stop, date: DateKey, minutes: number, force?: string): Promise<Array<{ id: string; value: number }>> {
+async function feedHabits(stop: Stop, date: DateKey, minutes: number, force?: string, goalId?: string): Promise<Array<{ id: string; value: number }>> {
   const db = getDb();
   if (stop.source === 'habit') return [];
   const [habits, goals] = await Promise.all([db.habits.filter((h) => !h.deletedAt && !h.archived).toArray(), db.goals.filter((g) => !g.deletedAt).toArray()]);
-  const list = habitsFedBy(stop, habits, goals);
+  const list = [...habitsFedBy(stop, habits, goals), ...(goalId ? habitsFedBy({ ...stop, source: 'goal', refId: goalId }, habits, goals) : [])];
   return feed(habits.filter((x) => x.id === force || list.includes(x)), date, minutes, force);
 }
 async function feed(habits: Habit[], date: DateKey, minutes: number, force?: string): Promise<Array<{ id: string; value: number }>> {
@@ -335,6 +346,14 @@ async function unfeed(fed: Array<{ id: string; value: number }>, date: DateKey, 
   }
 }
 
+/** Avança (ou volta) capítulos do livro de um objetivo. */
+async function moveBook(goalId: string, title: string, by: number): Promise<void> {
+  const g = await getDb().goals.get(goalId);
+  if (!g) return;
+  const r = routeOf(g);
+  await setGoalRoute(goalId, { ...r, books: r.books.map((b) => (b.title === title ? { ...b, read: Math.min(b.chapters, Math.max(0, b.read + by)) } : b)) });
+}
+
 /**
  * Conclui uma parada no módulo de onde ela veio (a tarefa fica concluída no Tasks, o hábito marcado no
  * Habits, o capítulo ou o passo avança no objetivo) e devolve como desfazer.
@@ -381,10 +400,19 @@ export async function completeStop(stop: Stop, date: DateKey, minutes = stop.min
         });
     }
   }
-  const fed = await feedHabits(stop, date, minutes, viaHabit);
+  // "Ler às 21h" também é a parada do objetivo de hoje, se ela ainda não foi feita.
+  const linked = stop.goal ? await db.goals.get(stop.goal.id) : undefined;
+  const twice = linked && (await db.routeLogs.where('date').equals(date).filter((l) => l.kind === 'done' && l.source === 'goal' && l.refId === linked.id && !l.deletedAt).count());
+  const goal = linked && !linked.deletedAt && isOpenGoal(linked) && !twice ? linked : undefined;
+  const read = goal ? chaptersOf(goal, stop.title) : null;
+  if (goal && read) {
+    await moveBook(goal.id, read.title, read.count);
+    undo.push(() => moveBook(goal.id, read.title, -read.count));
+  }
+  const fed = await feedHabits(stop, date, minutes, viaHabit, goal?.id);
   if (fed.length) undo.push(() => unfeed(fed, date));
   const at = nowIso();
-  const row: RouteLog = { id: newId('rlog'), kind: 'done', date, title: stop.title, icon: stop.icon, minutes: Math.max(0, Math.round(minutes)), source: stop.source, refId: stop.refId, mode: null, ...(fed.length ? { fed } : {}), ...(viaHabit ? { via: 'habit' as const } : {}), createdAt: at, updatedAt: at, deletedAt: null, rev: 1 };
+  const row: RouteLog = { id: newId('rlog'), kind: 'done', date, title: stop.title, icon: stop.icon, minutes: Math.max(0, Math.round(minutes)), source: goal ? 'goal' : stop.source, refId: goal?.id ?? stop.refId, mode: null, ...(goal ? { of: `${stop.source}:${stop.refId}` } : {}), ...(read ? { read } : {}), ...(fed.length ? { fed } : {}), ...(viaHabit ? { via: 'habit' as const } : {}), createdAt: at, updatedAt: at, deletedAt: null, rev: 1 };
   await db.transaction('rw', db.routeLogs, db.changelog, async () => {
     await db.routeLogs.add(row);
     await log({ entityType: 'route', entityId: row.id, action: 'complete' });
@@ -437,7 +465,13 @@ export async function removeStop(stop: Stop): Promise<() => Promise<unknown>> {
 /** Desmarca uma parada concluída por engano e volta atrás no módulo dela. */
 export async function uncheckStop(stop: Stop, date: DateKey): Promise<void> {
   const db = getDb();
-  if (stop.source === 'task') {
+  const made = await db.routeLogs.get(stop.key);
+  if (made?.of) {
+    // Feito por um compromisso ou tarefa: volta o que ele avançou, e ele volta para a rota.
+    if (made.read) await moveBook(made.refId!, made.read.title, -made.read.count);
+    const t = made.of.startsWith('task:') ? await db.tasks.get(made.of.slice(5)) : undefined;
+    if (t && isClosedKind(statusKind(await loadTasksConfig(), t.statusId))) await toggleDone(t.id);
+  } else if (stop.source === 'task') {
     const t = await db.tasks.get(stop.refId);
     if (t && isClosedKind(statusKind(await loadTasksConfig(), t.statusId))) await toggleDone(t.id);
   } else if (stop.source === 'habit') {

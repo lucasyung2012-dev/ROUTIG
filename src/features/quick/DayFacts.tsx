@@ -3,12 +3,52 @@ import { Banknote, Minus, Moon, Plus, Smartphone, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import type { DayFact } from '@/domain/dayTalk';
 import { addDays, formatDateKey, type DateKey } from '@/domain/dates';
-import { fromMinutes } from '@/domain/events';
+import { fromMinutes, toMinutes } from '@/domain/events';
+import { iconFor } from '@/domain/routeIcons';
+import { shortName } from '@/domain/route';
 import type { Goal } from '@/domain/goals';
 import { matchGoal } from '@/domain/habitLink';
 import { clock, hoursText } from '@/domain/journal';
 import { Face } from '@/features/journal/ink';
 import { lookFor, paint } from '@/features/today/routeLook';
+
+/** Uma hora que se corrige no próprio cartão, com o relógio do aparelho. */
+export function TimeBox({ label, value, empty, onChange }: { label: string; value: string; empty?: string; onChange: (v: string) => void }) {
+  return (
+    <label className="relative inline-flex h-9 items-center rounded-lg bg-surface px-2.5 text-sm font-semibold tabular text-fg focus-within:ring-2 focus-within:ring-accent">
+      <span aria-hidden>{value || empty}</span>
+      {/* O relógio do aparelho por cima, invisível: assim a hora aparece sempre em 24 horas e nunca cortada. */}
+      <input
+        type="time"
+        aria-label={label}
+        value={value}
+        onChange={(e) => e.target.value && onChange(e.target.value)}
+        onClick={(e) => {
+          try {
+            e.currentTarget.showPicker?.();
+          } catch {
+            /* o toque já abre o relógio */
+          }
+        }}
+        className="absolute inset-0 h-full w-full min-w-0 cursor-pointer opacity-0"
+      />
+    </label>
+  );
+}
+
+export interface CardEdit {
+  title?: string;
+  time?: string;
+  end?: string;
+}
+/** O que já aconteceu, com o nome e a hora que a pessoa acertou. Mudar só o começo leva o fim junto. */
+export function editedFact(f: DayFact, e: CardEdit | undefined): DayFact {
+  if (!e || f.type !== 'did') return f;
+  const title = e.title?.trim() || f.title;
+  const at = e.time ? toMinutes(e.time) : f.at;
+  const minutes = e.end && at !== null ? (toMinutes(e.end) - at + 1440) % 1440 || f.minutes : f.minutes;
+  return { ...f, title, at, minutes, approx: f.approx && !e.time, ...(title !== f.title ? { icon: iconFor(title, f.icon) } : {}) };
+}
 
 export const factKey = (f: DayFact) => JSON.stringify(f);
 type T = ReturnType<typeof useSettings>['t'];
@@ -47,18 +87,46 @@ export function FactIcon({ fact }: { fact: DayFact }) {
 }
 
 /** O que já aconteceu: vai para o caderno. O sono dá para acertar aqui mesmo. */
-export function DayFacts({ facts, goals, today, sleepOf, onSleep, onRemove }: { facts: DayFact[]; goals: readonly Goal[]; today: DateKey; sleepOf: (f: DayFact) => [number, number]; onSleep: (f: DayFact, v: [number, number]) => void; onRemove: (f: DayFact) => void }) {
+export function DayFacts({ facts, fixed, onEdit, goals, today, sleepOf, onSleep, onRemove }: { facts: DayFact[]; fixed: (f: DayFact) => DayFact; onEdit: (f: DayFact, e: CardEdit) => void; goals: readonly Goal[]; today: DateKey; sleepOf: (f: DayFact) => [number, number]; onSleep: (f: DayFact, v: [number, number]) => void; onRemove: (f: DayFact) => void }) {
   const { t, settings } = useSettings();
   return (
     <ul aria-label={t('dayTalk.done')} className="flex flex-col divide-y divide-line/60 overflow-hidden rounded-3xl bg-surface-2">
       {facts.map((f) => {
-        const { title, sub } = factText(f, sleepOf(f), { t, locale: settings.locale, today, goals });
+        const { title, sub } = factText(fixed(f), sleepOf(f), { t, locale: settings.locale, today, goals });
+        const did = fixed(f);
+        const own = did.type === 'did' && did.icon !== 'food' ? matchGoal(goals, did.title, did.icon, true) : undefined;
+        const day = f.date === today ? '' : f.date === addDays(today, -1) ? t('dayTalk.yesterday') : formatDateKey(f.date, settings.locale, { day: 'numeric', month: 'short' });
         return (
           <li key={factKey(f)} className="flex flex-wrap items-center gap-3 py-2 pl-3 pr-1">
-            <FactIcon fact={f} />
+            <FactIcon fact={did} />
             <div className="min-w-0 flex-1">
-              <p className="line-clamp-3 font-semibold leading-tight text-fg">{title}</p>
-              <p className="text-sm text-muted">{sub}</p>
+              {did.type === 'did' ? (
+                <>
+                  <input
+                    aria-label={t('dayTalk.nameOf', { title: (f as typeof did).title })}
+                    defaultValue={did.title}
+                    maxLength={160}
+                    onBlur={(e) => e.target.value !== did.title && onEdit(f, { title: e.target.value })}
+                    className="w-full truncate rounded-lg bg-transparent py-0.5 font-semibold text-fg outline-none focus:bg-surface focus:px-2"
+                  />
+                  <p className="flex items-center gap-1 text-sm text-muted">
+                    {day && <span>{day},</span>}
+                    {did.approx && did.at !== null && '≈'}
+                    <TimeBox label={t('dayTalk.startOf', { title: did.title })} value={did.at === null ? '' : fromMinutes(did.at)} empty={t('dayTalk.addTime')} onChange={(time) => onEdit(f, { time })} />
+                    {did.at !== null && did.minutes > 0 && (
+                      <>
+                        –<TimeBox label={t('dayTalk.endOf', { title: did.title })} value={fromMinutes((did.at + did.minutes) % 1440)} onChange={(end) => onEdit(f, { end })} />
+                      </>
+                    )}
+                  </p>
+                  {own && <p className="mt-1 text-sm font-medium text-accent">{t('today.countsFor', { name: shortName(own.name) })}</p>}
+                </>
+              ) : (
+                <>
+                  <p className="line-clamp-3 font-semibold leading-tight text-fg">{title}</p>
+                  <p className="text-sm text-muted">{sub}</p>
+                </>
+              )}
             </div>
             <button type="button" onClick={() => onRemove(f)} aria-label={t('quickAdd.remove', { title })} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted active:scale-90">
               <X className="h-5 w-5" aria-hidden />

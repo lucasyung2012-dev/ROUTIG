@@ -13,6 +13,8 @@ import { fromMinutes, toMinutes } from '@/domain/events';
 import { fillSleep, parseAll, type DayFact } from '@/domain/dayTalk';
 import { type QuickItem, type QuickKind } from '@/domain/quickParse';
 import { iconFor } from '@/domain/routeIcons';
+import { goalFor } from '@/domain/habitLink';
+import { shortName } from '@/domain/route';
 import { isExamTitle, studyDays } from '@/domain/study';
 import { useEventEditor } from '@/features/calendar/EventEditor';
 import { GoalDialog } from '@/features/goals/goalsUi';
@@ -22,7 +24,7 @@ import { ImportDialog } from '@/features/library/libraryUi';
 import { bookTitleOf } from '@/data/libraryRepo';
 import { useTaskEditor } from '@/features/tasks/TaskEditor';
 import { Confetti } from '@/features/today/Celebrate';
-import { DayFacts, FactIcon, factKey, factText } from './DayFacts';
+import { DayFacts, FactIcon, factKey, factText, TimeBox, editedFact, type CardEdit } from './DayFacts';
 import { lookFor, paint } from '@/features/today/routeLook';
 import { playSfx } from '@/services/sfx';
 import { Select } from '@/ui/Field';
@@ -73,7 +75,7 @@ function withKind(i: QuickItem, kind: QuickKind): QuickItem {
 }
 
 const keyOf = (i: QuickItem) => `${i.title}:${i.date}:${i.time ?? ''}`;
-function edited(i: QuickItem, e: { title?: string; time?: string; end?: string } | undefined): QuickItem {
+function edited(i: QuickItem, e: CardEdit | undefined): QuickItem {
   if (!e) return i;
   const time = e.time ?? i.time;
   const title = e.title?.trim() || i.title;
@@ -158,7 +160,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const [sleeps, setSleeps] = useState<Record<string, [number, number]>>({});
   const [kinds, setKinds] = useState<Record<string, QuickKind>>({});
   /** O que a pessoa corrigiu nos cartões. */
-  const [edits, setEdits] = useState<Record<string, { title?: string; time?: string; end?: string }>>({});
+  const [edits, setEdits] = useState<Record<string, CardEdit>>({});
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<Saved | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -181,7 +183,8 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const items = parsed.map((i) => edited(withKind(i, kinds[keyOf(i)] ?? i.kind), edits[keyOf(i)])).map((i) => (i.kind === 'goal' && !i.chapters && chapters[i.title] ? { ...i, chapters: chapters[i.title]! } : i));
   const goals = useLiveQuery(openGoals, []) ?? [];
   const usual = useLiveQuery(usualSleep, []) ?? ([23 * 60, 7 * 60] as [number, number]);
-  const facts = all.facts.filter((f) => !gone.includes(factKey(f)));
+  const heard = all.facts.filter((f) => !gone.includes(factKey(f)));
+  const fixedFact = (f: DayFact) => editedFact(f, edits[factKey(f)]);
   const sleepOf = (f: DayFact): [number, number] => sleeps[factKey(f)] ?? (f.type === 'sleep' ? fillSleep(f, usual) : usual);
 
   const dayName = (d: DateKey) => (d === today ? t('quickAdd.today') : d === addDays(today, 1) ? t('quickAdd.tomorrow') : formatDateKey(d, settings.locale, { weekday: 'long', day: 'numeric', month: 'short' }));
@@ -197,15 +200,16 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   };
 
   const save = async () => {
-    if (!(items.length + facts.length) || saving) return;
+    if (!(items.length + heard.length) || saving) return;
     setSaving(true);
     const done: Saved['items'] = [];
     const left: string[] = [];
     let study: { name: string; count: number } | undefined;
-    for (const f of facts) {
-      const about = factText(f, sleepOf(f), { t, locale: settings.locale, today, goals });
+    for (const h of heard) {
+      const f = fixedFact(h);
+      const about = factText(f, sleepOf(h), { t, locale: settings.locale, today, goals });
       try {
-        const undo = await saveFact(f, { sleep: sleepOf(f), today, category: f.type === 'money' ? t(`now.finance.cats.${f.money.category}`) : '' });
+        const undo = await saveFact(f, { sleep: sleepOf(h), today, category: f.type === 'money' ? t(`now.finance.cats.${f.money.category}`) : '' });
         done.push({ item: null, fact: f, title: about.title, sub: about.sub, undo });
       } catch {
         left.push(about.title);
@@ -233,7 +237,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     if (done.length && !left.length) {
       navigator.vibrate?.(30);
       playSfx('added');
-      setSaved({ items: done, study, ...(items.length ? {} : { day: facts[0]!.date }) });
+      setSaved({ items: done, study, ...(items.length ? {} : { day: heard[0]!.date }) });
     }
   };
 
@@ -305,12 +309,12 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
           placeholder={t(over ? 'dayTalk.phPast' : asGoal ? 'quickAdd.placeholder' : 'dayTalk.ph')}
           className="w-full resize-none rounded-2xl bg-surface-2 px-4 py-3 text-lg leading-snug text-fg outline-none ring-2 ring-inset ring-line transition placeholder:text-muted focus:ring-accent"
         />
-        {items.length + facts.length > 0 ? (
+        {items.length + heard.length > 0 ? (
           <>
-            {facts.length > 0 && (
+            {heard.length > 0 && (
               <>
                 <p className="-mb-2 text-sm font-semibold text-muted">{t('dayTalk.done')}</p>
-                <DayFacts facts={facts} goals={goals} today={today} sleepOf={sleepOf} onSleep={(f, v) => setSleeps((x) => ({ ...x, [factKey(f)]: v }))} onRemove={(f) => setGone((x) => [...x, factKey(f)])} />
+                <DayFacts facts={heard} fixed={fixedFact} onEdit={(f, e) => setEdits((x) => ({ ...x, [factKey(f)]: { ...x[factKey(f)], ...e } }))} goals={goals} today={today} sleepOf={sleepOf} onSleep={(f, v) => setSleeps((x) => ({ ...x, [factKey(f)]: v }))} onRemove={(f) => setGone((x) => [...x, factKey(f)])} />
                 {items.length > 0 && <p className="-mb-2 text-sm font-semibold text-muted">{t('dayTalk.next')}</p>}
               </>
             )}
@@ -319,6 +323,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                 const look = lookFor(i.title, i.icon);
                 const Icon = look.icon;
                 const goal = planGoal(i, goals, today);
+                const counts = goal || i.kind !== 'event' ? undefined : goalFor(goals, i.title, i.icon);
                 const book = i.kind === 'goal' && !parsed[n]!.chapters ? bookTitleOf(i.title) : '';
                 return (
                   <li key={keyOf(parsed[n]!)} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 pl-3 pr-1">
@@ -334,12 +339,15 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                         className="w-full truncate rounded-lg bg-transparent py-0.5 font-semibold text-fg outline-none focus:bg-surface focus:px-2"
                       />
                       {i.kind === 'event' && i.time && !i.repeat.length ? (
+                        <>
                         <p className="flex items-center gap-1 text-sm text-muted">
                           {i.date !== today && <span className="truncate">{dayName(i.date)},</span>}
                           {i.approx && '≈'}
                           <TimeBox label={t('dayTalk.startOf', { title: i.title })} value={i.time} onChange={(time) => setEdits((x) => ({ ...x, [keyOf(parsed[n]!)]: { ...x[keyOf(parsed[n]!)], time } }))} />–
                           <TimeBox label={t('dayTalk.endOf', { title: i.title })} value={fromMinutes((toMinutes(i.time) + i.durationMin) % 1440)} onChange={(end) => setEdits((x) => ({ ...x, [keyOf(parsed[n]!)]: { ...x[keyOf(parsed[n]!)], end } }))} />
                         </p>
+                        {counts && <p className="mt-1 text-sm font-medium text-accent">{t('today.countsFor', { name: shortName(counts.name) })}</p>}
+                        </>
                       ) : (
                         <p className="text-sm text-muted">{goal ? t('dayTalk.fromGoal', { name: goal.name }) : describe(i)}</p>
                       )}
@@ -430,30 +438,6 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
         )}
       </div>
     </Dialog>
-  );
-}
-
-/** Uma hora que se corrige no próprio cartão, com o relógio do aparelho. */
-function TimeBox({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  return (
-    <label className="relative inline-flex h-9 items-center rounded-lg bg-surface px-2.5 text-sm font-semibold tabular text-fg focus-within:ring-2 focus-within:ring-accent">
-      <span aria-hidden>{value}</span>
-      {/* O relógio do aparelho por cima, invisível: assim a hora aparece sempre em 24 horas e nunca cortada. */}
-      <input
-        type="time"
-        aria-label={label}
-        value={value}
-        onChange={(e) => e.target.value && onChange(e.target.value)}
-        onClick={(e) => {
-          try {
-            e.currentTarget.showPicker?.();
-          } catch {
-            /* o toque já abre o relógio */
-          }
-        }}
-        className="absolute inset-0 h-full w-full min-w-0 cursor-pointer opacity-0"
-      />
-    </label>
   );
 }
 

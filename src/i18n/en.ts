@@ -2043,6 +2043,7 @@ export const en: Messages = {
     ideas: { water: 'Drink water', bed: 'Make the bed', sleep: 'Go to bed early', phone: 'Less phone' },
   },
   today: {
+    countsFor: 'counts for {name}',
     routeTitle: 'Your route',
     anyOrder: '{time} left · in any order',
     pick: 'Do now: {title}',
@@ -2186,6 +2187,7 @@ export const en: Messages = {
     },
   },
   dayTalk: {
+    addTime: 'add a time',
     nameOf: 'Name of {title}',
     startOf: 'Start of {title}',
     endOf: 'End of {title}',

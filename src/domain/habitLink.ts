@@ -1,5 +1,6 @@
 import { isOpenGoal, type Goal } from './goals';
-import { routeOf, type Stop } from './route';
+import { currentBook, routeOf, type Stop } from './route';
+import { isExamTitle } from './study';
 import { iconFor, plain, type RouteIcon } from './routeIcons';
 
 /*
@@ -50,6 +51,26 @@ export function matchGoal<T extends G>(goals: readonly T[], title: string, icon:
   if (w.some((x) => !EMPTY.has(x) && !BOOKISH.has(x))) return undefined;
   const books = open.filter((g) => routeOf(g).icon === 'book');
   return books.length === 1 ? books[0] : undefined;
+}
+
+/** O objetivo que um compromisso ou uma tarefa cumpre: "ler às 21h", "Kumon". Prova não é estudo. */
+export function goalFor<T extends G>(goals: readonly T[], title: string, icon: RouteIcon): T | undefined {
+  if (isExamTitle(title)) return undefined;
+  const m = matchGoal(goals, title, icon);
+  if (m) return m;
+  const same = goals.filter((g) => isOpenGoal(g) && !routeOf(g).off && sameThing(g.name, title, icon, true));
+  return same.length === 1 ? same[0] : undefined;
+}
+
+/** Quantos capítulos o compromisso avança: o que o nome diz ("ler 2 capítulos", "até o capítulo 8") ou um. */
+export function chaptersOf(g: G, title: string): { title: string; count: number } | null {
+  const book = routeOf(g).kind === 'book' ? currentBook(routeOf(g)) : undefined;
+  if (!book) return null;
+  const p = plain(title);
+  const upTo = /\b(?:capitulo|chapter) (\d{1,3})\b/.exec(p);
+  const many = /\b(\d{1,3}) (?:capitulos?|chapters?)\b/.exec(p);
+  const count = Math.min(book.chapters - book.read, upTo ? Number(upTo[1]) - book.read : many ? Number(many[1]) : 1);
+  return count > 0 ? { title: book.title, count } : null;
 }
 
 /** Objetivos em aberto que este hábito cumpre: os ligados à mão ou, sem nenhum, os do mesmo assunto. */

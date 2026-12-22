@@ -17,6 +17,7 @@ import { grown, nearest, seedsLeft } from '@/domain/myPark';
 import { loadPlan } from '@/data/myParkRepo';
 import type { Idea } from '@/domain/ideas';
 import { feastOf, isRouteOver, nextStep, routeOf, longTime, shortName, type Stop, type Streak } from '@/domain/route';
+import { plain } from '@/domain/routeIcons';
 import { isSeason } from '@/domain/seasons';
 import { emptyTaskInput } from '@/domain/tasks';
 import type { StudyStep } from '@/domain/study';
@@ -145,8 +146,9 @@ export function TodayPage() {
       playSfx('done');
       // O hábito já mostra na própria bolinha, e segurar de novo desmarca: sem aviso por cima da tela.
       if (stop.source !== 'habit') toast.show([t('today.done', { title: titleOf(stop) }), growth(stop)].filter(Boolean).join('. '), 'success', { label: t('today.undo'), run: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) });
-      if (stop.source === 'goal' && !stop.short) {
-        const g = await getDb().goals.get(stop.refId);
+      const own = stop.source === 'goal' ? (stop.short ? undefined : stop.refId) : stop.goal?.id;
+      if (own) {
+        const g = await getDb().goals.get(own);
         // Último capítulo ou último passo: o objetivo chegou ao fim.
         if (g && (routeOf(g).kind === 'steps' ? g.milestones.length > 0 && g.milestones.every((m) => m.done) : isRouteOver(g))) setEnded({ id: g.id, name: g.name });
       }
@@ -174,7 +176,7 @@ export function TodayPage() {
     playSfx('start');
     // Já havia um foco aberto em outra coisa: guarda o tempo dele antes de começar este.
     if (focus.timer) await focus.finish('');
-    focus.start({ mode: 'custom', kind: FOCUS_KIND[stop.icon] ?? 'free', taskId: stop.source === 'task' ? stop.refId : null, ref: stop.source === 'goal' ? { type: 'goal', id: stop.refId } : null, environment: 'nature', sound: 'none', customMin: stop.minutes });
+    focus.start({ mode: 'custom', kind: FOCUS_KIND[stop.icon] ?? 'free', taskId: stop.source === 'task' ? stop.refId : null, ref: stop.source === 'goal' ? { type: 'goal', id: stop.refId } : stop.goal ? { type: 'goal', id: stop.goal.id } : null, environment: 'nature', sound: 'none', customMin: stop.minutes });
     remember({ stop, date: today });
     setJourney(true);
   };
@@ -479,10 +481,12 @@ function Route({ onPick, lit: litTo, stops, nextIndex, burst, titleOf, activeKey
           const size = isNext ? 68 : 52;
           const p = points[i]!;
           const top = p.y - points.slice(0, i).reduce((n, _, k) => n + (k === nextIndex ? NEXT_ROW : ROW), 0);
-          const title = titleOf(s);
           // O capítulo vai na linha de baixo: um nome comprido não esconde qual é.
           const chapter = s.done || s.short ? null : /^chapter:(\d+)$/.exec(s.from)?.[1];
-          const meta = [chapter ? t('today.chapterOnly', { n: chapter }) : '', s.done ? t('today.doneLabel') : s.at !== null ? `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', !s.done ? t('today.minutes', { count: s.minutes }) : ''].filter(Boolean).join(' · ');
+          const own = !s.done && s.goal && plain(s.goal.name) !== plain(s.title) ? shortName(s.goal.name) : '';
+          // "Ler" às 21h: mostra logo qual livro é.
+          const title = own && chapter ? own : titleOf(s);
+          const meta = [chapter && !own ? t('today.chapterOnly', { n: chapter }) : '', s.done ? t('today.doneLabel') : s.at !== null ? `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', !s.done ? (own && (chapter ? t('today.chapterOnly', { n: chapter }) : own)) || t('today.minutes', { count: s.minutes }) : ''].filter(Boolean).join(' · ');
           return (
             <li key={s.key} data-stop={s.key} {...hold(s.key)} className="relative animate-fade-up pl-[104px] pr-12 [-webkit-touch-callout:none] [touch-action:pan-y] select-none" style={{ height: isNext ? NEXT_ROW : ROW, animationDelay: `${Math.min(i, 7) * 55}ms` }}>
               <button
@@ -502,7 +506,7 @@ function Route({ onPick, lit: litTo, stops, nextIndex, burst, titleOf, activeKey
                 {s.done ? <Check className="h-6 w-6" strokeWidth={3} aria-hidden /> : <Icon className={isNext ? 'h-8 w-8' : 'h-6 w-6'} aria-hidden />}
               </button>
               <div onClick={s.done || isNext ? undefined : () => onPick(s)} className={cn('flex h-full min-w-0 flex-col', isNext ? 'pt-6' : 'justify-center')}>
-                <p className={cn('line-clamp-2 leading-snug', isNext ? 'text-xl font-bold text-fg' : s.done ? 'font-medium text-muted' : 'font-semibold text-fg')}>{chapter ? shortName(s.title) : title}</p>
+                <p className={cn('line-clamp-2 leading-snug', isNext ? 'text-xl font-bold text-fg' : s.done ? 'font-medium text-muted' : 'font-semibold text-fg')}>{chapter && !own ? shortName(s.title) : title}</p>
                 <p className="truncate text-sm text-muted">{meta}</p>
                 {isNext && (
                   <div className="-mr-12 mt-2.5 flex animate-fade-up items-center gap-2">

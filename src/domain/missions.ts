@@ -1,6 +1,6 @@
 import { addDays, diffDays, type DateKey } from './dates';
 import type { RouteIcon } from './routeIcons';
-import { currentBook, routeOf, type RouteGoal } from './route';
+import { currentBook, routeOf, shortName, type RouteGoal } from './route';
 import { studyDays, type Exam } from './study';
 
 /* Missões da semana: nascem do que a pessoa já colocou no app (objetivos, provas, tarefas), nunca de uma lista pronta. */
@@ -48,7 +48,7 @@ export function buildMissions(o: MissionInput): Mission[] {
     // Faltando menos que o ritmo da semana, a missão é terminar.
     const target = Math.min(r.perWeek, left + done);
     if (r.off || target < 1) return null;
-    return { id: `goal:${g.id}`, kind: book ? 'chapters' : left !== Infinity ? 'steps' : 'times', icon: r.icon, name: book ? book.title : g.name, done, target };
+    return { id: `goal:${g.id}`, kind: book ? 'chapters' : left !== Infinity ? 'steps' : 'times', icon: r.icon, name: book ? shortName(book.title).replace(/^(?:ler|read)\s+/i, '') : shortName(g.name), done, target };
   };
   const sorted = [...o.goals].sort((a, b) => a.id.localeCompare(b.id));
   const n = sorted.length;

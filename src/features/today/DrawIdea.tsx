@@ -114,13 +114,13 @@ export function DrawIdea({ today, onClose, onStart, onLater }: { today: DateKey;
 export function DrawButton({ onClick }: { onClick: () => void }) {
   const { t } = useSettings();
   return (
-    <button type="button" onClick={onClick} className="mt-5 flex w-full items-center gap-4 rounded-3xl bg-[linear-gradient(120deg,#FF8A3D,#EE4B7A_55%,#A045D8)] p-4 text-left text-white shadow-soft transition active:scale-[0.98]">
-      <span className="flex h-14 w-14 shrink-0 animate-float items-center justify-center rounded-2xl bg-white/20">
+    <button type="button" onClick={onClick} className="flex min-h-[10.5rem] flex-col items-start rounded-3xl bg-[linear-gradient(140deg,#FF8A3D,#EE4B7A_60%,#A045D8)] p-4 text-left text-white transition active:scale-[0.97]">
+      <span className="flex h-14 w-14 animate-float items-center justify-center rounded-2xl bg-white/20">
         <Dices className="h-8 w-8" aria-hidden />
       </span>
-      <span>
+      <span className="mt-auto pt-3">
         <span className="block text-lg font-bold leading-tight">{t('draw.title')}</span>
-        <span className="block text-sm text-white">{t('draw.sub')}</span>
+        <span className="mt-0.5 block text-sm leading-snug">{t('draw.sub')}</span>
       </span>
     </button>
   );

@@ -13,7 +13,8 @@ import { useEventEditor } from '@/features/calendar/EventEditor';
 import { useCalendarData } from '@/features/calendar/useCalendarData';
 import { addDays, todayKey } from '@/domain/dates';
 import { occurrencesInRange } from '@/domain/events';
-import { MODULES, NAV_MODULE_IDS, SYSTEM_MODULE_IDS, type ModuleId } from '@/app/modules';
+import { MODULE_COLORS } from '@/app/moduleColors';
+import { MODULES, NAV_MODULE_IDS, SYSTEM_MODULE_IDS, type ModuleId, type NavModuleId } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { SETTINGS_SECTIONS } from '@/features/settings/sections';
 import { cn } from '@/ui/cn';
@@ -86,7 +87,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   const results = useMemo(() => {
     const q = normalizeText(query.trim());
-    if (!q) return all;
+    // Sem nada escrito: só os lugares do app, em quadradinhos. Ajustes e textos aparecem ao digitar.
+    if (!q) return all.filter((r) => PLACES.has(r.key));
     const words = q.split(/\s+/);
     const taskHits: Result[] = (hidden.includes('tasks') ? [] : tasks.active)
       .filter((x) => {
@@ -194,7 +196,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const groups: Array<{ id: Result['group']; label: string }> = SEARCH_GROUPS.map((id) => ({ id, label: t(`search.groups.${id}`) }));
 
   return createPortal(
-    <div className="fixed inset-x-0 top-0 z-50 flex items-start justify-center p-4 pt-[6vh] sm:pt-[10vh]" style={{ height: viewportH }}>
+    <div className="fixed inset-x-0 top-0 z-50 flex items-start justify-center p-4 pt-[max(6vh,calc(env(safe-area-inset-top)+1.5rem))] sm:pt-[10vh]" style={{ height: viewportH }}>
       <div className="absolute inset-0 bg-bg/70 backdrop-blur-sm" onClick={onClose} aria-hidden />
       <div
         role="dialog"
@@ -236,6 +238,27 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           {groups.map((g) => {
             const items = results.filter((r) => r.group === g.id);
             if (items.length === 0) return null;
+            if (!query.trim())
+              return (
+                <li key={g.id} role="presentation" className="p-2">
+                  <div className="pb-3 text-lg font-bold tracking-tight text-fg">{t('search.goTo')}</div>
+                  <ul role="presentation" className="grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-5">
+                    {items.map((r) => {
+                      const index = results.indexOf(r);
+                      const Icon = r.icon;
+                      const [a, b] = MODULE_COLORS[r.key.slice(2) as NavModuleId] ?? ['#7C88A8', '#4B5673'];
+                      return (
+                        <li key={r.key} id={`palette-${r.key}`} role="option" aria-selected={index === active} onMouseEnter={() => setActive(index)} onClick={() => go(r)} className="flex cursor-pointer flex-col items-center gap-1.5 text-center transition active:scale-90">
+                          <span className={cn('flex h-14 w-14 items-center justify-center rounded-2xl text-white', index === active && 'sm:ring-4 sm:ring-accent/30')} style={{ backgroundImage: `linear-gradient(140deg, ${a}, ${b})` }}>
+                            <Icon className="h-7 w-7" />
+                          </span>
+                          <span className="text-[0.8125rem] font-semibold leading-tight text-fg">{r.label}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </li>
+              );
             return (
               <li key={g.id} role="presentation">
                 <div className="px-3 pb-1 pt-3 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-subtle">{g.label}</div>
@@ -259,7 +282,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                         <Icon className={cn('h-[18px] w-[18px] shrink-0', index === active ? 'text-accent' : 'text-muted')} />
                         <div className="min-w-0">
                           <div className="truncate text-sm font-medium text-fg">{r.label}</div>
-                          <div className="truncate text-xs text-muted">{r.detail}</div>
+                          {r.group !== 'modules' && <div className="truncate text-xs text-muted">{r.detail}</div>}
                         </div>
                       </li>
                     );
@@ -269,12 +292,15 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             );
           })}
         </ul>
-        <div className="border-t border-line/70 px-5 py-3 text-xs text-subtle">{t('search.footer')}</div>
+        {query.trim() && results.length === 0 && <div className="border-t border-line/70 px-5 py-3 text-xs text-subtle">{t('search.footer')}</div>}
       </div>
     </div>,
     document.body,
   );
 }
+
+/** Dashboard e Inbox moram dentro de outros (Insights e o "+"). */
+const PLACES = new Set([...NAV_MODULE_IDS.filter((id) => id !== 'dashboard' && id !== 'inbox'), 'settings'].map((id) => `m:${id}`));
 
 const GROUP_ICON: Partial<Record<SearchGroup, ComponentType<{ className?: string }>>> = {
   goals: Target,

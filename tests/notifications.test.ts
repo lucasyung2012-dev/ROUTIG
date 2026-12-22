@@ -25,6 +25,14 @@ describe('notificações (Parte 23)', () => {
     expect(a[0]!.body.vars).toEqual({ count: 2 });
   });
 
+  it('tarefas do mesmo dia têm frases diferentes; o backup só volta na outra semana', () => {
+    const three = ['a', 'b', 'c'].map((id) => ({ id, title: id, dueDate: '2026-11-04', dueTime: null }));
+    expect(new Set(computeAlerts({ ...base, openTasks: three }, cfg).map((x) => x.body.key)).size).toBe(3);
+    const key = (today: string) => computeAlerts({ ...base, today, backupStale: true }, cfg).find((x) => x.category === 'backup')!.key;
+    expect(key('2026-11-04')).toBe(key('2026-11-08'));
+    expect(key('2026-11-04')).not.toBe(key('2026-11-09'));
+  });
+
   it('provas dentro da antecedência; eventos pelo lembrete próprio; tipo desligado não avisa', () => {
     const input: AlertInput = {
       ...base,

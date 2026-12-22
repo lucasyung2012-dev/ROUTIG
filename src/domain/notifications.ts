@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { iconFor, type RouteIcon } from './routeIcons';
-import { addDays, diffDays, toDateKey, type DateKey } from './dates';
+import { addDays, diffDays, startOfWeek, toDateKey, type DateKey } from './dates';
 
 /* ---------- Notificações (Parte 23) ---------- */
 
@@ -140,8 +140,8 @@ export function computeAlerts(input: AlertInput, cfg: NotifConfig): Alert[] {
   if (on('tasks')) {
     const overdue = input.openTasks.filter((t) => t.dueDate && t.dueDate < today);
     if (overdue.length) out.push({ key: `tasks-overdue:${today}`, category: 'tasks', title: { key: 'notif.a.overdueTitle' }, body: { key: 'notif.a.overdueBody', vars: { count: overdue.length } }, at: atTime(today, cfg.dailyTime), path: '/tasks' });
-    for (const t of input.openTasks.filter((x) => x.dueDate === today))
-      out.push({ key: `task:${t.id}:${today}`, category: 'tasks', title: { key: 'notif.a.taskTitle' }, body: { key: t.dueTime ? 'notif.a.taskAt' : 'notif.a.taskToday', vars: { title: t.title, time: t.dueTime ?? '' } }, at: t.dueTime ? minus(today, t.dueTime, 15) : atTime(today, cfg.dailyTime), path: '/tasks' });
+    for (const [i, t] of input.openTasks.filter((x) => x.dueDate === today).entries())
+      out.push({ key: `task:${t.id}:${today}`, category: 'tasks', title: { key: t.dueTime ? 'notif.a.taskAt' : 'notif.a.taskToday', vars: { title: t.title, time: t.dueTime ?? '' } }, body: { key: `notif.fun.task.v${(pickVariant(today, FUN_VARIANTS) + i) % FUN_VARIANTS}.b` }, at: t.dueTime ? minus(today, t.dueTime, 15) : atTime(today, cfg.dailyTime), path: '/tasks' });
   }
   if (on('assessments'))
     for (const a of input.assessments) {
@@ -167,7 +167,8 @@ export function computeAlerts(input: AlertInput, cfg: NotifConfig): Alert[] {
       if (days < 0 || days > cfg.goalDays) continue;
       out.push({ key: `goal:${g.id}:${today}`, category: 'goals', title: { key: 'notif.a.goalTitle' }, body: { key: days === 0 ? 'notif.a.goalToday' : 'notif.a.goalIn', vars: { name: g.name, count: days } }, at: atTime(today, cfg.dailyTime), path: `/goals/${g.id}` });
     }
-  if (on('backup') && input.backupStale) out.push({ key: `backup:${today}`, category: 'backup', title: { key: 'notif.a.backupTitle' }, body: { key: 'notif.a.backupBody' }, at: atTime(today, cfg.dailyTime), path: '/settings/backup' });
+  // Uma vez por semana basta: visto na segunda, não volta na terça.
+  if (on('backup') && input.backupStale) out.push({ key: `backup:${startOfWeek(today, 1)}`, category: 'backup', title: { key: 'notif.a.backupTitle' }, body: { key: 'notif.a.backupBody' }, at: atTime(today, cfg.dailyTime), path: '/settings/backup' });
   if (on('storage') && input.storageUse !== null && input.storageUse >= 0.8)
     out.push({ key: `storage:${today}`, category: 'storage', title: { key: 'notif.a.storageTitle' }, body: { key: 'notif.a.storageBody', vars: { pct: Math.round(input.storageUse * 100) } }, at: atTime(today, cfg.dailyTime), path: '/library' });
   if (on('report') && input.weeklyReportDue)

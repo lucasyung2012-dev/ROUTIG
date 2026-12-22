@@ -7,7 +7,7 @@ import { isOpenGoal, emptyGoalInput, type Goal, type GoalArea } from '@/domain/g
 import { scheduleAt, todayStatus } from '@/domain/habits';
 import { completionTimes, isClosedKind, statusKind, emptyTaskInput, type Recurrence } from '@/domain/tasks';
 import { emptyEventInput } from '@/domain/events';
-import { buildDay, computeStreak, currentBook, dayMode, routeOf, type DayMode, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
+import { buildDay, computeStreak, currentBook, dayMode, isRouteOver, routeOf, type DayMode, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
 import { isSeason, lightest, seasonKind, seasonLoad, SEASON_LOAD, type SeasonKind } from '@/domain/seasons';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { isExamTitle, studyFor, uniqueExams, type Exam } from '@/domain/study';
@@ -79,6 +79,32 @@ export interface RouteDay {
   tags: Array<{ id: string; title: string; categoryId: string; start: DateKey; end: DateKey }>;
   /** Existe algum objetivo em aberto. */
   hasGoals: boolean;
+  /** Objetivos que não estão na rota agora: dá para pôr um a mais. */
+  spare: SpareGoal[];
+}
+
+export interface SpareGoal {
+  id: string;
+  name: string;
+  icon: RouteIcon;
+  minutes: number;
+  doneToday: boolean;
+}
+
+/* ---------- Paradas a mais ---------- */
+
+const EXTRA_KEY = 'routeExtra';
+const readExtra = (raw: unknown, date: DateKey): string[] => {
+  const r = raw as { date?: unknown; ids?: unknown } | undefined;
+  return r?.date === date && Array.isArray(r.ids) ? r.ids.filter((x): x is string => typeof x === 'string') : [];
+};
+/** Põe (ou tira) um objetivo a mais só neste dia. */
+export async function setExtraStop(goalId: string, date: DateKey, on: boolean): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', db.kv, async () => {
+    const ids = readExtra((await db.kv.get(EXTRA_KEY))?.value, date).filter((x) => x !== goalId);
+    await db.kv.put({ key: EXTRA_KEY, value: { date, ids: on ? [...ids, goalId] : ids }, updatedAt: nowIso() });
+  });
 }
 
 const allDayOf = (os: EventOccurrence[]) => os.filter((o) => o.allDay);
@@ -86,7 +112,7 @@ const allDayOf = (os: EventOccurrence[]) => os.filter((o) => o.allDay);
 export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 0 | 1, force?: DayMode): Promise<RouteDay> {
   const db = getDb();
   const week = startOfWeek(date, weekStartsOn);
-  const [events, goals, logs, tasks, cfg, habits, habitLogs, dayRow] = await Promise.all([
+  const [events, goals, logs, tasks, cfg, habits, habitLogs, dayRow, extraRow] = await Promise.all([
     db.events.filter((e) => !e.deletedAt).toArray(),
     db.goals.filter((g) => !g.deletedAt && isOpenGoal(g)).toArray(),
     db.routeLogs.where('date').between(week, date, true, true).filter((l) => !l.deletedAt).toArray(),
@@ -95,7 +121,9 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     date === today ? db.habits.filter((h) => !h.deletedAt && !h.archived).toArray() : [],
     date === today ? db.habitLogs.where('date').between(addDays(today, -366), today, true, true).filter((l) => !l.deletedAt).toArray() : [],
     db.routeLogs.get(`rday-${date}`),
+    db.kv.get(EXTRA_KEY),
   ]);
+  const extra = readExtra(extraRow?.value, date);
   const occ = events.flatMap((e) => occurrencesInRange(e, date, date)).filter((o) => coversDay(o, date));
   const doneRefs = new Set(logs.filter((l) => l.kind === 'done' && l.date === date).map((l) => `${l.source}:${l.refId}`));
   const base = { from: '', done: false, short: false };
@@ -103,10 +131,11 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   const fixed: Stop[] = timed
     .map((o): Stop => ({ ...base, key: `event:${o.event.id}:${o.seriesDate}`, source: 'event', refId: `${o.event.id}:${o.seriesDate}`, title: o.title, icon: iconFor(o.title, 'star'), minutes: o.durationMin, at: toMinutes(o.startTime!), approx: !!o.event.approx }))
     .filter((s) => !doneRefs.has(`event:${s.refId}`));
-  // Tarefas: as do dia e, só em hoje, as atrasadas (até 3 sem hora, para não virar uma lista sem fim).
+  // Tarefas: todas as do dia e, só em hoje, até 3 atrasadas, para não virar uma lista sem fim.
   const open = tasks.filter((t) => !isClosedKind(statusKind(cfg, t.statusId)) && (t.dueDate === date || date === today)).sort((a, b) => b.dueDate!.localeCompare(a.dueDate!));
   const withTime = open.filter((t) => t.dueTime && t.dueDate === date);
-  for (const t of [...withTime, ...open.filter((t) => !withTime.includes(t)).slice(0, 3)])
+  const loose = open.filter((t) => !withTime.includes(t));
+  for (const t of [...withTime, ...loose.filter((t) => t.dueDate === date), ...loose.filter((t) => t.dueDate !== date).slice(0, 3)])
     fixed.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: 15, at: withTime.includes(t) ? toMinutes(t.dueTime!) : null, approx: false });
   const byHabit = new Map<string, Map<DateKey, { value: number }>>();
   for (const l of habitLogs) byHabit.set(l.habitId, (byHabit.get(l.habitId) ?? new Map<DateKey, { value: number }>()).set(l.date, l));
@@ -133,8 +162,10 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   const routed = goals.filter((g) => g.status === 'active' || g.status === 'planned');
   // "Hoje não": sai deste dia, sem apagar de onde veio e sem outra entrar no lugar.
   const skipped = new Set(logs.filter((l) => l.kind === 'skip' && l.date === date).map((l) => `${l.source}:${l.refId}`));
-  const stops = buildDay({ date, mode, goals: routed, weekCount, fixed, logs }).filter((s) => s.done || !skipped.has(`${s.source}:${s.refId}`));
-  return { date, mode, chosen: !!dayRow?.mode && !dayRow.deletedAt, stops, tags, hasGoals: goals.length > 0 };
+  const stops = buildDay({ date, mode, goals: routed, weekCount, fixed, logs, extra }).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
+  const on = new Set(stops.filter((s) => !s.done && s.source === 'goal').map((s) => s.refId));
+  const spare = routed.filter((g) => !on.has(g.id) && !isRouteOver(g)).map((g) => ({ id: g.id, name: g.name, icon: routeOf(g).icon, minutes: routeOf(g).minutes, doneToday: doneRefs.has(`goal:${g.id}`) }));
+  return { date, mode, chosen: !!dayRow?.mode && !dayRow.deletedAt, stops, tags, hasGoals: goals.length > 0, spare };
 }
 
 /** Troca o tipo do dia (null volta ao automático). */
@@ -190,6 +221,11 @@ export async function completeStop(stop: Stop, date: DateKey, minutes = stop.min
     const before = await db.goals.get(stop.refId);
     if (!before) throw new Error('not_found');
     const r = routeOf(before);
+    // Feita, a parada a mais sai da lista (senão voltaria logo em seguida).
+    if (readExtra((await db.kv.get(EXTRA_KEY))?.value, date).includes(before.id)) {
+      await setExtraStop(before.id, date, false);
+      undo.push(() => setExtraStop(before.id, date, true));
+    }
     if (!stop.short) {
       const book = r.kind === 'book' ? currentBook(r) : undefined;
       const step = r.kind === 'steps' ? before.milestones.find((m) => !m.done) : undefined;

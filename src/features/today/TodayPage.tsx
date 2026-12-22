@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BellRing, CalendarHeart, Check, Clapperboard, Flag, MoreHorizontal, Play, SlidersHorizontal, Sparkles, Sprout, X } from 'lucide-react';
+import { BellRing, CalendarHeart, Check, Clapperboard, Flag, MoreHorizontal, Play, Plus, SlidersHorizontal, Sparkles, Sprout, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { setGoalStatus } from '@/data/goalsRepo';
 import { loadHistory, loadWeekPlan } from '@/data/historyRepo';
-import { completeStop, loadRouteDay, loadStreak, removeStop, setDayMode, skipStop, uncheckStop } from '@/data/routeRepo';
+import { completeStop, loadRouteDay, loadStreak, removeStop, setDayMode, setExtraStop, skipStop, uncheckStop } from '@/data/routeRepo';
 import { createTask, softDeleteTask } from '@/data/tasksRepo';
 import { addDays, capitalizeFirst, diffDays, formatDateKey, todayKey, weekday, type DateKey } from '@/domain/dates';
 import { fromMinutes } from '@/domain/events';
@@ -14,9 +14,8 @@ import type { FocusKind } from '@/domain/focus';
 import { parkOf, placeOf, type Park } from '@/domain/history';
 import { grown, nearest, seedsLeft } from '@/domain/myPark';
 import { loadPlan } from '@/data/myParkRepo';
-import { Growth } from '@/features/mypark/Growth';
 import type { Idea } from '@/domain/ideas';
-import { feastOf, isRouteOver, nextStep, routeOf, type Stop, type Streak } from '@/domain/route';
+import { feastOf, isRouteOver, nextStep, routeOf, longTime, shortName, type Stop, type Streak } from '@/domain/route';
 import { isSeason } from '@/domain/seasons';
 import { emptyTaskInput } from '@/domain/tasks';
 import type { StudyStep } from '@/domain/study';
@@ -35,6 +34,7 @@ import { useToast } from '@/ui/toast';
 import { Confetti, StreakCelebration } from './Celebrate';
 import { FlameArt } from './FlameArt';
 import { StreakSheet } from './StreakSheet';
+import { AddStop } from './AddStop';
 import { DayPaper, isTablet } from './DayPaper';
 import { DrawButton, DrawIdea } from './DrawIdea';
 import { FocusJourney } from './FocusJourney';
@@ -82,7 +82,7 @@ export function TodayPage() {
   const [ended, setEnded] = useState<{ id: string; name: string } | null>(null);
   const [active, setActive] = useState(readActive);
   const [journey, setJourney] = useState(false);
-  const [sheet, setSheet] = useState<'mode' | 'streak' | null>(null);
+  const [sheet, setSheet] = useState<'mode' | 'streak' | 'add' | null>(null);
   const [burst, setBurst] = useState<string | null>(null);
   const [party, setParty] = useState<Streak | null>(null);
   const busy = useRef(false);
@@ -90,6 +90,7 @@ export function TodayPage() {
   if (!day || !streak) return <LoadingState label={t('common.loading')} lines={5} />;
 
   const titleOf = (s: Stop) => {
+    s = { ...s, title: shortName(s.title) };
     if (!s.done && s.source === 'study') return t('today.study', { title: s.title, step: t(`today.studySteps.${s.from.slice(6) as StudyStep}`) });
     if (s.done || s.source !== 'goal') return s.title;
     if (s.short) return t('today.shortOf', { title: s.title });
@@ -220,6 +221,7 @@ export function TodayPage() {
   const doneCount = day.stops.filter((s) => s.done).length;
   const total = day.stops.length;
   const nextIndex = day.stops.findIndex((s) => !s.done);
+  const leftMin = day.stops.reduce((n, s) => n + (s.done ? 0 : s.minutes), 0);
   const feast = feastOf(today);
   const tomorrow = next?.stops[0];
 
@@ -277,19 +279,31 @@ export function TodayPage() {
           </span>
           <h2 className="mt-6 text-2xl font-bold tracking-tight text-fg">{t(day.hasGoals ? 'today.restTitle' : 'today.emptyTitle')}</h2>
           <p className="mt-2 max-w-sm text-base leading-relaxed text-muted">{t(day.hasGoals ? 'today.restBody' : 'today.emptyBody')}</p>
-          {!day.hasGoals && (
-            <Button variant="primary" size="lg" className="mt-6 h-14 px-8 text-lg" onClick={() => quick.open('goal')}>
-              {t('today.emptyAction')}
-            </Button>
-          )}
+          <Button variant="primary" size="lg" className="mt-6 h-14 px-8 text-lg" onClick={() => (day.hasGoals ? setSheet('add') : quick.open('goal'))}>
+            {t(day.hasGoals ? 'today.addStop' : 'today.emptyAction')}
+          </Button>
         </div>
       ) : (
+        <>
+        <div className="mt-6 flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-xl font-bold tracking-tight text-fg">{t('today.routeTitle')}</h2>
+            {leftMin > 0 && <p className="text-sm text-muted">{t('today.timeLeft', { time: longTime(leftMin) })}</p>}
+          </div>
+          <button type="button" onClick={() => setSheet('add')} className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent/10 pl-3 pr-4 text-sm font-bold text-accent transition active:scale-95">
+            <Plus className="h-5 w-5" aria-hidden />
+            {t('today.addStop')}
+          </button>
+        </div>
         <Route stops={day.stops} nextIndex={nextIndex} burst={burst} titleOf={titleOf} onMore={setPicked} activeKey={running ? active!.stop.key : null} onComplete={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void complete(s))} onStart={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void begin(s))} tomorrow={tomorrow ? titleOf(tomorrow) : ''} />
+        </>
       )}
 
-      <DrawButton onClick={() => setDrawing(true)} />
-      {park && <ParkCard park={park} />}
       <Missions today={today} onStart={(m) => void startMission(m)} />
+      <div className="mt-5 grid grid-cols-2 gap-3">
+        <DrawButton onClick={() => setDrawing(true)} />
+        {park && <ParkCard park={park} />}
+      </div>
       <WeekCard today={today} />
       <FilmCard today={today} />
       <NotifyCard />
@@ -309,6 +323,24 @@ export function TodayPage() {
         />
       )}
 
+      {sheet === 'add' && (
+        <AddStop
+          goals={day.spare}
+          onClose={() => setSheet(null)}
+          onWrite={() => {
+            setSheet(null);
+            quick.open();
+          }}
+          onGoal={(g) => {
+            setSheet(null);
+            playSfx('added');
+            change(t('today.added', { title: shortName(g.name) }), async () => {
+              await setExtraStop(g.id, today, true);
+              return () => setExtraStop(g.id, today, false);
+            });
+          }}
+        />
+      )}
       {sheet === 'streak' && <StreakSheet streak={streak} today={today} onClose={() => setSheet(null)} />}
 
       {picked && (
@@ -437,7 +469,7 @@ function Route({ stops, nextIndex, burst, titleOf, activeKey, onComplete, onStar
                 {s.done ? <Check className="h-6 w-6" strokeWidth={3} aria-hidden /> : <Icon className={isNext ? 'h-8 w-8' : 'h-6 w-6'} aria-hidden />}
               </button>
               <div className={cn('flex h-full min-w-0 flex-col', isNext ? 'pt-6' : 'justify-center')}>
-                <p className={cn('line-clamp-2 leading-snug', isNext ? 'text-xl font-bold text-fg' : s.done ? 'font-medium text-muted' : 'font-semibold text-fg')}>{chapter ? s.title : title}</p>
+                <p className={cn('line-clamp-2 leading-snug', isNext ? 'text-xl font-bold text-fg' : s.done ? 'font-medium text-muted' : 'font-semibold text-fg')}>{chapter ? shortName(s.title) : title}</p>
                 <p className="truncate text-sm text-muted">{meta}</p>
                 {isNext && (
                   <button
@@ -478,6 +510,8 @@ function Route({ stops, nextIndex, burst, titleOf, activeKey, onComplete, onStar
 /** Os lugares do parque: o que já existe e quanto falta para o próximo tamanho. */
 const cardClass = 'mt-4 flex w-full animate-fade-up items-center gap-4 rounded-3xl p-4 text-left text-white transition active:scale-[0.98]';
 
+const tileClass = 'flex min-h-[10.5rem] animate-fade-up flex-col items-start rounded-3xl p-4 text-left text-white transition active:scale-[0.97]';
+
 /** A porta do parque: mostra o lugar mais perto de crescer e as mudas esperando. */
 function ParkCard({ park }: { park: Park }) {
   const { t } = useSettings();
@@ -488,24 +522,19 @@ function ParkCard({ park }: { park: Park }) {
   const seeds = seedsLeft(park, plan);
   const name = p ? t(`park2d.places.${p.id}`) : '';
   return (
-    <Link to="/my-park" className={cn(cardClass, 'bg-[linear-gradient(120deg,#0E7F6B,#2F6FCC)]')}>
-      {p && <PlaceArt id={p.id} level={Math.max(1, p.level)} />}
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2 text-lg font-bold leading-tight">
-          {t('park2d.title')}
-          {seeds > 0 && (
-            <span className="flex h-7 items-center gap-1 rounded-full bg-white px-2.5 text-sm text-[#0B5E50]" aria-label={t('park2d.seeds', { count: seeds })}>
-              <Sprout className="h-4 w-4" aria-hidden />
-              {seeds}
-            </span>
-          )}
-        </span>
-        <span className="block text-sm">{!p ? t('park2d.full') : news.length ? t(p.level === 1 ? 'park2d.opened' : 'park2d.grew', { name }) : p.level ? `${name}: ${t('park2d.next', { count: p.next! - p.count }).toLowerCase()}` : `${name}: ${t(`park2d.how.${p.id}`).toLowerCase()}`}</span>
-        {p && !news.length && p.level > 0 && (
-          <span className="mt-2 block">
-            <Growth light count={p.count} level={p.level} next={p.next} />
+    <Link to="/my-park" className={cn(tileClass, 'bg-[linear-gradient(140deg,#0E7F6B,#2F6FCC)]')}>
+      <span className="flex w-full items-start justify-between">
+        <span className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl bg-white/20">{p && <PlaceArt id={p.id} level={Math.max(1, p.level)} />}</span>
+        {seeds > 0 && (
+          <span className="flex h-7 items-center gap-1 rounded-full bg-white px-2.5 text-sm font-bold text-[#0B5E50]" aria-label={t('park2d.seeds', { count: seeds })}>
+            <Sprout className="h-4 w-4" aria-hidden />
+            {seeds}
           </span>
         )}
+      </span>
+      <span className="mt-auto pt-3">
+        <span className="block text-lg font-bold leading-tight">{t('park2d.title')}</span>
+        <span className="mt-0.5 line-clamp-2 text-sm leading-snug">{!p ? t('park2d.full') : news.length ? t(p.level === 1 ? 'park2d.opened' : 'park2d.grew', { name }) : p.level ? `${name}: ${p.count}/${p.next}` : t(`park2d.how.${p.id}`)}</span>
       </span>
     </Link>
   );

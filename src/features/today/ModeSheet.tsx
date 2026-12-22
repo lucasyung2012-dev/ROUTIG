@@ -3,7 +3,7 @@ import { Car, Check, Sun, Timer, type LucideIcon } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { loadRouteDay } from '@/data/routeRepo';
 import type { DateKey } from '@/domain/dates';
-import { DAY_MODES, type DayMode, type Stop } from '@/domain/route';
+import { DAY_MODES, longTime, type DayMode, type Stop } from '@/domain/route';
 import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
@@ -35,6 +35,7 @@ export function ModeSheet({ today, mode, chosen, titleOf, onPick, onClose }: { t
                 <span className="min-w-0 flex-1">
                   <span className="block text-lg font-bold leading-tight text-fg">{t(`today.modePick.${m}`)}</span>
                   <span className="block text-sm text-muted">{t(`today.modeHints.${m}`)}</span>
+                  {stops.length > 0 && <span className="mt-0.5 block text-sm font-semibold text-accent">{t('today.modeTotal', { count: stops.length, time: longTime(stops.reduce((n, s) => n + s.minutes, 0)) })}</span>}
                 </span>
                 {on && (
                   <span className="flex h-8 w-8 shrink-0 animate-pop items-center justify-center rounded-full bg-accent text-white">

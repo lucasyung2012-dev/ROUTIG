@@ -7,7 +7,7 @@ import { iconFor, type RouteIcon } from './routeIcons';
 export type DayMode = 'free' | 'busy' | 'away';
 export const DAY_MODES: readonly DayMode[] = ['free', 'busy', 'away'];
 /** Quantas paradas de objetivo cabem, e de quantos minutos (null = a duração do próprio objetivo). */
-export const MODE_LOAD: Record<DayMode, { stops: number; minutes: number | null }> = { free: { stops: 4, minutes: null }, busy: { stops: 2, minutes: 10 }, away: { stops: 1, minutes: 5 } };
+export const MODE_LOAD: Record<DayMode, { stops: number; minutes: number | null }> = { free: { stops: 8, minutes: null }, busy: { stops: 3, minutes: 10 }, away: { stops: 1, minutes: 5 } };
 /** Compromissos que somam isto ou mais deixam o dia corrido. */
 export const BUSY_MINUTES = 120;
 /** Dias por semana que podem falhar sem quebrar a sequência. */
@@ -96,6 +96,9 @@ export const isRouteOver = (g: RouteGoal) => {
 };
 
 const FEASTS: Record<string, 'xmasEve' | 'xmas' | 'nyEve' | 'ny'> = { '12-24': 'xmasEve', '12-25': 'xmas', '12-31': 'nyEve', '01-01': 'ny' };
+/** O nome sem o prazo escrito junto ("… até o final das férias"). */
+export const shortName = (name: string) => name.replace(/,?\s+(?:at[ée]|until|by)\s+(?:o\s+|the\s+)?(?:fim|final|end)\s+(?:d[ae]s\s+|of\s+(?:the\s+|my\s+)?)(?:minhas\s+)?(?:f[ée]rias|vacation|holidays)\.?$/i, '') || name;
+
 export const feastOf = (date: DateKey) => FEASTS[date.slice(5)] ?? null;
 
 export function dayMode(date: DateKey, o: { override: DayMode | null; away: boolean; busyMin: number; season?: DayMode | null }): DayMode {
@@ -114,6 +117,8 @@ export interface DayInput {
   /** Compromissos, tarefas e hábitos do dia, ainda por fazer. */
   fixed: Stop[];
   logs: RouteLog[];
+  /** Objetivos que a pessoa pôs a mais neste dia: entram mesmo fora do limite ou com a semana cumprida. */
+  extra?: readonly string[];
 }
 
 /**
@@ -127,12 +132,14 @@ export function buildDay(o: DayInput): Stop[] {
   const doneGoals = new Set(logs.filter((l) => l.source === 'goal').map((l) => l.refId));
 
   const pool = o.goals.filter((g) => !isRouteOver(g)).sort((a, b) => a.id.localeCompare(b.id));
+  const extra = new Set(o.extra);
   const n = pool.length;
   const shift = n ? (((diffDays(o.date, '2026-01-05') * load.stops) % n) + n) % n : 0;
   const goals: Stop[] = pool
     .map((_, i) => pool[(i + shift) % n]!)
-    .filter((g) => !doneGoals.has(g.id) && (o.weekCount.get(g.id) ?? 0) < routeOf(g).perWeek)
+    .filter((g) => !extra.has(g.id) && !doneGoals.has(g.id) && (o.weekCount.get(g.id) ?? 0) < routeOf(g).perWeek)
     .slice(0, Math.max(0, load.stops - doneGoals.size))
+    .concat(pool.filter((g) => extra.has(g.id)))
     .map((g) => {
       const r = routeOf(g);
       const s = nextStep(g);
@@ -213,3 +220,6 @@ export function bestStreak(counted: ReadonlySet<DateKey>, weekStartsOn: 0 | 1): 
   for (const d of counted) if (!counted.has(addDays(d, 1))) best = Math.max(best, computeStreak(counted, d, weekStartsOn).days);
   return best;
 }
+
+/** 170 → "2h50". */
+export const longTime = (min: number) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)}h${min % 60 ? String(min % 60).padStart(2, '0') : ''}`);

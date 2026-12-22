@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '@/domain/dates';
-import { bestStreak, buildDay, computeStreak, dayMode, nextMark, type DayInput, type RouteGoal, type RouteLog, type Stop } from '@/domain/route';
+import { bestStreak, buildDay, computeStreak, dayMode, nextMark, shortName, type DayInput, type RouteGoal, type RouteLog, type Stop } from '@/domain/route';
 
 const D = '2026-12-22';
 const goal = (id: string, over: Partial<RouteGoal> = {}): RouteGoal => ({ id, name: `Objetivo ${id}`, milestones: [], ...over });
@@ -9,10 +9,20 @@ const fixed = (id: string, at: number | null): Stop => ({ key: id, source: 'even
 const day = (over: Partial<DayInput> = {}) => buildDay({ date: D, mode: 'free', goals: ['a', 'b', 'c', 'd', 'e', 'f'].map((i) => goal(i)), weekCount: new Map(), fixed: [], logs: [], ...over });
 
 describe('rota do dia', () => {
-  it('dia livre 4 paradas, corrido 2 de 10 min, fora 1 de 5 min', () => {
-    expect(day()).toHaveLength(4);
-    expect(day({ mode: 'busy' }).map((s) => s.minutes)).toEqual([10, 10]);
+  it('dia livre traz até 8 objetivos, corrido 3 de 10 min, fora 1 de 5 min', () => {
+    expect(day()).toHaveLength(6);
+    expect(day({ goals: Array.from({ length: 12 }, (_, i) => goal(`g${i}`)) })).toHaveLength(8);
+    expect(day({ mode: 'busy' }).map((s) => s.minutes)).toEqual([10, 10, 10]);
     expect(day({ mode: 'away' }).map((s) => s.minutes)).toEqual([5]);
+  });
+  it('parada a mais entra fora do limite, mesmo com a semana cumprida ou já feita hoje', () => {
+    const o = { mode: 'away' as const, extra: ['c'], weekCount: new Map([['c', 9]]), logs: [log(D, 'c')] };
+    expect(day(o).filter((s) => !s.done).map((s) => s.refId)).toContain('c');
+    expect(day({ mode: 'away', extra: ['a', 'b', 'c'] })).toHaveLength(4);
+  });
+  it('o prazo escrito no nome não aparece na tela', () => {
+    expect(shortName('Ler Hunger Games até o final das ferias')).toBe('Ler Hunger Games');
+    expect(shortName('Até o fim das férias')).toBe('Até o fim das férias');
   });
   it('concluir uma parada não troca as outras', () => {
     const before = day();

@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
-import { PanelLeftClose, PanelLeftOpen, Route, Settings, Star, Trees, type LucideIcon } from 'lucide-react';
-import { WORLD_PATH } from '@/app/experience';
+import { PanelLeftClose, PanelLeftOpen, Route, Settings, Star, type LucideIcon } from 'lucide-react';
 import { MODULES, TONE_CLASSES, type ModuleId } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { visibleModules } from '@/domain/settings';
@@ -49,10 +48,9 @@ export function Sidebar() {
         </Group>
       </nav>
 
-      {/* Fora dos módulos: configurações e, discreto, o mundo 3D. */}
+      {/* Fora dos módulos: configurações. O mundo 3D fica guardado lá dentro. */}
       <div className="flex shrink-0 flex-col gap-0.5 border-t border-line/70 px-3 py-3">
         <Extra to="/settings" icon={Settings} label={t('hub.settings')} compact={compact} />
-        <Extra to={WORLD_PATH} icon={Trees} label={t('hub.world')} compact={compact} />
       </div>
     </div>
   );

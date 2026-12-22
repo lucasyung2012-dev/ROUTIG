@@ -8,11 +8,11 @@ import { TransferSection } from '@/features/transfer/TransferSection';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, useParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Eye, EyeOff, Monitor, Moon, RotateCcw, Star, Sun } from 'lucide-react';
-import { MODULES, NAV_MODULE_IDS } from '@/app/modules';
+import { MODULES, NAV_MODULE_IDS, type NavModuleId } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { APP_VERSION } from '@/app/version';
 import { DB_SCHEMA_VERSION } from '@/data/db';
-import { moveModule, toggleIn, type Settings } from '@/domain/settings';
+import { isMenuModule, moveModule, toggleIn, type Settings } from '@/domain/settings';
 import { RoutigMark, logoPngUrl, useVectorApproved } from '@/brand/Logo';
 import { VECTOR_APPROVED_AT } from '@/brand/mark';
 import { formatBytes, getStorageStatus, requestPersistence, type StorageStatus } from '@/services/storage';
@@ -30,7 +30,8 @@ import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { DevicesSection, HelpSection, ModulesSection } from './moreSections';
 import { BackupSection } from '@/features/backup/BackupSection';
-import { SETTINGS_SECTIONS, isSettingsSection, type SettingsSectionId } from './sections';
+import { LibraryStorage } from '@/features/library/LibraryStorage';
+import { SETTINGS_GROUPS, iconOf, isSettingsSection, type SettingsSectionId } from './sections';
 
 /** Grava uma mudança e avisa se falhar. */
 function useSave() {
@@ -48,22 +49,34 @@ export function SettingsIndexPage() {
   return (
     <div className="flex flex-col gap-8">
       <PageHeader title={t('settings.title')} description={t('settings.subtitle')} />
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {SETTINGS_SECTIONS.map(({ id, icon: Icon }) => (
-          <li key={id}>
-            <Link
-              to={`/settings/${id}`}
-              className="flex items-center gap-4 rounded-2xl bg-surface p-4 shadow-soft ring-1 ring-line/70 transition hover:-translate-y-0.5 hover:shadow-lift"
-            >
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent/10 text-accent">
-                <Icon className="h-5 w-5" aria-hidden />
-              </span>
-              <span className="flex-1 font-medium text-fg">{t(`settings.sections.${id}`)}</span>
-              <ChevronRight className="h-4 w-4 text-subtle" aria-hidden />
-            </Link>
-          </li>
+      <div className="grid gap-6 lg:grid-cols-2">
+        {SETTINGS_GROUPS.map(({ id, color, items }) => (
+          <section key={id} aria-labelledby={`sg-${id}`}>
+            <h2 id={`sg-${id}`} className="mb-2 px-1 text-lg font-bold tracking-tight text-fg">
+              {t(`settings.groups.${id}`)}
+            </h2>
+            <ul className="overflow-hidden rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
+              {items.map((x) => {
+                const Icon = iconOf(x);
+                return (
+                  <li key={x} className="border-b border-line/60 last:border-0">
+                    <Link to={`/settings/${x}`} className="group flex min-h-[4rem] items-center gap-3.5 px-4 py-2.5 transition hover:bg-surface-2/70 active:bg-surface-2">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white transition-transform group-active:scale-90" style={{ backgroundImage: color }}>
+                        <Icon className="h-5 w-5" aria-hidden />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-semibold text-fg">{t(`settings.sections.${x}`)}</span>
+                        <span className="block text-sm leading-snug text-muted">{t(`settings.hints.${x}`)}</span>
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-subtle transition group-hover:translate-x-0.5" aria-hidden />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         ))}
-      </ul>
+      </div>
       <StartOver />
     </div>
   );
@@ -79,17 +92,19 @@ export function SettingsSectionPage() {
       <nav aria-label={t('settings.title')} className="hidden lg:block">
         <div className="sticky top-6 flex flex-col gap-0.5">
           <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-[0.14em] text-subtle">{t('settings.title')}</div>
-          {SETTINGS_SECTIONS.map(({ id, icon: Icon }) => (
-            <NavLink
-              key={id}
-              to={`/settings/${id}`}
-              className={({ isActive }) =>
-                cn('flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition', isActive ? 'bg-accent/10 text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg')
-              }
-            >
-              <Icon className="h-4 w-4" aria-hidden />
-              {t(`settings.sections.${id}`)}
-            </NavLink>
+          {SETTINGS_GROUPS.map((g) => (
+            <div key={g.id} className="flex flex-col gap-0.5">
+              <div className="px-3 pb-1 pt-3 text-xs font-semibold text-subtle">{t(`settings.groups.${g.id}`)}</div>
+              {g.items.map((id) => {
+                const Icon = iconOf(id);
+                return (
+                  <NavLink key={id} to={`/settings/${id}`} className={({ isActive }) => cn('flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition', isActive ? 'bg-accent/10 text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg')}>
+                    <Icon className="h-4 w-4" aria-hidden />
+                    {t(`settings.sections.${id}`)}
+                  </NavLink>
+                );
+              })}
+            </div>
           ))}
         </div>
       </nav>
@@ -274,7 +289,8 @@ function RegionSection() {
 function NavigationSection() {
   const { settings, t } = useSettings();
   const save = useSave();
-  const order = settings.nav.order;
+  const order = settings.nav.order.filter(isMenuModule);
+  const move = (id: NavModuleId, d: -1 | 1) => save((s) => ({ ...s, nav: { ...s.nav, order: [...moveModule(s.nav.order.filter(isMenuModule), id, d), ...s.nav.order.filter((x) => !isMenuModule(x))] } }));
 
   return (
     <div className="flex flex-col gap-6">
@@ -319,14 +335,14 @@ function NavigationSection() {
                   label={`${t('common.moveUp')}: ${name}`}
                   icon={<ArrowUp className="h-4 w-4" />}
                   disabled={index === 0}
-                  onClick={() => save((s) => ({ ...s, nav: { ...s.nav, order: moveModule(s.nav.order, id, -1) } }))}
+                  onClick={() => move(id, -1)}
                 />
                 <IconButton
                   size="sm"
                   label={`${t('common.moveDown')}: ${name}`}
                   icon={<ArrowDown className="h-4 w-4" />}
                   disabled={index === order.length - 1}
-                  onClick={() => save((s) => ({ ...s, nav: { ...s.nav, order: moveModule(s.nav.order, id, 1) } }))}
+                  onClick={() => move(id, 1)}
                 />
                 <IconButton
                   size="sm"
@@ -450,6 +466,7 @@ function StorageSection() {
         )}
       </Surface>
       <p className="text-sm text-subtle">{t('settings.storage.backupLater')}</p>
+      <LibraryStorage />
     </div>
   );
 }

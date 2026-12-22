@@ -10,6 +10,7 @@ import { Button } from '@/ui/Button';
 import { Select } from '@/ui/Field';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
+import { More } from '@/ui/More';
 import { Surface } from '@/ui/Surface';
 import { cn } from '@/ui/cn';
 import { GradeBadge } from './academyUi';
@@ -189,13 +190,15 @@ function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: ()
               return (
                 <li key={s.id}>
                   <Link to={`/academy/subjects/${s.id}`} className="flex h-full flex-col gap-3 rounded-2xl bg-surface p-4 shadow-soft ring-1 ring-line/70 transition hover:-translate-y-0.5 hover:shadow-lift">
-                    <div className="flex items-start gap-3">
-                      <span className="mt-1 h-3 w-3 shrink-0 rounded-full ring-1 ring-line" style={{ background: s.color }} aria-hidden />
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-lg font-bold text-white" style={{ background: s.color }} aria-hidden>
+                        {g.status === 'ok' ? formatGrade(g.value, settings.locale) : s.name.trim()[0]?.toUpperCase()}
+                      </span>
                       <div className="min-w-0 flex-1">
                         <div className="truncate font-semibold text-fg">{s.name}</div>
                         <div className="truncate text-xs text-muted">
                           {s.kind !== 'subject' ? `${t(`academy.subject.kinds.${s.kind}`)} · ` : ''}
-                          {(s.teacherId && data.teacherById.get(s.teacherId)?.name) || t('academy.subject.noTeacher')}
+                          {(s.teacherId && data.teacherById.get(s.teacherId)?.name) || ''}
                         </div>
                       </div>
                       <GradeBadge result={g} locale={settings.locale} />
@@ -212,9 +215,9 @@ function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: ()
         )}
       </section>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className={cn('grid grid-cols-1 gap-6 lg:grid-cols-2', data.subjects.length === 0 && 'hidden')}>
         {/* Próximas avaliações */}
-        <Surface className="flex flex-col gap-3">
+        <Surface className={cn('flex flex-col gap-3', upcoming.length === 0 && 'hidden')}>
           <h2 className="flex items-center gap-2 text-base font-semibold text-fg">
             <CalendarClock className="h-5 w-5 text-rose" aria-hidden />
             {t('academy.dash.upcoming')}
@@ -250,6 +253,7 @@ function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: ()
         </Surface>
       </div>
 
+      <More title={t('academy.dash.more')} hint={t('academy.dash.moreHint')}>
       <PlanPanel data={data} />
       <LearningPanels data={data} />
 
@@ -270,6 +274,7 @@ function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: ()
           ))}
         </ul>
       </Surface>
+      </More>
 
       {editing && <AssessmentDialog data={data} assessment={editing} subjectId={editing.subjectId} periodId={editing.periodId} onClose={() => setEditing(null)} />}
     </div>

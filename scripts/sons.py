@@ -54,7 +54,12 @@ def arp(t0,passo,notas,f,dur,inst,cresce=.03): return [(t0+k*passo,n,f+cresce*k,
 Y='synth'
 # Tres versoes de cada momento: mesma ideia e mesmo tom, melodia diferente. O app nunca repete a ultima.
 S={
- # Madeira: seca e curtinha, para poder repetir o dia inteiro.
+
+ # Abas: uma corda ou tecla curtinha, seis notas do mesmo acorde. Andar pelo app vira uma melodia.
+ # Depois, os botoes. Madeira: seca e curtinha, para poder repetir o dia inteiro.
+ 'aba':[
+  [(0,'D5',.5,.5,H)],[(0,'Fs5',.5,.5,H)],[(0,'A4',.5,.3,Y),(.05,'D5',.4,.3,Y)],
+  [(0,'B4',.5,.5,H),(.06,'D5',.4,.45,H)],[(0,'E5',.5,.28,Y)],[(0,'A5',.45,.45,H)]],
  'toque':[[(0,'G4',.3,.12)],[(0,'A4',.28,.11)],[(0,'E4',.3,.13)]],
  # Digital: entrou na rota.
  'novo':[
@@ -84,7 +89,7 @@ S={
   arp(0,.05,['D4','Fs4','A4','B4','D5','Fs5','A5'],.4,1.4,H)+[(.42,'G3',.5,.7,Y),(.42,'B4',.38,.55,Y),(.42,'D5',.38,.55,Y),(.42,'B5',.6,.4),(.54,'A5',.5,.3),(.66,'B5',.55,.35),(.84,'D3',.6,1.9,Y),(.84,'D2',.4,2.4,P),(.84,'A4',.38,1.8,Y),(.84,'Fs5',.4,1.8,Y),(.84,'A5',.6,.5),(.94,'D6',.8,.9),(.96,'D6',.6,2,H),(1.08,'A5',.45,1.8,H),(1.20,'D6',.55,1.9,H)],
   [(0,'B2',.5,.5,Y),(0,'Fs5',.6,.3),(.12,'Fs5',.5,.25),(.24,'A5',.65,.35),(0,'D4',.36,.45,Y),(.4,'G3',.5,.5,Y),(.4,'B4',.38,.45,Y),(.4,'B5',.6,.3),(.52,'A5',.5,.3)]+arp(.6,.045,['A4','B4','D5','E5','Fs5','A5'],.4,1.4,H)+[(.9,'D3',.6,1.9,Y),(.9,'D2',.4,2.4,P),(.9,'Fs4',.38,1.8,Y),(.9,'A4',.38,1.8,Y),(.9,'D6',.8,.9),(.92,'D6',.6,2,H),(1.1,'Fs5',.5,1.8,H)],
   arp(0,.06,['G3','D4','G4','B4','D5'],.42,1.4,H)+[(0,'G2',.45,1.2,P),(.36,'A3',.5,.6,Y),(.36,'E4',.36,.5,Y),(.36,'Cs5',.36,.5,Y),(.36,'A5',.62,.3),(.46,'B5',.5,.3),(.56,'Cs5',.5,.3),(.76,'D3',.6,2,Y),(.76,'D2',.4,2.4,P),(.76,'Fs4',.36,1.8,Y),(.76,'D5',.4,1.8,Y),(.76,'Fs5',.7,.5),(.88,'A5',.7,.5),(1.0,'D6',.85,.9)]+arp(.8,.09,['A4','D5','Fs5','A5','D6'],.42,1.9,H)]}
-LV={'toque':-22,'novo':-11,'comecar':-9,'pausar':-13,'feito':-8,'fim':-6,'chama':-5}
+LV={'aba':-21,'toque':-22,'novo':-11,'comecar':-9,'pausar':-13,'feito':-8,'fim':-6,'chama':-5}
 for ev,versoes in S.items():
     for v,seq in enumerate(versoes,1):
         y=render(seq,X,None,.95,.15); y*=10**(LV[ev]/20)/np.abs(y).max()

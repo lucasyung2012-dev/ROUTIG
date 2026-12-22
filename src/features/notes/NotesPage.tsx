@@ -21,6 +21,8 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Dialog } from '@/ui/Dialog';
 import { Input } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
+import { More } from '@/ui/More';
+import { useMedia } from '@/ui/useMedia';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { useToast } from '@/ui/toast';
@@ -41,6 +43,8 @@ export function NotesPage() {
   const [trashOpen, setTrashOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const toast = useToast();
+  // Deitado e no computador, os cadernos ficam ao lado; no celular, guardados: as notas vêm primeiro.
+  const wide = useMedia('(min-width: 1024px)');
 
   const list = useMemo(
     () =>
@@ -102,7 +106,13 @@ export function NotesPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[13rem_18rem_1fr]">
         {/* Filtros: no iPad em pé e no celular somem quando uma nota está aberta. */}
         <aside className={cn('flex flex-col gap-5', current && 'hidden lg:flex')}>
-          <Sidebar data={data} filter={filter} onFilter={setFilter} />
+          {wide ? (
+            <Sidebar data={data} filter={filter} onFilter={setFilter} />
+          ) : (
+            <More title={t('notes.organize')} hint={t('notes.organizeHint')}>
+              <Sidebar data={data} filter={filter} onFilter={setFilter} />
+            </More>
+          )}
         </aside>
 
         <section aria-label={t('modules.notes')} className={cn('flex min-w-0 flex-col gap-3', current && 'hidden lg:flex')}>

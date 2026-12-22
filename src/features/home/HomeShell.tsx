@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { CircleHelp, LayoutGrid, Menu, PanelLeftClose, PanelLeftOpen, Route, Settings, Trees, UserRound, X } from 'lucide-react';
+import { CircleHelp, LayoutGrid, Menu, PanelLeftClose, PanelLeftOpen, Route, Settings, UserRound, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { WORLD_PATH } from '@/app/experience';
 import { BottomNav } from '@/app/layout/BottomNav';
@@ -17,7 +17,7 @@ interface NavDef {
 }
 
 /**
- * Moldura da conta e do Mundo 3D: barra lateral com Hoje, Módulos e Mundo 3D e, separados embaixo,
+ * Moldura da conta e do Mundo 3D: barra lateral com Hoje e Módulos e, separados embaixo,
  * Perfil, Configurações e Ajuda. No computador e no iPad, expandida ou só com ícones; no
  * iPhone, uma barra compacta no topo com o menu em gaveta.
  */
@@ -33,7 +33,6 @@ export function HomeShell() {
   const main: NavDef[] = [
     { to: '/', label: t('today.title'), icon: <Route className="h-[19px] w-[19px]" />, end: true },
     { to: '/modules', label: t('hub.title'), icon: <LayoutGrid className="h-[19px] w-[19px]" /> },
-    { to: WORLD_PATH, label: t('hub.world'), icon: <Trees className="h-[19px] w-[19px]" /> },
   ];
   const personal: NavDef[] = [
     { to: '/profile', label: t('home.nav.profile'), icon: <UserRound className="h-[19px] w-[19px]" /> },

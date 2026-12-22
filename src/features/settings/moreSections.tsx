@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Wifi, WifiOff } from 'lucide-react';
 import { MODULES, NAV_MODULE_IDS } from '@/app/modules';
+import { isMenuModule } from '@/domain/settings';
 import { useSettings } from '@/app/SettingsProvider';
 import { isModuleReady } from '@/app/version';
 import { Badge } from '@/ui/Badge';
@@ -36,7 +37,7 @@ export function ModulesSection() {
         </Link>
       </Surface>
       <Surface className="divide-y divide-line/70">
-        {NAV_MODULE_IDS.map((id) => {
+        {NAV_MODULE_IDS.filter(isMenuModule).map((id) => {
           const def = MODULES[id];
           const Icon = def.icon;
           const ready = id === 'dashboard' || isModuleReady(id);

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, ChevronRight, Plus, ShieldCheck, Target, Trash2 } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Eye, Plus, ShieldCheck, Target, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { financeHistory, loadPlanPrefs, restoreBudgetCategory, restoreBudgetEntry, saveBudgetCategory, saveBudgetEntry, savePlanPrefs, softDeleteBudgetCategory, softDeleteBudgetEntry, type PlanPrefs } from '@/data/financePlanRepo';
@@ -15,14 +15,13 @@ import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { Surface } from '@/ui/Surface';
-import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { Money } from './financeUi';
 
 const num = (v: string) => (v.trim() === '' ? 0 : Number(v.replace(',', '.')));
 
-/** Planejamento (Parte 16.6): metas financeiras, reserva de emergência, orçamento (se quiser) e histórico. */
+/** Planejamento (Parte 16.6): metas financeiras, reserva de emergência e histórico. */
 export function PlanningArea() {
   const [prefs, setPrefs] = useState<PlanPrefs | null>(null);
   useEffect(() => {
@@ -37,7 +36,6 @@ export function PlanningArea() {
     <div className="flex flex-col gap-4">
       <FinancialGoals />
       <Reserve prefs={prefs} onChange={update} />
-      <Budget prefs={prefs} onChange={update} />
       <History />
     </div>
   );
@@ -145,100 +143,166 @@ function Reserve({ prefs, onChange }: { prefs: PlanPrefs; onChange: (p: PlanPref
 
 /* ---------- Orçamento (se desejado) ---------- */
 
-function Budget({ prefs, onChange }: { prefs: PlanPrefs; onChange: (p: PlanPrefs) => void }) {
+/** O mês: quanto entrou, saiu e sobrou, em que foi e cada lançamento. */
+export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide: () => void }) {
   const { t, settings } = useSettings();
   const toast = useToast();
+  const [prefs, setPrefs] = useState<PlanPrefs | null>(null);
   const [month, setMonth] = useState(() => todayKey().slice(0, 7));
   const [catDialog, setCatDialog] = useState<{ cat?: BudgetCategory } | null>(null);
   const [entryDialog, setEntryDialog] = useState(false);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    void loadPlanPrefs().then(setPrefs);
+  }, []);
   const cats = (useLiveQuery(() => getDb().budgetCategories.toArray(), []) ?? []).filter((c) => !c.deletedAt);
   const entries = (useLiveQuery(() => getDb().budgetEntries.toArray(), []) ?? []).filter((e) => !e.deletedAt);
+  if (!prefs) return null;
   const m = budgetMonth(cats, entries, month);
+  const cur = prefs.currency;
   const shift = (n: number) => {
     const [y, mo] = month.split('-').map(Number);
     const d = new Date(y!, mo! - 1 + n, 1);
     setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
   };
-  const cur = prefs.currency;
-  const monthEntries = entries.filter((e) => e.date.startsWith(month)).sort((a, b) => b.date.localeCompare(a.date));
+  const list = entries.filter((e) => e.date.startsWith(month)).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  const spent = m.rows.filter((r) => r.category.kind === 'expense' && (r.actual > 0 || r.planned > 0)).sort((a, b) => b.actual - a.actual);
+  const top = Math.max(1, ...spent.map((r) => Math.max(r.actual, r.planned)));
+  const left = m.income.actual - m.expense.actual;
   return (
-    <Surface className="flex flex-col gap-3">
-      <Switch checked={prefs.budgetEnabled} onChange={(v) => onChange({ ...prefs, budgetEnabled: v })} label={t('finance.plan.budget')} hint={t('finance.plan.budgetHint')} />
-      {prefs.budgetEnabled && (
-        <>
+    <div className="flex flex-col gap-5">
+      <Surface className="flex flex-col gap-5">
+        <div className="flex items-center gap-1">
+          <IconButton label={t('habits.prev')} icon={<ChevronLeft className="h-5 w-5" />} onClick={() => shift(-1)} />
+          <span className="flex-1 text-center font-semibold text-fg">{capitalizeFirst(new Intl.DateTimeFormat(settings.locale, { month: 'long', year: 'numeric' }).format(new Date(`${month}-15T12:00`)))}</span>
+          <IconButton label={t('habits.next')} icon={<ChevronRight className="h-5 w-5" />} onClick={() => shift(1)} />
+        </div>
+        <div className="text-center">
+          <p className="text-sm font-medium text-muted">{t(left < 0 ? 'finance.month.short' : 'finance.month.left')}</p>
+          <p className={cn('mt-1 text-4xl font-bold tracking-tight', left < 0 ? 'text-danger' : 'text-fg')}>
+            <Money value={Math.abs(left)} currency={cur} />
+          </p>
+          {hide && (
+            <button type="button" onClick={onToggleHide} className="mt-2 inline-flex h-11 items-center gap-2 rounded-full bg-accent/10 px-4 text-sm font-semibold text-accent">
+              <Eye className="h-4 w-4" aria-hidden />
+              {t('finance.showValues')}
+            </button>
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-2.5">
+          {(['income', 'expense'] as const).map((k) => {
+            const Icon = k === 'income' ? ArrowDownLeft : ArrowUpRight;
+            return (
+              <div key={k} className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
+                <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white', k === 'income' ? 'bg-[#0E8F83]' : 'bg-[#D2600F]')}>
+                  <Icon className="h-5 w-5" aria-hidden />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-xs text-muted">{t(`finance.month.${k}`)}</span>
+                  <Money value={m[k].actual} currency={cur} className="block truncate font-bold text-fg" />
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        {spent.length > 0 && !hide && (
+          <ul className="flex flex-col gap-3" aria-label={t('finance.month.where')}>
+            {spent.map(({ category, planned, actual }) => {
+              const over = planned > 0 && actual > planned;
+              return (
+                <li key={category.id}>
+                  <button type="button" className="block w-full text-left" onClick={() => setCatDialog({ cat: category })}>
+                    <span className="flex items-baseline gap-2 text-sm">
+                      <span className="min-w-0 flex-1 truncate font-medium text-fg">{category.name}</span>
+                      {planned > 0 && <span className={cn('text-xs', over ? 'font-semibold text-danger' : 'text-muted')}>{t(over ? 'finance.month.over' : 'finance.month.limit')}: <Money value={planned} currency={cur} /></span>}
+                      <Money value={actual} currency={cur} className="font-semibold text-fg" />
+                    </span>
+                    <span className="mt-1.5 block h-2.5 overflow-hidden rounded-r bg-surface-3">
+                      <span className={cn('block h-full rounded-r transition-[width] duration-700', over ? 'bg-danger' : 'bg-accent')} style={{ width: `${(actual / top) * 100}%` }} />
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Surface>
+
+      {list.length > 0 && (
+        <Surface>
+          <h2 className="font-semibold text-fg">{t('finance.month.entries')}</h2>
+          <ul className="mt-2 flex flex-col divide-y divide-line/60">
+            {(all ? list : list.slice(0, 8)).map((e) => {
+              const cat = cats.find((c) => c.id === e.categoryId);
+              const income = cat?.kind === 'income';
+              return (
+                <li key={e.id} className="flex items-center gap-3 py-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-fg">{e.description || cat?.name}</span>
+                    <span className="block text-xs text-muted">{[formatDateKey(e.date, settings.locale), e.description && cat?.name].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  <span className={cn('font-semibold', income ? 'text-success' : 'text-fg')}>
+                    {!hide && (income ? '+' : '−')}
+                    <Money value={e.amount} currency={cur} />
+                  </span>
+                  <IconButton label={t('finance.remove')} icon={<Trash2 className="h-4 w-4" />} onClick={() => void softDeleteBudgetEntry(e.id).then(() => toast.show(t('finance.plan.entryRemoved'), 'success', { label: t('notes.undo'), run: () => void restoreBudgetEntry(e.id) }))} />
+                </li>
+              );
+            })}
+          </ul>
+          {list.length > 8 && (
+            <Button size="sm" variant="ghost" className="mt-2" onClick={() => setAll((v) => !v)}>
+              {t(all ? 'finance.month.less' : 'finance.month.all', { count: list.length })}
+            </Button>
+          )}
+        </Surface>
+      )}
+
+      <details className="group rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-5 font-semibold text-fg [&::-webkit-details-marker]:hidden">
+          <span className="flex-1">{t('finance.month.setup')}</span>
+          <ChevronDown className="h-5 w-5 text-muted transition-transform duration-300 group-open:rotate-180" aria-hidden />
+        </summary>
+        <div className="flex flex-col gap-3 px-5 pb-5">
+          <p className="text-sm text-muted">{t('finance.month.setupHint')}</p>
+          <ul className="flex flex-wrap gap-2">
+            {cats.map((c) => (
+              <li key={c.id}>
+                <button type="button" onClick={() => setCatDialog({ cat: c })} className="flex h-11 items-center rounded-full bg-surface-2 px-4 text-sm font-medium text-fg">
+                  {c.name}
+                </button>
+              </li>
+            ))}
+          </ul>
           <div className="flex flex-wrap items-center gap-2">
-            <IconButton label={t('habits.prev')} icon={<ChevronLeft className="h-4 w-4" />} onClick={() => shift(-1)} />
-            <span className="min-w-36 text-center text-sm font-semibold text-fg">{capitalizeFirst(new Intl.DateTimeFormat(settings.locale, { month: 'long', year: 'numeric' }).format(new Date(`${month}-15T12:00`)))}</span>
-            <IconButton label={t('habits.next')} icon={<ChevronRight className="h-4 w-4" />} onClick={() => shift(1)} />
-            <Select aria-label={t('finance.fields.currency')} value={cur} onChange={(e) => onChange({ ...prefs, currency: e.target.value as PlanPrefs['currency'] })} className="h-9 w-auto">
+            <Button size="sm" variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={() => setCatDialog({})}>
+              {t('finance.plan.newCategory')}
+            </Button>
+            <Button size="sm" variant="secondary" icon={<Plus className="h-4 w-4" />} disabled={!cats.length} onClick={() => setEntryDialog(true)}>
+              {t('finance.plan.newEntry')}
+            </Button>
+            <Select
+              aria-label={t('finance.fields.currency')}
+              value={cur}
+              onChange={(e) => {
+                const next = { ...prefs, currency: e.target.value as PlanPrefs['currency'] };
+                setPrefs(next);
+                void savePlanPrefs(next);
+              }}
+              className="h-9 w-auto"
+            >
               {(['BRL', 'USD', 'EUR'] as const).map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
               ))}
             </Select>
-            <span className="flex-1" />
-            <Button size="sm" variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={() => setCatDialog({})}>
-              {t('finance.plan.newCategory')}
-            </Button>
-            <Button size="sm" variant="primary" icon={<Plus className="h-4 w-4" />} disabled={!cats.length} onClick={() => setEntryDialog(true)}>
-              {t('finance.plan.newEntry')}
-            </Button>
           </div>
-          {cats.length === 0 ? (
-            <p className="text-sm text-muted">{t('finance.plan.noCategories')}</p>
-          ) : (
-            <>
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                {(['income', 'expense'] as const).map((k) => (
-                  <div key={k} className="rounded-2xl bg-surface-2/60 p-3">
-                    <span className="block text-xs text-muted">{t(`finance.plan.kinds.${k}`)}</span>
-                    <Money value={m[k].actual} currency={cur} className="text-lg font-semibold" />
-                    <span className="block text-xs text-muted">
-                      {t('finance.plan.of')} <Money value={m[k].planned} currency={cur} />
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <ul className="flex flex-col gap-2">
-                {m.rows.map(({ category, planned, actual }) => {
-                  const over = category.kind === 'expense' && planned > 0 && actual > planned;
-                  return (
-                    <li key={category.id} className="flex flex-col gap-1">
-                      <div className="flex items-center gap-2 text-sm">
-                        <button type="button" className="min-w-0 flex-1 truncate text-left text-fg hover:text-accent" onClick={() => setCatDialog({ cat: category })}>
-                          {category.name}
-                        </button>
-                        <span className={cn('text-xs', over ? 'text-danger' : 'text-muted')}>
-                          <Money value={actual} currency={cur} /> / <Money value={planned} currency={cur} />
-                        </span>
-                      </div>
-                      <span className="block h-1.5 overflow-hidden rounded-full bg-surface-3">
-                        <span className={cn('block h-full rounded-full', over ? 'bg-danger' : category.kind === 'income' ? 'bg-success' : 'bg-brand')} style={{ width: `${planned > 0 ? Math.min(100, (actual / planned) * 100) : actual > 0 ? 100 : 0}%` }} />
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-              {monthEntries.length > 0 && (
-                <ul className="flex flex-col divide-y divide-line/60">
-                  {monthEntries.map((e) => (
-                    <li key={e.id} className="flex items-center gap-2 py-1.5 text-sm">
-                      <span className="w-20 text-muted">{formatDateKey(e.date, settings.locale)}</span>
-                      <span className="min-w-0 flex-1 truncate text-fg">{e.description || cats.find((c) => c.id === e.categoryId)?.name}</span>
-                      <Money value={e.amount} currency={cur} />
-                      <IconButton label={t('finance.remove')} icon={<Trash2 className="h-4 w-4" />} onClick={() => void softDeleteBudgetEntry(e.id).then(() => toast.show(t('finance.plan.entryRemoved'), 'success', { label: t('notes.undo'), run: () => void restoreBudgetEntry(e.id) }))} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
-        </>
-      )}
+        </div>
+      </details>
       {catDialog && <CategoryDialog cat={catDialog.cat} onClose={() => setCatDialog(null)} />}
       {entryDialog && <EntryDialog cats={cats} onClose={() => setEntryDialog(false)} />}
-    </Surface>
+    </div>
   );
 }
 

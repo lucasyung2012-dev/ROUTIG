@@ -5,16 +5,16 @@
  */
 import { sound } from '@/features/focus/sound';
 
-/** Três versões de cada som (toque-1.mp3, toque-2.mp3…): a mesma nunca toca duas vezes seguidas. */
+/** Várias versões de cada som (toque-1.mp3, toque-2.mp3…; as abas têm seis): a mesma nunca toca duas vezes seguidas. */
 const URLS = import.meta.glob<string>('../assets/sounds/*.mp3', { eager: true, query: '?url', import: 'default' });
-const NAMES = { tap: 'toque', added: 'novo', start: 'comecar', pause: 'pausar', done: 'feito', finish: 'fim', streak: 'chama' };
+const NAMES = { tab: 'aba', tap: 'toque', added: 'novo', start: 'comecar', pause: 'pausar', done: 'feito', finish: 'fim', streak: 'chama' };
 const FILES = Object.fromEntries(Object.entries(NAMES).map(([k, file]) => [k, Object.keys(URLS).filter((p) => p.includes(`/${file}-`)).sort().map((p) => URLS[p]!)])) as Record<keyof typeof NAMES, string[]>;
 export type Sfx = keyof typeof FILES;
 export const SFX = Object.keys(FILES) as Sfx[];
 
 export interface SfxPrefs {
   on: boolean;
-  /** O toque baixinho em cada botão. */
+  /** O toque baixinho em cada botão e aba. */
   taps: boolean;
   /** 0 a 1. */
   volume: number;
@@ -56,6 +56,9 @@ function onset(b: AudioBuffer): number {
   return 0;
 }
 
+/** Os baixinhos: soam por baixo e não cortam nem são cortados por outro. */
+const isSoft = (n: Sfx) => n === 'tap' || n === 'tab';
+
 /** Chamado no primeiro toque na tela (o iPhone só libera o áudio assim). */
 export function prepareSfx(): void {
   if (!loadSfxPrefs().on || !sound.available) return;
@@ -95,11 +98,11 @@ function pickVariant(name: Sfx, count: number): number {
 /** Toca na hora. Um som novo apaga o anterior depressa, sem embolar. Devolve se tocou. */
 export function playSfx(name: Sfx, late = false): boolean {
   const prefs = loadSfxPrefs();
-  if (!prefs.on || prefs.volume === 0 || (name === 'tap' && !prefs.taps)) return false;
+  if (!prefs.on || prefs.volume === 0 || (isSoft(name) && !prefs.taps)) return false;
   prepareSfx();
   const ctx = sound.context;
   const all = ready.get(name);
-  if (name !== 'tap') lastAt = Date.now();
+  if (!isSoft(name)) lastAt = Date.now();
   if (!ctx || !all?.length) {
     // Primeiro toque depois de abrir: os sons ainda estão chegando. Toca se for logo em seguida.
     const at = Date.now();
@@ -108,7 +111,7 @@ export function playSfx(name: Sfx, late = false): boolean {
   }
   const r = all[pickVariant(name, all.length)]!;
   try {
-    if (playing && name !== 'tap') {
+    if (playing && !isSoft(name)) {
       playing.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
       playing.src.stop(ctx.currentTime + 0.3);
     }
@@ -119,15 +122,21 @@ export function playSfx(name: Sfx, late = false): boolean {
     src.connect(gain);
     gain.connect(ctx.destination);
     src.start(0, r.skip);
-    if (name !== 'tap') playing = { src, gain, name };
+    if (!isSoft(name)) playing = { src, gain, name };
     return true;
   } catch {
     return false;
   }
 }
 
-/** O toque dos botões só soa se o próprio botão não tocou outra coisa. */
-export function playTap(): void {
+/** O toque dos botões e das abas só soa se o próprio botão não tocou outra coisa. */
+export function playTap(name: 'tap' | 'tab' = 'tap'): void {
   const at = Date.now();
-  window.setTimeout(() => lastAt < at && playSfx('tap'), 0);
+  window.setTimeout(() => lastAt < at && playSfx(name), 0);
+}
+
+/** Deu certo em qualquer tela (salvou, concluiu): toca se a própria ação ainda não tocou nada. */
+export function playSuccess(): void {
+  const at = Date.now();
+  window.setTimeout(() => at - lastAt > 900 && lastAt < at && playSfx('added'), 0);
 }

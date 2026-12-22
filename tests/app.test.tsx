@@ -36,21 +36,36 @@ describe('onboarding (Parte 29)', () => {
     const user = userEvent.setup();
     const { unmount } = render(<App />);
     await user.click(await screen.findByRole('button', { name: /Começar/ }));
-    expect(await screen.findByRole('heading', { name: 'Em que idioma você quer usar?' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'O que você quer fazer?' })).toBeInTheDocument();
     unmount();
 
     setDbForTests(new RoutigDB(dbName));
     render(<App />);
-    expect(await screen.findByRole('heading', { name: 'Em que idioma você quer usar?' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'O que você quer fazer?' })).toBeInTheDocument();
     expect((await loadSettings()).onboarding.step).toBe(1);
   });
 
   it('trocar o idioma no onboarding muda a interface na hora', async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole('button', { name: /Começar/ }));
     await user.click(await screen.findByRole('radio', { name: 'English' }));
-    expect(await screen.findByRole('heading', { name: 'Which language do you want to use?' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Welcome to ROUTIG' })).toBeInTheDocument();
+  });
+
+  it('os objetivos escolhidos e os escritos nascem na introdução e já formam o primeiro dia', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: /Começar/ }));
+    await user.click(await screen.findByRole('button', { name: 'Ir à academia' }));
+    await user.type(screen.getByRole('textbox', { name: 'Ou escreva do seu jeito' }), 'ler Em Chamas 27 capítulos');
+    await user.click(screen.getByRole('button', { name: 'Montar meu dia com 2 objetivos' }));
+    expect(await screen.findByRole('heading', { name: 'Seu caminho está pronto' })).toBeInTheDocument();
+    const { getDb } = await import('@/data/db');
+    const goals = await getDb().goals.toArray();
+    expect(goals.map((g) => g.name).sort()).toEqual(['Ir à academia', 'Ler Em Chamas']);
+    expect(goals.find((g) => g.name === 'Ler Em Chamas')?.route?.books[0]).toMatchObject({ title: 'Em Chamas', chapters: 27, read: 0 });
+    await user.click(screen.getByRole('button', { name: 'Ver meu dia' }));
+    expect(await screen.findByRole('navigation', { name: 'Menu principal' })).toBeInTheDocument();
   });
 
   it('pular leva direto ao app', async () => {
@@ -62,13 +77,14 @@ describe('onboarding (Parte 29)', () => {
 });
 
 describe('navegação (Parte 4)', () => {
-  it('a barra lateral mostra Hoje e os 16 módulos; o mundo 3D fica secundário, fora do topo', async () => {
+  it('a barra lateral mostra Hoje e 14 módulos: o Dashboard mora no Insights, a Inbox no "+" e o mundo 3D em Configurações', async () => {
     await finishOnboarding();
     render(<App />);
     const nav = await screen.findByRole('navigation', { name: 'Menu principal' });
-    expect(within(nav).getAllByRole('link')).toHaveLength(17);
+    expect(within(nav).getAllByRole('link')).toHaveLength(15);
+    expect(within(nav).queryByRole('link', { name: 'Dashboard' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Perfil' }).length).toBeGreaterThan(0);
-    expect(screen.getByRole('link', { name: 'Mundo 3D' })).toHaveAttribute('href', '#/world');
+    expect(screen.queryByRole('link', { name: 'Mundo 3D' })).not.toBeInTheDocument();
     // O seletor Control Room ↔ Campus só aparece para quem veio do Campus.
     expect(screen.queryByRole('navigation', { name: 'Trocar de ambiente' })).not.toBeInTheDocument();
   });
@@ -83,7 +99,7 @@ describe('navegação (Parte 4)', () => {
     window.location.hash = '#/tasks';
     const nav = await screen.findByRole('navigation', { name: 'Menu principal' });
     expect(within(nav).queryByRole('link', { name: /Finanças/ })).not.toBeInTheDocument();
-    expect(within(nav).getAllByRole('link')).toHaveLength(16);
+    expect(within(nav).getAllByRole('link')).toHaveLength(14);
   });
 
   it('favoritar coloca o módulo no grupo Favoritos do Control Room', async () => {
@@ -154,6 +170,33 @@ describe('Calendar (Parte 6)', () => {
   });
 });
 
+describe('Dashboard e Inbox dentro de outros', () => {
+  it('o endereço antigo do Dashboard abre o painel dentro do Insights', async () => {
+    await finishOnboarding();
+    window.location.hash = '#/dashboard';
+    render(<App />);
+    expect(await screen.findByRole('radio', { name: 'Painel' })).toHaveAttribute('aria-checked', 'true');
+    expect(await screen.findByRole('button', { name: 'Personalizar' }, { timeout: 4000 })).toBeInTheDocument();
+  }, 8000);
+
+  it('o "+" guarda um texto para depois e mostra quantos há', async () => {
+    await finishOnboarding();
+    window.location.hash = '#/tasks';
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole('navigation', { name: 'Menu principal' });
+    const open = async () => user.click(screen.getAllByRole('button', { name: 'Adicionar' })[0]!);
+    await open();
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getAllByRole('textbox')[0]!, 'ideia solta');
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar para depois' }));
+    await user.click(await screen.findByRole('button', { name: 'Adicionar outro' }));
+    expect(await screen.findByRole('button', { name: '1 guardado para depois' })).toBeInTheDocument();
+    const { getDb } = await import('@/data/db');
+    expect((await getDb().inbox.toArray()).map((i) => i.text)).toEqual(['ideia solta']);
+  }, 10000);
+});
+
 describe('Inbox (Parte 20)', () => {
   it('capturar com Enter guarda o item e mostra a sugestão', async () => {
     await finishOnboarding();
@@ -194,7 +237,7 @@ describe('Mundo 3D: secundário, fora da tela inicial', () => {
     const user = userEvent.setup();
     render(<App />);
     const nav = await screen.findByRole('navigation', { name: 'Navegação do ROUTIG' });
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Hoje', 'Módulos', 'Mundo 3D', 'Perfil', 'Configurações', 'Ajuda']);
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Hoje', 'Módulos', 'Perfil', 'Configurações', 'Ajuda']);
     expect(await screen.findByRole('heading', { level: 1, name: /^(Bom dia|Boa tarde|Boa noite)!$/ })).toBeInTheDocument();
     for (const name of ['Control Room', 'Campus', 'District']) expect(screen.getByRole('heading', { level: 3, name })).toBeInTheDocument();
     // A frase do dia aparece embaixo da saudação (uma das frases do Home, sem números).

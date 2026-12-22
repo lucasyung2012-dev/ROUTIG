@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Archive,
@@ -41,6 +41,7 @@ import { emptyTaskInput, normalizeTags } from '@/domain/tasks';
 import { useEventEditor } from '@/features/calendar/EventEditor';
 import { useCalendarData } from '@/features/calendar/useCalendarData';
 import { useTaskEditor } from '@/features/tasks/TaskEditor';
+import { useAudioRecorder } from './useAudioRecorder';
 import { useObjectUrl } from '@/features/files/useObjectUrl';
 import { useNavigate } from 'react-router-dom';
 import { textToBlocks, type Block } from '@/domain/notes';
@@ -232,40 +233,6 @@ function CaptureBox() {
       </div>
     </div>
   );
-}
-
-/** Gravação de áudio com MediaRecorder, quando o navegador permite. */
-function useAudioRecorder(onDone: (blob: Blob, name: string) => Promise<void>) {
-  const supported = typeof window !== 'undefined' && typeof window.MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
-  const [recording, setRecording] = useState(false);
-  const [seconds, setSeconds] = useState(0);
-  const rec = useRef<MediaRecorder | null>(null);
-  const timer = useRef<number>();
-
-  useEffect(() => () => window.clearInterval(timer.current), []);
-
-  const start = async () => {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const chunks: Blob[] = [];
-    const r = new MediaRecorder(stream);
-    r.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    r.onstop = () => {
-      stream.getTracks().forEach((tr) => tr.stop());
-      window.clearInterval(timer.current);
-      setRecording(false);
-      const type = r.mimeType || 'audio/webm';
-      const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
-      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-      void onDone(new Blob(chunks, { type }), `audio-${stamp}.${ext}`);
-    };
-    r.start();
-    rec.current = r;
-    setSeconds(0);
-    setRecording(true);
-    timer.current = window.setInterval(() => setSeconds((s) => s + 1), 1000);
-  };
-
-  return { supported, recording, seconds, start, stop: () => rec.current?.stop() };
 }
 
 /* ---------- Item ---------- */

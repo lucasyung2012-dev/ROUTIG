@@ -38,7 +38,8 @@ export default defineConfig({
         navigateFallback: 'index.html',
         // Avisos que chegam com o app fechado (o robô só manda um código; a frase está no aparelho).
         importScripts: ['push-sw.js'],
-        globIgnores: ['push-sw.js'],
+        // O mundo 3D não é baixado com o app: só quando alguém abre, com internet.
+        globIgnores: ['push-sw.js', '**/ParkPage-*.js', '**/HomePage-*.js', '**/DistrictPage-*.js'],
       },
     }),
   ],

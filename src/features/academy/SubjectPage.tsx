@@ -13,9 +13,9 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Field } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { LoadingState } from '@/ui/States';
+import { TabsMore } from '@/ui/TabsMore';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
-import { cn } from '@/ui/cn';
 import { AssessmentRow, currentPeriodId } from './AcademyPage';
 import { DecimalInput, GradeBadge, GradeExplanation } from './academyUi';
 import { AssessmentDialog, SubjectDialog } from './dialogs';
@@ -121,22 +121,7 @@ function SubjectDetail({ subject, data }: { subject: Subject; data: AcademyData 
         </div>
       </div>
 
-      <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <div role="tablist" aria-label={subject.name} className="inline-flex gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line">
-          {TABS.map((id) => (
-            <button
-              key={id}
-              role="tab"
-              type="button"
-              aria-selected={tab === id}
-              onClick={() => setTab(id)}
-              className={cn('h-9 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition', tab === id ? 'bg-surface text-fg shadow-soft ring-1 ring-line' : 'text-muted hover:text-fg')}
-            >
-              {t(`academy.subject.tabs.${id}`)}
-            </button>
-          ))}
-        </div>
-      </div>
+      <TabsMore label={subject.name} moreLabel={t('common.more')} tabs={TABS} main={['overview', 'assessments', 'contents']} value={tab} onChange={setTab} name={(id) => t(`academy.subject.tabs.${id}`)} />
 
       {tab === 'overview' && (
         <div className="flex flex-col gap-4">

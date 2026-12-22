@@ -1,17 +1,13 @@
 import { Link } from 'react-router-dom';
-import { ChevronRight, CircleHelp, Settings, UserRound } from 'lucide-react';
-import { WORLD_PATH } from '@/app/experience';
+import { CircleHelp, Settings, UserRound } from 'lucide-react';
 import { MODULE_COLORS } from '@/app/moduleColors';
 import { MODULES } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { visibleModules } from '@/domain/settings';
-import { Scenery } from '@/features/today/Scenery';
-import { usePeriod } from '@/features/home/period';
 
-/** Todos os módulos numa tela só, com Configurações, perfil e ajuda no topo e o mundo 3D por último. */
+/** Todos os módulos numa tela só, com Configurações, perfil e ajuda no topo. */
 export function ModulesPage() {
   const { t, settings } = useSettings();
-  const period = usePeriod();
   const account = [
     { to: '/settings', label: t('hub.settings'), icon: Settings, spin: true },
     { to: '/profile', label: t('hub.profile'), icon: UserRound, spin: false },
@@ -53,14 +49,6 @@ export function ModulesPage() {
           );
         })}
       </ul>
-      <Link to={WORLD_PATH} className="group flex items-center gap-4 rounded-3xl bg-surface-2 p-3 transition active:scale-[0.98]">
-        <Scenery period={period} className="h-16 w-24 shrink-0 rounded-2xl" />
-        <span className="min-w-0 flex-1">
-          <span className="block font-semibold text-fg">{t('hub.world')}</span>
-          <span className="block text-sm text-muted">{t('hub.worldHint')}</span>
-        </span>
-        <ChevronRight className="h-5 w-5 shrink-0 text-muted transition group-hover:translate-x-1" aria-hidden />
-      </Link>
     </div>
   );
 }

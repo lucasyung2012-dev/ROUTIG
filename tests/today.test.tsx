@@ -129,13 +129,13 @@ describe('tela Hoje', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Concluir: Tocar violão' })).toBeInTheDocument());
   });
 
-  it('Módulos reúne tudo, com o mundo 3D por último', async () => {
+  it('Módulos reúne tudo, sem o mundo 3D', async () => {
     window.location.hash = '#/modules';
     await start();
     expect(await screen.findByRole('heading', { level: 1, name: 'Módulos' })).toBeInTheDocument();
     const main = screen.getByRole('main');
     const links = within(main).getAllByRole('link');
-    expect(links).toHaveLength(20);
-    expect(links.at(-1)).toHaveAttribute('href', '#/world');
+    expect(links).toHaveLength(17);
+    expect(links.some((l) => l.getAttribute('href') === '#/world')).toBe(false);
   });
 });

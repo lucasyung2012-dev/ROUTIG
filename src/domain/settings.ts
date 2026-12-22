@@ -126,10 +126,14 @@ function filterIds(v: unknown): NavModuleId[] {
   return [...new Set(v.filter((x): x is NavModuleId => typeof x === 'string' && known.has(x)))];
 }
 
+/** Continuam existindo, mas dentro de outros: o Dashboard no Insights e a Inbox no "+". */
+const MERGED: readonly NavModuleId[] = ['dashboard', 'inbox'];
+export const isMenuModule = (id: NavModuleId) => !MERGED.includes(id);
+
 /** Módulos visíveis no menu, na ordem do usuário. */
 export function visibleModules(s: Settings): NavModuleId[] {
   const hidden = new Set(s.nav.hidden);
-  return s.nav.order.filter((id) => !hidden.has(id));
+  return s.nav.order.filter((id) => isMenuModule(id) && !hidden.has(id));
 }
 
 export function moveModule(order: NavModuleId[], id: NavModuleId, delta: -1 | 1): NavModuleId[] {

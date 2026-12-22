@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Archive, Eye, EyeOff, FileUp, Info, KeyRound, Plus, RotateCcw, Wallet } from 'lucide-react';
+import { Archive, ChartPie, ChevronLeft, Eye, EyeOff, FileUp, GraduationCap, Info, KeyRound, NotebookPen, PiggyBank, Plus, RotateCcw, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { loadHideValues, restoreAsset, saveHideValues, setAssetArchived } from '@/data/financeRepo';
 import { CURRENCIES, distribution, type AssetCategory, type Currency, type FinAsset } from '@/domain/finance';
@@ -14,40 +14,23 @@ import { AssetDialog, ImportDialog, Money, Qty } from './financeUi';
 import { HideContext, useFinance, useHidden, type FinanceData } from './useFinance';
 import { FinanceAcademy } from './FinanceAcademy';
 import { MarketArea } from './MarketArea';
-import { PlanningArea } from './PlanningArea';
+import { MonthArea, PlanningArea } from './PlanningArea';
 import { JournalArea } from './JournalArea';
 import { FinanceLock, PinDialog } from './FinanceLock';
-import { Segmented } from '@/ui/Segmented';
 import { useQuickPrivacy } from '@/features/security/QuickPrivacy';
 
 /** As áreas internas (Parte 16.1). */
-const AREAS = ['academy', 'investments', 'market', 'planning', 'journal'] as const;
+const AREAS = ['month', 'planning', 'investments', 'market', 'journal', 'academy'] as const;
 type Area = (typeof AREAS)[number];
 export type FinanceArea = Area;
-const AREA_KEY = 'routig.finance.area';
-
-function useArea(initial?: Area): [Area, (a: Area) => void] {
-  const [area, setArea] = useState<Area>(() => {
-    if (initial) return initial;
-    try {
-      const v = localStorage.getItem(AREA_KEY);
-      return (AREAS as readonly string[]).includes(v ?? '') ? (v as Area) : 'academy';
-    } catch {
-      return 'academy';
-    }
-  });
-  return [
-    area,
-    (a) => {
-      setArea(a);
-      try {
-        localStorage.setItem(AREA_KEY, a);
-      } catch {
-        /* preferência só desta sessão */
-      }
-    },
-  ];
-}
+/** O que há além do mês, com o desenho e a cor de cada uma. */
+const MORE: Record<Exclude<Area, 'month'>, { icon: LucideIcon; color: string }> = {
+  planning: { icon: PiggyBank, color: '#0E8F83' },
+  investments: { icon: ChartPie, color: '#2F6FCC' },
+  market: { icon: TrendingUp, color: '#7340F5' },
+  journal: { icon: NotebookPen, color: '#C93D6E' },
+  academy: { icon: GraduationCap, color: '#D2600F' },
+};
 
 /** Liga e desliga "ocultar valores" (padrão: escondidos). Guardado no aparelho. */
 export function useHideToggle() {
@@ -84,7 +67,7 @@ export function Disclaimer() {
   );
 }
 
-/** Finanças (Parte 16): aprender, acompanhar e organizar. Nada aqui compra, vende ou recomenda. */
+/** Finanças (Parte 16): abre no mês (entrou, saiu, sobrou); aprender, acompanhar e organizar. Nada aqui compra, vende ou recomenda. */
 /** `initialArea`: abre numa área (salas de Finanças no parque). */
 export function FinancePage({ initialArea }: { initialArea?: FinanceArea } = {}) {
   const { t } = useSettings();
@@ -92,7 +75,7 @@ export function FinancePage({ initialArea }: { initialArea?: FinanceArea } = {})
   const { hide, toggle } = useHideToggle();
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [area, setArea] = useArea(initialArea);
+  const [area, setArea] = useState<Area>(initialArea ?? 'month');
   const [pinOpen, setPinOpen] = useState(false);
   const [lockKey, setLockKey] = useState(0);
   if (data.loading) return <LoadingState label={t('common.loading')} lines={5} />;
@@ -122,9 +105,38 @@ export function FinancePage({ initialArea }: { initialArea?: FinanceArea } = {})
             </>
           }
         />
-        <Disclaimer />
-        <Segmented<Area> label={t('finance.areaLabel')} value={area} onChange={setArea} options={AREAS.map((a) => ({ value: a, label: t(`finance.areas.${a}`) }))} />
-        {area === 'academy' ? (
+        {area !== 'month' && (
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" size="sm" icon={<ChevronLeft className="h-4 w-4" />} onClick={() => setArea('month')}>
+              {t('finance.areas.month')}
+            </Button>
+            <h2 className="text-xl font-bold tracking-tight text-fg">{t(`finance.areas.${area}`)}</h2>
+          </div>
+        )}
+        {area !== 'month' && area !== 'planning' && <Disclaimer />}
+        {area === 'month' ? (
+          <>
+            <MonthArea hide={hide} onToggleHide={toggle} />
+            <nav aria-label={t('finance.moreTitle')}>
+              <h2 className="text-lg font-bold tracking-tight text-fg">{t('finance.moreTitle')}</h2>
+              <ul className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                {(Object.keys(MORE) as Array<keyof typeof MORE>).map((a) => {
+                  const { icon: Icon, color } = MORE[a];
+                  return (
+                    <li key={a}>
+                      <button type="button" onClick={() => setArea(a)} className="flex h-full min-h-[5.5rem] w-full flex-col justify-between gap-2 rounded-2xl bg-surface p-3 text-left font-semibold leading-tight text-fg shadow-soft ring-1 ring-line/70 transition active:scale-95">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-xl text-white" style={{ background: color }}>
+                          <Icon className="h-5 w-5" aria-hidden />
+                        </span>
+                        {t(`finance.areas.${a}`)}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+          </>
+        ) : area === 'academy' ? (
           <FinanceAcademy />
         ) : area === 'market' ? (
           <MarketArea />

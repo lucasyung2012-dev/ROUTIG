@@ -90,7 +90,7 @@ export function ProjectsPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className={cn('flex flex-wrap items-center justify-between gap-3', data.projects.length === 0 && 'hidden')}>
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <div role="tablist" aria-label={t('projects.viewLabel')} className="inline-flex gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line">
             {VIEWS.map(({ id, icon: Icon }) => (
@@ -163,6 +163,7 @@ function ProjectCard({ project: p, data }: { project: Project; data: ProjectsDat
   const { t, settings } = useSettings();
   const progress = data.progressOf(p);
   const overdue = isOverdueProject(p, todayKey());
+  const next = isClosedProject(p.status) ? undefined : p.milestones.find((m) => !m.done);
   return (
     <Link to={`/projects/${p.id}`} className="group flex h-full flex-col overflow-hidden rounded-2xl bg-surface shadow-soft ring-1 ring-line/70 transition hover:-translate-y-0.5 hover:shadow-lift">
       <ProjectCover project={p} className="h-20" />
@@ -171,7 +172,14 @@ function ProjectCard({ project: p, data }: { project: Project; data: ProjectsDat
           <h3 className="min-w-0 flex-1 text-balance font-semibold text-fg">{p.name}</h3>
           <Badge tone={STATUS_TONE[p.status]}>{t(`projects.status.${p.status}`)}</Badge>
         </div>
-        {p.description && <p className="line-clamp-2 text-sm text-muted">{p.description}</p>}
+        {next ? (
+          <p className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2.5 text-sm font-medium text-fg">
+            <span className="h-4 w-4 shrink-0 rounded-full border-2" style={{ borderColor: p.color }} aria-hidden />
+            <span className="line-clamp-2">{next.title}</span>
+          </p>
+        ) : (
+          p.description && <p className="line-clamp-2 text-sm text-muted">{p.description}</p>
+        )}
         <div className="mt-auto flex flex-col gap-2">
           {progress.percent === null ? (
             <p className="text-xs text-subtle">{t('projects.progressNone')}</p>

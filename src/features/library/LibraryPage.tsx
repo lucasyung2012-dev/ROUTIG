@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useSearchParams } from 'react-router-dom';
-import { BookOpen, FileUp, FolderTree, HardDrive, Library, Link2, Plus, Quote, RotateCcw, Star, Trash2 } from 'lucide-react';
+import { BookOpen, FileUp, FolderTree, Library, Link2, Plus, Quote, RotateCcw, Star, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
-import { deleteCollection, purgeItem, restoreItem, saveCollection, storageUsage, toggleFavorite } from '@/data/libraryRepo';
-import { EMPTY_LIBRARY_FILTER, folderTree, formatBytes, LIBRARY_KINDS, matchesLibrary, type ItemMeta, type LibraryCollection, type LibraryFilter, type LibraryItem, type LibraryKind } from '@/domain/library';
+import { deleteCollection, purgeItem, restoreItem, saveCollection, toggleFavorite } from '@/data/libraryRepo';
+import { EMPTY_LIBRARY_FILTER, folderTree, LIBRARY_KINDS, matchesLibrary, type ItemMeta, type LibraryCollection, type LibraryFilter, type LibraryItem, type LibraryKind } from '@/domain/library';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { ColorPicker, PALETTE } from '@/ui/ColorPicker';
@@ -13,6 +13,7 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
+import { More } from '@/ui/More';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
@@ -64,6 +65,8 @@ export function LibraryPage() {
         }
       />
 
+      {(live.length > 3 || collections.length > 0 || filtered) && (
+      <More title={t('library.organize')} hint={t('library.organizeHint')}>
       <Surface className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <Input aria-label={t('library.search')} placeholder={t('library.search')} value={filter.text} onChange={(e) => set({ text: e.target.value })} className="h-10 min-w-48 flex-1" />
@@ -131,6 +134,8 @@ export function LibraryPage() {
           )}
         </div>
       </Surface>
+      </More>
+      )}
 
       {live.length === 0 ? (
         <Surface tone="flat">
@@ -141,24 +146,21 @@ export function LibraryPage() {
           <EmptyState title={t('library.noMatch')} />
         </Surface>
       ) : (
-        <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-4 lg:grid-cols-5">
           {shown.map((i) => (
-            <li key={i.id} className="relative">
-              <button type="button" onClick={() => setEditing({ item: i })} className="flex h-full w-full gap-3 rounded-2xl bg-surface p-3 text-left shadow-soft ring-1 ring-line/70 transition hover:shadow-lift">
-                <Thumb item={i} className="h-16 w-16 shrink-0 rounded-xl" />
-                <span className="min-w-0 flex-1 pr-7">
-                  <span className="line-clamp-2 font-medium text-fg">{i.title}</span>
-                  <span className="mt-0.5 block truncate text-xs text-muted">{[t(`library.kinds.${i.kind}`), i.author, i.folder].filter(Boolean).join(' · ')}</span>
-                  <span className="mt-1 flex flex-wrap gap-1">
+            <li key={i.id} className="relative animate-pop">
+              <button type="button" onClick={() => setEditing({ item: i })} className="group flex w-full flex-col gap-2 text-left transition active:scale-95">
+                <Cover item={i} />
+                <span className="line-clamp-2 font-semibold leading-tight text-fg">{i.title}</span>
+                <span className="-mt-1 block w-full truncate text-xs text-muted">{[t(`library.kinds.${i.kind}`), i.author || i.folder].filter(Boolean).join(' · ')}</span>
+                {(i.readStatus || i.refs.length > 0) && (
+                  <span className="flex flex-wrap gap-1">
                     {i.readStatus && <Badge tone={i.readStatus === 'read' ? 'success' : i.readStatus === 'reading' ? 'accent' : 'neutral'}>{t(`library.readStatuses.${i.readStatus}`)}</Badge>}
                     {i.refs.length > 0 && <Badge tone="info">{t('library.usedInCount', { count: i.refs.length })}</Badge>}
-                    {i.tags.slice(0, 3).map((x) => (
-                      <Badge key={x}>#{x}</Badge>
-                    ))}
                   </span>
-                </span>
+                )}
               </button>
-              <IconButton label={i.favorite ? t('library.unfavorite') : t('library.favorite')} icon={<Star className={cn('h-4 w-4', i.favorite && 'fill-warning text-warning')} />} onClick={() => void toggleFavorite(i.id)} className="absolute right-2 top-2" />
+              <IconButton label={i.favorite ? t('library.unfavorite') : t('library.favorite')} icon={<Star className={cn('h-4 w-4', i.favorite && 'fill-current')} />} onClick={() => void toggleFavorite(i.id)} className="absolute right-1.5 top-1.5 bg-black/30 text-white hover:bg-black/45 hover:text-white" />
             </li>
           ))}
         </ul>
@@ -171,8 +173,6 @@ export function LibraryPage() {
         </p>
       )}
 
-      <Storage />
-
       {trash.length > 0 && <Trash items={trash} />}
 
       {editing && <ItemDialog item={editing.item} preset={editing.preset} collections={collections} folders={folders} onClose={() => setEditing(null)} />}
@@ -182,37 +182,17 @@ export function LibraryPage() {
   );
 }
 
-/* ---------- Armazenamento (Parte 18.5) ---------- */
-
-function Storage() {
-  const { t, settings } = useSettings();
-  const usage = useLiveQuery(() => storageUsage(), []);
-  const [quota, setQuota] = useState<{ usage: number; quota: number } | null>(null);
-  useEffect(() => {
-    void navigator.storage
-      ?.estimate?.()
-      .then((e) => e.quota && setQuota({ usage: e.usage ?? 0, quota: e.quota }))
-      .catch(() => undefined);
-  }, [usage]);
-  if (!usage) return null;
+/** Cor de capa para o que não tem imagem: sempre a mesma para o mesmo material. */
+const COVERS = ['#7340F5,#3A1C9C', '#D2600F,#7A2C05', '#0E8F83,#064A52', '#C93D6E,#6B1746', '#2F6FCC,#173A85', '#5B3FE0,#A045D8'];
+function Cover({ item }: { item: LibraryItem }) {
+  if (item.kind === 'image') return <Thumb item={item} className="aspect-[3/4] w-full rounded-2xl shadow-soft" />;
+  const n = [...item.id].reduce((a, c) => a + c.charCodeAt(0), 0) % COVERS.length;
   return (
-    <Surface className="flex flex-col gap-2">
-      <h2 className="flex items-center gap-2 font-semibold text-fg">
-        <HardDrive className="h-4 w-4 text-accent" aria-hidden />
-        {t('library.storage')}
-      </h2>
-      <p className="text-sm text-fg">{t('library.storageLibrary', { size: formatBytes(usage.library, settings.locale), count: usage.libraryFiles })}</p>
-      <p className="text-sm text-muted">{t('library.storageAll', { size: formatBytes(usage.allFiles, settings.locale), count: usage.allCount })}</p>
-      {quota && (
-        <>
-          <span className="block h-2 overflow-hidden rounded-full bg-surface-3">
-            <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.min(100, (quota.usage / quota.quota) * 100)}%` }} />
-          </span>
-          <p className="text-xs text-muted">{t('library.storageDevice', { used: formatBytes(quota.usage, settings.locale), total: formatBytes(quota.quota, settings.locale) })}</p>
-        </>
-      )}
-      <p className="text-xs text-subtle">{t('library.storageHint')}</p>
-    </Surface>
+    <span className="relative flex aspect-[3/4] w-full flex-col justify-end overflow-hidden rounded-2xl p-3 text-white shadow-soft" style={{ backgroundImage: `linear-gradient(155deg, ${COVERS[n]})` }} aria-hidden>
+      <span className="absolute inset-y-0 left-0 w-2 bg-black/20" />
+      <Thumb item={item} className="absolute right-3 top-12 h-10 w-10 rounded-xl !bg-white/20 !text-white" />
+      <span className="line-clamp-4 pl-1.5 text-lg font-bold leading-tight">{item.title}</span>
+    </span>
   );
 }
 

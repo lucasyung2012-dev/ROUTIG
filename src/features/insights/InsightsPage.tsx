@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ChartLine, ChevronLeft, ChevronRight, FileText, Printer, Settings2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { addDays, capitalizeFirst, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
@@ -21,6 +21,8 @@ import {
   type PeriodKind,
   type Range,
 } from '@/domain/insights';
+import { MODULE_COLORS } from '@/app/moduleColors';
+import { MODULES as DEFS } from '@/app/modules';
 import { HideButton, useHideToggle } from '@/features/finance/FinancePage';
 import { Money } from '@/features/finance/financeUi';
 import { HideContext } from '@/features/finance/useFinance';
@@ -42,7 +44,8 @@ import { useInsightsData, type InsightsRaw } from './useInsightsData';
 const MODULES = ['focus', 'habits', 'tasks', 'academy', 'languages', 'music', 'sports', 'projects', 'goals', 'finance'] as const;
 type Mod = (typeof MODULES)[number];
 export type InsightsModule = Mod;
-type Level = 'overview' | 'module' | 'report';
+type Level = 'overview' | 'module' | 'report' | 'panel';
+const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })));
 const PREFS_KEY = 'routig.insights';
 
 /** Tudo de um período, calculado só com o que foi registrado. */
@@ -87,7 +90,8 @@ export function InsightsPage({ initialModule }: { initialModule?: InsightsModule
   const { t, settings } = useSettings();
   const raw = useInsightsData();
   const today = todayKey();
-  const [level, setLevel] = useState<Level>(initialModule ? 'module' : 'overview');
+  const [params] = useSearchParams();
+  const [level, setLevel] = useState<Level>(initialModule ? 'module' : params.get('tab') === 'panel' ? 'panel' : 'overview');
   const [kind, setKind] = useState<PeriodKind>('week');
   const [anchor, setAnchor] = useState(today);
   const [custom, setCustom] = useState<Range>({ from: addDays(today, -29), to: today });
@@ -165,14 +169,19 @@ export function InsightsPage({ initialModule }: { initialModule?: InsightsModule
               {t('insights.compare')}
             </label>
           </div>
-          <Segmented<Level> label={t('insights.level')} value={level} onChange={setLevel} options={(['overview', 'module', 'report'] as const).map((l) => ({ value: l, label: t(`insights.levels.${l}`) }))} />
+          <Segmented<Level> label={t('insights.level')} value={level} onChange={setLevel} options={(['overview', 'module', 'report', 'panel'] as const).map((l) => ({ value: l, label: t(`insights.levels.${l}`) }))} />
         </Surface>
         <p className="text-xs text-muted print:hidden">{t('insights.integrity')}</p>
         {financeLocked && <p className="text-xs text-muted print:hidden">{t('insights.financeLocked')}</p>}
 
         <div className="flex flex-col gap-6 print:gap-3" data-private="insights">
-        {level === 'overview' && <Overview now={now} before={prefs.compare ? before : null} modules={visible} onOpen={(m) => (setMod(m), setLevel('module'))} />}
+        {level === 'overview' && <Overview now={now} before={prefs.compare ? before : null} modules={visible} range={range} onOpen={(m) => (setMod(m), setLevel('module'))} />}
         {level === 'module' && (shownMod ? <ModuleView mod={shownMod} modules={allowed} setMod={setMod} now={now} before={prefs.compare ? before : null} range={range} /> : <Surface tone="flat"><EmptyState title={t('insights.allPrivate')} /></Surface>)}
+        {level === 'panel' && (
+          <Suspense fallback={<LoadingState label={t('common.loading')} lines={4} />}>
+            <DashboardPage embedded />
+          </Suspense>
+        )}
         {level === 'report' && <Report now={now} before={prefs.compare ? before : null} label={label} modules={visible} />}
         </div>
 
@@ -227,7 +236,7 @@ function Big({ value, label, delta }: { value: ReactNode; label: string; delta?:
   );
 }
 
-function Overview({ now, before, modules, onOpen }: { now: Computed; before: Computed | null; modules: Mod[]; onOpen: (m: Mod) => void }) {
+function Overview({ now, before, modules, range, onOpen }: { now: Computed; before: Computed | null; modules: Mod[]; range: Range; onOpen: (m: Mod) => void }) {
   const { t } = useSettings();
   const min = t('insights.unitMin');
   const cards: Record<Mod, ReactNode> = {
@@ -317,7 +326,53 @@ function Overview({ now, before, modules, onOpen }: { now: Computed; before: Com
         <EmptyState title={t('insights.allHidden')} />
       </Surface>
     );
-  return <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">{modules.map((m) => <div key={m}>{cards[m]}</div>)}</div>;
+  const active = modules.filter((m) => now[m].has);
+  const empty = modules.filter((m) => !now[m].has);
+  const done = active.flatMap((m) => pointsOf(now, m));
+  const old = before ? active.flatMap((m) => pointsOf(before, m)).length : null;
+  return (
+    <div className="flex flex-col gap-5">
+      {done.length > 0 && (
+        <Surface className="flex flex-col gap-4">
+          <div className="flex items-end gap-3">
+            <span className="text-5xl font-bold leading-none tracking-tight text-fg">{done.length}</span>
+            <span className="pb-0.5">
+              <span className="block font-semibold leading-tight text-fg">{t('insights.done', { count: done.length })}</span>
+              <Delta now={done.length} before={old} />
+            </span>
+          </div>
+          <Bars points={done} range={range} />
+        </Surface>
+      )}
+      {active.length > 0 && <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">{active.map((m) => <div key={m}>{cards[m]}</div>)}</div>}
+      {empty.length > 0 && (
+        <section>
+          <h2 className="font-semibold text-fg">{t(active.length ? 'insights.startToo' : 'insights.startHere')}</h2>
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {empty.map((m) => {
+              const Icon = DEFS[m].icon;
+              return (
+                <li key={m}>
+                  <Link to={DEFS[m].path} className="flex h-12 items-center gap-2 rounded-2xl bg-surface-2 pl-2 pr-4 font-medium text-fg transition active:scale-95">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-xl text-white" style={{ background: MODULE_COLORS[m][1] }}>
+                      <Icon className="h-4 w-4" aria-hidden />
+                    </span>
+                    {t(`modules.${m}`)}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** Cada registro do período vale 1: dá para somar foco, hábito e tarefa no mesmo gráfico. */
+function pointsOf(c: Computed, m: Mod): Array<{ date: DateKey; value: number }> {
+  const x = c[m];
+  return 'points' in x ? x.points.map((p) => ({ date: p.date, value: 1 })) : [];
 }
 
 /* ---------- Análise por módulo ---------- */

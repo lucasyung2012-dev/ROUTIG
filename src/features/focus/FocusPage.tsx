@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Coffee, Maximize2, Minimize2, Pause, Play, Plus, Settings2, SkipForward, Square, Timer, Trash2, Volume2, X } from 'lucide-react';
+import { ChevronDown, Coffee, Maximize2, Minimize2, Pause, Play, Plus, Settings2, SkipForward, Square, Timer, Trash2, Volume2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { restoreFocusSession, saveFocusSession, softDeleteFocusSession, updateFocusSession } from '@/data/focusRepo';
@@ -81,14 +81,31 @@ export function FocusPage() {
 
       {focus.timer ? <ActiveSession onImmersive={() => setImmersive(true)} onFinish={() => setFinishing(true)} /> : <Setup />}
 
-      <Stats />
-      <History />
+      <Records />
 
       {immersive && focus.timer && <Immersive onClose={() => setImmersive(false)} onFinish={() => setFinishing(true)} />}
       {finishing && focus.timer && <FinishDialog onClose={() => setFinishing(false)} />}
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {manual && <ManualDialog onClose={() => setManual(false)} />}
     </div>
+  );
+}
+
+/** Números e histórico: só aparecem depois da primeira sessão. */
+function Records() {
+  const { t } = useSettings();
+  const any = useLiveQuery(() => getDb().focusSessions.filter((s) => !s.deletedAt).count(), []);
+  if (!any) return null;
+  return (
+    <>
+      <Stats />
+      <details className="group">
+        <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold text-fg">{t('focus.history')}</summary>
+        <div className="mt-2">
+          <History />
+        </div>
+      </details>
+    </>
   );
 }
 
@@ -149,6 +166,7 @@ function Setup() {
   const [kind, setKind] = useState<FocusKind>('study');
   const [customMin, setCustomMin] = useState(45);
   const [taskId, setTaskId] = useState<string | null>(() => params.get('task'));
+  const [open, setOpen] = useState(() => params.has('task'));
   const [ref, setRef] = useState<EntityRef | null>(null);
   const [environment, setEnvironment] = useState<FocusEnvironment>('minimal');
   const [snd, setSnd] = useState<FocusSound>('none');
@@ -167,8 +185,20 @@ function Setup() {
     if (params.has('task')) setParams({}, { replace: true });
   };
 
+  // O cartão de cima já começa com um toque. Aqui, só para quem quer escolher tudo.
   return (
-    <Surface className="flex flex-col gap-5">
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="group rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
+      <summary className="flex min-h-[4.5rem] cursor-pointer list-none items-center gap-3 px-5 [&::-webkit-details-marker]:hidden">
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent">
+          <Settings2 className="h-5 w-5" aria-hidden />
+        </span>
+        <span className="flex-1">
+          <span className="block font-semibold text-fg">{t('focus.customize')}</span>
+          <span className="block text-sm text-muted">{t('focus.customizeHint')}</span>
+        </span>
+        <ChevronDown className="h-5 w-5 text-muted transition-transform duration-300 group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="flex flex-col gap-5 px-5 pb-5">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label={t('focus.fields.kind')}>
           {(id) => (
@@ -232,7 +262,8 @@ function Setup() {
       <Button variant="primary" size="lg" icon={<Play className="h-5 w-5" />} onClick={start} className="w-full sm:w-fit">
         {t('focus.start')}
       </Button>
-    </Surface>
+      </div>
+    </details>
   );
 }
 

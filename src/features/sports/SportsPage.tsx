@@ -11,6 +11,7 @@ import { Dialog } from '@/ui/Dialog';
 import { Field, Input } from '@/ui/Field';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
+import { WeekStrip } from '@/ui/WeekStrip';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { useSports } from './useSports';
@@ -80,6 +81,7 @@ export function SportsPage() {
                       <div className="text-xs text-muted">{last ? t('sports.lastActivity', { type: t(`sports.types.${last.type}`), date: formatDateKey(last.date, settings.locale) }) : t('sports.noActivities')}</div>
                     </div>
                   </div>
+                  <WeekStrip color={s.color} days={new Set(acts.map((a) => a.date))} />
                   <div className="grid grid-cols-3 gap-2 text-center">
                     <div>
                       <div className="text-xl font-semibold tabular text-fg">{month.byType.training}</div>

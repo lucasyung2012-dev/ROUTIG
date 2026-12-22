@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
+import { playSuccess } from '@/services/sfx';
 import { cn } from './cn';
 
 type ToastKind = 'success' | 'error' | 'info';
@@ -26,6 +27,7 @@ export function ToastProvider({ children, closeLabel }: { children: ReactNode; c
 
   const show = useCallback<ToastApi['show']>(
     (message, kind = 'success', action, options) => {
+      if (kind === 'success') playSuccess();
       const id = ++seq.current;
       setItems((list) => [...list.slice(-2), { id, kind, message, action }]);
       // Simples: 3,5 s. Com "Desfazer": 5 s. Erros: 8 s. Decisões (persistent): até o toque.

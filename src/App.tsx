@@ -17,7 +17,6 @@ import { AppLock } from '@/features/security/AppLock';
 /* Telas 2D sob demanda: cada módulo vira um pedaço próprio do build (o parque já era). */
 const TodayPage = lazy(() => import('@/features/today/TodayPage').then((m) => ({ default: m.TodayPage })));
 const ModulesPage = lazy(() => import('@/features/hub/ModulesPage').then((m) => ({ default: m.ModulesPage })));
-const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })));
 const ModuleRoadmapPage = lazy(() => import('@/features/roadmap/ModuleRoadmapPage').then((m) => ({ default: m.ModuleRoadmapPage })));
 const TasksPage = lazy(() => import('@/features/tasks/TasksPage').then((m) => ({ default: m.TasksPage })));
 const CalendarPage = lazy(() => import('@/features/calendar/CalendarPage').then((m) => ({ default: m.CalendarPage })));
@@ -53,10 +52,12 @@ const SettingsIndexPage = lazy(() => import('@/features/settings/SettingsPage').
 const SettingsSectionPage = lazy(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsSectionPage })));
 const LogoComparePage = lazy(() => import('@/features/brand/LogoComparePage').then((m) => ({ default: m.LogoComparePage })));
 const DesignSystemPage = lazy(() => import('@/features/design/DesignSystemPage').then((m) => ({ default: m.DesignSystemPage })));
-const ParkPage = lazy(() => import('@/features/park/ParkPage'));
-const HomePage = lazy(() => import('@/features/home/HomePage').then((m) => ({ default: m.HomePage })));
+// O mundo 3D não fica guardado no aparelho: sem internet, a tela explica em vez de dar erro.
+const noWorld = () => ({ default: WorldOffline });
+const ParkPage = lazy(() => import('@/features/park/ParkPage').catch(noWorld));
+const HomePage = lazy(() => import('@/features/home/HomePage').then((m) => ({ default: m.HomePage }), noWorld));
 const HelpPage = lazy(() => import('@/features/home/HelpPage').then((m) => ({ default: m.HelpPage })));
-const DistrictPage = lazy(() => import('@/features/home/DistrictPage').then((m) => ({ default: m.DistrictPage })));
+const DistrictPage = lazy(() => import('@/features/home/DistrictPage').then((m) => ({ default: m.DistrictPage }), noWorld));
 
 export function App({ extra }: { extra?: ReactNode }) {
   return (
@@ -157,7 +158,7 @@ function Gate() {
             <Route element={<PageSuspense />}>
               <Route index element={<TodayPage />} />
               <Route path="modules" element={<ModulesPage />} />
-              <Route path="dashboard" element={<DashboardPage />} />
+              <Route path="dashboard" element={<Navigate to="/insights?tab=panel" replace />} />
               <Route path="tasks" element={<TasksPage />} />
               <Route path="calendar" element={<CalendarPage />} />
               <Route path="inbox" element={<InboxPage />} />
@@ -198,6 +199,23 @@ function Gate() {
         </AppProviders>
       </ErrorBoundary>
     </AppLock>
+  );
+}
+
+function WorldOffline() {
+  const { t } = useSettings();
+  return (
+    <div className="flex min-h-full items-center justify-center p-6">
+      <ErrorState
+        title={t('park.settings3d.offlineTitle')}
+        body={t('park.settings3d.offline')}
+        action={
+          <a href="./" className="inline-flex h-11 items-center rounded-xl bg-brand px-4 font-medium text-white shadow-glow">
+            {t('errors.goHome')}
+          </a>
+        }
+      />
+    </div>
   );
 }
 

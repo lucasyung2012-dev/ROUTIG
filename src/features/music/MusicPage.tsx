@@ -11,6 +11,7 @@ import { Dialog } from '@/ui/Dialog';
 import { Field, Input } from '@/ui/Field';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
+import { WeekStrip } from '@/ui/WeekStrip';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { useMusic } from './useMusic';
@@ -88,6 +89,7 @@ export function MusicPage() {
                       <div className="text-xs text-muted">{last ? t('music.lastPractice', { days: Math.max(0, diffDays(todayKey(), last.date)) }) : t('music.noPractice')}</div>
                     </div>
                   </div>
+                  <WeekStrip color={ins.color} days={new Set(week.map((p) => p.date))} />
                   <div className="grid grid-cols-3 gap-2 text-center">
                     <div>
                       <div className="text-xl font-semibold tabular text-fg">{week.reduce((a, p) => a + p.durationMin, 0)}</div>

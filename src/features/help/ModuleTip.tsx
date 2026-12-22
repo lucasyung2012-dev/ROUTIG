@@ -4,6 +4,7 @@ import { MODULES, type ModuleId } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { Button } from '@/ui/Button';
 import { IconButton } from '@/ui/IconButton';
+import { ModuleGuide } from './ModuleGuide';
 
 const IDS = Object.keys(MODULES) as ModuleId[];
 
@@ -14,9 +15,8 @@ export function tipModuleFor(pathname: string): ModuleId | null {
 }
 
 /**
- * Tutorial contextual (Parte 29.4): uma explicação curta na tela inicial de
- * cada módulo, opcional. "Entendi" esconde aquela; "Não mostrar dicas" desliga
- * todas (dá para ligar de novo em Settings → Ajuda).
+ * Tutorial contextual (Parte 29.4): três passos e um exemplo na tela inicial de cada módulo.
+ * "Entendi" esconde aquela; "Não mostrar dicas" desliga todas (dá para ligar de novo na Ajuda).
  */
 export function ModuleTip({ pathname }: { pathname: string }) {
   const [open, setOpen] = useState(false);
@@ -34,23 +34,17 @@ export function ModuleTip({ pathname }: { pathname: string }) {
       </button>
     );
   return (
-    <aside aria-label={t('tips.label')} className="mb-6 flex animate-sheet items-start gap-3 rounded-2xl bg-accent/[0.07] p-4 ring-1 ring-inset ring-accent/20">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent">
-        <Lightbulb className="h-5 w-5" aria-hidden />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-fg">{t(`tips.modules.${id}.title`)}</p>
-        <p className="mt-1 text-sm leading-relaxed text-muted">{t(`tips.modules.${id}.body`)}</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" onClick={dismiss}>
-            {t('tips.gotIt')}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => void update((s) => ({ ...s, tips: { ...s.tips, enabled: false } }))}>
-            {t('tips.turnOff')}
-          </Button>
-        </div>
+    <aside aria-label={t('tips.label')} className="relative mb-6 animate-sheet rounded-3xl bg-surface p-4 shadow-soft ring-1 ring-line/70 sm:max-w-xl">
+      <IconButton size="sm" label={t('common.close')} icon={<X className="h-4 w-4 text-white" />} onClick={() => setOpen(false)} className="absolute right-6 top-6 z-10 bg-black/20 hover:bg-black/30" />
+      <ModuleGuide id={id} />
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button variant="primary" onClick={dismiss}>
+          {t('tips.gotIt')}
+        </Button>
+        <Button variant="ghost" onClick={() => void update((s) => ({ ...s, tips: { ...s.tips, enabled: false } }))}>
+          {t('tips.turnOff')}
+        </Button>
       </div>
-      <IconButton size="sm" label={t('tips.gotIt')} icon={<X className="h-4 w-4" />} onClick={dismiss} />
     </aside>
   );
 }

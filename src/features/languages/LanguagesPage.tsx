@@ -4,7 +4,7 @@ import { Languages, Plus, RotateCcw, Sparkles } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { createLanguage, createLanguages, LanguageRuleError, restoreLanguage } from '@/data/languagesRepo';
 import { addDays, todayKey } from '@/domain/dates';
-import { LANGUAGE_PRESETS, SKILLS, sessionStats } from '@/domain/languages';
+import { LANGUAGE_PRESETS, sessionStats } from '@/domain/languages';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { ColorPicker, PALETTE } from '@/ui/ColorPicker';
@@ -12,6 +12,7 @@ import { Dialog } from '@/ui/Dialog';
 import { Field, Input } from '@/ui/Field';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
+import { WeekStrip } from '@/ui/WeekStrip';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
@@ -86,19 +87,7 @@ export function LanguagesPage() {
                         </div>
                       </div>
                     </div>
-                    {!l.native && (
-                      <div className="grid grid-cols-4 gap-2">
-                        {SKILLS.map((s) => (
-                          <div key={s} className="flex flex-col gap-1">
-                            <span className="truncate text-[0.6875rem] text-muted">{t(`languages.skills.${s}`)}</span>
-                            <span className="h-1.5 overflow-hidden rounded-full bg-surface-3" aria-label={`${t(`languages.skills.${s}`)}: ${l.skills[s].confidence ?? '—'}/5`}>
-                              <span className="block h-full rounded-full" style={{ width: `${((l.skills[s].confidence ?? 0) / 5) * 100}%`, background: l.color }} />
-                            </span>
-                            <span className="text-[0.6875rem] font-medium text-fg">{l.skills[s].level ?? '—'}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    {!l.native && <WeekStrip color={l.color} days={new Set(data.sessionsOf(l.id).map((x) => x.date))} />}
                     <div className="text-xs text-muted">{t('languages.weekSummary', { min: week.total, sessions: week.sessions })}</div>
                   </Link>
                 </li>

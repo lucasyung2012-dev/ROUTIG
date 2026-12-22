@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ChevronRight } from 'lucide-react';
+import { CAMPUS_PATH, WORLD_PATH } from '@/app/experience';
 import { useSettings } from '@/app/SettingsProvider';
 import { Segmented } from '@/ui/Segmented';
 import { Switch } from '@/ui/Switch';
@@ -34,6 +37,20 @@ export function ParkSettingsSection() {
   const fab = { ...DEFAULT_FAB, ...p.fab };
   return (
     <div className="flex max-w-xl flex-col gap-5">
+      <p className="text-sm text-muted">{t('park.settings3d.stored')}</p>
+      <ul className="flex flex-col gap-2">
+        {[
+          { to: CAMPUS_PATH, label: t('park.settings3d.open') },
+          { to: WORLD_PATH, label: t('park.settings3d.plaza') },
+        ].map(({ to, label }) => (
+          <li key={to}>
+            <Link to={to} className="flex min-h-12 items-center gap-2 rounded-2xl bg-surface-2 px-4 font-medium text-fg transition active:scale-[0.98]">
+              <span className="flex-1">{label}</span>
+              <ChevronRight className="h-4 w-4 text-muted" aria-hidden />
+            </Link>
+          </li>
+        ))}
+      </ul>
       <p className="text-sm text-muted">{t('park.settings3d.intro')}</p>
       <Segmented
         label={t('park.graphics')}

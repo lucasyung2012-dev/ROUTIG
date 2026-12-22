@@ -1,7 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CalendarPlus, Check, FileUp, FolderKanban, ListTodo, NotebookPen, Repeat, Sparkles, Target, Timer } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Camera, CalendarPlus, Check, ChevronRight, FileUp, FolderKanban, Inbox, ListTodo, Mic, NotebookPen, Repeat, Sparkles, Square, Target, Timer } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
+import { getDb } from '@/data/db';
+import { captureFile, captureText, InboxRuleError, softDeleteItem } from '@/data/inboxRepo';
 import { GoalRuleError } from '@/data/goalsRepo';
 import { createNote, emptyNoteInput } from '@/data/notesRepo';
 import { createQuick } from '@/data/routeRepo';
@@ -11,6 +14,7 @@ import { parseMany, type QuickItem, type QuickKind } from '@/domain/quickParse';
 import { useEventEditor } from '@/features/calendar/EventEditor';
 import { GoalDialog } from '@/features/goals/goalsUi';
 import { HabitDialog } from '@/features/habits/habitsUi';
+import { useAudioRecorder } from '@/features/inbox/useAudioRecorder';
 import { ImportDialog } from '@/features/library/libraryUi';
 import { useTaskEditor } from '@/features/tasks/TaskEditor';
 import { Confetti } from '@/features/today/Celebrate';
@@ -71,7 +75,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const [text, setText] = useState('');
   const [kinds, setKinds] = useState<Record<string, QuickKind>>({});
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<{ count: number; path: string; undo: Array<() => Promise<unknown>> } | null>(null);
+  const [saved, setSaved] = useState<{ count: number; path: string; undo: Array<() => Promise<unknown>>; kept?: boolean } | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const today = todayKey();
 
@@ -121,6 +125,26 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     }
   };
 
+  /* ---------- Guardar para depois (a Inbox) ---------- */
+  const kept = useLiveQuery(() => getDb().inbox.filter((i) => !i.deletedAt && i.status === 'open' && (!i.snoozedUntil || i.snoozedUntil <= today)).count(), [today]) ?? 0;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const keep = async (run: () => Promise<string>) => {
+    setSaving(true);
+    try {
+      const id = await run();
+      setText('');
+      playSfx('added');
+      setSaved({ count: 1, path: '/inbox', undo: [() => softDeleteItem(id)], kept: true });
+    } catch (e) {
+      const code = e instanceof InboxRuleError ? e.code : '';
+      toast.show(t(code === 'too_large' ? 'inbox.fileTooLarge' : code === 'quota' ? 'inbox.quota' : 'errors.saveFailed'), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const keepFile = (blob: Blob, name: string) => keep(async () => (await captureFile(blob, name, text)).item.id);
+  const recorder = useAudioRecorder(keepFile);
+
   const go = (run: () => void) => () => {
     onClose();
     run();
@@ -146,7 +170,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
             </span>
             <Confetti />
           </span>
-          <p className="text-base text-muted">{t('quickAdd.savedBody', { count: saved.count })}</p>
+          <p className="text-base text-muted">{saved.kept ? t('quickAdd.keptBody') : t('quickAdd.savedBody', { count: saved.count })}</p>
           <div className="grid w-full grid-cols-2 gap-2">
             <Button onClick={go(() => navigate(saved.path))}>{t('quickAdd.see')}</Button>
             <Button
@@ -231,6 +255,36 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
             </div>
           </div>
         )}
+        <div className="flex gap-2">
+          <input
+            ref={fileInput}
+            type="file"
+            className="hidden"
+            aria-label={t('quickAdd.keepFile')}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) void keepFile(f, f.name);
+            }}
+          />
+          <KeepButton icon={<Camera className="h-5 w-5" aria-hidden />} label={t('quickAdd.keepFile')} disabled={saving} onClick={() => fileInput.current?.click()} />
+          {recorder.supported && (
+            <KeepButton
+              icon={recorder.recording ? <Square className="h-5 w-5 animate-pulse fill-current text-danger" aria-hidden /> : <Mic className="h-5 w-5" aria-hidden />}
+              label={recorder.recording ? t('quickAdd.stopAudio', { seconds: recorder.seconds }) : t('quickAdd.keepAudio')}
+              disabled={saving}
+              onClick={() => (recorder.recording ? recorder.stop() : void recorder.start().catch(() => toast.show(t('inbox.micDenied'), 'error')))}
+            />
+          )}
+          <KeepButton icon={<Inbox className="h-5 w-5" aria-hidden />} label={t('quickAdd.keepText')} disabled={saving || !text.trim()} onClick={() => void keep(async () => (await captureText(text)).id)} />
+        </div>
+        {kept > 0 && (
+          <button type="button" onClick={go(() => navigate('/inbox'))} className="flex min-h-12 items-center gap-3 rounded-2xl bg-accent/10 px-4 text-left font-semibold text-accent transition active:scale-[0.98]">
+            <Inbox className="h-5 w-5" aria-hidden />
+            <span className="flex-1">{t('quickAdd.kept', { count: kept })}</span>
+            <ChevronRight className="h-4 w-4" aria-hidden />
+          </button>
+        )}
         <details className="group">
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-muted">{t('quickAdd.more')}</summary>
           <div className="mt-1 grid grid-cols-4 gap-2">
@@ -244,5 +298,14 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
         </details>
       </div>
     </Dialog>
+  );
+}
+
+function KeepButton({ icon, label, disabled, onClick }: { icon: ReactNode; label: string; disabled: boolean; onClick: () => void }) {
+  return (
+    <button type="button" disabled={disabled} onClick={onClick} className="flex min-h-[4rem] flex-1 flex-col items-center justify-center gap-1 rounded-2xl bg-surface-2 px-1 text-center text-xs font-semibold leading-tight text-fg transition active:scale-95 disabled:opacity-45">
+      {icon}
+      {label}
+    </button>
   );
 }

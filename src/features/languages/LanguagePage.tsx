@@ -14,6 +14,7 @@ import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { EmptyState, LoadingState } from '@/ui/States';
+import { TabsMore } from '@/ui/TabsMore';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
@@ -109,22 +110,7 @@ function LanguageDetail({ lang, data }: { lang: Language; data: LanguagesData })
         </div>
       </div>
 
-      <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <div role="tablist" aria-label={lang.name} className="inline-flex gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line">
-          {TABS.map((id) => (
-            <button
-              key={id}
-              role="tab"
-              type="button"
-              aria-selected={tab === id}
-              onClick={() => setTab(id)}
-              className={cn('h-9 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition', tab === id ? 'bg-surface text-fg shadow-soft ring-1 ring-line' : 'text-muted hover:text-fg')}
-            >
-              {t(`languages.tabs.${id}`)}
-            </button>
-          ))}
-        </div>
-      </div>
+      <TabsMore label={lang.name} moreLabel={t('common.more')} tabs={TABS} main={['overview', 'reviews', 'vocab']} value={tab} onChange={setTab} name={(id) => t(`languages.tabs.${id}`)} />
 
       {tab === 'overview' && <Overview lang={lang} data={data} onTab={setTab} />}
       {tab === 'vocab' && <VocabTab lang={lang} />}

@@ -11,6 +11,7 @@ import { IconButton } from '@/ui/IconButton';
 import { PageHeader } from '@/ui/PageHeader';
 import { Segmented } from '@/ui/Segmented';
 import { EmptyState, LoadingState } from '@/ui/States';
+import { WeekStrip } from '@/ui/WeekStrip';
 import { Surface } from '@/ui/Surface';
 import { cn } from '@/ui/cn';
 import { dayLook, HABIT_EXAMPLES, HabitDialog, Heatmap, Legend, LogDialog, QuickLog, useFrequencyLabel, useWeekdayNames } from './habitsUi';
@@ -182,6 +183,7 @@ function TodayView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Dat
           </div>
         </div>
         {!paused && <QuickLog habit={h} log={data.logsOf(h.id).get(today)} date={today} onOpen={() => onLog(h, today)} />}
+        <WeekStrip color={h.color} className="w-full" days={new Set([...data.logsOf(h.id)].filter(([, l]) => l.value > 0).map(([d]) => d))} />
       </li>
     );
   };

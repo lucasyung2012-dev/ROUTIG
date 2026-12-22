@@ -62,7 +62,8 @@ function moduleOf(id: CardId) {
  * Dashboard (Parte 5): perfis de painel, cartões e indicadores com dados reais.
  * "Personalizar" edita uma cópia (prévia); só "Aplicar" grava.
  */
-export function DashboardPage() {
+/** `embedded`: dentro do Insights, que já tem o título da página. */
+export function DashboardPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { settings, t } = useSettings();
   const toast = useToast();
   const saved = useLiveQuery(() => loadDashboardConfig(), []);
@@ -127,10 +128,14 @@ export function DashboardPage() {
           <RoutigMark className="h-full w-full" />
         </div>
         <div className="relative">
-          <p className="text-sm font-medium text-muted">{date}</p>
-          <h1 className="mt-2 text-balance text-3xl font-semibold tracking-tight text-fg sm:text-4xl">{name ? t('dashboard.greetingNamed', { greeting, name }) : greeting}</h1>
+          {!embedded && (
+            <>
+              <p className="text-sm font-medium text-muted">{date}</p>
+              <h1 className="mt-2 text-balance text-3xl font-semibold tracking-tight text-fg sm:text-4xl">{name ? t('dashboard.greetingNamed', { greeting, name }) : greeting}</h1>
+            </>
+          )}
           {config && profile && (
-            <div className="mt-5 flex flex-wrap items-end gap-2">
+            <div className={cn('flex flex-wrap items-end gap-2', !embedded && 'mt-5')}>
               <div className="w-48">
                 <Field label={t('dashboard.profile')}>
                   {(id) => (

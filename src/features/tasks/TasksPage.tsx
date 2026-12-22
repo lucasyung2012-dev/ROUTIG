@@ -106,6 +106,9 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
   const filtered =
     filter.text !== '' || filter.statusIds.length > 0 || filter.priorities.length > 0 || filter.listId !== null || filter.tag !== null || filter.category !== null;
 
+  // Sem nenhuma tarefa, não há o que organizar.
+  const nothing = !data.loading && data.active.length === 0 && !filtered;
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -165,7 +168,7 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
       </div>
 
       {/* Listas */}
-      <div className="flex flex-wrap gap-2" role="group" aria-label={t('tasks.filters.list')}>
+      <div className={cn('flex flex-wrap gap-2', !filtersOpen && 'max-sm:hidden', nothing && 'hidden')} role="group" aria-label={t('tasks.filters.list')}>
         <ListChip active={filter.listId === null} onClick={() => setFilter({ ...filter, listId: null })} label={t('tasks.filters.allLists')} />
         <ListChip active={filter.listId === 'none'} onClick={() => setFilter({ ...filter, listId: 'none' })} label={t('tasks.filters.noList')} />
         {data.lists.map((l) => (
@@ -174,8 +177,8 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
       </div>
 
       {/* Visualizações e filtros */}
-      <div className="flex flex-col gap-3">
-        <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+      <div className={cn('flex flex-col gap-3', nothing && 'hidden')}>
+        <div className={cn('-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0', !filtersOpen && 'max-sm:hidden')}>
           <div role="tablist" aria-label={t('tasks.viewLabel')} className="inline-flex gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line">
             {VIEWS.map(({ id, icon: Icon }) => (
               <button
@@ -193,7 +196,7 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
           </div>
         </div>
 
-        {/* No celular os filtros ficam recolhidos para não empurrar as tarefas para baixo. */}
+        {/* No celular listas, visões e filtros ficam recolhidos para não empurrar as tarefas para baixo. */}
         <button
           type="button"
           aria-expanded={filtersOpen}

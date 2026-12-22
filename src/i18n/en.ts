@@ -2187,6 +2187,8 @@ export const en: Messages = {
     },
   },
   dayTalk: {
+    mended: 'Fixed {count} lines in your notebook.',
+    mended_one: 'Fixed 1 line in your notebook.',
     addTime: 'add a time',
     nameOf: 'Name of {title}',
     startOf: 'Start of {title}',
@@ -2205,7 +2207,8 @@ export const en: Messages = {
     tell: 'Tell what I did',
     fix: 'Fix',
     what: 'What it was',
-    when: 'What time (optional)',
+    from: 'Started',
+    to: 'Ended',
     erase: 'Erase from the notebook',
     ph: 'woke at 11h, went to the gym, then study German',
     phPast: 'went to the gym at 18h, watched a movie',

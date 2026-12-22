@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { liveQuery } from 'dexie';
 import { getDb } from '@/data/db';
+import { mendJournal } from '@/data/journalRepo';
 import { useSettings } from '@/app/SettingsProvider';
 import { googleNeedsLogin, startGoogleLogin } from '@/services/google';
 import { useToast } from '@/ui/toast';
@@ -65,6 +66,10 @@ export function AutoSync() {
       timer = window.setTimeout(go, ms);
     };
 
+    // O que o "+" guardou errado antes se conserta sozinho, e segue para os outros aparelhos.
+    void mendJournal()
+      .then((n) => n && ui.current.toast.show(ui.current.t('dayTalk.mended', { count: n }), 'success'))
+      .catch(() => undefined);
     soon(4000);
     const id = window.setInterval(() => document.visibilityState === 'visible' && go(), VISIBLE_EVERY_MS);
     const vis = () => (document.visibilityState === 'hidden' ? go() : soon(1000));

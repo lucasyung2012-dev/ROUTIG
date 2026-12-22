@@ -104,3 +104,8 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 - "Ler às 21h" ou "Kumon" no calendário valem pelo objetivo do mesmo assunto (`goalFor`): ocupam o lugar da parada dele, uma vez por dia. Prova não conta como estudo.
 - Feito, o registro é do objetivo e guarda de onde veio (`of`) e os capítulos que avançou (`read`). Desmarcar devolve tudo.
 - No "+", o que já aconteceu também deixa corrigir nome e hora.
+
+## Conserto do caderno (22/12/2026)
+
+- Linhas que o "+" guardou com restos da hora no nome se consertam sozinhas ao abrir o app (`domain/mendLines.ts`), junto com o tempo do objetivo e do hábito. Só olha de 20/12/2026 em diante. Dá para tirar esse código depois.
+- Corrigir uma linha do caderno agora tem começo e fim.

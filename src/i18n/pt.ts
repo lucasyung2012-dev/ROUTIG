@@ -2185,6 +2185,8 @@ export const pt = {
     },
   },
   dayTalk: {
+    mended: 'Arrumei {count} linhas do seu caderno.',
+    mended_one: 'Arrumei 1 linha do seu caderno.',
     addTime: 'pôr a hora',
     nameOf: 'Nome de {title}',
     startOf: 'Começo de {title}',
@@ -2203,7 +2205,8 @@ export const pt = {
     tell: 'Contar o que eu fiz',
     fix: 'Corrigir',
     what: 'O que foi',
-    when: 'Que horas (se quiser)',
+    from: 'Começou',
+    to: 'Terminou',
     erase: 'Apagar do caderno',
     ph: 'acordei meio-dia, almocei às 14h, agora quero ler e depois tocar violão',
     phPast: 'almocei às 13h, joguei bola à tarde, dormi às 23h',

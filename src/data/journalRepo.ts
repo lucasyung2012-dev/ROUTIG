@@ -1,3 +1,5 @@
+import { setHabitLog } from './habitsRepo';
+import { mendLines } from '@/domain/mendLines';
 import { getDb } from './db';
 import { completeStop, uncheckStop } from './routeRepo';
 import { loadHistory } from './historyRepo';
@@ -112,6 +114,29 @@ async function setLines(date: DateKey, change: (l: JournalLine[]) => JournalLine
     const d = (await db.journalDays.get(idOf(date)))!;
     await db.journalDays.put({ ...d, lines: change(d.lines ?? []) });
   });
+}
+/** Conserta as linhas que o "+" guardou erradas, e o tempo do objetivo e do hábito que elas marcaram. */
+export async function mendJournal(): Promise<number> {
+  const db = getDb();
+  let count = 0;
+  for (const d of await db.journalDays.filter((x) => !x.deletedAt && x.date >= '2026-12-20' && !!x.lines?.length).toArray()) {
+    const { fixed } = mendLines(d.lines!);
+    if (!fixed.length) continue;
+    await setLines(d.date, (l) => mendLines(l).lines);
+    count += fixed.length;
+    for (const { before, after } of fixed) {
+      if (before.minutes === after.minutes || !before.ref) continue;
+      const row = await db.routeLogs.where('date').equals(d.date).filter((l) => l.kind === 'done' && !l.deletedAt && `${l.source}:${l.refId}` === before.ref && l.minutes === before.minutes).first();
+      if (!row) continue;
+      const fed = row.fed?.map((f) => (f.value === before.minutes ? { ...f, value: after.minutes } : f));
+      for (const [i, f] of (row.fed ?? []).entries()) {
+        const h = await db.habitLogs.where('[habitId+date]').equals([f.id, d.date]).filter((x) => !x.deletedAt).first();
+        if (h && fed![i]!.value !== f.value) await setHabitLog(f.id, d.date, h.value - f.value + fed![i]!.value, h.note);
+      }
+      await db.routeLogs.put({ ...row, minutes: after.minutes, ...(fed ? { fed } : {}), updatedAt: nowIso(), rev: row.rev + 1 });
+    }
+  }
+  return count;
 }
 /** Escreve (ou corrige) uma linha do dia. */
 export const addLine = (date: DateKey, l: JournalLine) => setLines(date, (all) => placeLine(all, l));

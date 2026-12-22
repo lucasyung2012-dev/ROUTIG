@@ -64,13 +64,18 @@ function LineDialog({ date, line, onClose }: { date: DateKey; line: JournalLine;
   const toast = useToast();
   const [text, setText] = useState(line.text);
   const [time, setTime] = useState(line.at === null ? '' : fromMinutes(line.at));
+  const [end, setEnd] = useState(line.at === null || !line.minutes ? '' : fromMinutes((line.at + line.minutes) % 1440));
+  const minutes = time && end ? (toMinutes(end) - toMinutes(time) + 1440) % 1440 : time ? 0 : line.minutes;
   const run = (p: Promise<unknown>) => void p.then(onClose, () => toast.show(t('errors.saveFailed'), 'error'));
   return (
     <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('dayTalk.fix')} size="sm">
       <div className="flex flex-col gap-4 pb-4">
         <Field label={t('dayTalk.what')}>{(id) => <Input id={id} value={text} maxLength={160} onChange={(e) => setText(e.target.value)} />}</Field>
-        <Field label={t('dayTalk.when')}>{(id) => <Input id={id} type="time" value={time} onChange={(e) => setTime(e.target.value)} />}</Field>
-        <Button variant="primary" size="lg" disabled={!text.trim()} onClick={() => run(addLine(date, { ...line, text: text.trim(), at: time ? toMinutes(time) : null, approx: line.approx && !!time && toMinutes(time) === line.at }))}>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={t('dayTalk.from')}>{(id) => <Input id={id} type="time" value={time} onChange={(e) => setTime(e.target.value)} />}</Field>
+          <Field label={t('dayTalk.to')}>{(id) => <Input id={id} type="time" value={end} disabled={!time} onChange={(e) => setEnd(e.target.value)} />}</Field>
+        </div>
+        <Button variant="primary" size="lg" disabled={!text.trim()} onClick={() => run(addLine(date, { ...line, text: text.trim(), at: time ? toMinutes(time) : null, minutes, approx: line.approx && !!time && toMinutes(time) === line.at }))}>
           {t('common.save')}
         </Button>
         <Button variant="ghost" icon={<Trash2 className="h-4 w-4" />} onClick={() => run(removeLine(date, line.id))}>

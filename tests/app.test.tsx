@@ -62,17 +62,15 @@ describe('onboarding (Parte 29)', () => {
 });
 
 describe('navegação (Parte 4)', () => {
-  it('a barra lateral do Control Room mostra os 16 módulos, o seletor para o Campus e o caminho para o Home', async () => {
+  it('a barra lateral mostra Hoje e os 16 módulos; o mundo 3D fica secundário, fora do topo', async () => {
     await finishOnboarding();
     render(<App />);
     const nav = await screen.findByRole('navigation', { name: 'Menu principal' });
-    expect(within(nav).getAllByRole('link')).toHaveLength(16);
-    // Perfil e Configurações ficam no Home: o Control Room leva até lá e mantém o atalho do perfil.
-    expect(screen.getAllByRole('link', { name: 'ROUTIG Home' }).length).toBeGreaterThan(0);
+    expect(within(nav).getAllByRole('link')).toHaveLength(17);
     expect(screen.getAllByRole('link', { name: 'Profile' }).length).toBeGreaterThan(0);
-    const swap = screen.getByRole('navigation', { name: 'Trocar de ambiente' });
-    expect(within(swap).getByRole('link', { name: /Campus/ })).toHaveAttribute('href', '#/campus');
-    expect(within(swap).getByRole('link', { name: /Control Room/ })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Mundo 3D' })).toHaveAttribute('href', '#/world');
+    // O seletor Control Room ↔ Campus só aparece para quem veio do Campus.
+    expect(screen.queryByRole('navigation', { name: 'Trocar de ambiente' })).not.toBeInTheDocument();
   });
 
   it('ocultar um módulo em Configurações (no Home) tira ele do menu do Control Room e a escolha fica gravada', async () => {
@@ -85,7 +83,7 @@ describe('navegação (Parte 4)', () => {
     window.location.hash = '#/tasks';
     const nav = await screen.findByRole('navigation', { name: 'Menu principal' });
     expect(within(nav).queryByRole('link', { name: /Finanças/ })).not.toBeInTheDocument();
-    expect(within(nav).getAllByRole('link')).toHaveLength(15);
+    expect(within(nav).getAllByRole('link')).toHaveLength(16);
   });
 
   it('favoritar coloca o módulo no grupo Favoritos do Control Room', async () => {
@@ -189,14 +187,14 @@ describe('aparência (Parte 3.3)', () => {
   });
 });
 
-describe('ROUTIG Home (V3): a entrada do ecossistema', () => {
-  it('abre no Home: saudação, as três experiências e a navegação, sem dados de produtividade', async () => {
+describe('Mundo 3D: secundário, fora da tela inicial', () => {
+  it('a praça mostra as experiências e a navegação, sem dados de produtividade', async () => {
     await finishOnboarding();
-    window.location.hash = '#/';
+    window.location.hash = '#/world';
     const user = userEvent.setup();
     render(<App />);
     const nav = await screen.findByRole('navigation', { name: 'Navegação do ROUTIG' });
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Início', 'Control Room', 'Campus', 'District', 'Perfil', 'Configurações', 'Ajuda']);
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Hoje', 'Módulos', 'Mundo 3D', 'Perfil', 'Configurações', 'Ajuda']);
     expect(await screen.findByRole('heading', { level: 1, name: /^(Bom dia|Boa tarde|Boa noite)!$/ })).toBeInTheDocument();
     for (const name of ['Control Room', 'Campus', 'District']) expect(screen.getByRole('heading', { level: 3, name })).toBeInTheDocument();
     // A frase do dia aparece embaixo da saudação (uma das frases do Home, sem números).
@@ -213,7 +211,7 @@ describe('ROUTIG Home (V3): a entrada do ecossistema', () => {
     expect(await screen.findByRole('navigation', { name: 'Menu principal' })).toBeInTheDocument();
   });
 
-  it('Perfil, Configurações e Ajuda ficam no Home; o District mostra o projeto sem fingir que há jogo', async () => {
+  it('Perfil, Configurações e Ajuda têm moldura própria; o District mostra o projeto sem fingir que há jogo', async () => {
     await finishOnboarding();
     window.location.hash = '#/help';
     render(<App />);

@@ -15,6 +15,8 @@ import { ToastProvider } from '@/ui/toast';
 import { AppLock } from '@/features/security/AppLock';
 
 /* Telas 2D sob demanda: cada módulo vira um pedaço próprio do build (o parque já era). */
+const TodayPage = lazy(() => import('@/features/today/TodayPage').then((m) => ({ default: m.TodayPage })));
+const ModulesPage = lazy(() => import('@/features/hub/ModulesPage').then((m) => ({ default: m.ModulesPage })));
 const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })));
 const ModuleRoadmapPage = lazy(() => import('@/features/roadmap/ModuleRoadmapPage').then((m) => ({ default: m.ModuleRoadmapPage })));
 const TasksPage = lazy(() => import('@/features/tasks/TasksPage').then((m) => ({ default: m.TasksPage })));
@@ -125,10 +127,10 @@ function Gate() {
             Room e Campus: trocar de ambiente não reinicia nada nem perde o que está em andamento. */}
         <AppProviders>
         <Routes>
-          {/* ROUTIG Home: a porta de entrada do ecossistema, com Perfil, Configurações e Ajuda. */}
+          {/* Conta (Perfil, Configurações, Ajuda) e a porta do mundo 3D, secundária. A tela inicial é Hoje. */}
           <Route element={<HomeShell />}>
             <Route element={<PageSuspense />}>
-              <Route index element={<HomePage />} />
+              <Route path="world" element={<HomePage />} />
               <Route path="district" element={<DistrictPage />} />
               <Route path="help" element={<HelpPage />} />
               <Route path="profile" element={<ProfilePage />} />
@@ -153,6 +155,8 @@ function Gate() {
           {/* ROUTIG Control Room: as telas 2D dos módulos. */}
           <Route element={<AppShell />}>
             <Route element={<PageSuspense />}>
+              <Route index element={<TodayPage />} />
+              <Route path="modules" element={<ModulesPage />} />
               <Route path="dashboard" element={<DashboardPage />} />
               <Route path="tasks" element={<TasksPage />} />
               <Route path="calendar" element={<CalendarPage />} />

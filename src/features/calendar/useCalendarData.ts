@@ -300,6 +300,7 @@ export function useCategoryName() {
       case 'deadline':
       case 'holiday':
       case 'vacation':
+      case 'travel':
       case 'extracurricular':
       case 'other':
         return t(`calendar.categories.${c.id}`);

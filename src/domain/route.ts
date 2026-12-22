@@ -1,0 +1,196 @@
+import type { BaseEntity } from './entity';
+import { addDays, diffDays, startOfWeek, type DateKey } from './dates';
+import { iconFor, type RouteIcon } from './routeIcons';
+
+/* A rota do dia (V3): objetivos, compromissos, tarefas e hábitos viram as paradas de hoje. */
+
+export type DayMode = 'free' | 'busy' | 'away';
+export const DAY_MODES: readonly DayMode[] = ['free', 'busy', 'away'];
+/** Quantas paradas de objetivo cabem, e de quantos minutos (null = a duração do próprio objetivo). */
+export const MODE_LOAD: Record<DayMode, { stops: number; minutes: number | null }> = { free: { stops: 4, minutes: null }, busy: { stops: 2, minutes: 10 }, away: { stops: 1, minutes: 5 } };
+/** Compromissos que somam isto ou mais deixam o dia corrido. */
+export const BUSY_MINUTES = 120;
+/** Dias por semana que podem falhar sem quebrar a sequência. */
+export const RESTS_PER_WEEK = 2;
+
+export interface RouteBook {
+  title: string;
+  chapters: number;
+  read: number;
+}
+
+/** Como um objetivo entra na rota. Campo opcional do objetivo: sem ele, valem os padrões. */
+export interface GoalRoute {
+  icon: RouteIcon;
+  kind: 'rhythm' | 'steps' | 'book';
+  minutes: number;
+  perWeek: number;
+  books: RouteBook[];
+  /** Fora da rota (o objetivo continua existindo). */
+  off?: boolean;
+}
+
+export type StopSource = 'goal' | 'event' | 'task' | 'habit';
+
+/** Uma linha por parada concluída (dois aparelhos não se atropelam) e uma por dia com ajuste. */
+export interface RouteLog extends BaseEntity {
+  kind: 'done' | 'day';
+  date: DateKey;
+  title: string;
+  icon: RouteIcon;
+  minutes: number;
+  source: StopSource | null;
+  refId: string | null;
+  mode: DayMode | null;
+}
+
+export interface RouteGoal {
+  id: string;
+  name: string;
+  route?: GoalRoute;
+  milestones: Array<{ id: string; title: string; done: boolean }>;
+}
+
+export interface Stop {
+  key: string;
+  source: StopSource;
+  refId: string;
+  title: string;
+  /** De onde veio: o nome do objetivo, ou "chapter:n" num livro. */
+  from: string;
+  icon: RouteIcon;
+  minutes: number;
+  /** Minutos do dia; null = sem hora marcada. */
+  at: number | null;
+  approx: boolean;
+  done: boolean;
+  /** Versão curta (dia corrido ou fora): não avança capítulo nem passo. */
+  short: boolean;
+}
+
+export function routeOf(g: Pick<RouteGoal, 'name' | 'route' | 'milestones'>): GoalRoute {
+  return g.route ?? { icon: iconFor(g.name), kind: g.milestones.length ? 'steps' : 'rhythm', minutes: 25, perWeek: 3, books: [] };
+}
+
+export const currentBook = (r: GoalRoute): RouteBook | undefined => r.books.find((b) => b.read < b.chapters);
+
+/** O que fazer agora neste objetivo. Livro: `from` leva "chapter:n", que a tela escreve no idioma da pessoa. */
+export function nextStep(g: RouteGoal): { text: string; from: string } {
+  const r = routeOf(g);
+  if (r.kind === 'book') {
+    const b = currentBook(r);
+    if (b) return { text: b.title, from: `chapter:${b.read + 1}` };
+  }
+  if (r.kind === 'steps') {
+    const m = g.milestones.find((x) => !x.done);
+    if (m) return { text: m.title, from: g.name };
+  }
+  return { text: g.name, from: '' };
+}
+
+/** Livro lido até o fim não pede mais paradas. */
+export const isRouteOver = (g: RouteGoal) => {
+  const r = routeOf(g);
+  return !!r.off || (r.kind === 'book' && r.books.length > 0 && !currentBook(r));
+};
+
+const FEASTS: Record<string, 'xmasEve' | 'xmas' | 'nyEve' | 'ny'> = { '12-24': 'xmasEve', '12-25': 'xmas', '12-31': 'nyEve', '01-01': 'ny' };
+export const feastOf = (date: DateKey) => FEASTS[date.slice(5)] ?? null;
+
+export function dayMode(date: DateKey, o: { override: DayMode | null; away: boolean; busyMin: number }): DayMode {
+  if (o.override) return o.override;
+  if (o.away || feastOf(date)) return 'away';
+  return o.busyMin >= BUSY_MINUTES ? 'busy' : 'free';
+}
+
+export interface DayInput {
+  date: DateKey;
+  mode: DayMode;
+  goals: RouteGoal[];
+  /** Paradas de cada objetivo já feitas nesta semana. */
+  weekCount: ReadonlyMap<string, number>;
+  /** Compromissos, tarefas e hábitos do dia, ainda por fazer. */
+  fixed: Stop[];
+  logs: RouteLog[];
+}
+
+/**
+ * Monta o dia: o que já foi feito, depois compromissos e objetivos em ordem de hora. Os objetivos entram
+ * em rodízio (muda a cada dia, igual em todos os aparelhos); quem já cumpriu a semana dá a vez.
+ */
+export function buildDay(o: DayInput): Stop[] {
+  const load = MODE_LOAD[o.mode];
+  const logs = o.logs.filter((l) => l.kind === 'done' && l.date === o.date && !l.deletedAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const done: Stop[] = logs.map((l) => ({ key: l.id, source: l.source ?? 'task', refId: l.refId ?? '', title: l.title, from: '', icon: l.icon, minutes: l.minutes, at: null, approx: false, done: true, short: false }));
+  const doneGoals = new Set(logs.filter((l) => l.source === 'goal').map((l) => l.refId));
+
+  const pool = o.goals.filter((g) => !isRouteOver(g)).sort((a, b) => a.id.localeCompare(b.id));
+  const n = pool.length;
+  const shift = n ? (((diffDays(o.date, '2026-01-05') * load.stops) % n) + n) % n : 0;
+  const goals: Stop[] = pool
+    .map((_, i) => pool[(i + shift) % n]!)
+    .filter((g) => !doneGoals.has(g.id) && (o.weekCount.get(g.id) ?? 0) < routeOf(g).perWeek)
+    .slice(0, Math.max(0, load.stops - doneGoals.size))
+    .map((g) => {
+      const r = routeOf(g);
+      const s = nextStep(g);
+      return { key: `goal:${g.id}`, source: 'goal', refId: g.id, title: load.minutes ? g.name : s.text, from: load.minutes ? '' : s.from, icon: r.icon, minutes: load.minutes ?? r.minutes, at: null, approx: false, done: false, short: load.minutes !== null };
+    });
+
+  const timed = o.fixed.filter((f) => f.at !== null).sort((a, b) => a.at! - b.at!);
+  const flow = [...o.fixed.filter((f) => f.at === null), ...goals];
+  const out: Stop[] = [];
+  // O que não tem hora se encaixa entre os compromissos, a partir das 10h.
+  let clock = 10 * 60;
+  while (timed.length || flow.length) {
+    if (timed.length && (!flow.length || timed[0]!.at! < clock + flow[0]!.minutes)) {
+      const e = timed.shift()!;
+      out.push(e);
+      clock = Math.max(clock, e.at! + e.minutes);
+    } else {
+      const f = flow.shift()!;
+      out.push(f);
+      clock += f.minutes + 30;
+    }
+  }
+  return [...done, ...out];
+}
+
+export interface Streak {
+  days: number;
+  /** Folgas que ainda sobram nesta semana. */
+  rests: number;
+  todayCounts: boolean;
+  week: Array<{ date: DateKey; state: 'done' | 'rest' | 'today' | 'future' | 'none' }>;
+}
+
+/**
+ * Dias seguidos com pelo menos uma coisa feita. Até 2 dias por semana podem falhar: viram folga sozinhos,
+ * sem precisar avisar. Hoje ainda em aberto não conta nem quebra.
+ */
+export function computeStreak(counted: ReadonlySet<DateKey>, today: DateKey, weekStartsOn: 0 | 1): Streak {
+  const first = [...counted].sort()[0];
+  const used = new Map<DateKey, number>();
+  const rested = new Set<DateKey>();
+  let days = counted.has(today) ? 1 : 0;
+  if (first)
+    for (let d = addDays(today, -1); d >= first; d = addDays(d, -1)) {
+      if (counted.has(d)) {
+        days++;
+        continue;
+      }
+      const w = startOfWeek(d, weekStartsOn);
+      const u = used.get(w) ?? 0;
+      if (u >= RESTS_PER_WEEK) break;
+      used.set(w, u + 1);
+      rested.add(d);
+    }
+  const w0 = startOfWeek(today, weekStartsOn);
+  // Folgas seguidas até ontem sem nenhum dia feito antes delas não são sequência.
+  const alive = days > 0;
+  const week = Array.from({ length: 7 }, (_, i) => addDays(w0, i)).map((date) => ({
+    date,
+    state: counted.has(date) ? ('done' as const) : date === today ? ('today' as const) : date > today ? ('future' as const) : alive && rested.has(date) ? ('rest' as const) : ('none' as const),
+  }));
+  return { days, rests: Math.max(0, RESTS_PER_WEEK - (used.get(w0) ?? 0)), todayCounts: counted.has(today), week };
+}

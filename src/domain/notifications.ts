@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { iconFor, type RouteIcon } from './routeIcons';
 import { addDays, diffDays, toDateKey, type DateKey } from './dates';
 
 /* ---------- Notificações (Parte 23) ---------- */
 
 /** Categorias (Parte 23.1). Compromissos são os eventos do Calendar; metas são os objetivos do Goals. */
-export const NOTIF_CATEGORIES = ['tasks', 'assessments', 'events', 'habits', 'goals', 'focus', 'backup', 'storage', 'report'] as const;
+export const NOTIF_CATEGORIES = ['tasks', 'assessments', 'events', 'habits', 'goals', 'focus', 'backup', 'storage', 'report', 'route'] as const;
 export type NotifCategory = (typeof NOTIF_CATEGORIES)[number];
 
 const time = z.string().regex(/^\d{2}:\d{2}$/);
@@ -39,7 +40,7 @@ export const notifConfigSchema = z.object({
 export type NotifConfig = z.infer<typeof notifConfigSchema>;
 
 export const DEFAULT_NOTIF_CONFIG: NotifConfig = {
-  enabled: { tasks: true, assessments: true, events: true, habits: true, goals: true, focus: true, backup: true, storage: true, report: true },
+  enabled: { tasks: true, assessments: true, events: true, habits: true, goals: true, focus: true, backup: true, storage: true, report: true, route: true },
   dailyTime: '07:30',
   habitTime: '19:00',
   reportAfternoon: '16:00',
@@ -92,7 +93,7 @@ export interface AlertInput {
   /** Provas e trabalhos sem nota, com data. */
   assessments: Array<{ id: string; name: string; subject: string; date: DateKey; time: string | null }>;
   /** Ocorrências de eventos de ontem a amanhã, com horário e lembretes (minutos antes). */
-  events: Array<{ id: string; title: string; date: DateKey; startTime: string | null; reminders: number[] }>;
+  events: Array<{ id: string; title: string; date: DateKey; startTime: string | null; reminders: number[]; approx?: boolean }>;
   /** Hábitos esperados hoje e ainda sem registro. */
   habitsDue: Array<{ id: string; name: string }>;
   /** Objetivos em aberto com prazo. */
@@ -102,6 +103,28 @@ export interface AlertInput {
   storageUse: number | null;
   /** Hoje é sexta e o Relatório da semana ainda não foi enviado (opcional: sem o campo, sem lembrete). */
   weeklyReportDue?: boolean;
+  /** Hoje ainda não tem nada feito: dias seguidos até ontem (opcional: sem o campo, sem lembrete). */
+  routePending?: { streak: number };
+}
+
+/* ---------- Frases com graça ---------- */
+
+export type FunKind = 'food' | 'health' | 'trip' | 'party' | 'study' | 'sport' | 'other';
+/** Quantas frases existem de cada tipo (notif.fun em pt.ts e en.ts). */
+export const FUN_VARIANTS = 3;
+const FUN_OF: Partial<Record<RouteIcon, FunKind>> = { food: 'food', health: 'health', trip: 'trip', party: 'party', study: 'study', language: 'study', book: 'study', sport: 'sport' };
+
+/** Escolhe a frase: sempre a mesma para o mesmo aviso, diferente de um dia para o outro. */
+export function pickVariant(seed: string, count: number): number {
+  let h = 7;
+  for (const c of seed) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return h % count;
+}
+
+function funText(title: string, date: DateKey, lead: number): { title: string; body: string } {
+  const kind = lead > 0 ? 'soon' : (FUN_OF[iconFor(title)] ?? 'other');
+  const base = `notif.fun.${kind}.v${pickVariant(`${title}${date}`, FUN_VARIANTS)}`;
+  return { title: `${base}.t`, body: `${base}.b` };
 }
 
 /**
@@ -128,7 +151,11 @@ export function computeAlerts(input: AlertInput, cfg: NotifConfig): Alert[] {
     for (const e of input.events) {
       if (!e.startTime) continue;
       const leads = e.reminders.length ? e.reminders : cfg.eventDefaultMin > 0 ? [cfg.eventDefaultMin] : [];
-      for (const m of leads) out.push({ key: `event:${e.id}:${e.date}:${m}`, category: 'events', title: { key: 'notif.a.eventTitle' }, body: { key: 'notif.a.eventBody', vars: { title: e.title, time: e.startTime, count: m } }, at: minus(e.date, e.startTime, m), path: '/calendar' });
+      for (const m of leads) {
+        const fun = funText(e.title, e.date, m);
+        const vars = { title: e.title, time: `${e.approx ? '≈ ' : ''}${e.startTime}`, count: m };
+        out.push({ key: `event:${e.id}:${e.date}:${m}`, category: 'events', title: { key: fun.title, vars }, body: { key: fun.body, vars }, at: minus(e.date, e.startTime, m), path: '/calendar' });
+      }
     }
   if (on('habits') && input.habitsDue.length)
     out.push({ key: `habits:${today}`, category: 'habits', title: { key: 'notif.a.habitsTitle' }, body: { key: 'notif.a.habitsBody', vars: { count: input.habitsDue.length, names: input.habitsDue.slice(0, 3).map((h) => h.name).join(', ') } }, at: atTime(today, cfg.habitTime), path: '/habits' });
@@ -146,6 +173,11 @@ export function computeAlerts(input: AlertInput, cfg: NotifConfig): Alert[] {
       if (!hhmm) continue;
       out.push({ key: `report:${slot}:${today}`, category: 'report', title: { key: 'notif.a.reportTitle' }, body: { key: slot === 'afternoon' ? 'notif.a.reportAfternoon' : 'notif.a.reportNight' }, at: atTime(today, hhmm), path: '/insights/weekly' });
     }
+  if (on('route') && input.routePending) {
+    const { streak } = input.routePending;
+    const base = `notif.fun.${streak > 0 ? 'streak' : 'start'}.v${pickVariant(today, FUN_VARIANTS)}`;
+    out.push({ key: `route:${today}`, category: 'route', title: { key: `${base}.t`, vars: { count: streak } }, body: { key: `${base}.b`, vars: { count: streak } }, at: atTime(today, cfg.habitTime), path: '/' });
+  }
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
 

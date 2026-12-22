@@ -1,0 +1,242 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { CalendarPlus, Check, FileUp, FolderKanban, ListTodo, NotebookPen, Repeat, Sparkles, Target, Timer } from 'lucide-react';
+import { useSettings } from '@/app/SettingsProvider';
+import { GoalRuleError } from '@/data/goalsRepo';
+import { createNote, emptyNoteInput } from '@/data/notesRepo';
+import { createQuick } from '@/data/routeRepo';
+import { addDays, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
+import { fromMinutes, toMinutes } from '@/domain/events';
+import { parseMany, type QuickItem, type QuickKind } from '@/domain/quickParse';
+import { useEventEditor } from '@/features/calendar/EventEditor';
+import { GoalDialog } from '@/features/goals/goalsUi';
+import { HabitDialog } from '@/features/habits/habitsUi';
+import { ImportDialog } from '@/features/library/libraryUi';
+import { useTaskEditor } from '@/features/tasks/TaskEditor';
+import { Confetti } from '@/features/today/Celebrate';
+import { ROUTE_LOOK, lookStyle } from '@/features/today/routeLook';
+import { Button } from '@/ui/Button';
+import { Dialog } from '@/ui/Dialog';
+import { useToast } from '@/ui/toast';
+
+interface QuickApi {
+  /** Abre o "+". Com `goal`, o que for escrito sem data vira objetivo. */
+  open: (mode?: 'goal') => void;
+}
+const Ctx = createContext<QuickApi | null>(null);
+export function useQuickAdd(): QuickApi {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useQuickAdd fora do QuickAddProvider');
+  return v;
+}
+
+type FormDialog = 'goal' | 'habit' | 'material';
+
+/** O "+" do app: uma frase escrita ou ditada vira compromisso, período, tarefa ou objetivo. */
+export function QuickAddProvider({ children }: { children: ReactNode }) {
+  const [mode, setMode] = useState<'any' | 'goal' | null>(null);
+  const [form, setForm] = useState<FormDialog | null>(null);
+  const navigate = useNavigate();
+  const open = useCallback((m?: 'goal') => setMode(m ?? 'any'), []);
+  const api = useMemo(() => ({ open }), [open]);
+  return (
+    <Ctx.Provider value={api}>
+      {children}
+      {mode && <QuickSheet asGoal={mode === 'goal'} onClose={() => setMode(null)} onForm={setForm} />}
+      {form === 'goal' && <GoalDialog onClose={() => setForm(null)} onSaved={(g) => navigate(`/goals/${g.id}`)} />}
+      {form === 'habit' && <HabitDialog categories={[]} onClose={() => setForm(null)} onSaved={(h) => navigate(`/habits/${h.id}`)} />}
+      {form === 'material' && <ImportDialog collections={[]} folders={[]} onClose={() => setForm(null)} />}
+    </Ctx.Provider>
+  );
+}
+
+const KINDS: QuickKind[] = ['event', 'task', 'goal'];
+
+function withKind(i: QuickItem, kind: QuickKind): QuickItem {
+  if (kind === i.kind) return i;
+  return { ...i, kind, time: kind === 'event' ? (i.time ?? '15:00') : kind === 'goal' ? null : i.time, durationMin: kind === 'goal' ? Math.min(i.durationMin, 60) : i.durationMin };
+}
+
+function QuickSheet({ asGoal, onClose, onForm }: { asGoal: boolean; onClose: () => void; onForm: (f: FormDialog) => void }) {
+  const { t, settings } = useSettings();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const tasks = useTaskEditor();
+  const events = useEventEditor();
+  const [text, setText] = useState('');
+  const [kinds, setKinds] = useState<Record<string, QuickKind>>({});
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<{ count: number; path: string; undo: Array<() => Promise<unknown>> } | null>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const today = todayKey();
+
+  useEffect(() => {
+    if (!saved) area.current?.focus();
+  }, [saved]);
+
+  const keyOf = (i: QuickItem) => `${i.kind}:${i.title}`;
+  const parsed = useMemo(() => parseMany(text, today).map((i) => (asGoal && i.kind === 'task' && !i.hasDate ? withKind(i, 'goal') : i)), [text, today, asGoal]);
+  const items = parsed.map((i) => withKind(i, kinds[keyOf(i)] ?? i.kind));
+
+  const dayName = (d: DateKey) => (d === today ? t('quickAdd.today') : d === addDays(today, 1) ? t('quickAdd.tomorrow') : formatDateKey(d, settings.locale, { weekday: 'long', day: 'numeric', month: 'short' }));
+  const describe = (i: QuickItem): string => {
+    const short = (d: DateKey) => formatDateKey(d, settings.locale, { day: 'numeric', month: 'short' });
+    if (i.kind === 'span') return i.endDate > i.date ? t('quickAdd.until', { from: short(i.date), to: short(i.endDate) }) : dayName(i.date);
+    if (i.kind === 'goal') return [t('quickAdd.perWeek', { count: i.perWeek ?? (i.chapters ? 5 : 3) }), t('quickAdd.minutes', { count: i.durationMin }), i.chapters ? t('quickAdd.chapters', { count: i.chapters }) : i.steps ? t('quickAdd.steps') : ''].filter(Boolean).join(' · ');
+    const names = i.repeat.map((d) => new Intl.DateTimeFormat(settings.locale, { weekday: 'short' }).format(new Date(2026, 0, 4 + d, 12)));
+    const when = i.repeat.length === 7 ? t('quickAdd.daily') : names.length ? t('quickAdd.every', { days: names.join(', ') }) : dayName(i.date);
+    if (!i.time) return when;
+    const end = i.kind === 'event' ? ` – ${fromMinutes(toMinutes(i.time) + i.durationMin)}` : '';
+    return `${when}, ${i.approx ? '≈ ' : ''}${i.time}${end}`;
+  };
+
+  const save = async () => {
+    if (!items.length || saving) return;
+    setSaving(true);
+    const undo: Array<() => Promise<unknown>> = [];
+    const left: string[] = [];
+    let path = '/';
+    for (const i of items) {
+      try {
+        const r = await createQuick(i);
+        undo.push(r.undo);
+        path = r.path;
+      } catch (e) {
+        left.push(i.title);
+        toast.show(t(e instanceof GoalRuleError && e.code === 'duplicate' ? 'quickAdd.duplicate' : 'quickAdd.failed', { title: i.title }), 'error');
+      }
+    }
+    setSaving(false);
+    // O que não entrou continua escrito, para corrigir.
+    setText(left.join('\n'));
+    if (undo.length && !left.length) {
+      navigator.vibrate?.(30);
+      setSaved({ count: undo.length, path: undo.length > 1 ? '/' : path, undo });
+    }
+  };
+
+  const go = (run: () => void) => () => {
+    onClose();
+    run();
+  };
+  const more = [
+    { label: t('quick.event'), icon: CalendarPlus, run: () => events.newEvent() },
+    { label: t('quick.task'), icon: ListTodo, run: () => tasks.newTask() },
+    { label: t('quick.goal'), icon: Target, run: () => onForm('goal') },
+    { label: t('quick.habit'), icon: Repeat, run: () => onForm('habit') },
+    { label: t('quick.note'), icon: NotebookPen, run: () => void createNote(emptyNoteInput()).then((n) => navigate(`/notes/${n.id}`)) },
+    { label: t('quick.project'), icon: FolderKanban, run: () => navigate('/projects', { state: { create: true } }) },
+    { label: t('quick.material'), icon: FileUp, run: () => onForm('material') },
+    { label: t('quick.focus'), icon: Timer, run: () => navigate('/focus') },
+  ];
+
+  if (saved)
+    return (
+      <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('quickAdd.saved')} size="sm">
+        <div className="flex flex-col items-center gap-4 pb-6 text-center" role="status">
+          <span className="relative">
+            <span className="flex h-24 w-24 animate-pop items-center justify-center rounded-full bg-brand text-white">
+              <Check className="h-12 w-12" strokeWidth={3} aria-hidden />
+            </span>
+            <Confetti />
+          </span>
+          <p className="text-base text-muted">{t('quickAdd.savedBody', { count: saved.count })}</p>
+          <div className="grid w-full grid-cols-2 gap-2">
+            <Button onClick={go(() => navigate(saved.path))}>{t('quickAdd.see')}</Button>
+            <Button
+              onClick={() => {
+                void Promise.all(saved.undo.map((u) => u()));
+                onClose();
+              }}
+            >
+              {t('today.undo')}
+            </Button>
+            <Button onClick={() => setSaved(null)}>{t('quickAdd.another')}</Button>
+            <Button variant="primary" onClick={onClose}>
+              {t('quickAdd.ok')}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+    );
+
+  return (
+    <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('quickAdd.title')} description={t('quickAdd.hint')}>
+      <div className="flex flex-col gap-4 pb-4">
+        <textarea
+          ref={area}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void save();
+          }}
+          rows={3}
+          aria-label={t('quickAdd.title')}
+          placeholder={t('quickAdd.placeholder')}
+          className="w-full resize-none rounded-2xl bg-surface-2 px-4 py-3 text-lg leading-snug text-fg outline-none ring-2 ring-inset ring-line transition placeholder:text-muted focus:ring-accent"
+        />
+        {items.length > 0 ? (
+          <>
+            <ul aria-label={t('quickAdd.understood')} className="flex flex-col gap-2">
+              {items.map((i, n) => {
+                const Icon = ROUTE_LOOK[i.icon].icon;
+                return (
+                  <li key={n} className="flex animate-pop items-center gap-3 rounded-2xl bg-surface-2 p-3">
+                    <span key={i.icon} style={lookStyle(i.icon)} className="flex h-12 w-12 shrink-0 animate-pop items-center justify-center rounded-2xl text-white">
+                      <Icon className="h-6 w-6" aria-hidden />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 font-semibold leading-tight text-fg">{i.title}</p>
+                      <p className="text-sm text-muted">{describe(i)}</p>
+                    </div>
+                    {i.kind === 'span' ? (
+                      <span className="shrink-0 text-sm font-semibold text-accent">{t('quickAdd.kinds.span')}</span>
+                    ) : (
+                      <select
+                        aria-label={t('quickAdd.kindOf', { title: i.title })}
+                        value={i.kind}
+                        onChange={(e) => setKinds((k) => ({ ...k, [keyOf(parsed[n]!)]: e.target.value as QuickKind }))}
+                        className="h-11 shrink-0 rounded-xl bg-accent/10 px-2 text-sm font-semibold text-accent"
+                      >
+                        {KINDS.map((k) => (
+                          <option key={k} value={k}>
+                            {t(`quickAdd.kinds.${k}`)}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <Button variant="primary" size="lg" loading={saving} icon={<Sparkles className="h-5 w-5" />} onClick={() => void save()} className="h-14 text-lg">
+              {t('quickAdd.save')}
+            </Button>
+          </>
+        ) : (
+          <div>
+            <p className="text-sm font-medium text-muted">{t('quickAdd.examples')}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {(asGoal ? (['e5', 'e4'] as const) : (['e1', 'e2', 'e3', 'e4', 'e5'] as const)).map((e) => (
+                <button key={e} type="button" onClick={() => setText(t(`quickAdd.ex.${e}`))} className="min-h-11 rounded-2xl bg-accent/10 px-4 py-2 text-left text-sm font-medium text-accent transition active:scale-95">
+                  {t(`quickAdd.ex.${e}`)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <details className="group">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-muted">{t('quickAdd.more')}</summary>
+          <div className="mt-1 grid grid-cols-4 gap-2">
+            {more.map(({ label, icon: Icon, run }) => (
+              <button key={label} type="button" onClick={go(run)} className="flex min-h-[4.5rem] flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-2 p-1 text-center text-xs font-medium text-fg transition active:scale-95">
+                <Icon className="h-5 w-5 text-accent" aria-hidden />
+                {label}
+              </button>
+            ))}
+          </div>
+        </details>
+      </div>
+    </Dialog>
+  );
+}

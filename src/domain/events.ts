@@ -53,6 +53,8 @@ export interface CalendarEvent extends BaseEntity {
   /** Minutos antes do início para lembrar. Os avisos chegam com Notificações (Etapa 5). */
   reminders: number[];
   moduleRef: ModuleRef | null;
+  /** Horário aproximado: aparece com "≈" (opcional; eventos antigos não têm). */
+  approx?: boolean;
   /** Série de origem, quando o evento nasceu de "esta e as próximas". */
   seriesOf: string | null;
 }
@@ -64,6 +66,7 @@ export const DEFAULT_EVENT_CATEGORIES: EventCategory[] = [
   { id: 'deadline', name: '', tone: 'amber', builtin: true },
   { id: 'holiday', name: '', tone: 'teal', builtin: true },
   { id: 'vacation', name: '', tone: 'teal', builtin: true },
+  { id: 'travel', name: '', tone: 'amber', builtin: true },
   { id: 'extracurricular', name: '', tone: 'amber', builtin: true },
   { id: 'other', name: '', tone: 'neutral', builtin: true },
 ];
@@ -104,6 +107,7 @@ export const eventInputSchema = z
     reminders: z.array(z.number().int().min(0).max(40_320)).max(10),
     moduleRef: z.object({ module: z.string(), id: z.string() }).nullable(),
     seriesOf: z.string().nullable(),
+    approx: z.boolean().optional(),
   })
   .refine((e) => e.endDate >= e.start, { message: 'end_before_start', path: ['endDate'] })
   .refine((e) => e.allDay || e.startTime !== null, { message: 'time_required', path: ['startTime'] });

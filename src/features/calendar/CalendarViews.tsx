@@ -38,12 +38,16 @@ export function ItemChip({ item, onOpen, showTime = true }: { item: CalendarItem
       ) : (
         <span className={cn('h-2 w-2 shrink-0 rounded-full', look.dot.className)} style={look.dot.style} aria-hidden />
       )}
-      {showTime && item.start !== null && <span className="shrink-0 tabular text-muted">{fromMinutes(item.start)}</span>}
+      {showTime && item.start !== null && <span className="shrink-0 tabular text-muted">{approxMark(item)}
+          {fromMinutes(item.start)}</span>}
       <span className="truncate">{item.title}</span>
       {item.conflictWith.length > 0 && <AlertTriangle className="h-3 w-3 shrink-0 text-warning" aria-label={t('calendar.conflict')} />}
     </button>
   );
 }
+
+/** "≈" antes da hora, quando o compromisso é aproximado. */
+const approxMark = (i: CalendarItem) => (i.occurrence?.event.approx ? '≈ ' : '');
 
 /* ---------- Mês ---------- */
 
@@ -220,6 +224,7 @@ export function TimeGridView({ days, items, handlers }: { days: DateKey[]; items
                           </span>
                           {height > 34 && (
                             <span className="truncate tabular text-muted">
+                              {approxMark(i)}
                               {fromMinutes(i.start!)}
                               {i.kind === 'event' && ` – ${fromMinutes(i.end!)}`}
                               {i.location && ` · ${i.location}`}
@@ -326,7 +331,7 @@ export function AgendaView({ from, items, handlers }: { from: DateKey; items: Ca
                           {i.conflictWith.length > 0 && <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-label={t('calendar.conflict')} />}
                         </span>
                         <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted">
-                          <span className="tabular">{i.allDay ? t('calendar.allDay') : `${fromMinutes(i.start!)}${i.kind === 'event' ? ` – ${fromMinutes(i.end!)}` : ''}`}</span>
+                          <span className="tabular">{i.allDay ? t('calendar.allDay') : `${approxMark(i)}${fromMinutes(i.start!)}${i.kind === 'event' ? ` – ${fromMinutes(i.end!)}` : ''}`}</span>
                           {i.endDate > i.date && <span>→ {formatDateKey(i.endDate, settings.locale)}</span>}
                           {i.location && (
                             <span className="inline-flex items-center gap-1">

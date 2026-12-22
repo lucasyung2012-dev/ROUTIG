@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Home, PanelLeftClose, PanelLeftOpen, Star, X } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, Route, Settings, Star, Trees, type LucideIcon } from 'lucide-react';
+import { WORLD_PATH } from '@/app/experience';
 import { MODULES, TONE_CLASSES, type ModuleId } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { visibleModules } from '@/domain/settings';
@@ -8,13 +9,8 @@ import { Logo } from '@/brand/Logo';
 import { IconButton } from '@/ui/IconButton';
 import { cn } from '@/ui/cn';
 
-interface SidebarProps {
-  /** Gaveta aberta no celular. */
-  mobileOpen: boolean;
-  onCloseMobile: () => void;
-}
-
-export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
+/** Tablet e computador. No celular, a barra de baixo e a tela Módulos fazem esse papel. */
+export function Sidebar() {
   const { settings, update, t } = useSettings();
   const collapsed = settings.nav.collapsed;
   const visible = visibleModules(settings);
@@ -38,33 +34,25 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
       </div>
 
       <nav aria-label={t('nav.main')} className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3">
+        <Extra to="/" icon={Route} label={t('today.title')} compact={compact} />
         {favorites.length > 0 && (
           <Group label={t('nav.favorites')} compact={compact}>
             {favorites.map((id) => (
-              <Item key={id} id={id} compact={compact} favorite onNavigate={onCloseMobile} />
+              <Item key={id} id={id} compact={compact} favorite />
             ))}
           </Group>
         )}
         <Group label={t('nav.modules')} compact={compact}>
           {others.map((id) => (
-            <Item key={id} id={id} compact={compact} onNavigate={onCloseMobile} />
+            <Item key={id} id={id} compact={compact} />
           ))}
         </Group>
       </nav>
 
-      {/* Perfil, Configurações e Ajuda ficam no Home (o logo, acima, também leva até lá). */}
-      <div className="shrink-0 border-t border-line/70 px-3 py-3">
-        <NavLink
-          to="/"
-          end
-          onClick={onCloseMobile}
-          aria-label={compact ? t('home.nav.home') : undefined}
-          title={compact ? t('home.nav.home') : undefined}
-          className={cn('flex h-11 items-center gap-3 rounded-xl text-[0.9rem] font-medium text-muted transition hover:bg-surface-2 hover:text-fg', compact ? 'justify-center px-0' : 'px-3')}
-        >
-          <Home className="h-[19px] w-[19px] shrink-0" aria-hidden />
-          {!compact && <span className="truncate">{t('home.nav.homeFull')}</span>}
-        </NavLink>
+      {/* Fora dos módulos: configurações e, discreto, o mundo 3D. */}
+      <div className="flex shrink-0 flex-col gap-0.5 border-t border-line/70 px-3 py-3">
+        <Extra to="/settings" icon={Settings} label={t('hub.settings')} compact={compact} />
+        <Extra to={WORLD_PATH} icon={Trees} label={t('hub.world')} compact={compact} />
       </div>
     </div>
   );
@@ -88,16 +76,6 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
         />
       </aside>
 
-      {/* Celular: gaveta. */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-40 md:hidden">
-          <div className="absolute inset-0 bg-bg/70 backdrop-blur-sm" onClick={onCloseMobile} aria-hidden />
-          <aside className="absolute inset-y-0 left-0 w-[284px] max-w-[85vw] animate-[fade-up_220ms_ease-out_both] bg-surface shadow-lift safe-top">
-            <IconButton label={t('nav.closeMenu')} icon={<X className="h-5 w-5" />} onClick={onCloseMobile} className="absolute right-2 top-3" />
-            {content(false)}
-          </aside>
-        </div>
-      )}
     </>
   );
 }
@@ -115,7 +93,7 @@ function Group({ label, compact, children }: { label: string; compact: boolean; 
   );
 }
 
-function Item({ id, compact, favorite = false, onNavigate }: { id: ModuleId; compact: boolean; favorite?: boolean; onNavigate: () => void }) {
+function Item({ id, compact, favorite = false }: { id: ModuleId; compact: boolean; favorite?: boolean }) {
   const { t } = useSettings();
   const def = MODULES[id];
   const Icon = def.icon;
@@ -126,7 +104,6 @@ function Item({ id, compact, favorite = false, onNavigate }: { id: ModuleId; com
       <NavLink
         to={def.path}
         end={def.path === '/'}
-        onClick={onNavigate}
         aria-label={compact ? label : undefined}
         title={compact ? label : undefined}
         className={({ isActive }) =>
@@ -147,5 +124,22 @@ function Item({ id, compact, favorite = false, onNavigate }: { id: ModuleId; com
         )}
       </NavLink>
     </li>
+  );
+}
+
+function Extra({ to, icon: Icon, label, compact }: { to: string; icon: LucideIcon; label: string; compact: boolean }) {
+  return (
+    <NavLink
+      to={to}
+      end
+      aria-label={compact ? label : undefined}
+      title={compact ? label : undefined}
+      className={({ isActive }) =>
+        cn('flex h-11 items-center gap-3 rounded-xl text-[0.9rem] font-medium transition active:scale-[0.97]', compact ? 'justify-center px-0' : 'px-3', isActive ? 'bg-accent/10 text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg')
+      }
+    >
+      <Icon className="h-[19px] w-[19px] shrink-0" aria-hidden />
+      {!compact && <span className="truncate">{label}</span>}
+    </NavLink>
   );
 }

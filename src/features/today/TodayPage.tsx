@@ -1,0 +1,395 @@
+import { useMemo, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { BellRing, Check, ChevronDown, Flag, Flame, Play, Sparkles } from 'lucide-react';
+import { useSettings } from '@/app/SettingsProvider';
+import { completeStop, loadRouteDay, loadStreak, setDayMode } from '@/data/routeRepo';
+import { addDays, capitalizeFirst, diffDays, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
+import { fromMinutes } from '@/domain/events';
+import type { FocusKind } from '@/domain/focus';
+import { DAY_MODES, feastOf, type Stop, type Streak } from '@/domain/route';
+import type { RouteIcon } from '@/domain/routeIcons';
+import { useFocus } from '@/features/focus/FocusProvider';
+import { usePeriod } from '@/features/home/period';
+import { useNotifications } from '@/features/notifications/NotificationsProvider';
+import { useQuickAdd } from '@/features/quick/QuickAdd';
+import { Button } from '@/ui/Button';
+import { cn } from '@/ui/cn';
+import { Dialog } from '@/ui/Dialog';
+import { LoadingState } from '@/ui/States';
+import { useToast } from '@/ui/toast';
+import { Confetti, StreakCelebration, WeekDots } from './Celebrate';
+import { FocusJourney } from './FocusJourney';
+import { ROUTE_LOOK, lookStyle } from './routeLook';
+import { Scenery } from './Scenery';
+
+const ACTIVE_KEY = 'routig.route.active';
+const NOTIFY_KEY = 'routig.route.notifyLater';
+const FOCUS_KIND: Partial<Record<RouteIcon, FocusKind>> = { book: 'reading', music: 'music', language: 'languages', study: 'study', game: 'project', code: 'project', task: 'work' };
+
+/** A parada do foco em andamento fica guardada: fechar e abrir o app não perde a ligação. */
+function readActive(): { stop: Stop; date: DateKey } | null {
+  try {
+    return JSON.parse(localStorage.getItem(ACTIVE_KEY) ?? 'null') as { stop: Stop; date: DateKey } | null;
+  } catch {
+    return null;
+  }
+}
+
+/** Hoje: a primeira tela do ROUTIG. O dia é uma rota; só a próxima parada tem botão. */
+export function TodayPage() {
+  const { t, settings } = useSettings();
+  const toast = useToast();
+  const focus = useFocus();
+  const quick = useQuickAdd();
+  const period = usePeriod();
+  const today = todayKey();
+  const week = settings.weekStartsOn;
+  const day = useLiveQuery(() => loadRouteDay(today, today, week), [today, week]);
+  const next = useLiveQuery(() => loadRouteDay(addDays(today, 1), today, week), [today, week]);
+  const streak = useLiveQuery(() => loadStreak(today, week), [today, week]);
+  const [active, setActive] = useState(readActive);
+  const [journey, setJourney] = useState(false);
+  const [sheet, setSheet] = useState<'mode' | 'streak' | null>(null);
+  const [burst, setBurst] = useState<string | null>(null);
+  const [party, setParty] = useState<Streak | null>(null);
+  const busy = useRef(false);
+
+  if (!day || !streak) return <LoadingState label={t('common.loading')} lines={5} />;
+
+  const titleOf = (s: Stop) => {
+    if (s.done || s.source !== 'goal') return s.title;
+    if (s.short) return t('today.shortOf', { title: s.title });
+    const chapter = /^chapter:(\d+)$/.exec(s.from);
+    return chapter ? t('today.chapter', { book: s.title, n: chapter[1]! }) : s.title;
+  };
+  const running = !!focus.timer && !!active;
+  const remember = (a: { stop: Stop; date: DateKey } | null) => {
+    setActive(a);
+    try {
+      if (a) localStorage.setItem(ACTIVE_KEY, JSON.stringify(a));
+      else localStorage.removeItem(ACTIVE_KEY);
+    } catch {
+      /* sem armazenamento: só não lembra depois de fechar */
+    }
+  };
+
+  const complete = async (stop: Stop, minutes?: number, date = today) => {
+    if (busy.current) return;
+    busy.current = true;
+    const first = !streak.todayCounts;
+    try {
+      const undo = await completeStop({ ...stop, title: titleOf(stop) }, date, minutes);
+      setBurst(stop.key);
+      window.setTimeout(() => setBurst(null), 1500);
+      navigator.vibrate?.(30);
+      toast.show(t('today.done', { title: titleOf(stop) }), 'success', { label: t('today.undo'), run: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) });
+      if (first) {
+        const s = await loadStreak(today, week);
+        window.setTimeout(() => setParty(s), 650);
+      }
+    } catch {
+      toast.show(t('today.failed'), 'error');
+    } finally {
+      busy.current = false;
+    }
+  };
+
+  const begin = async (stop: Stop) => {
+    // Já havia um foco aberto em outra coisa: guarda o tempo dele antes de começar este.
+    if (focus.timer) await focus.finish('');
+    focus.start({ mode: 'custom', kind: FOCUS_KIND[stop.icon] ?? 'free', taskId: stop.source === 'task' ? stop.refId : null, ref: stop.source === 'goal' ? { type: 'goal', id: stop.refId } : null, environment: 'nature', sound: 'none', customMin: stop.minutes });
+    remember({ stop, date: today });
+    setJourney(true);
+  };
+  const finish = async (minutes: number) => {
+    if (!active) return;
+    const { stop, date } = active;
+    setJourney(false);
+    remember(null);
+    if (focus.timer) await focus.finish('');
+    await complete(stop, minutes, date);
+  };
+
+  const doneCount = day.stops.filter((s) => s.done).length;
+  const total = day.stops.length;
+  const nextIndex = day.stops.findIndex((s) => !s.done);
+  const feast = feastOf(today);
+  const tomorrow = next?.stops[0];
+
+  return (
+    <div className="mx-auto max-w-2xl">
+      <section className="relative -mx-4 -mt-6 overflow-hidden rounded-b-[2rem] text-white sm:mx-0 sm:mt-0 sm:rounded-[2rem]">
+        <Scenery period={period} className="absolute inset-0 h-full w-full" />
+        <div className="relative flex min-h-[17rem] flex-col p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="animate-fade-up text-[2rem] font-bold leading-tight tracking-tight">{capitalizeFirst(formatDateKey(today, settings.locale, { weekday: 'long' }))}</h1>
+              <p className="text-base text-white/90">{formatDateKey(today, settings.locale, { day: 'numeric', month: 'long' })}</p>
+            </div>
+            <button
+              key={streak.days}
+              type="button"
+              onClick={() => setSheet('streak')}
+              aria-label={t('today.streakLabel', { count: streak.days })}
+              className="flex h-12 shrink-0 animate-pop items-center gap-1.5 rounded-full bg-[#0B1030]/45 pl-3 pr-4 text-xl font-bold tabular backdrop-blur transition active:scale-90"
+            >
+              <Flame className={cn('h-6 w-6 origin-bottom', streak.todayCounts ? 'animate-flame fill-[#FFC24B] text-[#FF8A3D]' : 'text-white/80')} aria-hidden />
+              {streak.days}
+            </button>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={() => setSheet('mode')} aria-label={`${t(`today.modes.${day.mode}`)}. ${t('today.modeChange')}`} className="flex h-10 items-center gap-1 rounded-full bg-[#0B1030]/45 pl-4 pr-3 text-sm font-semibold backdrop-blur transition active:scale-95">
+              {t(`today.modes.${day.mode}`)}
+              <ChevronDown className="h-4 w-4" aria-hidden />
+            </button>
+            {day.tags.map((g) => (
+              <span key={g.id} className="flex h-10 items-center rounded-full bg-white px-4 text-sm font-semibold text-[#4A22C4]">
+                {g.end > g.start ? t('today.season', { name: g.title, n: diffDays(today, g.start) + 1, total: diffDays(g.end, g.start) + 1 }) : g.title}
+              </span>
+            ))}
+            {feast && !day.tags.some((g) => g.categoryId === 'holiday') && <span className="flex h-10 items-center rounded-full bg-white px-4 text-sm font-semibold text-[#4A22C4]">{t(`today.feasts.${feast}`)}</span>}
+          </div>
+          {total > 0 && (
+            <div className="mt-auto rounded-2xl bg-[#0B1030]/50 px-4 py-3 backdrop-blur">
+              <p className="text-sm font-semibold">{t('today.progress', { done: doneCount, total })}</p>
+              <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/25">
+                <div className="h-full rounded-full bg-gradient-to-r from-[#FFC24B] to-[#FF6B8B] transition-[width] duration-700 ease-out" style={{ width: `${(doneCount / total) * 100}%` }} />
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {total === 0 ? (
+        <div className="flex animate-fade-up flex-col items-center px-4 py-12 text-center">
+          <span className="flex h-24 w-24 animate-float items-center justify-center rounded-full bg-brand text-white">
+            <Sparkles className="h-11 w-11" aria-hidden />
+          </span>
+          <h2 className="mt-6 text-2xl font-bold tracking-tight text-fg">{t(day.hasGoals ? 'today.restTitle' : 'today.emptyTitle')}</h2>
+          <p className="mt-2 max-w-sm text-base leading-relaxed text-muted">{t(day.hasGoals ? 'today.restBody' : 'today.emptyBody')}</p>
+          {!day.hasGoals && (
+            <Button variant="primary" size="lg" className="mt-6 h-14 px-8 text-lg" onClick={() => quick.open('goal')}>
+              {t('today.emptyAction')}
+            </Button>
+          )}
+        </div>
+      ) : (
+        <Route stops={day.stops} nextIndex={nextIndex} burst={burst} titleOf={titleOf} activeKey={running ? active!.stop.key : null} onComplete={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void complete(s))} onStart={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void begin(s))} tomorrow={tomorrow ? titleOf(tomorrow) : ''} />
+      )}
+
+      <NotifyCard />
+
+      <Dialog open={sheet === 'mode'} onClose={() => setSheet(null)} closeLabel={t('common.close')} title={t('today.modeAsk')} size="sm">
+        <div className="flex flex-col gap-2 pb-4">
+          {DAY_MODES.map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={day.mode === m}
+              onClick={() => {
+                setSheet(null);
+                void setDayMode(today, m);
+              }}
+              className={cn('rounded-2xl px-4 py-3 text-left ring-2 ring-inset transition active:scale-[0.98]', day.mode === m ? 'bg-accent/10 ring-accent' : 'bg-surface-2 ring-transparent')}
+            >
+              <span className="block font-semibold text-fg">{t(`today.modes.${m}`)}</span>
+              <span className="text-sm text-muted">{t(`today.modeHints.${m}`)}</span>
+            </button>
+          ))}
+          {day.chosen && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setSheet(null);
+                void setDayMode(today, null);
+              }}
+            >
+              {t('today.modeAuto')}
+            </Button>
+          )}
+        </div>
+      </Dialog>
+
+      <Dialog open={sheet === 'streak'} onClose={() => setSheet(null)} closeLabel={t('common.close')} title={t('today.streak.title')} size="sm">
+        <div className="flex flex-col items-center gap-5 pb-6 text-center">
+          <span className="flex h-28 w-28 animate-pop items-center justify-center rounded-full bg-gradient-to-br from-[#FFB23E] to-[#EE4B7A]">
+            <Flame className="h-16 w-16 origin-bottom animate-flame fill-white text-white" aria-hidden />
+          </span>
+          <p className="text-3xl font-bold text-fg">{t('today.days', { count: streak.days })}</p>
+          <div className="w-full">
+            <WeekDots streak={streak} />
+          </div>
+          <p className="text-sm leading-relaxed text-muted">
+            {t('today.streak.body')} {streak.rests > 0 ? t('today.streak.rests', { count: streak.rests }) : t('today.streak.noRests')}
+          </p>
+        </div>
+      </Dialog>
+
+      {journey && running && (
+        <FocusJourney
+          stop={{ ...active!.stop, title: titleOf(active!.stop) }}
+          onFinish={(m) => void finish(m)}
+          onMinimize={() => setJourney(false)}
+          onLeave={() => {
+            setJourney(false);
+            remember(null);
+            focus.discard();
+          }}
+        />
+      )}
+      {party && <StreakCelebration streak={party} onClose={() => setParty(null)} />}
+    </div>
+  );
+}
+
+const ROW = 88;
+const NEXT_ROW = 156;
+const END_ROW = 96;
+
+/** A rota desenhada: o caminho aceso avança até a próxima parada. */
+function Route({ stops, nextIndex, burst, titleOf, activeKey, onComplete, onStart, tomorrow }: { stops: Stop[]; nextIndex: number; burst: string | null; titleOf: (s: Stop) => string; activeKey: string | null; onComplete: (s: Stop) => void; onStart: (s: Stop) => void; tomorrow: string }) {
+  const { t } = useSettings();
+  const arrived = nextIndex < 0;
+  const { d, height, lit, points } = useMemo(() => {
+    let y = 0;
+    const pts = stops.map((_, i) => {
+      const h = i === nextIndex ? NEXT_ROW : ROW;
+      const p = { x: i % 2 ? 58 : 34, y: y + (i === nextIndex ? 52 : h / 2) };
+      y += h;
+      return p;
+    });
+    pts.push({ x: 46, y: y + END_ROW / 2 });
+    let path = `M${pts[0]!.x} ${pts[0]!.y}`;
+    // Comprimento aproximado de cada trecho, para acender só até a próxima parada.
+    const len = [0];
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1]!, pts[i]!];
+      const mid = (a.y + b.y) / 2;
+      path += `C${a.x} ${mid} ${b.x} ${mid} ${b.x} ${b.y}`;
+      len.push(len[i - 1]! + Math.hypot(b.x - a.x, b.y - a.y));
+    }
+    const upTo = nextIndex < 0 ? pts.length - 1 : nextIndex;
+    return { d: path, height: y + END_ROW, lit: len[upTo]! / (len.at(-1) || 1), points: pts };
+  }, [stops, nextIndex]);
+  const end = points.at(-1)!;
+  return (
+    <div className="relative mt-4">
+      <svg width="92" height={height} className="pointer-events-none absolute left-0 top-0" aria-hidden>
+        <defs>
+          <linearGradient id="td-path" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={height}>
+            <stop stopColor="#6C63F0" />
+            <stop offset="0.5" stopColor="#A045D8" />
+            <stop offset="1" stopColor="#EE4B7A" />
+          </linearGradient>
+        </defs>
+        <path d={d} fill="none" stroke="rgb(var(--surface-3))" strokeWidth="14" strokeLinecap="round" />
+        <path d={d} fill="none" stroke="rgb(var(--subtle))" strokeOpacity="0.55" strokeWidth="2" strokeDasharray="1 10" strokeLinecap="round" />
+        {lit > 0 && <path d={d} fill="none" stroke="url(#td-path)" strokeWidth="14" strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - lit} className="transition-[stroke-dashoffset] duration-1000 ease-out" />}
+      </svg>
+      <ol>
+        {stops.map((s, i) => {
+          const isNext = i === nextIndex;
+          const look = ROUTE_LOOK[s.icon] ?? ROUTE_LOOK.star;
+          const Icon = look.icon;
+          const size = isNext ? 68 : 52;
+          const p = points[i]!;
+          const top = p.y - points.slice(0, i).reduce((n, _, k) => n + (k === nextIndex ? NEXT_ROW : ROW), 0);
+          const title = titleOf(s);
+          const meta = [s.done ? t('today.doneLabel') : s.at !== null ? `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.from && !s.from.startsWith('chapter:') ? s.from : '', !s.done ? t('today.minutes', { count: s.minutes }) : ''].filter(Boolean).join(' · ');
+          return (
+            <li key={s.key} className="relative animate-fade-up pl-[104px]" style={{ height: isNext ? NEXT_ROW : ROW, animationDelay: `${Math.min(i, 7) * 55}ms` }}>
+              <button
+                type="button"
+                disabled={s.done}
+                onClick={() => onComplete(s)}
+                aria-label={s.done ? `${t('today.doneLabel')}: ${title}` : t('today.complete', { title })}
+                style={{ width: size, height: size, left: p.x - size / 2, top: top - size / 2, ...(s.done ? {} : lookStyle(s.icon)) }}
+                className={cn(
+                  'absolute flex items-center justify-center rounded-full border-4 border-bg text-white transition-transform active:scale-90',
+                  s.done && 'animate-pop bg-brand',
+                  isNext && 'animate-halo',
+                )}
+              >
+                {s.done ? <Check className="h-6 w-6" strokeWidth={3} aria-hidden /> : <Icon className={isNext ? 'h-8 w-8' : 'h-6 w-6'} aria-hidden />}
+              </button>
+              <div className={cn('flex h-full min-w-0 flex-col', isNext ? 'pt-6' : 'justify-center')}>
+                <p className={cn('line-clamp-2 leading-snug', isNext ? 'text-xl font-bold text-fg' : s.done ? 'font-medium text-muted' : 'font-semibold text-fg')}>{title}</p>
+                <p className="truncate text-sm text-muted">{meta}</p>
+                {isNext && (
+                  <button
+                    type="button"
+                    onClick={() => (s.source === 'event' || s.source === 'habit' ? onComplete(s) : onStart(s))}
+                    className="mt-2.5 flex h-12 shrink-0 items-center gap-2 self-start rounded-2xl bg-brand px-6 text-base font-bold text-white transition hover:brightness-110 active:scale-95"
+                  >
+                    {s.source === 'event' || s.source === 'habit' ? <Check className="h-5 w-5" strokeWidth={3} aria-hidden /> : <Play className="h-5 w-5 fill-current" aria-hidden />}
+                    {activeKey === s.key ? t('today.resume') : s.source === 'event' ? t('today.went') : s.source === 'habit' ? t('today.doneLabel') : t('today.start')}
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {burst && nextIndex !== 0 && (
+        <span className="absolute h-0 w-0" style={{ left: points[Math.max(0, (arrived ? stops.length : nextIndex) - 1)]!.x, top: points[Math.max(0, (arrived ? stops.length : nextIndex) - 1)]!.y }}>
+          <Confetti key={burst} />
+        </span>
+      )}
+      <div className="relative flex items-center pl-[104px]" style={{ height: END_ROW }}>
+        <span className={cn('absolute flex h-14 w-14 items-center justify-center rounded-2xl border-4 border-bg', arrived ? 'animate-hop bg-[linear-gradient(145deg,#FFC24B,#EE4B7A)] text-white' : 'bg-surface-3 text-muted')} style={{ left: end.x - 28, top: END_ROW / 2 - 28 }} aria-hidden>
+          <Flag className={cn('h-6 w-6', arrived && 'fill-current')} />
+        </span>
+        <div className="min-w-0">
+          <p className={cn(arrived ? 'text-xl font-bold text-fg' : 'font-semibold text-muted')}>{t(arrived ? 'today.arrived' : 'today.arrive')}</p>
+          <p className="text-sm text-muted">{arrived ? (tomorrow ? t('today.tomorrow', { title: tomorrow }) : t('today.arrivedBody')) : t('today.arriveHint')}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Oferece os avisos uma vez, quando o aparelho permite e eles ainda estão desligados. */
+function NotifyCard() {
+  const { t } = useSettings();
+  const toast = useToast();
+  const n = useNotifications();
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return !!localStorage.getItem(NOTIFY_KEY);
+    } catch {
+      return false;
+    }
+  });
+  if (hidden || n.config.system || n.support === 'unsupported' || n.support === 'denied') return null;
+  const later = () => {
+    setHidden(true);
+    try {
+      localStorage.setItem(NOTIFY_KEY, '1');
+    } catch {
+      /* sem armazenamento: pergunta de novo na próxima vez */
+    }
+  };
+  const on = async () => {
+    const s = await n.requestPermission();
+    if (s === 'granted') {
+      await n.setConfig({ ...n.config, system: true });
+      toast.show(t('today.notifyOk'));
+    } else toast.show(t('today.notifyNo'), 'info');
+    later();
+  };
+  return (
+    <aside className="mt-4 flex animate-fade-up flex-wrap items-center gap-3 rounded-3xl bg-accent/10 p-4">
+      <BellRing className="h-7 w-7 shrink-0 animate-float text-accent" aria-hidden />
+      <div className="min-w-0 flex-1 basis-48">
+        <p className="font-semibold text-fg">{t('today.notifyTitle')}</p>
+        <p className="text-sm text-muted">{t('today.notifyBody')}</p>
+      </div>
+      <Button variant="primary" onClick={() => void on()}>
+        {t('today.notifyOn')}
+      </Button>
+      <Button variant="ghost" onClick={later}>
+        {t('today.notifyLater')}
+      </Button>
+    </aside>
+  );
+}

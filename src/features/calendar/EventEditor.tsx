@@ -273,6 +273,7 @@ function EventEditorForm({ target, onClose, cal }: { target: EditorTarget; onClo
           )}
 
           <Switch label={t('calendar.editor.allDay')} hint={t('calendar.editor.allDayHint')} checked={draft.allDay} onChange={(allDay) => change({ allDay, startTime: allDay ? null : draft.startTime ?? '09:00' })} />
+          {!draft.allDay && <Switch label={t('calendar.editor.approx')} hint={t('calendar.editor.approxHint')} checked={!!draft.approx} onChange={(approx) => change({ approx })} />}
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Field label={t('calendar.editor.date')}>

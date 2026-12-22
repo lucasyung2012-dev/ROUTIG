@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { CircleHelp, Compass, Home, LayoutGrid, Menu, PanelLeftClose, PanelLeftOpen, Settings, Trees, UserRound, X } from 'lucide-react';
+import { CircleHelp, LayoutGrid, Menu, PanelLeftClose, PanelLeftOpen, Route, Settings, Trees, UserRound, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { CAMPUS_PATH, controlPath } from '@/app/experience';
+import { WORLD_PATH } from '@/app/experience';
+import { BottomNav } from '@/app/layout/BottomNav';
 import { Logo } from '@/brand/Logo';
 import { IconButton } from '@/ui/IconButton';
 import { cn } from '@/ui/cn';
@@ -16,8 +17,8 @@ interface NavDef {
 }
 
 /**
- * Moldura do ROUTIG Home: barra lateral com Início, Control Room, Campus e District e, separados
- * embaixo, Perfil, Configurações e Ajuda. No computador e no iPad, expandida ou só com ícones; no
+ * Moldura da conta e do Mundo 3D: barra lateral com Hoje, Módulos e Mundo 3D e, separados embaixo,
+ * Perfil, Configurações e Ajuda. No computador e no iPad, expandida ou só com ícones; no
  * iPhone, uma barra compacta no topo com o menu em gaveta.
  */
 export function HomeShell() {
@@ -26,14 +27,13 @@ export function HomeShell() {
   const [open, setOpen] = useState(false);
   const location = useLocation();
   useEffect(() => setOpen(false), [location.pathname]);
-  // No Início, a praça cobre a tela inteira e a barra lateral vira um painel de vidro escuro por cima.
-  const home = location.pathname === '/';
+  // No Mundo 3D, a praça cobre a tela inteira e a barra lateral vira um painel de vidro escuro por cima.
+  const home = location.pathname === WORLD_PATH;
 
   const main: NavDef[] = [
-    { to: '/', label: t('home.nav.home'), icon: <Home className="h-[19px] w-[19px]" />, end: true },
-    { to: controlPath(), label: t('home.xp.control.name'), icon: <LayoutGrid className="h-[19px] w-[19px]" /> },
-    { to: CAMPUS_PATH, label: t('home.xp.campus.name'), icon: <Trees className="h-[19px] w-[19px]" /> },
-    { to: '/district', label: t('home.xp.district.name'), icon: <Compass className="h-[19px] w-[19px]" /> },
+    { to: '/', label: t('today.title'), icon: <Route className="h-[19px] w-[19px]" />, end: true },
+    { to: '/modules', label: t('hub.title'), icon: <LayoutGrid className="h-[19px] w-[19px]" /> },
+    { to: WORLD_PATH, label: t('hub.world'), icon: <Trees className="h-[19px] w-[19px]" /> },
   ];
   const personal: NavDef[] = [
     { to: '/profile', label: t('home.nav.profile'), icon: <UserRound className="h-[19px] w-[19px]" /> },
@@ -114,6 +114,7 @@ export function HomeShell() {
             </div>
           )}
         </main>
+        {!home && <BottomNav />}
       </div>
     </div>
   );

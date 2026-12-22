@@ -124,8 +124,8 @@ function changed(a: EventInput, b: EventInput): string[] {
 }
 
 export function inputOf(e: CalendarEvent): EventInput {
-  const { title, description, location, notes, categoryId, allDay, start, endDate, startTime, durationMin, recurrence, overrides, reminders, moduleRef, seriesOf } = e;
-  return { title, description, location, notes, categoryId, allDay, start, endDate, startTime, durationMin, recurrence, overrides, reminders, moduleRef, seriesOf };
+  const { title, description, location, notes, categoryId, allDay, start, endDate, startTime, durationMin, recurrence, overrides, reminders, moduleRef, seriesOf, approx } = e;
+  return { title, description, location, notes, categoryId, allDay, start, endDate, startTime, durationMin, recurrence, overrides, reminders, moduleRef, seriesOf, ...(approx ? { approx } : {}) };
 }
 
 /** Edita o evento inteiro (ou a série inteira). */

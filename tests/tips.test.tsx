@@ -21,16 +21,18 @@ describe('dicas nas telas (Parte 29.4)', () => {
     expect(tipModuleFor('/settings/privacy')).toBeNull();
   });
 
-  it('aparece, "Entendi" esconde e fica guardado; desligar some com todas', async () => {
+  it('fica fechada num botão pequeno; aberta, "Entendi" esconde e fica guardado; desligar some com todas', async () => {
     const s = defaultSettings();
     s.onboarding.completed = true;
     await saveSettings(s);
     const user = userEvent.setup();
     render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Como funciona' }));
     const tip = await screen.findByRole('complementary', { name: 'Dica' });
     expect(tip).toHaveTextContent('Crie com Enter ou com a tecla N.');
     await user.click(screen.getAllByRole('button', { name: 'Entendi' })[0]!);
     await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Dica' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Como funciona' })).not.toBeInTheDocument();
     expect((await loadSettings()).tips.dismissed).toEqual(['tasks']);
   });
 });

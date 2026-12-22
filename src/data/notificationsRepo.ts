@@ -10,6 +10,7 @@ import { migrateNotifConfig, pruneKeys, type AlertInput, type NotifConfig } from
 import { loadTasksConfig } from './tasksRepo';
 import { currentCounts, listExports, loadBackupPrefs } from './backupRepo';
 import { loadReportPrefs } from './weeklyReportRepo';
+import { loadStreak } from './routeRepo';
 import { reportDueToday } from '@/domain/weeklyReport';
 
 const CONFIG_KEY = 'notifications';
@@ -72,11 +73,12 @@ export async function gatherAlertInput(weekStartsOn: 0 | 1, now = new Date()): P
   } catch {
     storageUse = null;
   }
+  const streak = await loadStreak(today, weekStartsOn);
   return {
     today,
     openTasks: tasks.filter((t) => !isClosedKind(statusKind(tasksCfg, t.statusId))).map((t) => ({ id: t.id, title: t.title, dueDate: t.dueDate, dueTime: t.dueTime })),
     assessments: assessments.filter((a) => a.date! >= today && a.date! <= addDays(today, 30)).map((a) => ({ id: a.id, name: a.name, subject: subjectName.get(a.subjectId) ?? '', date: a.date!, time: a.time })),
-    events: events.flatMap((e) => occurrencesInRange(e, addDays(today, -1), addDays(today, 1)).map((o) => ({ id: e.id, title: o.title, date: o.date, startTime: o.startTime, reminders: e.reminders }))),
+    events: events.flatMap((e) => occurrencesInRange(e, addDays(today, -1), addDays(today, 1)).map((o) => ({ id: e.id, title: o.title, date: o.date, startTime: o.startTime, reminders: e.reminders, approx: e.approx }))),
     habitsDue: habits.filter((h) => {
       const st = todayStatus(h, logsByHabit.get(h.id) ?? new Map(), today, weekStartsOn);
       return st.due && !st.loggedToday;
@@ -85,6 +87,8 @@ export async function gatherAlertInput(weekStartsOn: 0 | 1, now = new Date()): P
     backupStale: isBackupStale(exports[0]?.at ?? null, backupPrefs, hasUserData(counts), now),
     storageUse,
     weeklyReportDue: reportDueToday(today, reportPrefs),
+    // Só lembra quem já usa a rota (tem objetivo ou já concluiu alguma parada).
+    ...(!streak.todayCounts && (streak.days > 0 || goals.some((g) => isOpenGoal(g))) ? { routePending: { streak: streak.days } } : {}),
   };
 }
 

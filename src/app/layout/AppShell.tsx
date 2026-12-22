@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { readParkContext } from '@/features/park/parkContext';
 import { AutoSync } from '@/app/AutoSync';
-import { Menu, Monitor, Moon, Pause, Search, Sun, Timer, WifiOff } from 'lucide-react';
+import { Monitor, Moon, Pause, Plus, Search, Sun, Timer, WifiOff } from 'lucide-react';
 import { rememberControlPath } from '@/app/experience';
 import { ExperienceSwitch } from './ExperienceSwitch';
 import { useSettings } from '@/app/SettingsProvider';
@@ -15,7 +15,8 @@ import { Sidebar } from './Sidebar';
 import { CommandPalette } from './CommandPalette';
 import { TaskEditorProvider } from '@/features/tasks/TaskEditor';
 import { EventEditorProvider } from '@/features/calendar/EventEditor';
-import { QuickCreate } from './QuickCreate';
+import { BottomNav } from './BottomNav';
+import { QuickAddProvider, useQuickAdd } from '@/features/quick/QuickAdd';
 import { runAutoBackupIfDue } from '@/data/backupRepo';
 import { FocusProvider, useFocus } from '@/features/focus/FocusProvider';
 import { NotificationsProvider } from '@/features/notifications/NotificationsProvider';
@@ -36,7 +37,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
             <QuickPrivacyProvider>
               <AutoSync />
               <AutoBackup />
-              {children}
+              <QuickAddProvider>{children}</QuickAddProvider>
             </QuickPrivacyProvider>
           </NotificationsProvider>
         </FocusProvider>
@@ -63,7 +64,6 @@ export function AppShell() {
 
 function Shell() {
   const { settings, update, t } = useSettings();
-  const [menuOpen, setMenuOpen] = useState(false);
   // Lido depois da montagem: o parque grava o lugar ao desmontar, e isso acontece depois deste render.
   const [fromPark, setFromPark] = useState(() => !!readParkContext());
   useEffect(() => setFromPark(!!readParkContext()), []);
@@ -71,7 +71,6 @@ function Shell() {
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
   const location = useLocation();
 
-  useEffect(() => setMenuOpen(false), [location.pathname]);
   // O Home e o seletor continuam o Control Room de onde a pessoa estava.
   useEffect(() => rememberControlPath(location.pathname), [location.pathname]);
 
@@ -104,16 +103,15 @@ function Shell() {
         {t('app.skipToContent')}
       </a>
 
-      <Sidebar mobileOpen={menuOpen} onCloseMobile={() => setMenuOpen(false)} />
+      <Sidebar />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex safe-h-16 shrink-0 items-center gap-2 border-b border-line/60 bg-bg/70 px-3 backdrop-blur-xl safe-top sm:px-6">
-          <IconButton label={t('nav.openMenu')} icon={<Menu className="h-5 w-5" />} onClick={() => setMenuOpen(true)} className="md:hidden" />
-          <Link to="/" className="hidden items-center gap-2 sm:flex md:hidden" aria-label={t('home.nav.home')}>
-            <Logo size={28} className="h-7 w-7" />
+          <Link to="/" className="flex items-center gap-2 px-1 md:hidden" aria-label={t('home.nav.home')}>
+            <Logo size={32} className="h-8 w-8" animated />
           </Link>
-          {/* Control Room ↔ Campus sem voltar ao Home (vindo do Campus, ele retoma o mesmo lugar). */}
-          <ExperienceSwitch current="control" className={fromPark ? 'ring-2 ring-brand/40' : undefined} />
+          {/* Só para quem veio do Campus: volta ao mesmo lugar. O 3D mora em Módulos → Mundo 3D. */}
+          {fromPark && <ExperienceSwitch current="control" />}
 
           <button
             type="button"
@@ -127,7 +125,7 @@ function Shell() {
           </button>
 
           <div className="ml-auto flex items-center gap-1">
-            <QuickCreate />
+            <AddButton />
             <FocusPill />
             <NotificationBell />
             <QuickPrivacyButton />
@@ -160,10 +158,23 @@ function Shell() {
             <Outlet />
           </div>
         </main>
+        <BottomNav />
       </div>
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
+  );
+}
+
+/** "+" do computador e do tablet (no celular ele fica na barra de baixo). */
+function AddButton() {
+  const { t } = useSettings();
+  const quick = useQuickAdd();
+  return (
+    <button type="button" onClick={() => quick.open()} className="mr-1 hidden h-10 items-center gap-1.5 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:brightness-110 active:scale-95 md:inline-flex">
+      <Plus className="h-4 w-4" aria-hidden />
+      {t('quickAdd.open')}
+    </button>
   );
 }
 
@@ -172,7 +183,7 @@ function FocusPill() {
   const { t } = useSettings();
   const { timer, now } = useFocus();
   const location = useLocation();
-  if (!timer || location.pathname === '/focus') return null;
+  if (!timer || location.pathname === '/focus' || location.pathname === '/') return null;
   const remaining = phaseRemaining(timer, now);
   const clock = formatClock(timer.waiting ? (timer.phaseMs ?? 0) : (remaining ?? phaseElapsed(timer, now)));
   const paused = timer.runningSince === null;

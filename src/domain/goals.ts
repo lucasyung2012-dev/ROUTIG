@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { DateKey } from './dates';
 import type { BaseEntity, EntityRef } from './entity';
 import type { Milestone } from './projects';
+import type { GoalRoute } from './route';
 import { PRIORITIES, type Priority } from './tasks';
 
 /* ---------- Objetivos (Parte 15) ---------- */
@@ -53,6 +54,8 @@ export interface Goal extends BaseEntity {
   refs: EntityRef[];
   notes: string;
   doneAt: string | null;
+  /** Como entra na rota do dia (V3). Sem ele, valem os padrões. */
+  route?: GoalRoute;
 }
 
 /** Acompanhamento: valor de um indicador, nível da habilidade ou só uma reflexão. */

@@ -1,4 +1,4 @@
-# V3: reformulação do Control Room (proposta)
+# V3: reformulação do Control Room (aprovada em 22/12/2026)
 
 **Data:** 2026-12-22. **Situação:** proposta, aguardando a aprovação do dono do produto. Nada foi construído ainda.
 

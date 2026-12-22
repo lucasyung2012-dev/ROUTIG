@@ -132,6 +132,11 @@ body {
   @apply animate-shimmer rounded-lg;
 }
 
+/* Janelas: no celular sobem de baixo; no computador, crescem no lugar. */
+@media (max-width: 639px) {
+  .animate-sheet { --sheet-from: 60%; }
+}
+
 .tabular {
   font-variant-numeric: tabular-nums;
 }

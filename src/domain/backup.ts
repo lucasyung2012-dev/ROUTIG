@@ -119,7 +119,7 @@ export const RECOVER_GROUPS = {
   academy: ['academicYears', 'subjects', 'teachers', 'assessments', 'periodResults', 'contents', 'lessons', 'doubts', 'decks', 'cards', 'cardReviews', 'studySessions', 'examPreps'],
   languages: ['languages', 'languageSessions', 'vocab', 'grammarRules'],
   habits: ['habits', 'habitLogs'],
-  goals: ['goals', 'goalCheckins'],
+  goals: ['goals', 'goalCheckins', 'routeLogs'],
   focus: ['focusSessions'],
   music: ['instruments', 'musicItems', 'songs', 'practiceSessions'],
   sports: ['sports', 'sportActivities', 'sportItems'],

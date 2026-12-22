@@ -1,0 +1,228 @@
+import { getDb, touch } from './db';
+import { newId, nowIso } from '@/domain/ids';
+import type { ChangeEntry } from '@/domain/entity';
+import { capitalizeFirst, addDays, startOfWeek, toDateKey, type DateKey } from '@/domain/dates';
+import { coversDay, occurrencesInRange, toMinutes, type EventOccurrence } from '@/domain/events';
+import { isOpenGoal, emptyGoalInput, type Goal, type GoalArea } from '@/domain/goals';
+import { scheduleAt, todayStatus } from '@/domain/habits';
+import { completionTimes, isClosedKind, statusKind, emptyTaskInput, type Recurrence } from '@/domain/tasks';
+import { emptyEventInput } from '@/domain/events';
+import { buildDay, computeStreak, currentBook, dayMode, routeOf, type DayMode, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
+import { iconFor, type RouteIcon } from '@/domain/routeIcons';
+import type { QuickItem } from '@/domain/quickParse';
+import { createEvent, softDeleteEvent } from './eventsRepo';
+import { createGoal, softDeleteGoal, toggleMilestone } from './goalsRepo';
+import { setHabitLog, softDeleteHabitLog } from './habitsRepo';
+import { createTask, loadTasksConfig, softDeleteTask, toggleDone } from './tasksRepo';
+
+async function log(entry: Omit<ChangeEntry, 'at' | 'seq'>): Promise<void> {
+  await getDb().changelog.add({ at: nowIso(), ...entry });
+}
+
+/* ---------- Sequência ---------- */
+
+/** Dias que contam: qualquer coisa feita em qualquer módulo (parada, tarefa, hábito, foco, estudo, treino, música). */
+export async function countedDays(today: DateKey): Promise<Set<DateKey>> {
+  const db = getDb();
+  const from = addDays(today, -400);
+  const days = new Set<DateKey>();
+  const add = (rows: Array<{ date: DateKey; deletedAt: string | null }>) => rows.forEach((r) => !r.deletedAt && r.date <= today && days.add(r.date));
+  const [route, tasks, habits, focus, study, langs, sports, practice] = await Promise.all([
+    db.routeLogs.where('date').between(from, today, true, true).filter((l) => l.kind === 'done').toArray(),
+    db.tasks.filter((t) => !t.deletedAt).toArray(),
+    db.habitLogs.where('date').between(from, today, true, true).filter((l) => l.value > 0).toArray(),
+    db.focusSessions.where('date').between(from, today, true, true).filter((s) => s.actualMin > 0).toArray(),
+    db.studySessions.filter((s) => s.date >= from && !!s.completedAt).toArray(),
+    db.languageSessions.where('date').between(from, today, true, true).toArray(),
+    db.sportActivities.where('date').between(from, today, true, true).toArray(),
+    db.practiceSessions.filter((s) => s.date >= from).toArray(),
+  ]);
+  [route, habits, focus, study, langs, sports, practice].forEach((r) => add(r as Array<{ date: DateKey; deletedAt: string | null }>));
+  for (const t of tasks) for (const at of completionTimes(t)) if (at) days.add(toDateKey(new Date(at)));
+  return days;
+}
+
+export const loadStreak = async (today: DateKey, weekStartsOn: 0 | 1): Promise<Streak> => computeStreak(await countedDays(today), today, weekStartsOn);
+
+/* ---------- O dia ---------- */
+
+export interface RouteDay {
+  date: DateKey;
+  mode: DayMode;
+  /** A pessoa escolheu o tipo do dia (senão, foi o app). */
+  chosen: boolean;
+  stops: Stop[];
+  /** Eventos de dia inteiro (férias, viagem, feriado). */
+  tags: Array<{ id: string; title: string; categoryId: string; start: DateKey; end: DateKey }>;
+  /** Existe algum objetivo em aberto. */
+  hasGoals: boolean;
+}
+
+const allDayOf = (os: EventOccurrence[]) => os.filter((o) => o.allDay);
+
+export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 0 | 1): Promise<RouteDay> {
+  const db = getDb();
+  const week = startOfWeek(date, weekStartsOn);
+  const [events, goals, logs, tasks, cfg, habits, habitLogs, dayRow] = await Promise.all([
+    db.events.filter((e) => !e.deletedAt).toArray(),
+    db.goals.filter((g) => !g.deletedAt && isOpenGoal(g)).toArray(),
+    db.routeLogs.where('date').between(week, date, true, true).filter((l) => !l.deletedAt).toArray(),
+    db.tasks.filter((t) => !t.deletedAt && !!t.dueDate && t.dueDate <= date).toArray(),
+    loadTasksConfig(),
+    date === today ? db.habits.filter((h) => !h.deletedAt && !h.archived).toArray() : [],
+    date === today ? db.habitLogs.where('date').between(addDays(today, -366), today, true, true).filter((l) => !l.deletedAt).toArray() : [],
+    db.routeLogs.get(`rday-${date}`),
+  ]);
+  const occ = events.flatMap((e) => occurrencesInRange(e, date, date)).filter((o) => coversDay(o, date));
+  const doneRefs = new Set(logs.filter((l) => l.kind === 'done' && l.date === date).map((l) => `${l.source}:${l.refId}`));
+  const base = { from: '', done: false, short: false };
+  const timed = occ.filter((o) => !o.allDay && o.startTime);
+  const fixed: Stop[] = timed
+    .map((o): Stop => ({ ...base, key: `event:${o.event.id}:${o.seriesDate}`, source: 'event', refId: `${o.event.id}:${o.seriesDate}`, title: o.title, icon: iconFor(o.title, 'star'), minutes: o.durationMin, at: toMinutes(o.startTime!), approx: !!o.event.approx }))
+    .filter((s) => !doneRefs.has(`event:${s.refId}`));
+  // Tarefas: as do dia e, só em hoje, as atrasadas (até 3 sem hora, para não virar uma lista sem fim).
+  const open = tasks.filter((t) => !isClosedKind(statusKind(cfg, t.statusId)) && (t.dueDate === date || date === today)).sort((a, b) => b.dueDate!.localeCompare(a.dueDate!));
+  const withTime = open.filter((t) => t.dueTime && t.dueDate === date);
+  for (const t of [...withTime, ...open.filter((t) => !withTime.includes(t)).slice(0, 3)])
+    fixed.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: 15, at: withTime.includes(t) ? toMinutes(t.dueTime!) : null, approx: false });
+  const byHabit = new Map<string, Map<DateKey, { value: number }>>();
+  for (const l of habitLogs) byHabit.set(l.habitId, (byHabit.get(l.habitId) ?? new Map<DateKey, { value: number }>()).set(l.date, l));
+  for (const h of habits) {
+    const st = todayStatus(h, byHabit.get(h.id) ?? new Map(), today, weekStartsOn);
+    if (!st.due || st.loggedToday) continue;
+    fixed.push({ ...base, key: `habit:${h.id}`, source: 'habit', refId: h.id, title: h.name, icon: iconFor(h.name, 'habit'), minutes: 5, at: h.time ? toMinutes(h.time) : null, approx: false });
+  }
+  const tags = allDayOf(occ).map((o) => ({ id: o.event.id, title: o.title, categoryId: o.categoryId, start: o.date, end: o.endDate }));
+  const mode = dayMode(date, { override: dayRow && !dayRow.deletedAt ? dayRow.mode : null, away: tags.some((t) => t.categoryId === 'travel' || t.categoryId === 'holiday'), busyMin: timed.reduce((n, o) => n + o.durationMin, 0) });
+  const weekCount = new Map<string, number>();
+  for (const l of logs) if (l.kind === 'done' && l.source === 'goal' && l.refId) weekCount.set(l.refId, (weekCount.get(l.refId) ?? 0) + 1);
+  const routed = goals.filter((g) => g.status === 'active' || g.status === 'planned');
+  return { date, mode, chosen: !!dayRow?.mode && !dayRow.deletedAt, stops: buildDay({ date, mode, goals: routed, weekCount, fixed, logs }), tags, hasGoals: goals.length > 0 };
+}
+
+/** Troca o tipo do dia (null volta ao automático). */
+export async function setDayMode(date: DateKey, mode: DayMode | null): Promise<void> {
+  const db = getDb();
+  const id = `rday-${date}`;
+  const at = nowIso();
+  await db.transaction('rw', db.routeLogs, db.changelog, async () => {
+    const cur = await db.routeLogs.get(id);
+    await db.routeLogs.put({ id, kind: 'day', date, title: '', icon: 'star', minutes: 0, source: null, refId: null, mode, createdAt: cur?.createdAt ?? at, updatedAt: at, deletedAt: null, rev: (cur?.rev ?? 0) + 1 });
+    await log({ entityType: 'route', entityId: id, action: 'update', note: mode ?? 'auto' });
+  });
+}
+
+/* ---------- Objetivo na rota ---------- */
+
+export async function setGoalRoute(id: string, route: GoalRoute): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', db.goals, db.changelog, async () => {
+    const g = await db.goals.get(id);
+    if (!g) return;
+    g.route = route;
+    touch(g);
+    await db.goals.put(g);
+    await log({ entityType: 'goal', entityId: id, action: 'update', note: 'route' });
+  });
+}
+
+/* ---------- Concluir ---------- */
+
+/**
+ * Conclui uma parada no módulo de onde ela veio (a tarefa fica concluída no Tasks, o hábito marcado no
+ * Habits, o capítulo ou o passo avança no objetivo) e devolve como desfazer.
+ */
+export async function completeStop(stop: Stop, date: DateKey, minutes = stop.minutes): Promise<() => Promise<void>> {
+  const db = getDb();
+  const undo: Array<() => Promise<unknown>> = [];
+  if (stop.source === 'task') {
+    const before = await db.tasks.get(stop.refId);
+    if (!before) throw new Error('not_found');
+    await toggleDone(stop.refId);
+    undo.push(async () => {
+      const cur = await db.tasks.get(stop.refId);
+      await db.tasks.put({ ...before, rev: (cur?.rev ?? before.rev) + 1, updatedAt: nowIso() });
+    });
+  } else if (stop.source === 'habit') {
+    const h = await db.habits.get(stop.refId);
+    if (!h) throw new Error('not_found');
+    const target = scheduleAt(h, date)?.target ?? 1;
+    const l = await setHabitLog(h.id, date, h.method === 'check' ? 1 : Math.max(1, target), '');
+    undo.push(() => softDeleteHabitLog(l.id));
+  } else if (stop.source === 'goal') {
+    const before = await db.goals.get(stop.refId);
+    if (!before) throw new Error('not_found');
+    const r = routeOf(before);
+    if (!stop.short) {
+      const book = r.kind === 'book' ? currentBook(r) : undefined;
+      const step = r.kind === 'steps' ? before.milestones.find((m) => !m.done) : undefined;
+      if (book) await setGoalRoute(before.id, { ...r, books: r.books.map((b) => (b === book ? { ...b, read: b.read + 1 } : b)) });
+      if (step) await toggleMilestone(before.id, step.id);
+      if (book || step)
+        undo.push(async () => {
+          const cur = await db.goals.get(before.id);
+          await db.goals.put({ ...before, rev: (cur?.rev ?? before.rev) + 1, updatedAt: nowIso() });
+        });
+    }
+  }
+  const at = nowIso();
+  const row: RouteLog = { id: newId('rlog'), kind: 'done', date, title: stop.title, icon: stop.icon, minutes: Math.max(0, Math.round(minutes)), source: stop.source, refId: stop.refId, mode: null, createdAt: at, updatedAt: at, deletedAt: null, rev: 1 };
+  await db.transaction('rw', db.routeLogs, db.changelog, async () => {
+    await db.routeLogs.add(row);
+    await log({ entityType: 'route', entityId: row.id, action: 'complete' });
+  });
+  return async () => {
+    for (const u of undo) await u();
+    await db.transaction('rw', db.routeLogs, db.changelog, async () => {
+      await db.routeLogs.put({ ...row, deletedAt: nowIso(), updatedAt: nowIso(), rev: 2 });
+      await log({ entityType: 'route', entityId: row.id, action: 'delete' });
+    });
+  };
+}
+
+/* ---------- Adicionar por frase ---------- */
+
+const AREA: Partial<Record<RouteIcon, GoalArea>> = { book: 'learning', language: 'learning', study: 'academic', sport: 'sports', music: 'creative', game: 'creative', code: 'professional' };
+const weekly = (weekdays: number[]): Recurrence => ({ freq: 'weekly', interval: 1, weekdays, pauses: [], exceptions: [], until: null });
+
+/** Lembretes do que nasce por frase: meia hora antes e na hora. */
+export const QUICK_REMINDERS = [30, 0];
+
+function categoryOf(i: QuickItem): string {
+  const p = i.title.toLowerCase();
+  if (i.kind === 'span') return /f[ée]rias|vacation/.test(p) ? 'vacation' : i.icon === 'trip' ? 'travel' : 'holiday';
+  if (/\b(prova|exam)\b/.test(p)) return 'exam';
+  if (/\b(aula|class)\b/.test(p)) return 'class';
+  return i.icon === 'food' || i.icon === 'party' ? 'other' : 'appointment';
+}
+
+/** Cria no módulo certo o que a frase pediu. Devolve onde ficou e como desfazer. */
+export async function createQuick(i: QuickItem): Promise<{ path: string; undo: () => Promise<unknown> }> {
+  const recurrence = i.repeat.length ? weekly(i.repeat) : null;
+  if (i.kind === 'goal') {
+    const kind = i.chapters ? 'book' : i.steps ? 'steps' : 'rhythm';
+    const g: Goal = await createGoal(emptyGoalInput({ name: i.title, area: AREA[i.icon] ?? 'personal', type: kind === 'steps' ? 'stages' : 'qualitative', status: 'active' }));
+    await setGoalRoute(g.id, { icon: i.icon, kind, minutes: Math.min(180, i.durationMin), perWeek: i.perWeek ?? (kind === 'book' ? 5 : 3), books: i.chapters ? [{ title: capitalizeFirst(i.title.replace(/^(?:ler|read)\s+/i, '')), chapters: i.chapters, read: 0 }] : [] });
+    return { path: `/goals/${g.id}`, undo: () => softDeleteGoal(g.id) };
+  }
+  if (i.kind === 'task') {
+    const t = await createTask(emptyTaskInput({ title: i.title, dueDate: i.date, dueTime: i.time, recurrence }));
+    return { path: '/tasks', undo: () => softDeleteTask(t.id) };
+  }
+  const span = i.kind === 'span';
+  const e = await createEvent(
+    emptyEventInput({
+      title: i.title,
+      categoryId: categoryOf(i),
+      allDay: span,
+      start: i.date,
+      endDate: span ? i.endDate : i.date,
+      startTime: span ? null : (i.time ?? '09:00'),
+      durationMin: i.durationMin,
+      recurrence: span ? null : recurrence,
+      reminders: span ? [] : QUICK_REMINDERS,
+      ...(i.approx ? { approx: true } : {}),
+    }),
+  );
+  return { path: '/calendar', undo: () => softDeleteEvent(e.id) };
+}

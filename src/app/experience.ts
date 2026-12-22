@@ -2,15 +2,17 @@
  * As experiências do ROUTIG (Home, Control Room, Campus e District) e a memória de onde a pessoa
  * estava no Control Room, para o Home e o seletor "continuarem" de lá em vez de recomeçar.
  */
-import { MODULES, isNavModuleId } from './modules';
+import { isNavModuleId } from './modules';
 
 export type Experience = 'home' | 'control' | 'campus' | 'district';
 
 /** Endereço do Campus (o parque 3D). */
 export const CAMPUS_PATH = '/campus';
 const LAST_KEY = 'routig.control.last';
-/** Primeira tela do Control Room quando ainda não há onde continuar (a visão geral dele). */
-const CONTROL_DEFAULT = MODULES.dashboard.path;
+/** Primeira tela do Control Room quando ainda não há onde continuar: Hoje. */
+const CONTROL_DEFAULT = '/';
+/** Porta do mundo 3D (Campus e District): secundária, fora da tela inicial. */
+export const WORLD_PATH = '/world';
 
 /** Guarda a tela atual do Control Room (só telas de módulos; Perfil e Configurações são do Home). */
 export function rememberControlPath(path: string) {

@@ -25,6 +25,7 @@ import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { CheckinDialog, GoalDialog, GoalProgressView } from './goalsUi';
+import { GoalRouteCard } from './GoalRouteCard';
 import { useGoals, type GoalsData } from './useGoals';
 import { LibraryLinked } from '@/features/library/libraryUi';
 
@@ -113,6 +114,7 @@ export function GoalPage() {
         </div>
       </div>
 
+      {tab === 'overview' && isOpenGoal(goal) && <GoalRouteCard goal={goal} />}
       {tab === 'overview' && <Overview goal={goal} data={data} onCheckin={() => setCheckin(true)} />}
       {tab === 'related' && <RelatedTab goal={goal} />}
       {tab === 'journal' && <JournalTab goal={goal} data={data} onCheckin={() => setCheckin(true)} />}

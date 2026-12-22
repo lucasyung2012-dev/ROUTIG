@@ -138,7 +138,7 @@ describe('tela Hoje', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Módulos' })).toBeInTheDocument();
     const main = screen.getByRole('main');
     const links = within(main).getAllByRole('link');
-    expect(links).toHaveLength(17);
+    expect(links).toHaveLength(18);
     expect(links.some((l) => l.getAttribute('href') === '#/world')).toBe(false);
   });
 });

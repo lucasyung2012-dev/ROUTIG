@@ -16,7 +16,7 @@ import { grown, nearest, seedsLeft } from '@/domain/myPark';
 import { loadPlan } from '@/data/myParkRepo';
 import { Growth } from '@/features/mypark/Growth';
 import type { Idea } from '@/domain/ideas';
-import { DAY_MODES, feastOf, isRouteOver, routeOf, type Stop, type Streak } from '@/domain/route';
+import { feastOf, isRouteOver, nextStep, routeOf, type Stop, type Streak } from '@/domain/route';
 import { isSeason } from '@/domain/seasons';
 import { emptyTaskInput } from '@/domain/tasks';
 import type { StudyStep } from '@/domain/study';
@@ -39,6 +39,8 @@ import { DayPaper, isTablet } from './DayPaper';
 import { DrawButton, DrawIdea } from './DrawIdea';
 import { FocusJourney } from './FocusJourney';
 import { Missions } from './Missions';
+import { ModeSheet } from './ModeSheet';
+import type { Mission } from '@/domain/missions';
 import { PlaceArt } from './Park';
 import { HOME_OF, StopSheet, useHold } from './StopSheet';
 import { useEventEditor } from '@/features/calendar/EventEditor';
@@ -179,6 +181,20 @@ export function TodayPage() {
       .catch(() => toast.show(t('today.failed'), 'error'));
   };
 
+  /** A missão abre a parada dela: a de hoje, se já está na rota, ou uma nova do mesmo objetivo. */
+  const startMission = async (m: Mission) => {
+    if (m.kind === 'tasks') return navigate('/tasks');
+    const id = m.id.slice(m.id.indexOf(':') + 1);
+    const s = day.stops.find((x) => !x.done && x.refId === id);
+    if (s) return begin(s);
+    const g = m.id.startsWith('goal:') ? await getDb().goals.get(id) : undefined;
+    if (g) {
+      const { text, from } = nextStep(g);
+      return begin({ key: `goal:${id}`, source: 'goal', refId: id, title: text, from, done: false, short: false, at: null, approx: false, icon: m.icon, minutes: routeOf(g).minutes });
+    }
+    navigate(id.startsWith('assess:') ? `/academy/assessments/${id.slice(7)}` : '/calendar');
+  };
+
   const change = (message: string, run: () => Promise<(() => Promise<unknown>) | void>) => {
     setPicked(null);
     run()
@@ -273,41 +289,25 @@ export function TodayPage() {
 
       <DrawButton onClick={() => setDrawing(true)} />
       {park && <ParkCard park={park} />}
-      <Missions today={today} />
+      <Missions today={today} onStart={(m) => void startMission(m)} />
       <WeekCard today={today} />
       <FilmCard today={today} />
       <NotifyCard />
 
-      <Dialog open={sheet === 'mode'} onClose={() => setSheet(null)} closeLabel={t('common.close')} title={t('today.modeAsk')} size="sm">
-        <div className="flex flex-col gap-2 pb-4">
-          {DAY_MODES.map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={day.mode === m}
-              onClick={() => {
-                setSheet(null);
-                void setDayMode(today, m);
-              }}
-              className={cn('rounded-2xl px-4 py-3 text-left ring-2 ring-inset transition active:scale-[0.98]', day.mode === m ? 'bg-accent/10 ring-accent' : 'bg-surface-2 ring-transparent')}
-            >
-              <span className="block font-semibold text-fg">{t(`today.modes.${m}`)}</span>
-              <span className="text-sm text-muted">{t(`today.modeHints.${m}`)}</span>
-            </button>
-          ))}
-          {day.chosen && (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setSheet(null);
-                void setDayMode(today, null);
-              }}
-            >
-              {t('today.modeAuto')}
-            </Button>
-          )}
-        </div>
-      </Dialog>
+      {sheet === 'mode' && (
+        <ModeSheet
+          today={today}
+          mode={day.mode}
+          chosen={day.chosen}
+          titleOf={titleOf}
+          onClose={() => setSheet(null)}
+          onPick={(m) => {
+            setSheet(null);
+            playSfx('added');
+            void setDayMode(today, m);
+          }}
+        />
+      )}
 
       {sheet === 'streak' && <StreakSheet streak={streak} today={today} onClose={() => setSheet(null)} />}
 
@@ -417,7 +417,9 @@ function Route({ stops, nextIndex, burst, titleOf, activeKey, onComplete, onStar
           const p = points[i]!;
           const top = p.y - points.slice(0, i).reduce((n, _, k) => n + (k === nextIndex ? NEXT_ROW : ROW), 0);
           const title = titleOf(s);
-          const meta = [s.done ? t('today.doneLabel') : s.at !== null ? `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', !s.done ? t('today.minutes', { count: s.minutes }) : ''].filter(Boolean).join(' · ');
+          // O capítulo vai na linha de baixo: um nome comprido não esconde qual é.
+          const chapter = s.done || s.short ? null : /^chapter:(\d+)$/.exec(s.from)?.[1];
+          const meta = [chapter ? t('today.chapterOnly', { n: chapter }) : '', s.done ? t('today.doneLabel') : s.at !== null ? `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', !s.done ? t('today.minutes', { count: s.minutes }) : ''].filter(Boolean).join(' · ');
           return (
             <li key={s.key} {...hold(s.key)} className="relative animate-fade-up pl-[104px] pr-12 [-webkit-touch-callout:none] [touch-action:pan-y] select-none" style={{ height: isNext ? NEXT_ROW : ROW, animationDelay: `${Math.min(i, 7) * 55}ms` }}>
               <button
@@ -435,7 +437,7 @@ function Route({ stops, nextIndex, burst, titleOf, activeKey, onComplete, onStar
                 {s.done ? <Check className="h-6 w-6" strokeWidth={3} aria-hidden /> : <Icon className={isNext ? 'h-8 w-8' : 'h-6 w-6'} aria-hidden />}
               </button>
               <div className={cn('flex h-full min-w-0 flex-col', isNext ? 'pt-6' : 'justify-center')}>
-                <p className={cn('line-clamp-2 leading-snug', isNext ? 'text-xl font-bold text-fg' : s.done ? 'font-medium text-muted' : 'font-semibold text-fg')}>{title}</p>
+                <p className={cn('line-clamp-2 leading-snug', isNext ? 'text-xl font-bold text-fg' : s.done ? 'font-medium text-muted' : 'font-semibold text-fg')}>{chapter ? s.title : title}</p>
                 <p className="truncate text-sm text-muted">{meta}</p>
                 {isNext && (
                   <button

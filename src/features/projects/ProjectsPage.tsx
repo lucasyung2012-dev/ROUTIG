@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
+import { purgeForever } from '@/data/trashRepo';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CalendarDays, ChevronLeft, ChevronRight, Columns3, Flag, FolderKanban, GanttChart, LayoutGrid, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { createProject, purgeProject, restoreProject, updateProject, projectInputOf } from '@/data/projectsRepo';
+import { createProject, restoreProject, updateProject, projectInputOf } from '@/data/projectsRepo';
 import { addMonths, formatDateKey, monthGrid, startOfMonth, todayKey, capitalizeFirst } from '@/domain/dates';
 import { emptyProjectInput, isClosedProject, isOverdueProject, positionOf, PROJECT_CATEGORIES, PROJECT_STATUSES, timelineRange, type Project, type ProjectStatus } from '@/domain/projects';
 import { useObjectUrl } from '@/features/files/useObjectUrl';
@@ -493,7 +494,7 @@ function ProjectsTrashDialog({ data, onClose }: { data: ProjectsData; onClose: (
         onConfirm={() => {
           const target = purging;
           setPurging(null);
-          if (target) void purgeProject(target.id);
+          if (target) void purgeForever([{ table: 'projects', id: target.id }]);
         }}
       />
     </>

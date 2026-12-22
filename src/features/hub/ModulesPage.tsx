@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { CircleHelp, Settings, UserRound } from 'lucide-react';
+import { CircleHelp, Settings, Trash2, UserRound } from 'lucide-react';
 import { MODULE_COLORS } from '@/app/moduleColors';
 import { MODULES } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
@@ -11,6 +11,7 @@ export function ModulesPage() {
   const account = [
     { to: '/settings', label: t('hub.settings'), icon: Settings, spin: true },
     { to: '/profile', label: t('hub.profile'), icon: UserRound, spin: false },
+    { to: '/settings/trash', label: t('settings.sections.trash'), icon: Trash2, spin: false },
     { to: '/help', label: t('hub.help'), icon: CircleHelp, spin: false },
   ];
   return (
@@ -23,10 +24,10 @@ export function ModulesPage() {
         <h2 id="hub-you" className="sr-only">
           {t('hub.you')}
         </h2>
-        <ul className="grid grid-cols-3 gap-3">
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {account.map(({ to, label, icon: Icon, spin }) => (
             <li key={to}>
-              <Link to={to} className="group flex h-24 flex-col items-center justify-center gap-2 rounded-3xl bg-surface-2 px-1 text-center text-sm font-semibold text-fg transition active:scale-95">
+              <Link to={to} className="group flex h-16 items-center justify-center gap-2.5 rounded-3xl bg-surface-2 px-2 text-center font-semibold text-fg transition active:scale-95">
                 <Icon className={spin ? 'h-6 w-6 text-accent transition-transform duration-500 group-hover:rotate-90 group-active:rotate-180' : 'h-6 w-6 text-accent transition-transform group-active:scale-125'} aria-hidden />
                 {label}
               </Link>

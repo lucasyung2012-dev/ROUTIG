@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PurgeButton } from '@/features/trash/PurgeButton';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { BookOpen, ChevronLeft, Music2, NotebookPen, PenLine, Plus, Timer, Trash2 } from 'lucide-react';
@@ -289,14 +290,14 @@ function Repertoire({ ins, data }: { ins: Instrument; data: MusicData }) {
           })}
         </ul>
       )}
-      {trash.length > 0 && <TrashList items={trash} onRestore={(id) => void restoreSong(id)} />}
+      {trash.length > 0 && <TrashList table="songs" items={trash} onRestore={(id) => void restoreSong(id)} />}
       {editing && <SongDialog instrument={ins} song={editing.song} onClose={() => setEditing(null)} />}
       {reading && <ChordSheetView song={reading} onClose={() => setReading(null)} />}
     </div>
   );
 }
 
-function TrashList({ items, onRestore }: { items: Array<{ id: string; name: string }>; onRestore: (id: string) => void }) {
+function TrashList({ table, items, onRestore }: { table: string; items: Array<{ id: string; name: string }>; onRestore: (id: string) => void }) {
   const { t } = useSettings();
   return (
     <Surface tone="flat" className="flex flex-col gap-2">
@@ -307,6 +308,7 @@ function TrashList({ items, onRestore }: { items: Array<{ id: string; name: stri
           <Button size="sm" variant="secondary" onClick={() => onRestore(i.id)}>
             {t('academy.assessment.restore')}
           </Button>
+          <PurgeButton table={table} id={i.id} />
         </div>
       ))}
     </Surface>
@@ -359,7 +361,7 @@ function ItemsTab({ ins, data, category }: { ins: Instrument; data: MusicData; c
           })}
         </ul>
       )}
-      {trash.length > 0 && <TrashList items={trash} onRestore={(id) => void restoreItem(id)} />}
+      {trash.length > 0 && <TrashList table="musicItems" items={trash} onRestore={(id) => void restoreItem(id)} />}
       {editing && <ItemDialog instrument={ins} category={category} item={editing.item} onClose={() => setEditing(null)} />}
     </div>
   );

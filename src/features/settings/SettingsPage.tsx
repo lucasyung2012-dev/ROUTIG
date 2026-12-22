@@ -1,5 +1,6 @@
 import { NotificationsSection } from '@/features/notifications/NotificationsSection';
 import { ParkSettingsSection } from '@/features/park/ParkSettingsSection';
+import { TrashSection } from '@/features/trash/TrashSection';
 import { SyncSection } from './SyncSection';
 import { ReplayIntro } from '@/features/onboarding/ReplayIntro';
 import { StartOver } from './StartOver';
@@ -154,6 +155,8 @@ export function SectionBody({ id }: { id: SettingsSectionId }) {
       return <ModulesSection />;
     case 'backup':
       return <BackupSection />;
+    case 'trash':
+      return <TrashSection />;
     case 'transfer':
       return <TransferSection />;
     case 'devices':

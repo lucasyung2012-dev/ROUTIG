@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { purgeForever } from '@/data/trashRepo';
 import { Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { addCategory, addStatus, createList, deleteList, purgeTask, removeStatus, renameStatus, restoreTask, saveTasksConfig, TaskRuleError, updateList } from '@/data/tasksRepo';
+import { addCategory, addStatus, createList, deleteList, removeStatus, renameStatus, restoreTask, saveTasksConfig, TaskRuleError, updateList } from '@/data/tasksRepo';
 import { STATUS_KINDS, type StatusKind, type Task, type TaskList } from '@/domain/tasks';
 import { Button } from '@/ui/Button';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
@@ -62,7 +63,7 @@ export function TrashDialog({ open, onClose, data }: { open: boolean; onClose: (
         onConfirm={() => {
           const target = purging;
           setPurging(null);
-          if (target) void purgeTask(target.id).then(() => toast.show(t('tasks.trash.purged')));
+          if (target) void purgeForever([{ table: 'tasks', id: target.id }]).then(() => toast.show(t('tasks.trash.purged')));
         }}
       />
     </>

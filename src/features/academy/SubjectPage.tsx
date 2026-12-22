@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { purgeForever } from '@/data/trashRepo';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, PenLine, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { gradeHistory, purgeAssessment, restoreAssessment, restoreSubject, setPeriodResult, softDeleteSubject } from '@/data/academyRepo';
+import { gradeHistory, restoreAssessment, restoreSubject, setPeriodResult, softDeleteSubject } from '@/data/academyRepo';
 import { getDb } from '@/data/db';
 import { formatDateKey } from '@/domain/dates';
 import { contentProgress, masteryLevelsOf, type AcademicPeriod, type Assessment, type Subject } from '@/domain/academy';
@@ -263,7 +264,7 @@ function AssessmentsTab({ subject, data, onOpen, onNew }: { subject: Subject; da
         cancelLabel={t('common.cancel')}
         onCancel={() => setPurging(null)}
         onConfirm={() => {
-          if (purging) void purgeAssessment(purging.id);
+          if (purging) void purgeForever([{ table: 'assessments', id: purging.id }]);
           setPurging(null);
         }}
       />

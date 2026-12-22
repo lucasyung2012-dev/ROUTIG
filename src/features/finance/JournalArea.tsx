@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PurgeButton } from '@/features/trash/PurgeButton';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { BellRing, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -81,6 +82,7 @@ export function JournalArea({ assets }: { assets: FinAsset[] }) {
               <Button size="sm" variant="secondary" icon={<RotateCcw className="h-4 w-4" />} onClick={() => void restoreJournal(j.id)}>
                 {t('academy.assessment.restore')}
               </Button>
+              <PurgeButton table="finJournal" id={j.id} />
             </div>
           ))}
         </Surface>

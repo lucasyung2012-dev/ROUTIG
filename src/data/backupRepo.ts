@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
+import { isPurged, readPurged } from '@/domain/trash';
 import { APP_VERSION } from '@/app/version';
 import { DB_SCHEMA_VERSION, getDb } from './db';
 import { newId, nowIso } from '@/domain/ids';
@@ -194,15 +195,23 @@ export async function readBackup(text: string): Promise<ParsedBackup> {
 export async function restoreBackup(backup: BackupFile): Promise<SnapshotInfo> {
   const safety = await saveSnapshot('beforeRestore');
   const db = getDb();
+  const revive = await reviver();
   await db.transaction('rw', db.tables, async () => {
     for (const table of db.tables) {
       await table.clear();
       const rows = backup.tables[table.name];
       if (!rows?.length) continue;
-      await table.bulkAdd(table.name === 'files' ? rows.map(fileFromBackup) : rows);
+      await table.bulkAdd(table.name === 'files' ? rows.map(fileFromBackup) : revive(table.name, rows));
     }
   });
   return safety;
+}
+
+/** O que foi apagado de vez e volta por um backup conta como mexido agora: a sincronização não apaga de novo. */
+async function reviver() {
+  const purged = readPurged(await getDb().kv.toArray());
+  const at = nowIso();
+  return (table: string, rows: readonly unknown[]) => (rows as Array<Record<string, unknown>>).map((r) => (isPurged(purged, table, r) ? { ...r, updatedAt: at } : r));
 }
 
 /** Arquivo do backup (base64) de volta para Blob. */
@@ -235,11 +244,12 @@ export async function recoverFromBackup(backup: BackupFile, groups: readonly Rec
   if (!Object.keys(plan.add).length) return { plan, safety: null };
   const safety = await saveSnapshot('beforeRestore');
   const db = getDb();
+  const revive = await reviver();
   const tables = Object.keys(plan.add).map((name) => db.table(name));
   await db.transaction('rw', tables, async () => {
     for (const table of tables) {
       const rows = plan.add[table.name] ?? [];
-      await table.bulkAdd(table.name === 'files' ? rows.map(fileFromBackup) : rows);
+      await table.bulkAdd(table.name === 'files' ? rows.map(fileFromBackup) : revive(table.name, rows));
     }
   });
   return { plan, safety };

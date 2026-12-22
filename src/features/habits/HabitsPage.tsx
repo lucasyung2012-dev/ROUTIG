@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PurgeButton } from '@/features/trash/PurgeButton';
 import { Link } from 'react-router-dom';
 import { Archive, ChevronLeft, ChevronRight, Pause, Plus, Repeat, RotateCcw, Sparkles } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -144,6 +145,7 @@ export function HabitsPage({ initialView }: { initialView?: HabitsView } = {}) {
               <Button size="sm" variant="secondary" icon={<RotateCcw className="h-4 w-4" />} onClick={() => void restoreHabit(h.id)}>
                 {t('academy.assessment.restore')}
               </Button>
+              <PurgeButton table="habits" id={h.id} />
             </div>
           ))}
         </Surface>

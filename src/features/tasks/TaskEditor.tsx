@@ -1,11 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { TimePick } from '@/ui/TimePick';
+import { convertTask } from '@/data/routeRepo';
+import { GoalRuleError } from '@/data/goalsRepo';
+import { playSfx } from '@/services/sfx';
+import { KindSwitch } from './KindSwitch';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getDb } from '@/data/db';
-import { CalendarDays, Check, FolderKanban, Link2, ListChecks, Paperclip, Lock, Plus, SkipForward, Timer, Trash2, X } from 'lucide-react';
+import { CalendarDays, CalendarX, Check, FolderKanban, Link2, ListChecks, Paperclip, Lock, Plus, SkipForward, Timer, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useSettings } from '@/app/SettingsProvider';
 import { createTask, restoreTask, skipOccurrence, softDeleteTask, taskHistory, updateTask } from '@/data/tasksRepo';
-import { formatDateKey } from '@/domain/dates';
+import { formatDateKey, todayKey } from '@/domain/dates';
 import { newId } from '@/domain/ids';
 import { isOpenGoal } from '@/domain/goals';
 import {
@@ -177,6 +182,23 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
     }
   };
 
+  /** Era outra coisa: leva o que está escrito agora e troca o tipo. */
+  const convert = async (to: 'event' | 'goal') => {
+    if (!taskId) return;
+    try {
+      window.clearTimeout(timer.current);
+      if (dirty.current) await updateTask(taskId, draft);
+      dirty.current = false;
+      const r = await convertTask(taskId, to);
+      onClose();
+      playSfx('added');
+      toast.show(t(`kind.now.${to}`), 'success', { label: t('tasks.editor.undo'), run: () => void r.undo() });
+    } catch (e) {
+      if (e instanceof GoalRuleError && e.code === 'duplicate') toast.show(t('quickAdd.duplicate', { title: draft.title }), 'error');
+      else actions.reportError(e);
+    }
+  };
+
   const trash = async () => {
     if (!taskId) return;
     await softDeleteTask(taskId);
@@ -264,19 +286,26 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
           </div>
         </div>
 
+        {task && !closed && <KindSwitch value="task" onChange={(k) => void convert(k as 'event' | 'goal')} />}
+
         <SquareTabs
           label={t('forms.parts')}
           tabs={[
             { id: 'when', label: t('forms.when'), icon: CalendarDays, filled: !!draft.dueDate, body: (<>
-          <DayPick value={draft.dueDate} onChange={(dueDate) => change({ dueDate })} />
-          <div className="grid grid-cols-2 gap-3">
-          <Field label={t('tasks.editor.dueDate')}>
-            {(id) => <Input id={id} type="date" value={draft.dueDate ?? ''} onChange={(e) => change({ dueDate: e.target.value || null })} />}
-          </Field>
-          <Field label={t('tasks.editor.dueTime')}>
-            {(id) => <Input id={id} type="time" value={draft.dueTime ?? ''} disabled={!draft.dueDate} onChange={(e) => change({ dueTime: e.target.value || null })} />}
-          </Field>
+          <DayPick value={draft.dueDate} onChange={(dueDate) => change({ dueDate, ...(dueDate ? {} : { dueTime: null }) })} />
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-0 flex-1">
+              <Field label={t('forms.otherDay')}>
+                {(id) => <Input id={id} type="date" value={draft.dueDate ?? ''} onChange={(e) => change({ dueDate: e.target.value || null, ...(e.target.value ? {} : { dueTime: null }) })} />}
+              </Field>
+            </div>
+            {draft.dueDate && (
+              <Button size="lg" className="h-12" icon={<CalendarX className="h-5 w-5" aria-hidden />} onClick={() => change({ dueDate: null, dueTime: null, recurrence: null })}>
+                {t('forms.noDay')}
+              </Button>
+            )}
           </div>
+          <TimePick label={t('tasks.editor.dueTime')} value={draft.dueTime} onChange={(dueTime) => change({ dueTime, ...(dueTime && !draft.dueDate ? { dueDate: todayKey() } : {}) })} />
           <Field label={t('tasks.editor.priority')}>
             {(id) => (
               <Select id={id} value={draft.priority} onChange={(e) => change({ priority: e.target.value as TaskInput['priority'] })}>
@@ -357,7 +386,8 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
 
         <DependenciesEditor taskId={taskId} value={draft.dependsOn} data={data} onChange={(dependsOn) => change({ dependsOn })} />
 
-b''              {task && <HistoryList taskId={task.id} rev={task.rev} />}
+              {draft.recurrence && <PausesEditor recurrence={draft.recurrence} onChange={(recurrence) => change({ recurrence })} />}
+              {task && <HistoryList taskId={task.id} rev={task.rev} />}
             </>) },
           ]}
         />
@@ -660,10 +690,49 @@ function emptyRecurrence(freq: Recurrence['freq']): Recurrence {
   return { freq, interval: 1, weekdays: [], pauses: [], exceptions: [], until: null };
 }
 
+/** Dias em que a repetição não vale. Raro: fica na parte "Mais". */
+function PausesEditor({ recurrence: r, onChange }: { recurrence: Recurrence; onChange: (r: Recurrence) => void }) {
+  const { t, settings } = useSettings();
+  const [pause, setPause] = useState({ from: '', to: '', label: '' });
+  return (
+        <div className="flex flex-col gap-2 rounded-xl bg-surface-2/60 p-3 ring-1 ring-line/60">
+          <div className="text-sm font-medium text-fg">{t('tasks.editor.pauses')}</div>
+          {r.pauses.map((p, i) => (
+            <div key={`${p.from}-${i}`} className="flex items-center gap-2 text-sm text-muted">
+              <span className="tabular text-fg">
+                {formatDateKey(p.from, settings.locale)} – {formatDateKey(p.to, settings.locale)}
+              </span>
+              {p.label && <span>· {p.label}</span>}
+              <IconButton size="sm" label={t('tasks.editor.removeItem')} icon={<X className="h-4 w-4" />} onClick={() => onChange({ ...r, pauses: r.pauses.filter((_, j) => j !== i) })} />
+            </div>
+          ))}
+          <div className="flex flex-wrap items-end gap-2">
+            <Input type="date" aria-label={t('tasks.editor.pauseFrom')} value={pause.from} onChange={(e) => setPause({ ...pause, from: e.target.value })} className="w-auto" />
+            <Input type="date" aria-label={t('tasks.editor.pauseTo')} value={pause.to} onChange={(e) => setPause({ ...pause, to: e.target.value })} className="w-auto" />
+            <Input aria-label={t('tasks.editor.pauseLabel')} placeholder={t('tasks.editor.pauseLabel')} value={pause.label} maxLength={80} onChange={(e) => setPause({ ...pause, label: e.target.value })} className="w-40" />
+            <Button
+              size="sm"
+              disabled={!pause.from || !pause.to || pause.from > pause.to}
+              onClick={() => {
+                onChange({ ...r, pauses: [...r.pauses, { ...pause, label: pause.label.trim() }] });
+                setPause({ from: '', to: '', label: '' });
+              }}
+            >
+              {t('tasks.editor.addPause')}
+            </Button>
+          </div>
+          {r.exceptions.length > 0 && (
+            <div className="text-xs text-subtle">
+              {t('tasks.editor.exceptions')}: {r.exceptions.map((d) => formatDateKey(d, settings.locale)).join(', ')}
+            </div>
+          )}
+        </div>
+  );
+}
+
 function RecurrenceEditor({ draft, onChange, task, onSkip }: { draft: TaskInput; onChange: (r: Recurrence | null) => void; task?: Task; onSkip: () => void }) {
   const { t, settings } = useSettings();
   const r = draft.recurrence;
-  const [pause, setPause] = useState({ from: '', to: '', label: '' });
   const weekdayName = (d: number) => new Intl.DateTimeFormat(settings.locale, { weekday: 'short' }).format(new Date(2024, 0, 7 + d, 12));
   const upcoming = r && draft.dueDate ? upcomingOccurrences({ dueDate: draft.dueDate, recurrence: r }, 5) : [];
 
@@ -737,40 +806,6 @@ function RecurrenceEditor({ draft, onChange, task, onSkip }: { draft: TaskInput;
         </div>
       )}
 
-      {r && (
-        <div className="flex flex-col gap-2 rounded-xl bg-surface-2/60 p-3 ring-1 ring-line/60">
-          <div className="text-sm font-medium text-fg">{t('tasks.editor.pauses')}</div>
-          {r.pauses.map((p, i) => (
-            <div key={`${p.from}-${i}`} className="flex items-center gap-2 text-sm text-muted">
-              <span className="tabular text-fg">
-                {formatDateKey(p.from, settings.locale)} – {formatDateKey(p.to, settings.locale)}
-              </span>
-              {p.label && <span>· {p.label}</span>}
-              <IconButton size="sm" label={t('tasks.editor.removeItem')} icon={<X className="h-4 w-4" />} onClick={() => onChange({ ...r, pauses: r.pauses.filter((_, j) => j !== i) })} />
-            </div>
-          ))}
-          <div className="flex flex-wrap items-end gap-2">
-            <Input type="date" aria-label={t('tasks.editor.pauseFrom')} value={pause.from} onChange={(e) => setPause({ ...pause, from: e.target.value })} className="w-auto" />
-            <Input type="date" aria-label={t('tasks.editor.pauseTo')} value={pause.to} onChange={(e) => setPause({ ...pause, to: e.target.value })} className="w-auto" />
-            <Input aria-label={t('tasks.editor.pauseLabel')} placeholder={t('tasks.editor.pauseLabel')} value={pause.label} maxLength={80} onChange={(e) => setPause({ ...pause, label: e.target.value })} className="w-40" />
-            <Button
-              size="sm"
-              disabled={!pause.from || !pause.to || pause.from > pause.to}
-              onClick={() => {
-                onChange({ ...r, pauses: [...r.pauses, { ...pause, label: pause.label.trim() }] });
-                setPause({ from: '', to: '', label: '' });
-              }}
-            >
-              {t('tasks.editor.addPause')}
-            </Button>
-          </div>
-          {r.exceptions.length > 0 && (
-            <div className="text-xs text-subtle">
-              {t('tasks.editor.exceptions')}: {r.exceptions.map((d) => formatDateKey(d, settings.locale)).join(', ')}
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }

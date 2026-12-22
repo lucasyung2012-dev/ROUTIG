@@ -73,7 +73,7 @@ export function StartOver() {
 }
 
 /** Só dispara depois de segurar até o fim; soltar antes cancela. Funciona com dedo, mouse e teclado. */
-function HoldButton({ label, busy, onDone }: { label: string; busy: boolean; onDone: () => void }) {
+export function HoldButton({ label, busy, onDone }: { label: string; busy: boolean; onDone: () => void }) {
   const { t } = useSettings();
   const [holding, setHolding] = useState(false);
   const timer = useRef(0);

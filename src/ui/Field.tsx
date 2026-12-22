@@ -1,4 +1,5 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
+import { useSettings } from '@/app/SettingsProvider';
 import { cn } from './cn';
 
 const control =
@@ -41,7 +42,21 @@ export function Field({ label, hint, error, optionalLabel, children }: FieldProp
 }
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...rest }, ref) {
+  // No iPhone, data e hora vazias viram uma caixa em branco. O convite fica por cima até a pessoa tocar.
+  if (rest.type === 'date' || rest.type === 'time') return <WhenInput ref={ref} className={className} {...rest} />;
   return <input ref={ref} className={cn(control, 'h-12', className)} {...rest} />;
+});
+
+const WhenInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function WhenInput({ className, ...rest }, ref) {
+  const { t } = useSettings();
+  return (
+    <span className={cn('relative block min-w-0', /\bw-/.test(className ?? '') ? className : 'w-full')}>
+      <input ref={ref} {...rest} className={cn(control, 'peer h-12', !rest.value && '[&:not(:focus)]:text-transparent [&:not(:focus)::-webkit-datetime-edit]:opacity-0')} />
+      {!rest.value && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-base text-muted peer-focus:hidden peer-disabled:opacity-50">
+        {t(rest.type === 'date' ? 'forms.pickDate' : 'forms.pickTime')}
+      </span>}
+    </span>
+  );
 });
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea(

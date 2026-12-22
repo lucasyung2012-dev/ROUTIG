@@ -12,6 +12,8 @@ export interface ParkPlan {
   decor: Array<{ cell: number; kind: Decor }>;
   /** Tamanho de cada lugar na última visita: o que passou disso acabou de crescer. */
   seen: Partial<Record<Place, number>>;
+  /** Missões da semana já premiadas ("semana|missão"): cada uma vale uma muda. */
+  wins: string[];
 }
 
 const START: Record<Place, number> = { library: 1, court: 3, stage: 12, school: 14, flags: 21, lab: 23, cafe: 32 };
@@ -40,7 +42,8 @@ export function readPlan(raw: unknown): ParkPlan {
   const seenRaw = rec(r.seen);
   const seen: ParkPlan['seen'] = {};
   for (const id of PLACES) if (typeof seenRaw[id] === 'number') seen[id] = seenRaw[id] as number;
-  return { places, decor, seen };
+  const wins = [...new Set((Array.isArray(r.wins) ? r.wins : []).filter((x): x is string => typeof x === 'string'))];
+  return { places, decor, seen, wins };
 }
 
 export const freeCells = (p: ParkPlan): number[] => {
@@ -48,8 +51,8 @@ export const freeCells = (p: ParkPlan): number[] => {
   return Array.from({ length: CELLS }, (_, i) => i).filter((i) => !used.has(i));
 };
 
-/** Uma muda por dia em que algo foi feito. O que já foi plantado sai da conta, e guardar devolve. */
-export const seedsLeft = (park: Pick<Park, 'days'>, p: ParkPlan) => Math.max(0, park.days - p.decor.length);
+/** Uma muda por dia em que algo foi feito e uma por missão completa. O que já foi plantado sai da conta, e guardar devolve. */
+export const seedsLeft = (park: Pick<Park, 'days'>, p: ParkPlan) => Math.max(0, park.days + p.wins.length - p.decor.length);
 
 export function plant(p: ParkPlan, cell: number, kind: Decor): ParkPlan {
   return freeCells(p).includes(cell) ? { ...p, decor: [...p.decor, { cell, kind }] } : p;

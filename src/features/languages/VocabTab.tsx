@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { PurgeButton } from '@/features/trash/PurgeButton';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Play, Plus, RotateCcw, Shuffle, Trash2, Volume2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -139,6 +140,7 @@ export function VocabTab({ lang }: { lang: Language }) {
               <Button size="sm" variant="secondary" icon={<RotateCcw className="h-4 w-4" />} onClick={() => void restoreVocab(v.id)}>
                 {t('academy.assessment.restore')}
               </Button>
+              <PurgeButton table="vocab" id={v.id} />
             </div>
           ))}
         </Surface>

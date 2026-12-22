@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { PurgeButton } from '@/features/trash/PurgeButton';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CheckCircle2, CircleX, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -85,6 +86,7 @@ export function GrammarTab({ lang }: { lang: Language }) {
               <Button size="sm" variant="secondary" icon={<RotateCcw className="h-4 w-4" />} onClick={() => void restoreGrammar(g.id)}>
                 {t('academy.assessment.restore')}
               </Button>
+              <PurgeButton table="grammarRules" id={g.id} />
             </div>
           ))}
         </Surface>

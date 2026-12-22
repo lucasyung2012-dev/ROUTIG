@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PurgeButton } from '@/features/trash/PurgeButton';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CalendarClock, ExternalLink, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -98,6 +99,7 @@ export function MarketArea() {
               <Button size="sm" variant="secondary" icon={<RotateCcw className="h-4 w-4" />} onClick={() => void restoreMarket(e.id)}>
                 {t('academy.assessment.restore')}
               </Button>
+              <PurgeButton table="marketEntries" id={e.id} />
             </div>
           ))}
         </Surface>

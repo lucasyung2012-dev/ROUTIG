@@ -1,90 +1,166 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, Plus } from 'lucide-react';
+import { Check, Play, Plus, Sprout, Trophy } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { loadMissions } from '@/data/historyRepo';
-import { startOfWeek, type DateKey } from '@/domain/dates';
+import { changePlan, loadPlan } from '@/data/myParkRepo';
+import { addDays, diffDays, startOfWeek, type DateKey } from '@/domain/dates';
 import type { Mission } from '@/domain/missions';
 import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
+import { useToast } from '@/ui/toast';
 import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { Confetti } from './Celebrate';
 import { ROUTE_LOOK, lookStyle } from './routeLook';
-
-const KEY = 'routig.missions.done';
 
 export function useMissionText() {
   const { t } = useSettings();
   return (m: Mission) => t(`missions.kinds.${m.kind}`, { name: m.name, count: m.target });
 }
 
-/** Missões da semana, feitas do que a pessoa já colocou no app. Completar uma solta confete, uma vez só. */
-export function Missions({ today }: { today: DateKey }) {
+/** Missões da semana, feitas do que a pessoa já colocou no app. Cada uma completa dá uma muda para o parque, uma vez só. */
+export function Missions({ today, onStart }: { today: DateKey; onStart: (m: Mission) => void }) {
   const { t, settings } = useSettings();
   const text = useMissionText();
   const quick = useQuickAdd();
+  const toast = useToast();
   const list = useLiveQuery(() => loadMissions(today, settings.weekStartsOn), [today, settings.weekStartsOn]);
   const week = startOfWeek(today, settings.weekStartsOn);
   const [fresh, setFresh] = useState<string[]>([]);
   const first = useRef(true);
+  const say = useRef(() => {});
+  say.current = () => toast.show(t('missions.won'), 'success');
   useEffect(() => {
     if (!list) return;
-    const done = list.filter((m) => m.done >= m.target).map((m) => m.id);
-    try {
-      const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { week: string; ids: string[] } | null;
-      const known = saved?.week === week ? saved.ids : [];
-      const news = done.filter((id) => !known.includes(id));
-      // Só comemora o que se completa com a tela aberta.
-      if (news.length && !first.current) {
-        setFresh(news);
-        window.setTimeout(() => playSfx('finish'), 900);
-        window.setTimeout(() => setFresh([]), 2600);
-      }
-      if (news.length || saved?.week !== week) localStorage.setItem(KEY, JSON.stringify({ week, ids: [...new Set([...known, ...done])] }));
-    } catch {
-      /* sem armazenamento: só não comemora */
-    }
+    const opening = first.current;
     first.current = false;
+    const done = list.filter((m) => m.done >= m.target).map((m) => m.id);
+    if (!done.length) return;
+    let alive = true;
+    let timer = 0;
+    void loadPlan()
+      .then(async (p) => {
+        const news = done.filter((id) => !p.wins.includes(`${week}|${id}`));
+        if (!news.length) return;
+        await changePlan((x) => ({ ...x, wins: [...new Set([...x.wins, ...news.map((id) => `${week}|${id}`)])] }));
+        // Só comemora o que se completa com a tela aberta.
+        if (!alive || opening) return;
+        setFresh(news);
+        timer = window.setTimeout(() => {
+          playSfx('finish');
+          say.current();
+        }, 900);
+        window.setTimeout(() => alive && setFresh([]), 2600);
+      })
+      .catch(() => {
+        /* tenta de novo na próxima mudança */
+      });
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
   }, [list, week]);
   if (!list?.length) return null;
   const doneCount = list.filter((m) => m.done >= m.target).length;
+  const all = doneCount === list.length;
+  const days = diffDays(addDays(week, 6), today) + 1;
   return (
-    <section className="mt-6" aria-labelledby="missions-title">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id="missions-title" className="text-xl font-bold tracking-tight text-fg">
-          {t('missions.title')}
-        </h2>
-        <span className="text-sm font-medium text-muted">{t('missions.count', { done: doneCount, total: list.length })}</span>
+    <section className="mt-8" aria-labelledby="missions-title">
+      <div className={cn('relative flex items-center gap-4 rounded-t-[2rem] p-5 text-white', all ? 'bg-[linear-gradient(120deg,#F0702F,#EE4B7A)]' : 'bg-[linear-gradient(120deg,#4A22C4,#A045D8)]')}>
+        {fresh.length > 0 && (
+          <span className="absolute left-1/2 top-1/2">
+            <Confetti count={34} reach={200} />
+          </span>
+        )}
+        <span className={cn('flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/20', all && 'animate-hop')}>
+          <Trophy className="h-7 w-7" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 id="missions-title" className="text-xl font-bold leading-tight tracking-tight">
+            {t(all ? 'missions.allDone' : 'missions.title')}
+          </h2>
+          <p className="text-sm">
+            {t('missions.count', { done: doneCount, total: list.length })} · {t('missions.daysLeft', { count: days })}
+          </p>
+          <span className="mt-2 flex gap-1.5" aria-hidden>
+            {list.map((m, i) => (
+              <span key={m.id} className={cn('h-2 flex-1 rounded-full transition-colors duration-700', i < doneCount ? 'bg-[#FFC24B]' : 'bg-white/25')} />
+            ))}
+          </span>
+        </div>
       </div>
-      <ul className="mt-3 flex flex-col gap-2.5">
+      <ul className="flex flex-col divide-y divide-line/60 rounded-b-[2rem] bg-surface px-4 shadow-soft ring-1 ring-line/70">
         {list.map((m) => {
           const ok = m.done >= m.target;
-          const Icon = ROUTE_LOOK[m.icon].icon;
+          const canGo = !ok && m.kind !== 'days';
           return (
-            <li key={m.id} className={cn('relative flex items-center gap-3 rounded-2xl bg-surface p-3 shadow-soft ring-1 ring-line/70', fresh.includes(m.id) && 'animate-pop')}>
-              {fresh.includes(m.id) && <Confetti />}
-              <span style={lookStyle(m.icon)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white" aria-hidden>
-                {ok ? <Check className="h-6 w-6" strokeWidth={3} /> : <Icon className="h-5 w-5" />}
-              </span>
+            <li key={m.id} className={cn('flex items-center gap-3.5 py-3.5', fresh.includes(m.id) && 'animate-pop')}>
+              <Ring mission={m} />
               <span className="min-w-0 flex-1">
                 <span className={cn('line-clamp-2 font-semibold leading-snug', ok ? 'text-muted' : 'text-fg')}>{text(m)}</span>
-                <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-surface-3" aria-hidden>
-                  <span className="block h-full rounded-full transition-[width] duration-700" style={{ width: `${(m.done / m.target) * 100}%`, ...lookStyle(m.icon) }} />
+                <span className="mt-0.5 block text-sm text-muted" aria-label={t('missions.of', { done: m.done, total: m.target })}>
+                  {ok ? t('missions.complete') : t('missions.left', { count: m.target - m.done })}
                 </span>
               </span>
-              <span className="shrink-0 text-sm font-bold tabular text-fg">{t('missions.of', { done: m.done, total: m.target })}</span>
+              {canGo ? (
+                <button type="button" onClick={() => onStart(m)} aria-label={t('missions.goLabel', { name: text(m) })} className="flex h-11 shrink-0 items-center gap-1.5 rounded-2xl bg-accent px-4 text-sm font-bold text-white transition active:scale-90">
+                  <Play className="h-4 w-4 fill-current" aria-hidden />
+                  {t('missions.go')}
+                </button>
+              ) : (
+                <span className={cn('flex h-10 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-bold', ok ? 'bg-success/15 text-success' : 'bg-surface-2 text-muted')} aria-hidden>
+                  +1
+                  <Sprout className="h-4 w-4" />
+                </span>
+              )}
             </li>
           );
         })}
+        <li className="py-3.5">
+          {list.length === 1 ? (
+            <button type="button" onClick={() => quick.open('goal')} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 border-dashed border-line p-3 text-left transition active:scale-[0.98]">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-white">
+                <Plus className="h-5 w-5" aria-hidden />
+              </span>
+              <span className="font-semibold leading-snug text-fg">{t('missions.more')}</span>
+            </button>
+          ) : (
+            <p className="flex items-center gap-2 text-sm font-medium text-muted">
+              <Sprout className="h-5 w-5 shrink-0 text-success" aria-hidden />
+              {t('missions.prize')}
+            </p>
+          )}
+        </li>
       </ul>
-      {list.length === 1 && (
-        <button type="button" onClick={() => quick.open('goal')} className="mt-2.5 flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 border-dashed border-line p-3 text-left transition active:scale-[0.98]">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-white">
-            <Plus className="h-5 w-5" aria-hidden />
-          </span>
-          <span className="font-semibold leading-snug text-fg">{t('missions.more')}</span>
-        </button>
-      )}
     </section>
+  );
+}
+
+const R = 25;
+/** O desenho do assunto com o anel do progresso em volta, partido em pedaços quando são poucos. */
+function Ring({ mission: m }: { mission: Mission }) {
+  const { icon: Icon, from } = ROUTE_LOOK[m.icon];
+  const ok = m.done >= m.target;
+  const gap = m.target > 1 && m.target <= 10 ? 0.035 : 0;
+  const parts = m.target <= 10 ? m.target : 1;
+  return (
+    <span className="relative flex h-[3.75rem] w-[3.75rem] shrink-0 items-center justify-center" aria-hidden>
+      <svg viewBox="0 0 60 60" className="absolute inset-0 -rotate-90">
+        {Array.from({ length: parts }, (_, i) => {
+          const share = parts === 1 ? Math.min(1, m.done / m.target) : i < m.done ? 1 : 0;
+          const len = 1 / parts - gap;
+          const at = i / parts + gap / 2;
+          return (
+            <g key={i} fill="none" strokeWidth="5">
+              <circle cx="30" cy="30" r={R} pathLength={1} stroke="rgb(var(--surface-3))" strokeDasharray={`${len} ${1 - len}`} strokeDashoffset={-at} />
+              {share > 0 && <circle cx="30" cy="30" r={R} pathLength={1} stroke={from} strokeDasharray={`${len * share} ${1 - len * share}`} strokeDashoffset={-at} className="transition-[stroke-dasharray] duration-700" />}
+            </g>
+          );
+        })}
+      </svg>
+      <span style={lookStyle(m.icon)} className="flex h-10 w-10 items-center justify-center rounded-full text-white">
+        {ok ? <Check className="h-5 w-5 animate-pop" strokeWidth={3} /> : <Icon className="h-5 w-5" />}
+      </span>
+    </span>
   );
 }

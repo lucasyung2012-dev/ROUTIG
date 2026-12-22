@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { PurgeButton } from '@/features/trash/PurgeButton';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CalendarClock, Plus, RotateCcw, Target } from 'lucide-react';
@@ -161,6 +162,7 @@ export function GoalsPage() {
               <Button size="sm" variant="secondary" icon={<RotateCcw className="h-4 w-4" />} onClick={() => void restoreGoal(g.id)}>
                 {t('academy.assessment.restore')}
               </Button>
+              <PurgeButton table="goals" id={g.id} />
             </div>
           ))}
         </Surface>

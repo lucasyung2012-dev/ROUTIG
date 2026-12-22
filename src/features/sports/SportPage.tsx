@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PurgeButton } from '@/features/trash/PurgeButton';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, NotebookPen, PenLine, Plus, Trash2 } from 'lucide-react';
@@ -274,6 +275,7 @@ function Items({ sport, data, category }: { sport: Sport; data: SportsData; cate
               <Button size="sm" variant="secondary" onClick={() => void restoreSportItem(i.id)}>
                 {t('academy.assessment.restore')}
               </Button>
+              <PurgeButton table="sportItems" id={i.id} />
             </div>
           ))}
         </Surface>

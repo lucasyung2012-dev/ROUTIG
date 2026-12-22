@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { purgeForever } from '@/data/trashRepo';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Camera, CheckCircle2, EyeOff, Eye, History, Lock, PenLine, Plus, RotateCcw, Trash2, X } from 'lucide-react';
@@ -11,7 +12,6 @@ import {
   deleteHistoryEntry,
   InterestRuleError,
   loadTimeline,
-  purgeInterest,
   restoreInterest,
   setOverride,
   updateHistoryEntry,
@@ -353,7 +353,7 @@ function InterestsTrashDialog({ items, onClose }: { items: Interest[]; onClose: 
         cancelLabel={t('common.cancel')}
         danger
         onConfirm={() => {
-          if (purging) void purgeInterest(purging.id);
+          if (purging) void purgeForever([{ table: 'interests', id: purging.id }]);
           setPurging(null);
         }}
         onCancel={() => setPurging(null)}

@@ -1,14 +1,14 @@
 import { getDb, touch } from './db';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
-import { capitalizeFirst, addDays, startOfWeek, toDateKey, type DateKey } from '@/domain/dates';
+import { capitalizeFirst, addDays, diffDays, startOfWeek, toDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { coversDay, occurrencesInRange, toMinutes, type EventOccurrence } from '@/domain/events';
 import { isOpenGoal, emptyGoalInput, type Goal, type GoalArea } from '@/domain/goals';
 import { scheduleAt, todayStatus } from '@/domain/habits';
 import { completionTimes, isClosedKind, statusKind, emptyTaskInput, type Recurrence } from '@/domain/tasks';
 import { emptyEventInput } from '@/domain/events';
 import { buildDay, computeStreak, currentBook, dayMode, routeOf, type DayMode, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
-import { lightest, seasonLoad, SEASON_LOAD, type SeasonKind } from '@/domain/seasons';
+import { isSeason, lightest, seasonKind, seasonLoad, SEASON_LOAD, type SeasonKind } from '@/domain/seasons';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { isExamTitle, studyFor, uniqueExams, type Exam } from '@/domain/study';
 import type { QuickItem } from '@/domain/quickParse';
@@ -83,7 +83,7 @@ export interface RouteDay {
 
 const allDayOf = (os: EventOccurrence[]) => os.filter((o) => o.allDay);
 
-export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 0 | 1): Promise<RouteDay> {
+export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 0 | 1, force?: DayMode): Promise<RouteDay> {
   const db = getDb();
   const week = startOfWeek(date, weekStartsOn);
   const [events, goals, logs, tasks, cfg, habits, habitLogs, dayRow] = await Promise.all([
@@ -116,7 +116,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     fixed.push({ ...base, key: `habit:${h.id}`, source: 'habit', refId: h.id, title: h.name, icon: iconFor(h.name, 'habit'), minutes: 5, at: h.time ? toMinutes(h.time) : null, approx: false });
   }
   const tags = allDayOf(occ).map((o) => ({ id: o.event.id, title: o.title, categoryId: o.categoryId, start: o.date, end: o.endDate }));
-  const mode = dayMode(date, { override: dayRow && !dayRow.deletedAt ? dayRow.mode : null, season: lightest(allDayOf(occ).map((o) => seasonLoad(o.event, date))),
+  const mode = force ?? dayMode(date, { override: dayRow && !dayRow.deletedAt ? dayRow.mode : null, season: lightest(allDayOf(occ).map((o) => seasonLoad(o.event, date))),
     // Viagem com ritmo escolhido segue a escolha.
     away: allDayOf(occ).some((o) => !o.event.load && (o.categoryId === 'travel' || o.categoryId === 'holiday')), busyMin: timed.reduce((n, o) => n + o.durationMin, 0) });
   // Prova dividida: a parte de estudo que cabe hoje. Dia fora fica livre, e a parte passa para o próximo.
@@ -296,8 +296,12 @@ function categoryOf(i: QuickItem): string {
 export async function createQuick(i: QuickItem): Promise<{ path: string; undo: () => Promise<unknown> }> {
   const recurrence = i.repeat.length ? weekly(i.repeat) : null;
   if (i.kind === 'goal') {
+    // "até o fim das férias": o prazo sai das férias que já estão no Calendar.
+    const vacation = i.untilSeason ? (await getDb().events.filter((e) => isSeason(e) && seasonKind(e) === 'vacation' && e.endDate >= todayKey()).sortBy('start'))[0] : undefined;
+    const weeks = vacation ? Math.max(1, (diffDays(vacation.endDate, todayKey()) + 1) / 7) : null;
+    if (weeks && i.chapters && !i.perWeek) i = { ...i, perWeek: Math.min(7, Math.max(1, Math.ceil(i.chapters / weeks))) };
     const kind = i.chapters ? 'book' : i.steps ? 'steps' : 'rhythm';
-    const g: Goal = await createGoal(emptyGoalInput({ name: i.title, area: AREA[i.icon] ?? 'personal', type: kind === 'steps' ? 'stages' : 'qualitative', status: 'active' }));
+    const g: Goal = await createGoal(emptyGoalInput({ name: i.title, area: AREA[i.icon] ?? 'personal', type: kind === 'steps' ? 'stages' : 'qualitative', status: 'active', deadline: vacation?.endDate ?? null }));
     await setGoalRoute(g.id, { icon: i.icon, kind, minutes: Math.min(180, i.durationMin), perWeek: i.perWeek ?? (kind === 'book' ? 5 : 3), books: i.chapters ? [{ title: capitalizeFirst(i.title.replace(/^(?:ler|read)\s+/i, '')), chapters: i.chapters, read: 0 }] : [] });
     return { path: `/goals/${g.id}`, undo: () => softDeleteGoal(g.id) };
   }
@@ -324,4 +328,23 @@ export async function createQuick(i: QuickItem): Promise<{ path: string; undo: (
     }),
   );
   return { path: '/calendar', undo: () => softDeleteEvent(e.id) };
+}
+
+/** Troca o tipo do que foi criado como tarefa. A tarefa vai para a Lixeira, e desfazer traz de volta. */
+export async function convertTask(id: string, to: 'event' | 'goal'): Promise<{ path: string; undo: () => Promise<unknown> }> {
+  const task = await getDb().tasks.get(id);
+  if (!task) throw new Error('not_found');
+  const today = todayKey();
+  const date = task.dueDate && task.dueDate >= today ? task.dueDate : today;
+  const r = task.recurrence;
+  let made: { path: string; undo: () => Promise<unknown> };
+  if (to === 'goal') {
+    const perWeek = r?.freq === 'daily' ? 7 : r?.freq === 'weekly' ? Math.max(1, r.weekdays.length) : null;
+    made = await createQuick({ kind: 'goal', title: task.title, icon: iconFor(task.title, 'star'), date, endDate: date, time: null, durationMin: 25, approx: false, repeat: [], hasDate: false, perWeek, chapters: null, steps: false });
+  } else {
+    const e = await createEvent(emptyEventInput({ title: task.title, description: task.description, notes: task.notes, start: date, endDate: date, startTime: task.dueTime ?? '15:00', recurrence: r, reminders: QUICK_REMINDERS }));
+    made = { path: '/calendar', undo: () => softDeleteEvent(e.id) };
+  }
+  await softDeleteTask(id);
+  return { path: made.path, undo: async () => (await made.undo(), restoreTask(id)) };
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PurgeButton } from '@/features/trash/PurgeButton';
 import { Link } from 'react-router-dom';
 import { Plus, RotateCcw, Sparkles, Trophy } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -116,6 +117,7 @@ export function SportsPage() {
               <Button size="sm" variant="secondary" icon={<RotateCcw className="h-4 w-4" />} onClick={() => void restoreSport(s.id)}>
                 {t('academy.assessment.restore')}
               </Button>
+              <PurgeButton table="sports" id={s.id} />
             </div>
           ))}
         </Surface>

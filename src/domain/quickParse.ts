@@ -27,6 +27,8 @@ export interface QuickItem {
   perWeek: number | null;
   chapters: number | null;
   steps: boolean;
+  /** "até o fim das férias": o prazo é o último dia das férias marcadas. */
+  untilSeason?: boolean;
 }
 
 const WEEKDAYS = ['domingos?|sunday', 'segundas?(?:-feiras?| feiras?)?|monday', 'tercas?(?:-feiras?| feiras?)?|tuesday', 'quartas?(?:-feiras?| feiras?)?|wednesday', 'quintas?(?:-feiras?| feiras?)?|thursday', 'sextas?(?:-feiras?| feiras?)?|friday', 'sabados?|saturday'];
@@ -92,10 +94,14 @@ const B = '(?:^|[\\s,.;])';
 const E = '(?=$|[\\s,.;!?])';
 const word = (w: string) => new RegExp(`${B}(?:${w})${E}`);
 
+/** Coisas que se praticam sempre, sem fim marcado: sem dia nem hora, viram objetivo e não tarefa. */
+const PRACTICE = /^\s*(?:(?:tocar|praticar|treinar) |(?:estudar|aprender|falar) (?:alemao|chines|mandarim|ingles|espanhol|frances|japones|coreano|italiano)|(?:ir (?:na|a|pra|para a) |fazer )?(?:academia|musculacao|yoga|natacao|esportes?|exercicios?)\b|correr\b|meditar\b|(?:practice|play the|play guitar|work out|study german|study chinese)\b)/;
+
 export function parseQuick(input: string, today: DateKey): QuickItem | null {
   const x = new Text(` ${input.replace(/\s+/g, ' ').trim()} `);
   if (!x.s.trim()) return null;
-  const all = plain(input);
+  const untilSeason = !!x.take(/,?\s(?:ate|antes d[oe]|until|by) (?:o |the )?(?:fim|final|end) (?:d[ae]s? |of (?:the |my )?)(?:minhas )?(?:ferias|vacation|holidays)/);
+  const all = plain(x.s);
   const evening = /\b(jantar|noite|dinner|tonight)/.test(all);
 
   // Números falados antes de "vezes", "horas", "minutos" e "capítulos".
@@ -195,7 +201,9 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     .replace(/[,.;]+(?=[,.;])/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-  const wantsGoal = /^\s*(?:(?:meu |novo )?(?:objetivo|meta|goal)\b|(?:eu )?quero (?:aprender|terminar|comecar|ler|virar|melhorar)|aprender )/.test(all) || perWeek !== null || chapters !== null;
+  const wantsGoal = /^\s*(?:(?:meu |novo )?(?:objetivo|meta|goal)\b|(?:eu )?quero (?:aprender|terminar|comecar|ler|virar|melhorar)|aprender )/.test(all) || perWeek !== null || chapters !== null || untilSeason || (start === null && !date && (!repeat.length || repeat.length === 7) && PRACTICE.test(all));
+  // "Tocar violão todo dia" é um objetivo de 7 vezes por semana.
+  if (wantsGoal && repeat.length === 7 && start === null && perWeek === null) perWeek = 7;
   for (let i = 0; i < 4; i++)
     title = title
       .replace(/^(?:(?:meu |novo )?(?:objetivo|meta|goal)(?: [ée])?:?|eu (?:tenho|vou ter|quero)|tenho|vou ter|quero|adicion(?:ar?|e)|coloc(?:ar?|que)|bota(?:r)?)\s+/i, '')
@@ -226,6 +234,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     perWeek,
     chapters,
     steps: chapters === null && /\b(terminar|finalizar|acabar|concluir|desenvolver|lancar|construir|montar|criar|finish|build)\b/.test(all),
+    ...(untilSeason ? { untilSeason } : {}),
   };
 }
 

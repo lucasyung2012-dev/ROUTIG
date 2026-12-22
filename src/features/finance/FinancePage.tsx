@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PurgeButton } from '@/features/trash/PurgeButton';
 import { Link } from 'react-router-dom';
 import { Archive, ChartPie, ChevronLeft, Eye, EyeOff, FileUp, GraduationCap, Info, KeyRound, NotebookPen, PiggyBank, Plus, RotateCcw, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -160,6 +161,7 @@ export function FinancePage({ initialArea }: { initialArea?: FinanceArea } = {})
                 <Button size="sm" variant="secondary" icon={<RotateCcw className="h-4 w-4" />} onClick={() => void restoreAsset(a.id)}>
                   {t('academy.assessment.restore')}
                 </Button>
+                <PurgeButton table="finAssets" id={a.id} />
               </div>
             ))}
           </Surface>

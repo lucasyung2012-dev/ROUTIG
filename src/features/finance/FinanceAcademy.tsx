@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { PurgeButton } from '@/features/trash/PurgeButton';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { BookOpen, ExternalLink, NotebookPen, Plus, RotateCcw, Trash2 } from 'lucide-react';
@@ -108,6 +109,7 @@ function LearnList({ kind, items }: { kind: LearnKind; items: FinLearning[] }) {
               <Button size="sm" variant="secondary" icon={<RotateCcw className="h-4 w-4" />} onClick={() => void restoreLearning(i.id)}>
                 {t('academy.assessment.restore')}
               </Button>
+              <PurgeButton table="finLearning" id={i.id} />
             </div>
           ))}
         </Surface>
@@ -263,6 +265,7 @@ function Glossary({ terms }: { terms: FinTerm[] }) {
               <Button size="sm" variant="secondary" icon={<RotateCcw className="h-4 w-4" />} onClick={() => void restoreTerm(x.id)}>
                 {t('academy.assessment.restore')}
               </Button>
+              <PurgeButton table="finTerms" id={x.id} />
             </div>
           ))}
         </Surface>

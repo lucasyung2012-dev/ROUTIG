@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
+import { purgeForever } from '@/data/trashRepo';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useSearchParams } from 'react-router-dom';
 import { BookOpen, FileUp, FolderTree, Library, Link2, Plus, Quote, RotateCcw, Star, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
-import { deleteCollection, purgeItem, restoreItem, saveCollection, toggleFavorite } from '@/data/libraryRepo';
+import { deleteCollection, restoreItem, saveCollection, toggleFavorite } from '@/data/libraryRepo';
 import { EMPTY_LIBRARY_FILTER, folderTree, LIBRARY_KINDS, matchesLibrary, type ItemMeta, type LibraryCollection, type LibraryFilter, type LibraryItem, type LibraryKind } from '@/domain/library';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
@@ -225,7 +226,7 @@ function Trash({ items }: { items: LibraryItem[] }) {
         onConfirm={() => {
           const p = purging;
           setPurging(null);
-          if (p) void purgeItem(p.id).then((r) => toast.show(r.fileRemoved ? t('library.purgedFile') : p.fileId ? t('library.purgedKept') : t('library.purged')));
+          if (p) void purgeForever([{ table: 'libraryItems', id: p.id }]).then(() => toast.show(t('library.purged')));
         }}
       />
     </Surface>

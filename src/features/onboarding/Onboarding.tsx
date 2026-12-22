@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Lock, Plus } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { Logo } from '@/brand/Logo';
 import { createQuick } from '@/data/routeRepo';
 import { todayKey } from '@/domain/dates';
 import { parseMany, type QuickItem } from '@/domain/quickParse';
@@ -10,6 +9,7 @@ import { toggleIn, type Settings } from '@/domain/settings';
 import { usePeriod } from '@/features/home/period';
 import { Confetti } from '@/features/today/Celebrate';
 import { ROUTE_LOOK, lookStyle } from '@/features/today/routeLook';
+import { WelcomeScene } from './WelcomeScene';
 import { Scenery } from '@/features/today/Scenery';
 import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
@@ -88,8 +88,8 @@ export function Onboarding() {
   return (
     <div className="ambient min-h-full overflow-y-auto pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       {/* A paisagem encolhe quando chega a hora de escrever. */}
-      <div className={cn('relative overflow-hidden rounded-b-[2.5rem] transition-[height] duration-500', current === 'goals' ? 'h-40' : 'h-[42vh] min-h-64')}>
-        <Scenery period={period} className="h-full w-full" />
+      <div className={cn('relative overflow-hidden transition-[height] duration-500', current === 'welcome' ? 'h-[52vh] min-h-72' : 'rounded-b-[2.5rem]', current === 'goals' ? 'h-40' : current === 'ready' && 'h-[42vh] min-h-64')}>
+        {current === 'welcome' ? <WelcomeScene period={period} className="h-full w-full pt-[env(safe-area-inset-top)]" /> : <Scenery period={period} className="h-full w-full" />}
         {current === 'ready' && (
           <span className="absolute inset-0 flex items-center justify-center">
             <span className="relative">
@@ -114,8 +114,7 @@ export function Onboarding() {
       <div key={current} className="mx-auto w-full max-w-xl animate-fade-up px-5">
         {current === 'welcome' && (
           <div className="flex flex-col items-center text-center">
-            <Logo size={104} className="-mt-14 animate-pop rounded-[1.75rem] shadow-lift" animated />
-            <h1 className="mt-5 text-balance text-3xl font-bold tracking-tight text-fg">{t('onboarding.welcomeTitle')}</h1>
+            <h1 className="mt-3 text-balance text-3xl font-bold tracking-tight text-fg">{t('onboarding.welcomeTitle')}</h1>
             <p className="mt-1 text-gradient text-lg font-semibold">{t('app.tagline')}</p>
             <p className="mt-4 max-w-sm text-lg leading-snug text-muted">{t('onboarding.welcomeBody')}</p>
             <Button variant="primary" size="lg" onClick={() => void goTo(1)} className="mt-7 h-14 w-full max-w-sm text-lg">

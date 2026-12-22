@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PurgeButton } from '@/features/trash/PurgeButton';
 import { Link } from 'react-router-dom';
 import { Languages, Plus, RotateCcw, Sparkles } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -111,6 +112,7 @@ export function LanguagesPage() {
               <Button size="sm" variant="secondary" icon={<RotateCcw className="h-4 w-4" />} onClick={() => void restoreLanguage(l.id)}>
                 {t('academy.assessment.restore')}
               </Button>
+              <PurgeButton table="languages" id={l.id} />
             </div>
           ))}
         </Surface>

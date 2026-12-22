@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { purgeForever } from '@/data/trashRepo';
 import { Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { addEventCategory, purgeEvent, removeEventCategory, restoreEvent, updateEventCategory } from '@/data/eventsRepo';
+import { addEventCategory, removeEventCategory, restoreEvent, updateEventCategory } from '@/data/eventsRepo';
 import type { CalendarEvent, EventCategory, EventTone } from '@/domain/events';
 import { formatDateKey } from '@/domain/dates';
 import { Button } from '@/ui/Button';
@@ -54,7 +55,7 @@ export function CalendarTrashDialog({ open, onClose, cal }: { open: boolean; onC
         onConfirm={() => {
           const target = purging;
           setPurging(null);
-          if (target) void purgeEvent(target.id).then(() => toast.show(t('calendar.trash.purged')));
+          if (target) void purgeForever([{ table: 'events', id: target.id }]).then(() => toast.show(t('calendar.trash.purged')));
         }}
       />
     </>

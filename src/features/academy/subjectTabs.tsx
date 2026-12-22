@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PurgeButton } from '@/features/trash/PurgeButton';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowDown, ArrowUp, CheckCircle2, CircleHelp, CornerDownRight, FolderKanban, NotebookPen, Plus, RotateCcw, Trash2 } from 'lucide-react';
@@ -266,6 +267,7 @@ export function LessonsTab({ subject, data, extras }: { subject: Subject; data: 
               <Button size="sm" variant="secondary" icon={<RotateCcw className="h-4 w-4" />} onClick={() => void restoreLesson(l.id)}>
                 {t('academy.assessment.restore')}
               </Button>
+              <PurgeButton table="lessons" id={l.id} />
             </div>
           ))}
         </Surface>

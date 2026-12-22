@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { purgeForever } from '@/data/trashRepo';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BookOpen, ChevronLeft, FolderClosed, Layers, LayoutTemplate, NotebookPen, Pencil, Plus, RotateCcw, Search, Star, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -11,7 +12,6 @@ import {
   deleteNotebook,
   deleteTemplate,
   emptyNoteInput,
-  purgeNote,
   restoreNote,
 } from '@/data/notesRepo';
 import { cloneBlocks, matchesNote, notePreview, type Note, type Notebook, type NoteTemplate } from '@/domain/notes';
@@ -394,7 +394,7 @@ function NotesTrashDialog({ data, onClose }: { data: NotesData; onClose: () => v
         onConfirm={() => {
           const target = purging;
           setPurging(null);
-          if (target) void purgeNote(target.id).then(() => toast.show(t('notes.purge')));
+          if (target) void purgeForever([{ table: 'notes', id: target.id }]).then(() => toast.show(t('notes.purge')));
         }}
       />
     </>

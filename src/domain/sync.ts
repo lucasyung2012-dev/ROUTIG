@@ -6,6 +6,7 @@
  * registros marcados (`deletedAt`), então também chegam aos outros aparelhos.
  */
 import type { BackupTables } from './backup';
+import { isPurged, readPurged } from './trash';
 
 /** Tabelas que não viajam: o log local, os arquivos binários (grandes) e o que é do aparelho. */
 export const LOCAL_ONLY_TABLES = new Set(['changelog', 'files']);
@@ -41,13 +42,15 @@ export function syncable(tables: BackupTables): BackupTables {
 export interface MergeResult {
   /** Registros a gravar neste aparelho, por tabela (vindos de outro aparelho e mais novos). */
   incoming: Record<string, Row[]>;
+  /** Registros deste aparelho que foram apagados de vez em outro: ids por tabela. */
+  purged: Record<string, string[]>;
   /** Quantos registros mudaram aqui. */
   changed: number;
 }
 
 /**
- * Junta as cópias dos outros aparelhos com os dados locais. Não apaga nada: o que some de um
- * lado continua do outro; exclusões são registros com `deletedAt`.
+ * Junta as cópias dos outros aparelhos com os dados locais. O que some de um lado continua do outro;
+ * exclusões são registros com `deletedAt`. Só sai o que tem bilhete de "apagado de vez" (domain/trash.ts).
  */
 export function mergeRemote(local: BackupTables, remotes: BackupTables[]): MergeResult {
   const incoming: Record<string, Row[]> = {};
@@ -76,16 +79,25 @@ export function mergeRemote(local: BackupTables, remotes: BackupTables[]): Merge
         if (!cur || newer(r, cur)) m.set(k, r);
       }
     }
+  const dead = readPurged([...(best.get('kv')?.values() ?? [])]);
+  const purged: Record<string, string[]> = {};
   for (const [name, m] of best) {
     const mine = localKeys.get(name) ?? new Map<string, Row>();
     const list: Row[] = [];
-    for (const [k, r] of m) if (mine.get(k) !== r) list.push(r);
+    for (const [k, r] of m) {
+      if (isPurged(dead, name, r)) {
+        if (mine.has(k)) {
+          (purged[name] ??= []).push(k);
+          changed++;
+        }
+      } else if (mine.get(k) !== r) list.push(r);
+    }
     if (list.length) {
       incoming[name] = list;
       changed += list.length;
     }
   }
-  return { incoming, changed };
+  return { incoming, purged, changed };
 }
 
 /**

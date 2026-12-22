@@ -279,12 +279,15 @@ async function syncFiles(r: Remote, key: CryptoKey, remoteFiles: RemoteFile[]): 
   }
 }
 
-async function applyIncoming(incoming: Record<string, Array<Record<string, unknown>>>) {
+async function applyIncoming(incoming: Record<string, Array<Record<string, unknown>>>, purged: Record<string, string[]>) {
   const db = getDb();
-  const names = Object.keys(incoming).filter((n) => db.tables.some((t) => t.name === n));
+  const names = [...new Set([...Object.keys(incoming), ...Object.keys(purged)])].filter((n) => db.tables.some((t) => t.name === n));
   if (!names.length) return;
   await db.transaction('rw', names.map((n) => db.table(n)), async () => {
-    for (const n of names) await db.table(n).bulkPut(incoming[n]!);
+    for (const n of names) {
+      if (incoming[n]) await db.table(n).bulkPut(incoming[n]!);
+      if (purged[n]) await db.table(n).bulkDelete(purged[n]!);
+    }
   });
 }
 
@@ -331,8 +334,8 @@ export async function syncNow(s: SyncState, interactive = false): Promise<SyncRe
     }
   }
   const local = await collectSyncTables();
-  const { incoming, changed } = mergeRemote(local, remotes);
-  await applyIncoming(incoming);
+  const { incoming, purged, changed } = mergeRemote(local, remotes);
+  await applyIncoming(incoming, purged);
   // Arquivos (PDFs, imagens, anexos) antes da cópia dos dados: quem ler a cópia já encontra os arquivos.
   await syncFiles(r, key, files);
   // Envia a cópia deste aparelho só se algo mudou aqui (alteração local ou dados recebidos agora).

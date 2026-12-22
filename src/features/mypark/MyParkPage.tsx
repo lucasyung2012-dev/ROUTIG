@@ -6,7 +6,7 @@ import { MODULES, type ModuleId } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { loadHistory } from '@/data/historyRepo';
 import { changePlan, loadPlan } from '@/data/myParkRepo';
-import { formatDateKey } from '@/domain/dates';
+import { formatDateKey, todayKey } from '@/domain/dates';
 import { parkOf, placeOf, type Place } from '@/domain/history';
 import { COLS, DECOR, freeCells, grown, moveCell, nearest, pickUp, plant, seedsLeft, type Decor, type ParkPlan } from '@/domain/myPark';
 import { usePeriod } from '@/features/home/period';
@@ -32,6 +32,44 @@ const TUFTS = Array.from({ length: 30 }, (_, i) => [(i * 197 + 30) % W, [292, 33
 const PLACE_MODULE: Record<Place, ModuleId> = { library: 'library', school: 'academy', court: 'sports', stage: 'music', flags: 'languages', lab: 'projects', cafe: 'calendar' };
 const SHIRTS = ['#FFC24B', '#EE4B7A', '#2DD4BF', '#6C8CFF', '#F9A93B'];
 const SKY = { morning: ['#6D7BF0', '#FFC9A8'], afternoon: ['#5C6BEA', '#C7A2FF'], night: ['#0B1030', '#4A2F9C'] } as const;
+
+const BULBS = ['#FFC24B', '#EE4B7A', '#2DD4BF', '#6C8CFF'];
+/** Em dezembro, um varal de luzes acompanha a rua. */
+function Lights() {
+  return (
+    <g aria-hidden className="pointer-events-none">
+      {Array.from({ length: 7 }, (_, i) => {
+        const x = i * 197;
+        return (
+          <g key={i}>
+            <path d={`M${x} 412v-92`} stroke="#5A4632" strokeWidth="6" strokeLinecap="round" />
+            <path d={`M${x} 324Q${x + 98} 372 ${x + 197} 324`} stroke="#2A2154" strokeWidth="2" fill="none" />
+            {Array.from({ length: 7 }, (_, k) => {
+              const u = (k + 1) / 8;
+              return <circle key={k} cx={x + 197 * u} cy={324 + 96 * u * (1 - u) + 6} r="5.5" fill={BULBS[(i + k) % 4]} className="animate-twinkle" style={{ animationDelay: `${((i * 7 + k) % 5) * 420}ms` }} />;
+            })}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+/** Na virada do ano, fogos no céu. */
+function Fireworks() {
+  return (
+    <g aria-hidden className="pointer-events-none">
+      {[[180, 80], [430, 54], [700, 90], [1040, 60]].map(([x, y], i) => (
+        <g key={x} transform={`translate(${x} ${y})`}>
+          <g className="animate-twinkle" style={{ animationDelay: `${i * 640}ms`, animationDuration: '1.8s' }}>
+            {Array.from({ length: 12 }, (_, k) => (
+              <path key={k} d="M0-12V-38" transform={`rotate(${k * 30})`} stroke={BULBS[(i + k) % 4]} strokeWidth="4" strokeLinecap="round" />
+            ))}
+          </g>
+        </g>
+      ))}
+    </g>
+  );
+}
 
 type Focus = { kind: 'place'; id: Place } | { kind: 'person'; n: number } | null;
 
@@ -71,6 +109,9 @@ export function MyParkPage() {
 
   if (!park || !plan || !history) return <LoadingState label={t('common.loading')} lines={5} />;
 
+  const md = todayKey().slice(5);
+  const lights = md >= '12-01' || md <= '01-06';
+  const fireworks = md === '12-31' || md === '01-01';
   const seeds = seedsLeft(park, plan);
   const free = freeCells(plan);
   const people = Math.min(SHIRTS.length, Math.ceil(park.days / 3));
@@ -251,6 +292,7 @@ export function MyParkPage() {
                 <path d="M560 70h60a12 12 0 0 0 0-24 19 19 0 0 0-35-7 16 16 0 0 0-25 31z" />
               </g>
             )}
+            {fireworks && <Fireworks />}
             <path d={`M0 190Q150 120 330 172T660 150T980 168T${W} 146V300H0z`} fill={isNight ? '#33408F' : '#7FA6F2'} opacity=".7" />
             <path d={`M0 206Q300 176 600 200T${W} 194V${H}H0z`} fill={isNight ? '#1F6B62' : '#5CC98F'} />
             <g opacity={isNight ? 0.75 : 1}>
@@ -281,6 +323,7 @@ export function MyParkPage() {
                 );
               })}
             {things.filter((x) => x.cell < COLS * 2).map(drawThing)}
+            {lights && <Lights />}
             {walkers}
             {things.filter((x) => x.cell >= COLS * 2).map(drawThing)}
           </svg>

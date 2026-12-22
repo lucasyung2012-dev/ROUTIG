@@ -15,6 +15,7 @@ import { ImportDialog } from '@/features/library/libraryUi';
 import { useTaskEditor } from '@/features/tasks/TaskEditor';
 import { Confetti } from '@/features/today/Celebrate';
 import { ROUTE_LOOK, lookStyle } from '@/features/today/routeLook';
+import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { useToast } from '@/ui/toast';
@@ -111,6 +112,7 @@ function QuickSheet({ asGoal, onClose, onForm }: { asGoal: boolean; onClose: () 
     setText(left.join('\n'));
     if (undo.length && !left.length) {
       navigator.vibrate?.(30);
+      playSfx('added');
       setSaved({ count: undo.length, path: undo.length > 1 ? '/' : path, undo });
     }
   };

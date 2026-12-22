@@ -18,6 +18,7 @@ import {
   type HabitLog,
   type HabitMethod,
 } from '@/domain/habits';
+import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
 import { ColorPicker } from '@/ui/ColorPicker';
 import { Dialog } from '@/ui/Dialog';
@@ -188,7 +189,7 @@ export function QuickLog({ habit, log, date, onOpen }: { habit: Habit; log: Habi
           if (log) {
             const id = log.id;
             void softDeleteHabitLog(id).then(() => toast.show(t('habits.unchecked'), 'success', { label: t('notes.undo'), run: () => void restoreHabitLog(id) }));
-          } else void setHabitLog(habit.id, date, 1, '').catch(fail);
+          } else void setHabitLog(habit.id, date, 1, '').then(() => playSfx('done'), fail);
         }}
       >
         {met ? t('habits.done') : t('habits.markDone')}

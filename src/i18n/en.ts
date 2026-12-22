@@ -477,6 +477,7 @@ export const en: Messages = {
     subtitle: 'Everything here really works. What does not exist yet is listed as an upcoming stage.',
     sections: {
       profile: 'Profile',
+      sounds: 'Sounds',
       account: 'Account and sync',
       appearance: 'Appearance',
       language: 'Language',
@@ -4516,6 +4517,24 @@ export const en: Messages = {
       title: 'Exports',
       report: 'The printable Insights report follows the Insights column above, and Finance values follow "hide values".',
       backup: 'The backup file always carries everything, so the whole app can be restored. Keep it somewhere only you can reach.',
+    },
+  },
+  sfx: {
+    on: 'Sound effects',
+    onHint: 'Only for this device. On iPhone, the silent switch also turns them off.',
+    taps: 'Button taps',
+    tapsHint: 'A very soft wooden sound on each button.',
+    volume: 'Volume',
+    listen: 'Listen',
+    credit: 'Harp, piano and xylophone: recordings from the tonejs-instrument package, CC BY 3.0 license, modified.',
+    names: {
+      tap: 'Tap a button',
+      added: 'Add something new',
+      start: 'Start',
+      pause: 'Pause',
+      done: 'Complete',
+      finish: 'Time is up',
+      streak: 'Day streak',
     },
   },
   notif: {

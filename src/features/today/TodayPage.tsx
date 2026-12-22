@@ -12,6 +12,7 @@ import { useFocus } from '@/features/focus/FocusProvider';
 import { usePeriod } from '@/features/home/period';
 import { useNotifications } from '@/features/notifications/NotificationsProvider';
 import { useQuickAdd } from '@/features/quick/QuickAdd';
+import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
@@ -82,10 +83,14 @@ export function TodayPage() {
       setBurst(stop.key);
       window.setTimeout(() => setBurst(null), 1500);
       navigator.vibrate?.(30);
+      playSfx('done');
       toast.show(t('today.done', { title: titleOf(stop) }), 'success', { label: t('today.undo'), run: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) });
       if (first) {
         const s = await loadStreak(today, week);
-        window.setTimeout(() => setParty(s), 650);
+        window.setTimeout(() => {
+          playSfx('streak');
+          setParty(s);
+        }, 650);
       }
     } catch {
       toast.show(t('today.failed'), 'error');
@@ -95,6 +100,7 @@ export function TodayPage() {
   };
 
   const begin = async (stop: Stop) => {
+    playSfx('start');
     // Já havia um foco aberto em outra coisa: guarda o tempo dele antes de começar este.
     if (focus.timer) await focus.finish('');
     focus.start({ mode: 'custom', kind: FOCUS_KIND[stop.icon] ?? 'free', taskId: stop.source === 'task' ? stop.refId : null, ref: stop.source === 'goal' ? { type: 'goal', id: stop.refId } : null, environment: 'nature', sound: 'none', customMin: stop.minutes });

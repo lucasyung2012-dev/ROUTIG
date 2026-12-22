@@ -22,6 +22,7 @@ import { IconButton } from '@/ui/IconButton';
 import { PageHeader } from '@/ui/PageHeader';
 import { Segmented } from '@/ui/Segmented';
 import { LoadingState } from '@/ui/States';
+import { SoundsSection } from './SoundsSection';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
@@ -118,6 +119,8 @@ export function SectionBody({ id }: { id: SettingsSectionId }) {
       return <SyncSection />;
     case 'park':
       return <ParkSettingsSection />;
+    case 'sounds':
+      return <SoundsSection />;
     case 'accessibility':
       return <AccessibilitySection />;
     case 'storage':

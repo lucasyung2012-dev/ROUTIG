@@ -3,6 +3,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { TaskRuleError, toggleDone, type UpdateResult } from '@/data/tasksRepo';
 import { formatDateKey } from '@/domain/dates';
 import { blockers, isClosedKind, statusKind, type Task } from '@/domain/tasks';
+import { playSfx } from '@/services/sfx';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { useToast } from '@/ui/toast';
 import type { TasksData } from './useTasksData';
@@ -27,7 +28,11 @@ export function useTaskActions(data: TasksData): { toggle: (task: Task) => void;
     else toast.show(t('errors.saveFailed'), 'error');
   };
 
-  const run = (task: Task) => toggleDone(task.id).then(reportResult, reportError);
+  const run = (task: Task) =>
+    toggleDone(task.id).then((r) => {
+      if (!isClosedKind(statusKind(data.config, task.statusId))) playSfx('done');
+      reportResult(r);
+    }, reportError);
 
   const toggle = (task: Task) => {
     const closed = isClosedKind(statusKind(data.config, task.statusId));

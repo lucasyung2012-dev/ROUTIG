@@ -16,6 +16,7 @@ import {
   type FocusSound,
   type FocusTimer,
 } from '@/domain/focus';
+import { loadSfxPrefs, playSfx } from '@/services/sfx';
 import { sound } from './sound';
 import { useSettings } from '@/app/SettingsProvider';
 import { loadNotifConfig, showDeviceNotification } from '@/data/notificationsRepo';
@@ -92,7 +93,8 @@ export function FocusProvider({ children }: { children: ReactNode }) {
       setNow(n);
       const t = timerRef.current;
       if (t && isPhaseOver(t, n)) {
-        sound.chime();
+        // Com os sons do app desligados, o fim do tempo ainda vibra, sem barulho.
+        sound.chime(playSfx('finish') || !loadSfxPrefs().on);
         const next = nextPhase(t, configRef.current, n).timer;
         setTimer(next);
         // Com o app em segundo plano, o fim da fase também vira aviso do aparelho (se permitido).

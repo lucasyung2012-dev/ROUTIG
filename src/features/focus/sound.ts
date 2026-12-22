@@ -153,10 +153,11 @@ class SoundEngine {
     }
   }
 
-  /** Dois toques curtos no fim de cada fase. */
-  chime(): void {
+  /** Dois toques curtos e vibração no fim de cada fase. `soft`: só a vibração (o app já tocou o som dele). */
+  chime(soft = false): void {
     const ctx = this.ctx;
     if (!ctx) return;
+    if (!soft)
     for (const [i, freq] of [880, 1320].entries()) {
       const o = ctx.createOscillator();
       const g = ctx.createGain();

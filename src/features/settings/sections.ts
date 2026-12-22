@@ -1,4 +1,4 @@
-import { Accessibility, Cloud, ArrowLeftRight, Bell, DatabaseBackup, Globe, HardDrive, Info, Languages, LayoutGrid, LifeBuoy, Lock, Palette, PanelsTopLeft, ShieldCheck, Smartphone, Trees, UserRound, type LucideIcon } from 'lucide-react';
+import { Accessibility, Cloud, ArrowLeftRight, Bell, DatabaseBackup, Globe, HardDrive, Info, Languages, LayoutGrid, LifeBuoy, Lock, Palette, PanelsTopLeft, ShieldCheck, Smartphone, Trees, UserRound, Volume2, type LucideIcon } from 'lucide-react';
 
 /** Seções de Settings com comportamento real (Parte 22). As que dependem de etapas futuras aparecem em Sobre. */
 export const SETTINGS_SECTIONS = [
@@ -11,6 +11,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'park', icon: Trees },
   { id: 'modules', icon: LayoutGrid },
   { id: 'notifications', icon: Bell },
+  { id: 'sounds', icon: Volume2 },
   { id: 'privacy', icon: ShieldCheck },
   { id: 'security', icon: Lock },
   { id: 'storage', icon: HardDrive },

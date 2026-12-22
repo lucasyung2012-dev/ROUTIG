@@ -475,6 +475,7 @@ export const pt = {
     subtitle: 'Tudo o que aparece aqui funciona de verdade. O que ainda não existe está listado como próxima etapa.',
     sections: {
       profile: 'Perfil',
+      sounds: 'Sons',
       account: 'Conta e sincronização',
       appearance: 'Aparência',
       language: 'Idioma',
@@ -4514,6 +4515,24 @@ export const pt = {
       title: 'Exportações',
       report: 'O relatório do Insights para imprimir segue a coluna Insights acima, e os valores de Finanças seguem o "ocultar valores".',
       backup: 'O arquivo de backup sempre leva tudo, para poder restaurar o app inteiro. Guarde-o em um lugar só seu.',
+    },
+  },
+  sfx: {
+    on: 'Efeitos sonoros',
+    onHint: 'Vale só para este aparelho. No iPhone, a chave de silencioso também desliga.',
+    taps: 'Toque nos botões',
+    tapsHint: 'Um som de madeira bem baixinho em cada botão.',
+    volume: 'Volume',
+    listen: 'Ouvir',
+    credit: 'Harpa, piano e xilofone: gravações do pacote tonejs-instrument, licença CC BY 3.0, modificadas.',
+    names: {
+      tap: 'Tocar num botão',
+      added: 'Adicionar algo novo',
+      start: 'Começar',
+      pause: 'Pausar',
+      done: 'Concluir',
+      finish: 'Fim do tempo',
+      streak: 'Sequência de dias',
     },
   },
   notif: {

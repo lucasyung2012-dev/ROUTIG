@@ -5,6 +5,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { formatClock, phaseElapsed, phaseRemaining } from '@/domain/focus';
 import type { Stop } from '@/domain/route';
 import { useFocus } from '@/features/focus/FocusProvider';
+import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
 import { Confetti } from './Celebrate';
 
@@ -74,7 +75,11 @@ export function FocusJourney({ stop, onFinish, onMinimize, onLeave }: { stop: St
           </button>
           <div className="flex gap-3">
             {!focus.ended && (
-              <button type="button" onClick={() => (paused ? focus.resume() : focus.pause())} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-white/15 font-semibold transition active:scale-95">
+              <button type="button" onClick={() => {
+                  playSfx(paused ? 'start' : 'pause');
+                  if (paused) focus.resume();
+                  else focus.pause();
+                }} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-white/15 font-semibold transition active:scale-95">
                 <span key={String(paused)} className="animate-pop" aria-hidden>
                   {paused ? <Play className="h-5 w-5 fill-current" /> : <Pause className="h-5 w-5 fill-current" />}
                 </span>

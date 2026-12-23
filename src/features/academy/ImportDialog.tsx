@@ -12,6 +12,7 @@ import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import type { AcademyData } from './useAcademyData';
@@ -137,8 +138,8 @@ export function ImportDialog({ data, onClose }: { data: AcademyData; onClose: ()
       await createNote(emptyNoteInput({ title: `${subject?.name ?? ''} · ${media.name}`, mode: 'blocks', blocks: [block], links: [{ type: 'subject', id: defaultSubject }] }));
       toast.show(t('academy.import.mediaSaved'));
       onClose();
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     } finally {
       setBusy(false);
     }

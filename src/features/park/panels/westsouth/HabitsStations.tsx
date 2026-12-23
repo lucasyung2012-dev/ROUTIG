@@ -11,6 +11,7 @@ import { useHabits, type HabitsData } from '@/features/habits/useHabits';
 import { Button } from '@/ui/Button';
 import { Select } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { Meter, PeriodSwitch, Readout, Row, Screen, SectionTitle, Station, usePeriodRange, type Period } from './station';
@@ -111,7 +112,7 @@ export function HabitsLabStation() {
   const [showArchived, setShowArchived] = useState(false);
   const today = todayKey();
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
-  const fail = () => toast.show(t('errors.saveFailed'), 'error');
+  const fail = (e: unknown) => toast.show(t(failKey(e)), 'error');
 
   return (
     <Station building="habits" name={t('park.native.westsouth.habits.labStation')} hint={t('park.native.westsouth.habits.labHint')}>

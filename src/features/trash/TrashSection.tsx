@@ -10,6 +10,7 @@ import { Button } from '@/ui/Button';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { cn } from '@/ui/cn';
 import { LoadingState } from '@/ui/States';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 
 const keyOf = (e: TrashEntry) => `${e.table}:${e.id}`;
@@ -31,8 +32,8 @@ export function TrashSection() {
       await what();
       playSfx('done');
       toast.show(done, 'success');
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     } finally {
       setPicked([]);
       setBusy(false);

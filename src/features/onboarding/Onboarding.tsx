@@ -15,6 +15,7 @@ import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
 import { Input } from '@/ui/Field';
 import { Segmented } from '@/ui/Segmented';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 
@@ -51,7 +52,7 @@ export function Onboarding() {
   const [stops, setStops] = useState<QuickItem[]>([]);
   const own = useMemo(() => parseMany(text, todayKey()), [text]);
 
-  const save = (change: (s: Settings) => Settings) => update(change).catch(() => toast.show(t('errors.saveFailed'), 'error'));
+  const save = (change: (s: Settings) => Settings) => update(change).catch((e: unknown) => toast.show(t(failKey(e)), 'error'));
   const goTo = (n: number) => save((s) => ({ ...s, onboarding: { ...s.onboarding, step: n } }));
   const finish = () => {
     playSfx('start');

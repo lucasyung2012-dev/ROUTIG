@@ -13,6 +13,7 @@ import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input } from '@/ui/Field';
 import { Switch } from '@/ui/Switch';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 
@@ -115,8 +116,8 @@ function SeasonDialog({ initial, onClose }: { initial: Draft; onClose: () => voi
       playSfx('added');
       toast.show(t('seasons.saved', { name: patch.title }));
       onClose();
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
   const remove = async () => {

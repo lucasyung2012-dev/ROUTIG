@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Dialog } from '@/ui/Dialog';
 import { Input } from '@/ui/Field';
 import { EmptyState } from '@/ui/States';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { useCategoryName, type CalendarData } from './useCalendarData';
 import { ColorPicker } from '@/ui/ColorPicker';
@@ -103,7 +104,7 @@ function CategorySheet({ category, onClose }: { category: EventCategory | null; 
   const [name, setName] = useState(category ? categoryName(category) : '');
   const [color, setColor] = useState(category ? colorOf(category) : TONE_HEX.blue);
   const [removing, setRemoving] = useState(false);
-  const run = (p: Promise<unknown>) => void p.then(onClose, () => toast.show(t('errors.saveFailed'), 'error'));
+  const run = (p: Promise<unknown>) => void p.then(onClose, (e: unknown) => toast.show(t(failKey(e)), 'error'));
   const save = () => {
     const v = name.trim();
     if (!category) return run(addEventCategory(v, 'blue', color));

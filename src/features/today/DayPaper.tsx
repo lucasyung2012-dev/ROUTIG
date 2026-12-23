@@ -9,6 +9,7 @@ import { strokePath, strokeWidth, type Stroke } from '@/domain/notes';
 import { IconButton } from '@/ui/IconButton';
 import { LoadingState } from '@/ui/States';
 import { useMedia } from '@/ui/useMedia';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 
@@ -98,7 +99,7 @@ function Ink({ date, initial, onClose }: { date: DateKey; initial: Stroke[]; onC
     window.clearTimeout(timer.current);
     if (!dirty.current) return;
     dirty.current = false;
-    void saveDaySheet(date, t('paper.noteTitle', { date: title }), list.current).catch(() => toast.show(t('errors.saveFailed'), 'error'));
+    void saveDaySheet(date, t('paper.noteTitle', { date: title }), list.current).catch((e: unknown) => toast.show(t(failKey(e)), 'error'));
   };
   const flushRef = useRef(flush);
   flushRef.current = flush;

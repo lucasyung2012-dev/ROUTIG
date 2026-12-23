@@ -15,6 +15,7 @@ import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { Segmented } from '@/ui/Segmented';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { AutoTextarea, BlockEditor } from './BlockEditor';
@@ -60,21 +61,32 @@ export function NoteEditor({ note, data, onDeleted }: { note: Note; data: NotesD
       if (edits.current === at) dirty.current = false;
       else timer.current = window.setTimeout(() => void flush(), 300);
       setStatus('saved');
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
       setStatus('idle');
     }
   };
 
-  // Salva ao sair da nota ou fechar o app.
+  // Nota nova: o cursor já está no texto.
+  const body = useRef<HTMLDivElement>(null);
+  const empty = (n: NoteInput) => !n.title.trim() && !n.links.length && n.blocks.every((b) => b.type === 'paragraph' && !b.text.trim());
   useEffect(() => {
+    if (empty(latest.current)) body.current?.querySelector('textarea')?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const gone = useRef(0);
+
+  // Salva ao sair da nota ou fechar o app. Nota sem nada escrito não fica na lista.
+  useEffect(() => {
+    window.clearTimeout(gone.current);
     const onHide = () => void flush();
     window.addEventListener('pagehide', onHide);
     document.addEventListener('visibilitychange', onHide);
     return () => {
       window.removeEventListener('pagehide', onHide);
       document.removeEventListener('visibilitychange', onHide);
-      void flush();
+      if (empty(latest.current)) gone.current = window.setTimeout(() => void softDeleteNote(note.id).catch(() => undefined), 50);
+      else void flush();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note.id]);
@@ -138,7 +150,7 @@ export function NoteEditor({ note, data, onDeleted }: { note: Note; data: NotesD
         className="text-2xl font-semibold tracking-tight text-fg placeholder:text-subtle sm:text-3xl"
       />
 
-      <div className="min-h-[16rem] rounded-2xl bg-surface p-3 ring-1 ring-line/60 sm:p-5">
+      <div ref={body} className="min-h-[16rem] rounded-2xl bg-surface p-3 ring-1 ring-line/60 sm:p-5">
         {draft.mode === 'quick' ? (
           <div className="flex flex-col gap-4">
             {/* Cada trecho fica no lugar: editar o texto não manda imagens, tabelas e desenhos para o fim. */}

@@ -9,7 +9,7 @@ import { getDb } from '@/data/db';
 import { financeHistory, loadPlanPrefs, restoreBudgetCategory, restoreBudgetEntry, saveBudgetCategory, saveBudgetEntry, savePlanPrefs, softDeleteBudgetCategory, softDeleteBudgetEntry, type PlanPrefs } from '@/data/financePlanRepo';
 import { FinanceRuleError } from '@/data/financeRepo';
 import { capitalizeFirst, formatDateKey, todayKey } from '@/domain/dates';
-import { budgetMonth, reserveTarget, type BudgetCategory } from '@/domain/finance';
+import { budgetMonth, reserveTarget, type BudgetCategory, type BudgetEntry } from '@/domain/finance';
 import { GoalDialog, GoalProgressView, StatusBadge } from '@/features/goals/goalsUi';
 import { useGoals } from '@/features/goals/useGoals';
 import { Button } from '@/ui/Button';
@@ -156,7 +156,7 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
   const [prefs, setPrefs] = useState<PlanPrefs | null>(null);
   const [month, setMonth] = useState(() => todayKey().slice(0, 7));
   const [catDialog, setCatDialog] = useState<{ cat?: BudgetCategory } | null>(null);
-  const [entryDialog, setEntryDialog] = useState(false);
+  const [entryDialog, setEntryDialog] = useState<BudgetEntry | 'new' | null>(null);
   const [all, setAll] = useState(false);
   useEffect(() => {
     void loadPlanPrefs().then(setPrefs);
@@ -173,7 +173,7 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
   };
   const list = entries.filter((e) => e.date.startsWith(month)).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
   const spent = m.rows.filter((r) => r.category.kind === 'expense' && (r.actual > 0 || r.planned > 0)).sort((a, b) => b.actual - a.actual);
-  const top = Math.max(1, ...spent.map((r) => Math.max(r.actual, r.planned)));
+  const total = Math.max(1, m.expense.actual);
   const left = m.income.actual - m.expense.actual;
   return (
     <div className="flex flex-col gap-5">
@@ -199,14 +199,14 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
           {(['income', 'expense'] as const).map((k) => {
             const Icon = k === 'income' ? ArrowDownLeft : ArrowUpRight;
             return (
-              <div key={k} className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
-                <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white', k === 'income' ? 'bg-[#0E8F83]' : 'bg-[#D2600F]')}>
+              <div key={k} className="rounded-2xl bg-surface-2 p-3">
+                <span className="flex items-center gap-2">
+                <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white', k === 'income' ? 'bg-[#0E8F83]' : 'bg-[#D2600F]')}>
                   <Icon className="h-5 w-5" aria-hidden />
                 </span>
-                <span className="min-w-0">
-                  <span className="block text-xs text-muted">{t(`finance.month.${k}`)}</span>
-                  <Money value={m[k].actual} currency={cur} className="block truncate font-bold text-fg" />
+                  <span className="text-sm text-muted">{t(`finance.month.${k}`)}</span>
                 </span>
+                <Money value={m[k].actual} currency={cur} className="mt-1.5 block whitespace-nowrap text-lg font-bold tracking-tight text-fg" />
               </div>
             );
           })}
@@ -224,7 +224,7 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
                       <Money value={actual} currency={cur} className="font-semibold text-fg" />
                     </span>
                     <span className="mt-1.5 block h-2.5 overflow-hidden rounded-r bg-surface-3">
-                      <span className={cn('block h-full rounded-r transition-[width] duration-700', over ? 'bg-danger' : 'bg-accent')} style={{ width: `${(actual / top) * 100}%` }} />
+                      <span className={cn('block h-full rounded-r transition-[width] duration-700', over ? 'bg-danger' : 'bg-accent')} style={{ width: `${Math.min(100, (actual / (planned || total)) * 100)}%` }} />
                     </span>
                   </button>
                 </li>
@@ -238,7 +238,7 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
         <Surface>
           <div className="flex items-center gap-2">
             <h2 className="min-w-0 flex-1 font-semibold text-fg">{t('finance.month.entries')}</h2>
-            <IconButton label={t('finance.plan.newEntry')} icon={<Plus className="h-5 w-5" />} onClick={() => setEntryDialog(true)} />
+            <IconButton label={t('finance.plan.newEntry')} icon={<Plus className="h-5 w-5" />} onClick={() => setEntryDialog('new')} />
           </div>
           <ul className="mt-2 flex flex-col divide-y divide-line/60">
             {(all ? list : list.slice(0, 5)).map((e) => {
@@ -246,6 +246,7 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
               const income = cat?.kind === 'income';
               return (
                 <li key={e.id} className="flex items-center gap-3 py-2">
+                  <button type="button" aria-label={t('finance.plan.editEntry', { name: e.description || cat?.name || '' })} onClick={() => setEntryDialog(e)} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left">
                   <SpendIcon name={e.description || cat?.name || ''} income={income} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-fg">{e.description || cat?.name}</span>
@@ -255,6 +256,7 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
                     {!hide && (income ? '+' : '−')}
                     <Money value={e.amount} currency={cur} />
                   </span>
+                  </button>
                   <IconButton label={t('finance.remove')} icon={<Trash2 className="h-4 w-4" />} onClick={() => void softDeleteBudgetEntry(e.id).then(() => toast.show(t('finance.plan.entryRemoved'), 'success', { label: t('notes.undo'), run: () => void restoreBudgetEntry(e.id) }))} />
                 </li>
               );
@@ -268,7 +270,7 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
         </Surface>
       )}
       {catDialog && <CategoryDialog cat={catDialog.cat} onClose={() => setCatDialog(null)} />}
-      {entryDialog && <EntryDialog cats={cats} onClose={() => setEntryDialog(false)} />}
+      {entryDialog && <EntryDialog cats={cats} entry={entryDialog === 'new' ? null : entryDialog} onClose={() => setEntryDialog(null)} />}
     </div>
   );
 }
@@ -396,17 +398,17 @@ function CategoryDialog({ cat, onClose }: { cat?: BudgetCategory; onClose: () =>
   );
 }
 
-function EntryDialog({ cats, onClose }: { cats: BudgetCategory[]; onClose: () => void }) {
+function EntryDialog({ cats, entry, onClose }: { cats: BudgetCategory[]; entry: BudgetEntry | null; onClose: () => void }) {
   const { t } = useSettings();
   const toast = useToast();
   const today = todayKey();
-  const [date, setDate] = useState(today);
-  const [categoryId, setCategoryId] = useState(cats[0]?.id ?? '');
-  const [amount, setAmount] = useState('');
-  const [description, setDescription] = useState('');
+  const [date, setDate] = useState(entry?.date ?? today);
+  const [categoryId, setCategoryId] = useState(entry?.categoryId ?? cats[0]?.id ?? '');
+  const [amount, setAmount] = useState(entry ? String(entry.amount).replace('.', ',') : '');
+  const [description, setDescription] = useState(entry?.description ?? '');
   const save = async () => {
     try {
-      await saveBudgetEntry(null, date, categoryId, num(amount), description, today);
+      await saveBudgetEntry(entry?.id ?? null, date, categoryId, num(amount), description, today);
       toast.show(t('finance.saved'));
       onClose();
     } catch {
@@ -418,7 +420,7 @@ function EntryDialog({ cats, onClose }: { cats: BudgetCategory[]; onClose: () =>
       open
       onClose={onClose}
       closeLabel={t('common.close')}
-      title={t('finance.plan.newEntry')}
+      title={entry ? entry.description || t('finance.plan.newEntry') : t('finance.plan.newEntry')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>

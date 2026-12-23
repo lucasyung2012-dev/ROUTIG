@@ -24,6 +24,7 @@ import { IconButton } from '@/ui/IconButton';
 import { useMedia } from '@/ui/useMedia';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { ColorPicker } from '@/ui/ColorPicker';
 import { cn } from '@/ui/cn';
@@ -69,8 +70,8 @@ export function NotesPage() {
       );
       setTemplatesOpen(false);
       navigate(`/notes/${note.id}`);
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
 
@@ -192,7 +193,7 @@ function Sidebar({ data, filter, onFilter }: { data: NotesData; filter: Filter; 
       {extra}
     </li>
   );
-  const fail = () => toast.show(t('errors.saveFailed'), 'error');
+  const fail = (e: unknown) => toast.show(t(failKey(e)), 'error');
 
   return (
     <>
@@ -306,7 +307,7 @@ function NotebookDialog({ notebook, onClose, onDelete }: { notebook: Notebook; o
   const [name, setName] = useState(notebook.name);
   const [color, setColor] = useState(notebook.color);
   const save = () =>
-    void updateNotebook(notebook.id, { name, color }).then(onClose, () => toast.show(t('errors.saveFailed'), 'error'));
+    void updateNotebook(notebook.id, { name, color }).then(onClose, (e: unknown) => toast.show(t(failKey(e)), 'error'));
   return (
     <Dialog
       open

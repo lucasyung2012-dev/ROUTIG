@@ -5,12 +5,14 @@ import { createTask } from '@/data/tasksRepo';
 import { addDays, todayKey } from '@/domain/dates';
 import { compareTasks, EMPTY_FILTER, emptyTaskInput, matchesFilter, PRIORITIES, type Priority, type TaskFilter } from '@/domain/tasks';
 import { Button } from '@/ui/Button';
+import { Dialog } from '@/ui/Dialog';
 import { Input, Select } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
+import { useMedia } from '@/ui/useMedia';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { useTaskEditor } from './TaskEditor';
@@ -57,6 +59,7 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
   const [trashOpen, setTrashOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const wide = useMedia('(min-width: 1280px)');
   const quickRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -109,6 +112,77 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
 
   // Sem nenhuma tarefa, não há o que organizar.
   const nothing = !data.loading && data.active.length === 0 && !filtered;
+
+  const organize = (
+    <>
+      {/* Listas */}
+      <div className={cn('flex flex-wrap gap-2', nothing && 'hidden')} role="group" aria-label={t('tasks.filters.list')}>
+        <ListChip active={filter.listId === null} onClick={() => setFilter({ ...filter, listId: null })} label={t('tasks.filters.allLists')} />
+        <ListChip active={filter.listId === 'none'} onClick={() => setFilter({ ...filter, listId: 'none' })} label={t('tasks.filters.noList')} />
+        {data.lists.map((l) => (
+          <ListChip key={l.id} active={filter.listId === l.id} onClick={() => setFilter({ ...filter, listId: l.id })} label={l.name} color={l.color} />
+        ))}
+      </div>
+      <div className={cn('flex flex-col gap-3', nothing && 'hidden')}>
+        <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <div role="tablist" aria-label={t('tasks.viewLabel')} className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line sm:grid-cols-4 xl:inline-flex">
+            {VIEWS.map(({ id, icon: Icon }) => (
+              <button
+                key={id}
+                role="tab"
+                type="button"
+                aria-selected={view === id}
+                onClick={() => setView(id)}
+                className={cn('inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition', view === id ? 'bg-surface text-fg shadow-soft ring-1 ring-line' : 'text-muted hover:text-fg')}
+              >
+                <Icon className="h-4 w-4" aria-hidden />
+                {t(`tasks.views.${id}`)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div id="task-filters" className={"grid gap-2 sm:grid-cols-2 xl:grid-cols-[1.6fr_1fr_1fr_1fr_auto] xl:items-center"}>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" aria-hidden />
+            <Input value={filter.text} onChange={(e) => setFilter({ ...filter, text: e.target.value })} placeholder={t('tasks.filters.search')} aria-label={t('tasks.filters.search')} className="pl-9" />
+          </div>
+          <Select aria-label={t('tasks.filters.status')} value={filter.statusIds[0] ?? ''} onChange={(e) => setFilter({ ...filter, statusIds: e.target.value ? [e.target.value] : [] })}>
+            <option value="">{t('tasks.filters.allStatuses')}</option>
+            {data.config.statuses.map((s) => (
+              <option key={s.id} value={s.id}>
+                {statusName(s)}
+              </option>
+            ))}
+          </Select>
+          <Select aria-label={t('tasks.filters.priority')} value={filter.priorities[0] ?? ''} onChange={(e) => setFilter({ ...filter, priorities: e.target.value ? [e.target.value as Priority] : [] })}>
+            <option value="">{t('tasks.filters.allPriorities')}</option>
+            {PRIORITIES.map((p) => (
+              <option key={p} value={p}>
+                {t(`tasks.priority.${p}`)}
+              </option>
+            ))}
+          </Select>
+          <Select aria-label={t('tasks.filters.tag')} value={filter.tag ?? ''} onChange={(e) => setFilter({ ...filter, tag: e.target.value || null })}>
+            <option value="">{t('tasks.filters.allTags')}</option>
+            {data.tags.map((tag) => (
+              <option key={tag} value={tag}>
+                #{tag}
+              </option>
+            ))}
+          </Select>
+          <div className="flex items-center gap-3">
+            {view !== 'board' && <Switch label={t('tasks.filters.showClosed')} checked={filter.showClosed} onChange={(showClosed) => setFilter({ ...filter, showClosed })} />}
+            {filtered && (
+              <Button size="sm" variant="ghost" onClick={() => setFilter({ ...EMPTY_FILTER, showClosed: filter.showClosed })}>
+                {t('tasks.filters.clear')}
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -163,86 +237,32 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
         </div>
       </div>
 
-      {/* Listas */}
-      <div className={cn('flex flex-wrap gap-2', !filtersOpen && 'max-sm:hidden', nothing && 'hidden')} role="group" aria-label={t('tasks.filters.list')}>
-        <ListChip active={filter.listId === null} onClick={() => setFilter({ ...filter, listId: null })} label={t('tasks.filters.allLists')} />
-        <ListChip active={filter.listId === 'none'} onClick={() => setFilter({ ...filter, listId: 'none' })} label={t('tasks.filters.noList')} />
-        {data.lists.map((l) => (
-          <ListChip key={l.id} active={filter.listId === l.id} onClick={() => setFilter({ ...filter, listId: l.id })} label={l.name} color={l.color} />
-        ))}
-      </div>
-
-      {/* Visualizações e filtros */}
-      <div className={cn('flex flex-col gap-3', nothing && 'hidden')}>
-        <div className={cn('-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0', !filtersOpen && 'max-sm:hidden')}>
-          <div role="tablist" aria-label={t('tasks.viewLabel')} className="inline-flex gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line">
-            {VIEWS.map(({ id, icon: Icon }) => (
-              <button
-                key={id}
-                role="tab"
-                type="button"
-                aria-selected={view === id}
-                onClick={() => setView(id)}
-                className={cn('inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition', view === id ? 'bg-surface text-fg shadow-soft ring-1 ring-line' : 'text-muted hover:text-fg')}
-              >
-                <Icon className="h-4 w-4" aria-hidden />
-                {t(`tasks.views.${id}`)}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* No celular listas, visões e filtros ficam recolhidos para não empurrar as tarefas para baixo. */}
-        <button
-          type="button"
-          aria-expanded={filtersOpen}
-          aria-controls="task-filters"
-          onClick={() => setFiltersOpen((o) => !o)}
-          className="inline-flex h-10 w-fit items-center gap-2 rounded-xl bg-surface-2 px-3.5 text-sm font-medium text-fg ring-1 ring-inset ring-line sm:hidden"
+      {/* No computador fica à vista; no celular e no iPad, numa folha só para isso. */}
+      {wide ? (
+        organize
+      ) : (
+        !nothing && (
+          <Button className="w-fit" icon={<SlidersHorizontal className="h-4 w-4" aria-hidden />} onClick={() => setFiltersOpen(true)}>
+            {t(`tasks.views.${view}`)}
+            {filtered && <span className="h-2 w-2 rounded-full bg-accent" aria-label={t('tasks.filters.toggle')} />}
+          </Button>
+        )
+      )}
+      {!wide && (
+        <Dialog
+          open={filtersOpen}
+          onClose={() => setFiltersOpen(false)}
+          closeLabel={t('common.close')}
+          title={t('tasks.filters.toggle')}
+          footer={
+            <Button variant="primary" className="w-full" onClick={() => setFiltersOpen(false)}>
+              {t('common.done')}
+            </Button>
+          }
         >
-          <SlidersHorizontal className="h-4 w-4" aria-hidden />
-          {t('tasks.filters.toggle')}
-          {filtered && <span className="h-2 w-2 rounded-full bg-accent" aria-hidden />}
-        </button>
-        <div id="task-filters" className={cn('gap-2 sm:grid sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_auto] lg:items-center', filtersOpen ? 'grid' : 'hidden')}>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" aria-hidden />
-            <Input value={filter.text} onChange={(e) => setFilter({ ...filter, text: e.target.value })} placeholder={t('tasks.filters.search')} aria-label={t('tasks.filters.search')} className="pl-9" />
-          </div>
-          <Select aria-label={t('tasks.filters.status')} value={filter.statusIds[0] ?? ''} onChange={(e) => setFilter({ ...filter, statusIds: e.target.value ? [e.target.value] : [] })}>
-            <option value="">{t('tasks.filters.allStatuses')}</option>
-            {data.config.statuses.map((s) => (
-              <option key={s.id} value={s.id}>
-                {statusName(s)}
-              </option>
-            ))}
-          </Select>
-          <Select aria-label={t('tasks.filters.priority')} value={filter.priorities[0] ?? ''} onChange={(e) => setFilter({ ...filter, priorities: e.target.value ? [e.target.value as Priority] : [] })}>
-            <option value="">{t('tasks.filters.allPriorities')}</option>
-            {PRIORITIES.map((p) => (
-              <option key={p} value={p}>
-                {t(`tasks.priority.${p}`)}
-              </option>
-            ))}
-          </Select>
-          <Select aria-label={t('tasks.filters.tag')} value={filter.tag ?? ''} onChange={(e) => setFilter({ ...filter, tag: e.target.value || null })}>
-            <option value="">{t('tasks.filters.allTags')}</option>
-            {data.tags.map((tag) => (
-              <option key={tag} value={tag}>
-                #{tag}
-              </option>
-            ))}
-          </Select>
-          <div className="flex items-center gap-3">
-            {view !== 'board' && <Switch label={t('tasks.filters.showClosed')} checked={filter.showClosed} onChange={(showClosed) => setFilter({ ...filter, showClosed })} />}
-            {filtered && (
-              <Button size="sm" variant="ghost" onClick={() => setFilter({ ...EMPTY_FILTER, showClosed: filter.showClosed })}>
-                {t('tasks.filters.clear')}
-              </Button>
-            )}
-          </div>
-        </div>
-      </div>
+          <div className="flex flex-col gap-5">{organize}</div>
+        </Dialog>
+      )}
 
       <Surface padded={false} className="p-2 sm:p-3">
         {data.loading ? (
@@ -291,7 +311,7 @@ function ListChip({ active, onClick, label, color }: { active: boolean; onClick:
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={cn('inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-medium ring-1 transition', active ? 'bg-fg text-bg ring-fg' : 'bg-surface text-muted ring-line hover:text-fg')}
+      className={cn('inline-flex h-11 items-center gap-2 rounded-full px-3.5 text-sm font-medium ring-1 transition', active ? 'bg-fg text-bg ring-fg' : 'bg-surface text-muted ring-line hover:text-fg')}
     >
       {color && <span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} aria-hidden />}
       {label}

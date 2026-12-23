@@ -9,6 +9,7 @@ import { Button } from '@/ui/Button';
 import { PageHeader } from '@/ui/PageHeader';
 import { Segmented } from '@/ui/Segmented';
 import { Surface } from '@/ui/Surface';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { nowIso } from '@/domain/ids';
 
@@ -31,7 +32,7 @@ export function LogoComparePage() {
   const setApproved = (value: boolean) =>
     update((s) => ({ ...s, brand: { vectorApproved: value, approvedAt: value ? nowIso() : null } })).then(
       () => toast.show(value ? t('logo.approved') : t('logo.revoked'), 'success'),
-      () => toast.show(t('errors.saveFailed'), 'error'),
+      (e: unknown) => toast.show(t(failKey(e)), 'error'),
     );
 
   return (

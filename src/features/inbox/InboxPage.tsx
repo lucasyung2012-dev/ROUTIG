@@ -53,6 +53,7 @@ import { Dialog } from '@/ui/Dialog';
 import { Field, Input } from '@/ui/Field';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 
@@ -253,7 +254,7 @@ function ItemCard({ item, openItems }: { item: InboxItem; openItems: InboxItem[]
   const act = (p: Promise<unknown>, msg: string, undo?: () => Promise<unknown>) =>
     p.then(
       () => toast.show(msg, 'success', undo ? { label: t('inbox.undo'), run: () => void undo() } : undefined),
-      () => toast.show(t('errors.saveFailed'), 'error'),
+      (e: unknown) => toast.show(t(failKey(e)), 'error'),
     );
 
   const reasons = s.reasons.map((r) => t(`inbox.reasons.${r}`)).join(', ');
@@ -336,7 +337,7 @@ function ItemCard({ item, openItems }: { item: InboxItem; openItems: InboxItem[]
                     onClick={() =>
                       void convertToLibrary(item.id).then(
                         (r) => toast.show(r.existed ? t('inbox.inLibraryAlready') : t('inbox.savedToLibrary'), 'success'),
-                        () => toast.show(t('errors.saveFailed'), 'error'),
+                        (e: unknown) => toast.show(t(failKey(e)), 'error'),
                       )
                     }
                   >

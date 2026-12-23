@@ -13,6 +13,7 @@ import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select } from '@/ui/Field';
 import { EmptyState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { useVocab } from './VocabTab';
 import { canSpeak, speak, speakTextOf } from './vocabUtils';
@@ -80,8 +81,8 @@ export function PronunciationTab({ lang }: { lang: Language }) {
         }),
       );
       toast.show(t('languages.pron.saved'));
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
 
@@ -165,8 +166,8 @@ export function MaterialsTab({ lang }: { lang: Language }) {
     try {
       const n = await createNote(emptyNoteInput({ title: lang.name, links: [{ type: 'language', id: lang.id }] }));
       navigate(`/notes/${n.id}`);
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
   const ids = new Set((notes ?? []).map((n) => n.id));

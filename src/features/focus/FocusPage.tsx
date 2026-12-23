@@ -39,6 +39,7 @@ import { Segmented } from '@/ui/Segmented';
 import { LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { dropLink, loadSetup, saveSetup } from './setup';
@@ -485,8 +486,8 @@ function FinishDialog({ onClose }: { onClose: () => void }) {
       await focus.finish(notes);
       toast.show(t('focus.saved', { min }));
       onClose();
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
   return (

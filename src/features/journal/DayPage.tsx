@@ -17,6 +17,7 @@ import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { DayLines } from './DayLines';
 import { Marker, Tick } from './ink';
@@ -43,7 +44,7 @@ export function DayPage({ sheet, habits, today, usual, onPrev, onNext }: Props) 
   const { date, entry } = sheet;
   const [fresh, setFresh] = useState('');
   const [hint, setHint] = useState(false);
-  const failed = () => toast.show(t('errors.saveFailed'), 'error');
+  const failed = (e: unknown) => toast.show(t(failKey(e)), 'error');
   const save = (p: JournalPatch) => void saveJournalDay(date, p).catch(failed);
   useEffect(() => {
     if (!hint) return;
@@ -108,7 +109,7 @@ function ChapterTip({ phrase, date }: { phrase: string; date: DateKey }) {
             playSfx('done');
             toast.show(t('journal.chapterDone', { n: tip.n, name: shortName(tip.name) }), 'success', { label: t('today.undo'), run: () => void undo() });
           })
-          .catch(() => toast.show(t('errors.saveFailed'), 'error'))
+          .catch((e: unknown) => toast.show(t(failKey(e)), 'error'))
       }
       className="mx-4 mt-3 flex min-h-12 w-[calc(100%-2rem)] animate-fade-up items-center gap-3 rounded-2xl border-2 border-[var(--jpen)] bg-[var(--paper)] px-3 py-2 text-left text-lg leading-tight text-[var(--jpen)] transition active:scale-[0.98]"
     >

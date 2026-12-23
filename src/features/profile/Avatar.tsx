@@ -3,6 +3,7 @@ import { Camera } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { storeNoteFile } from '@/data/notesRepo';
 import { useObjectUrl } from '@/features/files/useObjectUrl';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 
 /** A foto (ou a inicial) com o botão de trocar. */
@@ -29,7 +30,7 @@ export function Avatar() {
         onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
-          if (f) void storeNoteFile(f, f.name).then((s) => update((x) => ({ ...x, profile: { ...x.profile, avatarFileId: s.id } }))).catch(() => toast.show(t('errors.saveFailed'), 'error'));
+          if (f) void storeNoteFile(f, f.name).then((s) => update((x) => ({ ...x, profile: { ...x.profile, avatarFileId: s.id } }))).catch((e: unknown) => toast.show(t(failKey(e)), 'error'));
         }}
       />
       <button type="button" onClick={() => input.current?.click()} className="absolute -bottom-2 -right-2 flex h-11 w-11 items-center justify-center rounded-full bg-surface text-fg shadow-lift ring-1 ring-line hover:bg-surface-2" aria-label={url ? t('profile.avatar.change') : t('profile.avatar.add')}>

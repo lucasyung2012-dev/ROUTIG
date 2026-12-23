@@ -10,6 +10,7 @@ import { useGoals, type GoalsData } from '@/features/goals/useGoals';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Select } from '@/ui/Field';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { PeriodSwitch, Readout, Row, Screen, SectionTitle, Station, usePeriodRange, type Period } from './station';
@@ -84,7 +85,7 @@ function GoalCard({ goal, data, expanded, onToggle, onCheckin }: { goal: Goal; d
   const checkins = data.checkinsOf(goal.id);
   const reached = looksReached(goalProgress(goal, checkins));
   const last = checkins[0];
-  const fail = () => toast.show(t('errors.saveFailed'), 'error');
+  const fail = (e: unknown) => toast.show(t(failKey(e)), 'error');
   const status = (s: GoalStatus) => void setGoalStatus(goal.id, s).then(() => toast.show(t('goals.statusChanged')), fail);
 
   return (
@@ -166,7 +167,7 @@ export function GoalsAchievedStation() {
                     {g.doneAt && ` · ${t('park.native.westsouth.goals.doneOn', { date: formatDateKey(toDateKey(new Date(g.doneAt)), settings.locale, { day: 'numeric', month: 'short', year: 'numeric' }) })}`}
                   </span>
                 </span>
-                <Button size="sm" variant="ghost" icon={<RotateCcw className="h-4 w-4" />} onClick={() => void setGoalStatus(g.id, 'active').then(() => toast.show(t('goals.statusChanged')), () => toast.show(t('errors.saveFailed'), 'error'))}>
+                <Button size="sm" variant="ghost" icon={<RotateCcw className="h-4 w-4" />} onClick={() => void setGoalStatus(g.id, 'active').then(() => toast.show(t('goals.statusChanged')), (e: unknown) => toast.show(t(failKey(e)), 'error'))}>
                   {t('park.native.westsouth.goals.reopen')}
                 </Button>
               </div>

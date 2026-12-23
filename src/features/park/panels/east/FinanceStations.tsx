@@ -17,6 +17,7 @@ import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Input, Select } from '@/ui/Field';
 import { LoadingState } from '@/ui/States';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import type { FinanceSector } from '../../interiors/east';
@@ -328,7 +329,7 @@ function Planning() {
     const next = { ...prefs, budgetEnabled: true };
     void savePlanPrefs(next).then(
       () => setPrefs(next),
-      () => toast.show(t('errors.saveFailed'), 'error'),
+      (e: unknown) => toast.show(t(failKey(e)), 'error'),
     );
   };
   const addEntry = async () => {
@@ -489,7 +490,7 @@ function Academy() {
         setSeen((s) => [...s, card.id]);
         setShown(false);
       },
-      () => toast.show(t('errors.saveFailed'), 'error'),
+      (e: unknown) => toast.show(t(failKey(e)), 'error'),
     );
   };
   const addLearning = async () => {

@@ -13,6 +13,7 @@ import { lookFor } from '@/features/today/routeLook';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input } from '@/ui/Field';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { Label } from './pages';
 
@@ -30,7 +31,7 @@ export function DayLines({ date, things, habits, empty }: { date: DateKey; thing
     setClearing(false);
     void run.then(
       (undo) => toast.show(text, 'success', { label: t('today.undo'), run: () => void undo() }),
-      () => toast.show(t('errors.saveFailed'), 'error'),
+      (e: unknown) => toast.show(t(failKey(e)), 'error'),
     );
   };
   const done = things.filter((x) => x.done);
@@ -120,7 +121,7 @@ function LineDialog({ date, line, onClose, onErase }: { date: DateKey; line: Jou
   const [time, setTime] = useState(line.at === null ? '' : fromMinutes(line.at));
   const [end, setEnd] = useState(line.at === null || !line.minutes ? '' : fromMinutes((line.at + line.minutes) % 1440));
   const minutes = time && end ? (toMinutes(end) - toMinutes(time) + 1440) % 1440 : time ? 0 : line.minutes;
-  const run = (p: Promise<unknown>) => void p.then(onClose, () => toast.show(t('errors.saveFailed'), 'error'));
+  const run = (p: Promise<unknown>) => void p.then(onClose, (e: unknown) => toast.show(t(failKey(e)), 'error'));
   return (
     <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('dayTalk.fix')} size="sm">
       <div className="flex flex-col gap-4 pb-4">

@@ -4,6 +4,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { purgeForever } from '@/data/trashRepo';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { IconButton } from '@/ui/IconButton';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 
 /** Apagar de vez uma coisa que já está na lixeira, com confirmação. */
@@ -24,7 +25,7 @@ export function PurgeButton({ table, id }: { table: string; id: string }) {
         onCancel={() => setAsking(false)}
         onConfirm={() => {
           setAsking(false);
-          purgeForever([{ table, id }]).then(() => toast.show(t('trash.purged')), () => toast.show(t('errors.saveFailed'), 'error'));
+          purgeForever([{ table, id }]).then(() => toast.show(t('trash.purged')), (e: unknown) => toast.show(t(failKey(e)), 'error'));
         }}
       />
     </>

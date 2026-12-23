@@ -18,6 +18,7 @@ import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
 import { EmptyState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 
@@ -410,8 +411,8 @@ function Materials() {
     try {
       const n = await createNote(emptyNoteInput({ title: t('finance.academy.noteTitle'), links: [{ type: 'finance', id: 'academy' }] }));
       navigate(`/notes/${n.id}`);
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
   return (

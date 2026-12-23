@@ -27,6 +27,7 @@ import { IconButton } from '@/ui/IconButton';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { WeekStrip } from '@/ui/WeekStrip';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { GoalDialog, GoalProgressView, StatusBadge } from './goalsUi';
@@ -99,7 +100,7 @@ function Hero({ goal, data }: { goal: Goal; data: GoalsData }) {
   const checkins = data.checkinsOf(goal.id);
   const reached = open && looksReached(goalProgress(goal, checkins));
   const book = r.kind === 'book' ? (currentBook(r) ?? r.books[r.books.length - 1]) : undefined;
-  const status = (s: GoalStatus) => void setGoalStatus(goal.id, s).then(() => (s === 'done' ? navigate(`/film/goal/${goal.id}`) : toast.show(t('goals.statusChanged'))));
+  const status = (s: GoalStatus) => void setGoalStatus(goal.id, s).then(() => (s === 'done' ? (toast.show(t('goals.statusChanged'), 'success', { label: t('today.undo'), run: () => void setGoalStatus(goal.id, goal.status).then(() => navigate(`/goals/${goal.id}`)) }), navigate(`/film/goal/${goal.id}`)) : toast.show(t('goals.statusChanged'))));
   const trash = async () => {
     await softDeleteGoal(goal.id);
     toast.show(t('goals.moved'), 'success', { label: t('notes.undo'), run: () => void restoreGoal(goal.id) });
@@ -354,7 +355,7 @@ function Linked({ goal, data }: { goal: Goal; data: GoalsData }) {
   const newNote = () =>
     createNote(emptyNoteInput({ title: goal.name, links: [{ type: 'goal', id: goal.id }] })).then(
       (n) => navigate(`/notes/${n.id}`),
-      () => toast.show(t('errors.saveFailed'), 'error'),
+      (e: unknown) => toast.show(t(failKey(e)), 'error'),
     );
   return (
     <Surface className="flex flex-col gap-3">

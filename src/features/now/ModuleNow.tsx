@@ -37,6 +37,7 @@ import { useFocus } from '@/features/focus/FocusProvider';
 import { loadSetup } from '@/features/focus/setup';
 import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { playSfx } from '@/services/sfx';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 
@@ -105,8 +106,8 @@ function QuickLine({ label, placeholder, run }: { label: string; placeholder: st
       const ok = await run(text.trim());
       setBad(!ok);
       if (ok) setText('');
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     } finally {
       setBusy(false);
     }

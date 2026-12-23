@@ -11,6 +11,7 @@ import { Button } from '@/ui/Button';
 import { Input, Select, Textarea } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { LoadingState } from '@/ui/States';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { ControlRoomLink, Empty, Pane, Station, useStationState } from './station';
@@ -98,8 +99,8 @@ function Reception({ data, onOpen }: { data: NotesData; onOpen: (id: string) => 
       setTitle('');
       setText('');
       toast.show(t('park.native.north.notes.captured'));
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
   const list = q.trim() ? data.notes.filter((n) => matchesNote(n, q)) : data.notes;
@@ -133,8 +134,8 @@ function useCreateAndOpen(onOpen: (id: string) => void) {
     try {
       const n = await createNote(input);
       onOpen(n.id);
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
 }
@@ -209,13 +210,13 @@ function Organize({ data, onOpen }: { data: NotesData; onOpen: (id: string) => v
   const toast = useToast();
   const [name, setName] = useState('');
   const [shelf, setShelf] = useStationState<string>('notes.shelf', 'all');
-  const save = (n: Note, patch: Partial<NoteInput>) => void saveNote(n.id, { ...inputOf(n), ...patch }).catch(() => toast.show(t('errors.saveFailed'), 'error'));
+  const save = (n: Note, patch: Partial<NoteInput>) => void saveNote(n.id, { ...inputOf(n), ...patch }).catch((e: unknown) => toast.show(t(failKey(e)), 'error'));
   const addNotebook = async () => {
     try {
       await createNotebook(name, LIST_COLORS[data.notebooks.length % LIST_COLORS.length]!);
       setName('');
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
   const shown = data.notes.filter((n) => (shelf === 'all' ? true : shelf === 'fav' ? n.favorite : shelf === 'none' ? n.notebookId === null : n.notebookId === shelf));
@@ -320,7 +321,7 @@ function VersionList({ note }: { note: Note }) {
                 size="sm"
                 variant="secondary"
                 icon={<RotateCcw className="h-4 w-4" />}
-                onClick={() => void restoreVersion(note.id, v.id).then(() => toast.show(t('notes.restored')), () => toast.show(t('errors.saveFailed'), 'error'))}
+                onClick={() => void restoreVersion(note.id, v.id).then(() => toast.show(t('notes.restored')), (e: unknown) => toast.show(t(failKey(e)), 'error'))}
               >
                 {t('park.native.north.notes.restore')}
               </Button>

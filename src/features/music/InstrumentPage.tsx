@@ -16,9 +16,11 @@ import { Button } from '@/ui/Button';
 import { ColorPicker } from '@/ui/ColorPicker';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Textarea } from '@/ui/Field';
+import { GroupTabs } from '@/ui/GroupTabs';
 import { IconButton } from '@/ui/IconButton';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { ChordDiagram, ChordSheetView, ItemDialog, PracticeDialog, SongDialog, VideoLink } from './musicUi';
@@ -26,8 +28,14 @@ import { useMusic, type MusicData } from './useMusic';
 import { LibraryLinked } from '@/features/library/libraryUi';
 
 /** O ambiente do instrumento (Parte 11.2): as 12 áreas da especificação. */
-const TABS = ['overview', 'repertoire', ...MUSIC_CATEGORIES, 'practice', 'goals', 'materials', 'history'] as const;
-type Tab = (typeof TABS)[number];
+type Tab = 'overview' | 'repertoire' | MusicCategory | 'practice' | 'goals' | 'materials' | 'history';
+const GROUPS: ReadonlyArray<{ id: 'overview' | 'songs' | 'tech' | 'practice' | 'more'; tabs: Tab[] }> = [
+  { id: 'overview', tabs: ['overview'] },
+  { id: 'songs', tabs: ['repertoire'] },
+  { id: 'tech', tabs: [...MUSIC_CATEGORIES] },
+  { id: 'practice', tabs: ['practice'] },
+  { id: 'more', tabs: ['goals', 'materials', 'history'] },
+];
 
 export function InstrumentPage() {
   const { id } = useParams();
@@ -78,22 +86,7 @@ export function InstrumentPage() {
         </div>
       </div>
 
-      <div className="-mx-1 overflow-x-auto px-1">
-        <div role="tablist" aria-label={ins.name} className="inline-flex gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line">
-          {TABS.map((tb) => (
-            <button
-              key={tb}
-              type="button"
-              role="tab"
-              aria-selected={tab === tb}
-              onClick={() => setTab(tb)}
-              className={cn('h-9 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition', tab === tb ? 'bg-surface text-fg shadow-soft ring-1 ring-line' : 'text-muted hover:text-fg')}
-            >
-              {t(`music.tabs.${tb}`)}
-            </button>
-          ))}
-        </div>
-      </div>
+      <GroupTabs label={ins.name} groups={GROUPS.map((g) => ({ ...g, name: t(`tabGroups.${g.id}`) }))} value={tab} onChange={setTab} name={(id) => t(`music.tabs.${id}`)} />
 
       {tab === 'overview' && <Overview ins={ins} data={data} onTab={setTab} onPractice={() => setPractice({})} />}
       {tab === 'repertoire' && <Repertoire ins={ins} data={data} />}
@@ -433,8 +426,8 @@ function Materials({ ins, data }: { ins: Instrument; data: MusicData }) {
     try {
       const n = await createNote(emptyNoteInput({ title: ins.name, links: [{ type: 'instrument', id: ins.id }] }));
       navigate(`/notes/${n.id}`);
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
   return (

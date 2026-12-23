@@ -23,6 +23,7 @@ import { Field, Input, Select, Textarea } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { CategorySelect } from './ProfilePage';
@@ -198,7 +199,7 @@ function InterestDetail({ interest }: { interest: Interest }) {
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 e.target.value = '';
-                if (f) void storeNoteFile(f, f.name).then((s) => change({ coverFileId: s.id }), () => toast.show(t('errors.saveFailed'), 'error'));
+                if (f) void storeNoteFile(f, f.name).then((s) => change({ coverFileId: s.id }), (e: unknown) => toast.show(t(failKey(e)), 'error'));
               }}
             />
             <Button size="sm" variant="secondary" icon={<ImagePlus className="h-4 w-4" aria-hidden />} onClick={() => cover.current?.click()}>

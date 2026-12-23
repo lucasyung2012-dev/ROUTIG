@@ -54,6 +54,7 @@ import { IconButton } from '@/ui/IconButton';
 import { EmptyState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import type { AcademyData } from './useAcademyData';
@@ -504,8 +505,8 @@ export function WorkTab({ subject, extras }: { subject: Subject; extras: Subject
     try {
       const p = await createProject(emptyProjectInput({ name: workName, category: 'school', color: subject.color, subjectId: subject.id }));
       navigate(`/projects/${p.id}`);
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
 
@@ -579,8 +580,8 @@ export function MaterialsTab({ subject, extras }: { subject: Subject; extras: Su
     try {
       const n = await createNote(emptyNoteInput({ title: subject.name, links: [{ type: 'subject', id: subject.id }] }));
       navigate(`/notes/${n.id}`);
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
   return (

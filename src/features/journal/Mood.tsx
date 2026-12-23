@@ -7,6 +7,7 @@ import { clock } from '@/domain/journal';
 import { currentFeel, FEEL_MAX, MOODS, readMoods, type Feel, type MoodId } from '@/domain/moods';
 import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { Face, Ring } from './ink';
 import { Label } from './pages';
@@ -24,7 +25,7 @@ export function Mood({ date, feels, shown }: { date: DateKey; feels: Feel[]; sho
   const [ask, setAsk] = useState('');
   const [fresh, setFresh] = useState('');
   const box = useRef<HTMLInputElement>(null);
-  const fail = () => toast.show(t('errors.saveFailed'), 'error');
+  const fail = (e: unknown) => toast.show(t(failKey(e)), 'error');
   const cur = currentFeel(feels, now());
   const on = cur?.moods ?? (feels.length ? [] : shown);
 

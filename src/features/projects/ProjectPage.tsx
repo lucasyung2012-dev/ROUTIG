@@ -19,10 +19,12 @@ import { BoardView, CalendarView } from '@/features/tasks/views';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
+import { GroupTabs } from '@/ui/GroupTabs';
 import { IconButton } from '@/ui/IconButton';
 import { Segmented } from '@/ui/Segmented';
 import { LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { ColorPicker, ProjectCover, STATUS_TONE } from './ProjectsPage';
@@ -31,8 +33,14 @@ import { useProjectsData, type ProjectsData } from './useProjectsData';
 import { LibraryLinked } from '@/features/library/libraryUi';
 import { LinkedGoals } from '@/features/goals/goalsUi';
 
-const TABS = ['overview', 'work', 'milestones', 'timeline', 'calendar', 'notes', 'materials', 'history'] as const;
-type Tab = (typeof TABS)[number];
+type Tab = 'overview' | 'work' | 'milestones' | 'timeline' | 'calendar' | 'notes' | 'materials' | 'history';
+/** O que falta fazer vem primeiro; os dados do projeto ficam em Sobre. */
+const GROUPS: ReadonlyArray<{ id: 'steps' | 'dates' | 'keep' | 'about'; tabs: Tab[] }> = [
+  { id: 'steps', tabs: ['milestones', 'work'] },
+  { id: 'dates', tabs: ['timeline', 'calendar'] },
+  { id: 'keep', tabs: ['notes', 'materials'] },
+  { id: 'about', tabs: ['overview', 'history'] },
+];
 
 export function ProjectPage() {
   const { id } = useParams();
@@ -64,7 +72,7 @@ function ProjectDetail({ project, data }: { project: Project; data: ProjectsData
   const { t } = useSettings();
   const toast = useToast();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>('milestones');
   const [draft, setDraft] = useState<ProjectInput>(() => projectInputOf(project));
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -162,25 +170,16 @@ function ProjectDetail({ project, data }: { project: Project; data: ProjectsData
         </div>
       </div>
 
-      <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <div role="tablist" className="inline-flex gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line">
-          {TABS.map((id) => (
-            <button
-              key={id}
-              role="tab"
-              type="button"
-              aria-selected={tab === id}
-              onClick={() => {
-                void flush();
-                setTab(id);
-              }}
-              className={cn('h-9 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition', tab === id ? 'bg-surface text-fg shadow-soft ring-1 ring-line' : 'text-muted hover:text-fg')}
-            >
-              {t(`projects.tabs.${id}`)}
-            </button>
-          ))}
-        </div>
-      </div>
+      <GroupTabs
+        label={draft.name}
+        groups={GROUPS.map((g) => ({ ...g, name: t(`tabGroups.${g.id}`) }))}
+        value={tab}
+        onChange={(id) => {
+          void flush();
+          setTab(id);
+        }}
+        name={(id) => t(`projects.tabs.${id}`)}
+      />
 
       {tab === 'overview' && (
         <>
@@ -320,7 +319,7 @@ function Overview({ draft, change, onTrash }: { draft: ProjectInput; change: (p:
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = '';
-              if (f) void storeNoteFile(f, f.name).then((s) => change({ coverFileId: s.id }), () => toast.show(t('errors.saveFailed'), 'error'));
+              if (f) void storeNoteFile(f, f.name).then((s) => change({ coverFileId: s.id }), (e: unknown) => toast.show(t(failKey(e)), 'error'));
             }}
           />
           <Button size="sm" variant="secondary" icon={<ImagePlus className="h-4 w-4" aria-hidden />} onClick={() => cover.current?.click()}>

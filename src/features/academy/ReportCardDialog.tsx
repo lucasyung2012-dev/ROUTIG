@@ -8,6 +8,7 @@ import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { IconButton } from '@/ui/IconButton';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 
 /** Colar o boletim: as matérias e as médias nascem prontas, sem cadastrar professor nem disciplina. */
@@ -39,8 +40,8 @@ export function ReportCardDialog({ yearId, onClose }: { yearId: string | null; o
       playSfx('done');
       toast.show(r.kept.length ? t('report.savedKept', { count: r.grades, names: r.kept.join(', ') }) : t('report.saved', { subjects: card.rows.length, grades: r.grades }));
       onClose();
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
       setBusy(false);
     }
   };

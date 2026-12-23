@@ -15,6 +15,7 @@ import { Button } from '@/ui/Button';
 import { Input, Select } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { LoadingState } from '@/ui/States';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { ControlRoomLink, Empty, Pane, Station, useStationState } from './station';
@@ -46,7 +47,7 @@ export function LanguagesStation({ id, zone = null }: { id: LanguagesStationId; 
           size="sm"
           className="w-fit"
           icon={<Sparkles className="h-4 w-4" />}
-          onClick={() => void createLanguages(LANGUAGE_PRESETS).then((n) => toast.show(t('languages.presetsAdded', { count: n })), () => toast.show(t('errors.saveFailed'), 'error'))}
+          onClick={() => void createLanguages(LANGUAGE_PRESETS).then((n) => toast.show(t('languages.presetsAdded', { count: n })), (e: unknown) => toast.show(t(failKey(e)), 'error'))}
         >
           {t('languages.addPresets')}
         </Button>

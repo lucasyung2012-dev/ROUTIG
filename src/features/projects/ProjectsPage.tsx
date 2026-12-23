@@ -18,6 +18,7 @@ import { IconButton } from '@/ui/IconButton';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Switch } from '@/ui/Switch';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { ColorPicker as AppColorPicker } from '@/ui/ColorPicker';
 import { cn } from '@/ui/cn';
@@ -231,7 +232,7 @@ function ProjectsKanban({ data }: { data: ProjectsData }) {
   const toast = useToast();
   const move = (p: Project, status: ProjectStatus) => {
     if (p.status === status) return;
-    void updateProject(p.id, { ...projectInputOf(p), status }).catch(() => toast.show(t('errors.saveFailed'), 'error'));
+    void updateProject(p.id, { ...projectInputOf(p), status }).catch((e: unknown) => toast.show(t(failKey(e)), 'error'));
   };
   const drag = usePointerDrag({
     onDrop: (id, target) => {

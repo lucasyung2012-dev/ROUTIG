@@ -16,6 +16,7 @@ import { LoadingState } from '@/ui/States';
 import { TabGrid } from '@/ui/TabGrid';
 import { Surface } from '@/ui/Surface';
 import { cn } from '@/ui/cn';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { AssessmentRow, openPeriodId } from './AcademyPage';
 import { DecimalInput, GradeBadge, GradeExplanation } from './academyUi';
@@ -202,7 +203,7 @@ function PeriodCard({ subject, period, data, current, onAdd, onOpen }: { subject
   const g = data.gradeOf(subject, period.id);
   const res = data.resultOf(subject.id, period.id);
   const list = data.assessmentsOf(subject.id, period.id);
-  const fail = () => toast.show(t('errors.saveFailed'), 'error');
+  const fail = (e: unknown) => toast.show(t(failKey(e)), 'error');
   // Recuperação só faz sentido abaixo da média; bônus só acima (regras do modelo).
   const showRecovery = model.recovery.enabled && (res?.recoveryScore != null || (g.status === 'ok' && g.original < model.passing));
   const showBonus = model.bonus.enabled && (res?.bonus != null || (g.status === 'ok' && g.original > model.bonus.above));

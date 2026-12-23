@@ -46,6 +46,7 @@ import { saveFile } from '@/features/files/saveFile';
 import { Select } from '@/ui/Field';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { IconButton } from '@/ui/IconButton';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 
@@ -389,7 +390,7 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
         };
         probe.src = url;
       },
-      () => toast.show(t('errors.saveFailed'), 'error'),
+      (e: unknown) => toast.show(t(failKey(e)), 'error'),
     );
 
   const setZoomKeepingCenter = (z: number) => {

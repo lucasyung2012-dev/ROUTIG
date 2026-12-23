@@ -29,6 +29,7 @@ import { LoadingState } from '@/ui/States';
 import { SoundsSection } from './SoundsSection';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { DevicesSection, HelpSection, ModulesSection } from './moreSections';
@@ -43,7 +44,7 @@ function useSave() {
   return (change: (s: Settings) => Settings, successMessage?: string) =>
     update(change).then(
       () => successMessage && toast.show(successMessage, 'success'),
-      () => toast.show(t('errors.saveFailed'), 'error'),
+      (e: unknown) => toast.show(t(failKey(e)), 'error'),
     );
 }
 

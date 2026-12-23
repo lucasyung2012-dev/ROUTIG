@@ -16,9 +16,11 @@ import { Button } from '@/ui/Button';
 import { ColorPicker } from '@/ui/ColorPicker';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Textarea } from '@/ui/Field';
+import { GroupTabs } from '@/ui/GroupTabs';
 import { IconButton } from '@/ui/IconButton';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { ActivityDialog, SportItemDialog } from './sportsUi';
@@ -26,6 +28,13 @@ import { useSports, type SportsData } from './useSports';
 import { LibraryLinked } from '@/features/library/libraryUi';
 
 const ACTIVITY_TABS: Record<string, ActivityType> = { training: 'training', match: 'match', tournament: 'tournament', event: 'event' };
+
+const GROUPS: ReadonlyArray<{ id: 'overview' | 'games' | 'tech' | 'more'; tabs: string[] }> = [
+  { id: 'overview', tabs: ['overview'] },
+  { id: 'games', tabs: ['training', 'match', 'tournament', 'event'] },
+  { id: 'tech', tabs: ['technique', 'fundamental', 'skill', 'position', 'evolution'] },
+  { id: 'more', tabs: ['goals', 'notes', 'materials', 'history'] },
+];
 
 export function SportPage() {
   const { id } = useParams();
@@ -73,22 +82,13 @@ export function SportPage() {
         </div>
       </div>
 
-      <div className="-mx-1 overflow-x-auto px-1">
-        <div role="tablist" aria-label={sport.name} className="inline-flex gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line">
-          {tabs.map((tb) => (
-            <button
-              key={tb}
-              type="button"
-              role="tab"
-              aria-selected={tab === tb}
-              onClick={() => setTab(tb)}
-              className={cn('h-9 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition', tab === tb ? 'bg-surface text-fg shadow-soft ring-1 ring-line' : 'text-muted hover:text-fg')}
-            >
-              {t(`sports.tabs.${tb as TabKey}`)}
-            </button>
-          ))}
-        </div>
-      </div>
+      <GroupTabs
+        label={sport.name}
+        groups={GROUPS.map((g) => ({ id: g.id, name: t(`tabGroups.${g.id}`), tabs: tabs.filter((x) => g.tabs.includes(x)) }))}
+        value={tab}
+        onChange={setTab}
+        name={(id) => t(`sports.tabs.${id as TabKey}`)}
+      />
 
       {tab === 'overview' && <Overview sport={sport} data={data} onOpen={(a) => setActivity({ activity: a })} />}
       {ACTIVITY_TABS[tab] && <Activities key={tab} sport={sport} data={data} type={ACTIVITY_TABS[tab]!} onOpen={(a) => setActivity({ activity: a })} onNew={() => setActivity({ type: ACTIVITY_TABS[tab] })} />}
@@ -395,8 +395,8 @@ function Materials({ sport }: { sport: Sport }) {
     try {
       const n = await createNote(emptyNoteInput({ title: sport.name, links: [{ type: 'sport', id: sport.id }] }));
       navigate(`/notes/${n.id}`);
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
   return (

@@ -18,6 +18,7 @@ import { Button } from '@/ui/Button';
 import { Input, Select } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { LoadingState } from '@/ui/States';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { ControlRoomLink, Empty, Pane, Station, Stat, useStationState } from './station';
@@ -296,7 +297,7 @@ function PlanDesk({ data }: { data: AcademyData }) {
       toast.show(e instanceof AcademyRuleError && e.code === 'duplicate' ? t('academy.errors.duplicate') : t('academy.errors.invalid'), 'error');
     }
   };
-  const status = (s: StudySession, next: StudySession['status']) => void setSessionStatus(s.id, next).catch(() => toast.show(t('errors.saveFailed'), 'error'));
+  const status = (s: StudySession, next: StudySession['status']) => void setSessionStatus(s.id, next).catch((e: unknown) => toast.show(t(failKey(e)), 'error'));
   const row = (s: StudySession) => {
     const sub = data.subjectById.get(s.subjectId);
     return (

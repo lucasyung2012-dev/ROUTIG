@@ -14,6 +14,7 @@ import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Input, Select } from '@/ui/Field';
 import { LoadingState } from '@/ui/States';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import type { ProjectsSector } from '../../interiors/east';
@@ -50,7 +51,7 @@ const STATUS_TONE: Record<ProjectStatus, 'neutral' | 'accent' | 'success' | 'war
 function useSave() {
   const { t } = useSettings();
   const toast = useToast();
-  return (p: Project, change: Partial<ProjectInput>) => void updateProject(p.id, { ...projectInputOf(p), ...change }).catch(() => toast.show(t('errors.saveFailed'), 'error'));
+  return (p: Project, change: Partial<ProjectInput>) => void updateProject(p.id, { ...projectInputOf(p), ...change }).catch((e: unknown) => toast.show(t(failKey(e)), 'error'));
 }
 
 function Progress({ p, data }: { p: Project; data: ProjectsData }) {
@@ -275,8 +276,8 @@ function Studio({ data }: { data: ProjectsData }) {
       await createProject(emptyProjectInput({ name, category: draft.category, status: draft.status, due: draft.due || null, color: draft.color }));
       setDraft((d) => ({ ...d, name: '', due: '' }));
       toast.show(t('projects.created'));
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     } finally {
       setBusy(false);
     }

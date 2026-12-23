@@ -14,7 +14,7 @@ import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { EmptyState, LoadingState } from '@/ui/States';
-import { TabGrid } from '@/ui/TabGrid';
+import { GroupTabs } from '@/ui/GroupTabs';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
@@ -26,8 +26,15 @@ import { ReviewsTab } from './ReviewsTab';
 import { VocabTab } from './VocabTab';
 import { LinkedGoals } from '@/features/goals/goalsUi';
 
-const TABS = ['overview', 'vocab', 'grammar', 'reviews', 'skills', 'sessions', 'pronunciation', 'materials', 'history'] as const;
-type Tab = (typeof TABS)[number];
+const LANGUAGE_TABS = ['overview', 'vocab', 'grammar', 'reviews', 'skills', 'sessions', 'pronunciation', 'materials', 'history'] as const;
+type Tab = (typeof LANGUAGE_TABS)[number];
+const GROUPS: ReadonlyArray<{ id: 'overview' | 'words' | 'grammar' | 'practice' | 'more'; tabs: Tab[] }> = [
+  { id: 'overview', tabs: ['overview'] },
+  { id: 'words', tabs: ['vocab', 'reviews'] },
+  { id: 'grammar', tabs: ['grammar'] },
+  { id: 'practice', tabs: ['sessions', 'skills', 'pronunciation'] },
+  { id: 'more', tabs: ['materials', 'history'] },
+];
 
 export function LanguagePage() {
   const { id } = useParams();
@@ -110,7 +117,7 @@ function LanguageDetail({ lang, data }: { lang: Language; data: LanguagesData })
         </div>
       </div>
 
-      <TabGrid label={lang.name} tabs={TABS} value={tab} onChange={setTab} name={(id) => t(`languages.tabs.${id}`)} />
+      <GroupTabs label={lang.name} groups={GROUPS.map((g) => ({ ...g, name: t(`tabGroups.${g.id}`) }))} value={tab} onChange={setTab} name={(id) => t(`languages.tabs.${id}`)} />
 
       {tab === 'overview' && <Overview lang={lang} data={data} onTab={setTab} />}
       {tab === 'vocab' && <VocabTab lang={lang} />}

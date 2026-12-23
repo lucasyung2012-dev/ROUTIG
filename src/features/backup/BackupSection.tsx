@@ -46,6 +46,7 @@ import { Segmented } from '@/ui/Segmented';
 import { LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { ExportBackupDialog, UnlockBackupDialog, type ExportSource } from './BackupPasswordDialogs';
@@ -84,8 +85,8 @@ export function BackupSection() {
     try {
       await saveSnapshot('manual');
       toast.show(t('backup.snapshotDone'));
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     } finally {
       setBusy(null);
     }

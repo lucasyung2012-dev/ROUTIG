@@ -16,6 +16,7 @@ import { Field, Input, Select, Textarea } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { DecimalInput, GradeBadge } from './academyUi';
@@ -136,7 +137,7 @@ function PrepTab({ assessment, prep, data, contents, contentById }: { assessment
   const covered = assessment.contentIds ?? [];
   const reinforce = contentsToReinforce(covered, contents, prep);
   const mySessions = sessions.filter((s) => s.assessmentId === assessment.id);
-  const setCovered = (contentIds: string[]) => void updateAssessment(assessment.id, { ...assessment, contentIds }).catch(() => toast.show(t('errors.saveFailed'), 'error'));
+  const setCovered = (contentIds: string[]) => void updateAssessment(assessment.id, { ...assessment, contentIds }).catch((e: unknown) => toast.show(t(failKey(e)), 'error'));
   const right = prep.questions.filter((q) => q.result === 'right').length;
   const tried = prep.questions.filter((q) => q.result !== 'pending').length;
 

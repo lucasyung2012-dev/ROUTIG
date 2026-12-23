@@ -1,3 +1,4 @@
+import { fold } from '@/domain/academyImport';
 import type { QuickMoney } from '@/domain/quickMoney';
 import { getDb, touchById } from './db';
 import { newId, nowIso } from '@/domain/ids';
@@ -97,7 +98,9 @@ export async function saveBudgetEntry(id: string | null, date: string, categoryI
 /** "gastei 25 no lanche": acha (ou cria) a categoria e guarda. */
 export async function saveMoney(m: QuickMoney, category: string, date: string, today: string): Promise<BudgetEntry> {
   const all = await getDb().budgetCategories.filter((c) => !c.deletedAt && c.kind === m.kind).toArray();
-  const cat = all.find((c) => c.name.trim().toLowerCase() === category.toLowerCase()) ?? (await saveBudgetCategory(null, category, m.kind, 0));
+  // A categoria que a pessoa criou com o nome do gasto ("Lanche") vem antes da sugerida.
+  const said = ` ${fold(m.title)} `;
+  const cat = all.find((c) => said.includes(` ${fold(c.name)} `)) ?? all.find((c) => c.name.trim().toLowerCase() === category.toLowerCase()) ?? (await saveBudgetCategory(null, category, m.kind, 0));
   return saveBudgetEntry(null, date, cat.id, m.amount, m.title, today);
 }
 export const softDeleteBudgetEntry = (id: string) => setDeleted('budgetEntries', 'budgetEntry', id, nowIso());

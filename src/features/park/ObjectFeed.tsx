@@ -13,6 +13,7 @@ import { useHideToggle } from '@/features/finance/FinancePage';
 import { useFinance } from '@/features/finance/useFinance';
 import { useMusic } from '@/features/music/useMusic';
 import { cn } from '@/ui/cn';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import type { SignObj, VaultObj } from './interiors/objects3d';
 import { hourLabel, practiceInstrument, vaultLines } from './live';
@@ -153,9 +154,9 @@ export function TasksObjects({ onObj, objHandler, project }: ObjProps) {
       const task = await createTask(emptyTaskInput({ title: name, dueDate: due || null }));
       setTitle('');
       setOpen(false);
-      toast.show(t('tasks.added'), 'success', { label: t('notes.undo'), run: () => void softDeleteTask(task.id).catch(() => toast.show(t('errors.saveFailed'), 'error')) });
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+      toast.show(t('tasks.added'), 'success', { label: t('notes.undo'), run: () => void softDeleteTask(task.id).catch((e: unknown) => toast.show(t(failKey(e)), 'error')) });
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
   return (
@@ -227,7 +228,7 @@ export function CalendarObjects({ objHandler, project }: ObjProps) {
       const today = todayKey();
       const ev = await createEvent(emptyEventInput({ title: name, start: today, endDate: today, allDay: false, startTime: time, durationMin: minutes, categoryId }));
       setHour(null);
-      toast.show(t('calendar.editor.created'), 'success', { label: t('notes.undo'), run: () => void softDeleteEvent(ev.id).catch(() => toast.show(t('errors.saveFailed'), 'error')) });
+      toast.show(t('calendar.editor.created'), 'success', { label: t('notes.undo'), run: () => void softDeleteEvent(ev.id).catch((e: unknown) => toast.show(t(failKey(e)), 'error')) });
     } catch (e) {
       toast.show(e instanceof EventRuleError ? t('calendar.editor.invalid') : t('errors.saveFailed'), 'error');
     }
@@ -330,9 +331,9 @@ export function PracticeOffer({ kind, minutes, onClose }: { kind: 'piano' | 'dru
       // O mesmo registro de prática do módulo Música (o dia de hoje e os minutos tocados).
       const p = await savePractice(null, { ...emptyPracticeInput(chosen, todayKey()), durationMin: Math.max(1, Math.min(1440, Math.round(min))) });
       onClose();
-      toast.show(t('park.live.practiceSaved', { count: p.durationMin }), 'success', { label: t('notes.undo'), run: () => void softDeletePractice(p.id).catch(() => toast.show(t('errors.saveFailed'), 'error')) });
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+      toast.show(t('park.live.practiceSaved', { count: p.durationMin }), 'success', { label: t('notes.undo'), run: () => void softDeletePractice(p.id).catch((e: unknown) => toast.show(t(failKey(e)), 'error')) });
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
   return (

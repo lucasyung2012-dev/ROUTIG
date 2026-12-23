@@ -8,6 +8,7 @@ import { ExportBackupDialog } from '@/features/backup/BackupPasswordDialogs';
 import { TransferExports } from '@/features/transfer/TransferSection';
 import { Button } from '@/ui/Button';
 import { LoadingState } from '@/ui/States';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { ControlRoomLink, Pane, Station } from './station';
@@ -50,8 +51,8 @@ export function PreserveStation() {
     try {
       await saveSnapshot('manual');
       toast.show(t('backup.snapshotDone'));
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     } finally {
       setBusy(false);
     }

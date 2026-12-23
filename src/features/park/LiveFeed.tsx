@@ -31,6 +31,7 @@ import { useNotesData } from '@/features/notes/useNotesData';
 import { useProjectsData } from '@/features/projects/useProjectsData';
 import { useSports } from '@/features/sports/useSports';
 import { cn } from '@/ui/cn';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { useInsightMetrics } from './FloorFeed';
 import { canCompare } from './interiors/boards';
@@ -272,7 +273,7 @@ function ProjectsWall({ onWall, handler, onObj, objHandler, project, openRoom }:
     };
   }, [data, c.today, c.settings.locale, t]);
   useWallSend(wall, onWall);
-  const fail = () => toast.show(t('errors.saveFailed'), 'error');
+  const fail = (e: unknown) => toast.show(t(failKey(e)), 'error');
   /** Marca (ou desmarca) o marco pelo mesmo caminho da estação e da página do projeto. */
   const setDone = async (projectId: string, m: Pick<Milestone, 'id'>, done: boolean) => {
     const cur = await getDb().projects.get(projectId);
@@ -463,8 +464,8 @@ function InboxWall({ onWall, handler, onObj, objHandler, project }: WallProps) {
   /** O mesmo "arquivar" da triagem; desfazer reabre o item. */
   const archiveItem = (ref: string, name: string) =>
     void archive(ref).then(
-      () => toast.show(t('park.live.archived', { title: name }), 'success', { label: t('notes.undo'), run: () => void reopen(ref).catch(() => toast.show(t('errors.saveFailed'), 'error')) }),
-      () => toast.show(t('errors.saveFailed'), 'error'),
+      () => toast.show(t('park.live.archived', { title: name }), 'success', { label: t('notes.undo'), run: () => void reopen(ref).catch((e: unknown) => toast.show(t(failKey(e)), 'error')) }),
+      (e: unknown) => toast.show(t(failKey(e)), 'error'),
     );
   useHandler(handler, {
     act: (_k, ref) => {
@@ -550,7 +551,7 @@ function InboxWall({ onWall, handler, onObj, objHandler, project }: WallProps) {
                 // O mesmo "guardar na Library" da página do Inbox (arquivo ou link).
                 void convertToLibrary(picked.id).then(
                   (r) => toast.show(r.existed ? t('inbox.inLibraryAlready') : t('inbox.savedToLibrary'), 'success'),
-                  () => toast.show(t('errors.saveFailed'), 'error'),
+                  (e: unknown) => toast.show(t(failKey(e)), 'error'),
                 );
               }}
             >
@@ -692,7 +693,7 @@ function AcademyWall({ onWall, handler }: WallProps) {
       }
       const f = find(ref);
       if (!f) return false;
-      const fail = () => toast.show(t('errors.saveFailed'), 'error');
+      const fail = (e: unknown) => toast.show(t(failKey(e)), 'error');
       // O mesmo "concluir" / "voltar para planejada" do plano de estudos da estação.
       if (f.s.done) void setSessionStatus(ref, 'planned').catch(fail);
       else void setSessionStatus(ref, 'done').then(() => toast.show(t('park.live.studyDone', { name: f.name }), 'success', { label: t('notes.undo'), run: () => void setSessionStatus(ref, 'planned').catch(fail) }), fail);
@@ -774,9 +775,9 @@ function NotesWall({ onWall, handler, openRoom, onObj, objHandler, project }: Wa
       setNoteTitle('');
       setNoteText('');
       setWriting(false);
-      toast.show(t('park.native.north.notes.captured'), 'success', { label: t('notes.undo'), run: () => void softDeleteNote(n.id).catch(() => toast.show(t('errors.saveFailed'), 'error')) });
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+      toast.show(t('park.native.north.notes.captured'), 'success', { label: t('notes.undo'), run: () => void softDeleteNote(n.id).catch((e: unknown) => toast.show(t(failKey(e)), 'error')) });
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
   return (
@@ -943,7 +944,7 @@ function LanguagesWall({ onWall, handler, onObj, objHandler }: WallProps) {
           setAnswered((s) => new Set(s).add(id));
           setFlipped(null);
         },
-        () => toast.show(t('errors.saveFailed'), 'error'),
+        (e: unknown) => toast.show(t(failKey(e)), 'error'),
       )
       .finally(() => setBusy(false));
   };
@@ -1066,9 +1067,9 @@ function SportsWall({ onWall, handler, onObj, objHandler, project }: WallProps) 
       // O mesmo registro rápido da estação de modalidades (hoje; no módulo a duração é opcional).
       const a = await saveActivity(null, { ...emptyActivityInput(sport.id, type, c.today), durationMin: n }, c.today);
       setLogFor(null);
-      toast.show(t('park.live.activitySaved', { name: sport.name }), 'success', { label: t('notes.undo'), run: () => void softDeleteActivity(a.id).catch(() => toast.show(t('errors.saveFailed'), 'error')) });
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+      toast.show(t('park.live.activitySaved', { name: sport.name }), 'success', { label: t('notes.undo'), run: () => void softDeleteActivity(a.id).catch((e: unknown) => toast.show(t(failKey(e)), 'error')) });
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
   return (

@@ -32,6 +32,7 @@ import { PageHeader } from '@/ui/PageHeader';
 import { Segmented } from '@/ui/Segmented';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { INTEREST_STATUS_TONE, InterestBadgeIcon, InterestCover, useInterestCategories } from './interestUi';
@@ -554,8 +555,8 @@ function TimelineRow({ item, locale, editing, onEdit, onDone, onDelete }: { item
       if (manual) await updateHistoryEntry(item.key.slice('manual:'.length), date, title);
       else await setOverride(item.key, { title });
       onDone();
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
 

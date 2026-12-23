@@ -17,6 +17,7 @@ import { Field, Input, Select, Textarea } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { Segmented } from '@/ui/Segmented';
 import { Switch } from '@/ui/Switch';
+import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { Meter, Readout, Row, Screen, SectionTitle, Station } from './station';
 
@@ -141,8 +142,8 @@ function Running() {
       toast.show(t('focus.saved', { min }));
       setNotes('');
       setFinishing(false);
-    } catch {
-      toast.show(t('errors.saveFailed'), 'error');
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
     }
   };
 
@@ -285,7 +286,7 @@ export function FocusHistoryStation() {
                   onClick={() =>
                     void softDeleteFocusSession(s.id).then(
                       () => toast.show(t('focus.sessionRemoved'), 'success', { label: t('notes.undo'), run: () => void restoreFocusSession(s.id) }),
-                      () => toast.show(t('errors.saveFailed'), 'error'),
+                      (e: unknown) => toast.show(t(failKey(e)), 'error'),
                     )
                   }
                 />

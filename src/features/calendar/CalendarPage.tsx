@@ -206,8 +206,14 @@ export function CalendarPage({ initialView }: { initialView?: CalendarView } = {
 
       <Segmented fill label={t('calendar.viewLabel')} value={view} onChange={pickView} className="self-start max-sm:-mt-2" options={VIEWS.map(({ id, icon: Icon }) => ({ value: id, label: t(`calendar.views.${id}`), icon: phone ? undefined : <Icon className="h-4 w-4" aria-hidden /> }))} />
 
-      {!phone && <Seasons events={cal.events} />}
-      {!phone && view === 'month' && <MoodStrip month={anchor.slice(0, 7)} />}
+      {!phone && (
+        <div className="flex flex-col gap-4 min-[1080px]:flex-row min-[1080px]:items-stretch">
+          <div className="min-w-0 min-[1080px]:max-w-[55%]">
+            <Seasons events={cal.events} />
+          </div>
+          {view === 'month' && <MoodStrip row month={anchor.slice(0, 7)} />}
+        </div>
+      )}
 
       {cal.loading ? (
         <LoadingState label={t('common.loading')} lines={5} />

@@ -1,3 +1,5 @@
+import { spokenFix } from '@/domain/quickTitle';
+import { usualMinutes } from '@/domain/shelf';
 import { describe, expect, it } from 'vitest';
 import { todayKey } from '@/domain/dates';
 import { parseAll } from '@/domain/dayTalk';
@@ -24,4 +26,16 @@ describe('o que está acontecendo agora', () => {
     expect(parseAll('tô me sentindo cansado', T, T, 838).facts[0]).toMatchObject({ type: 'mood', moods: ['tired'] });
   });
   it('almoçar tem o desenho de comida', () => expect(iconFor('Almoçar', 'task')).toBe('food'));
+});
+
+describe('ditado em fila, sem vírgula', () => {
+  const names = (s: string) => parseAll(spokenFix(s).text, T, T, 838).plans.map((i) => i.title);
+  it.each([
+    ['Agora eu vou escovar dente tocar violão depois eu vou ler Secret Wars depois eu vou ler Hunger games hoje eu ainda quero também estudar alemão fazer algum tipo de exercício', ['Escovar dente', 'Tocar violão', 'Ler Secret Wars', 'Ler Hunger games', 'Estudar alemão', 'Fazer algum tipo de exercício']],
+    ['vou preparar a mochila escovar os dentes dormir', ['Preparar a mochila', 'Escovar os dentes', 'Dormir']],
+    ['vou almoçar eu também quero lavar a louça', ['Almoçar', 'Lavar a louça']],
+    ['eu preciso pedir pra minha mãe levar eu na escola', ['Pedir pra minha mãe levar eu na escola']],
+    ['vou ajudar meu pai a montar a estante e varrer o quintal', ['Ajudar meu pai a montar a estante', 'Varrer o quintal']],
+  ])('%s', (said, out) => expect(names(said)).toEqual(out));
+  it('coisa curta ocupa pouco tempo', () => expect([usualMinutes('Escovar dente', 60), usualMinutes('Almoçar', 60), usualMinutes('Estudar', 60)]).toEqual([5, 40, 60]));
 });

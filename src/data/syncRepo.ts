@@ -3,11 +3,9 @@
  * pasta do app na nuvem e junta as cópias dos outros, registro a registro. O app continua
  * funcionando sem internet; a sincronização é um passo a mais, nunca um requisito.
  *
- * Dois provedores com as mesmas funções: Google Drive (pasta oculta do app), que vai substituir o
- * Dropbox depois de testado nos aparelhos, e Dropbox (pasta Aplicativos/ROUTIG). No Google o acesso
- * dura ~1 hora: com o robô (worker/robo.js) ele se renova sozinho; sem o robô, um toque em
- * Reconectar renova. A criptografia e a regra de juntar são as mesmas nos dois. No Google a chave fica
- * na própria pasta oculta do app: entrar na conta basta (escolha do dono). No Dropbox vale o código.
+ * A nuvem é a pasta oculta do app no Google Drive. O acesso dura ~1 hora: com o robô (worker/robo.js)
+ * ele se renova sozinho; sem o robô, um toque em Reconectar renova. A chave fica na própria pasta: entrar
+ * na conta basta (escolha do dono). A chave antiga, de outra versão, ainda abre com o código.
  */
 import { getDb, DB_SCHEMA_VERSION } from './db';
 import { LOCAL_ONLY_TABLES, RESET_PREFIX, latestReset, mergeRemote, mustReset, resetFileName, syncable, normalizeRecoveryCode } from '@/domain/sync';
@@ -18,18 +16,10 @@ import { newId, nowIso } from '@/domain/ids';
 import { decryptText, encryptText, exportKey, importKey, newDataKey, newRecoveryCode, unwrapDataKey, wrapDataKey } from '@/services/syncCrypto';
 import { CONFIG } from '@/config';
 import { deleteAppFile, forgetGoogleToken, getToken, googleAccount, listAppFiles, readAppFile, whoAmI, writeAppFile } from '@/services/google';
-import { dropboxAccess, dropboxDelete, dropboxList, dropboxRead, dropboxSignOut, dropboxWhoAmI, dropboxWrite, finishDropboxLogin } from '@/services/dropbox';
-
-export type SyncProvider = 'dropbox' | 'google';
 
 export interface SyncState {
-  provider: SyncProvider;
-  /** ID do cliente OAuth do Google (provedor Google). */
+  /** ID do cliente OAuth do Google. */
   clientId: string;
-  /** Chave do app no Dropbox (provedor Dropbox; não é segredo). */
-  dbxKey: string;
-  /** Token de renovação do Dropbox (só neste aparelho). */
-  dbxRefresh: string;
   deviceId: string;
   deviceName: string;
   email: string;
@@ -49,7 +39,7 @@ export interface SyncState {
 
 const KEY = 'routig.sync';
 const KEY_FILE = 'routig-key.json';
-/** Só no Google: a chave na pasta oculta, que apenas este app lê, para o login já ligar o aparelho. */
+/** A chave na pasta oculta, que apenas este app lê, para o login já ligar o aparelho. */
 const OPEN_KEY_FILE = 'routig-open-key.json';
 const deviceFile = (id: string) => `routig-device-${id}.json`;
 const FILE_PREFIX = 'routig-file-';
@@ -66,20 +56,17 @@ function guessDeviceName(): string {
 }
 
 export function loadSyncState(): SyncState {
-  let s: Partial<SyncState> = {};
+  let s: Partial<SyncState> & { provider?: string; dbxKey?: string; dbxRefresh?: string } = {};
   try {
     s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<SyncState>;
   } catch {
     /* começa do zero */
   }
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
-  // Quem já configurou o Dropbox continua nele; o resto começa no Google Drive.
-  const provider: SyncProvider = s.provider ?? (s.dbxKey || s.dbxRefresh ? 'dropbox' : 'google');
+  // Quem ainda estava no Dropbox recomeça no Google: os dados do aparelho ficam, só falta entrar na conta.
+  if (s.provider === 'dropbox' || (!s.provider && (s.dbxKey || s.dbxRefresh))) s = { deviceId: s.deviceId, deviceName: s.deviceName, auto: s.auto };
   return {
-    provider,
     clientId: s.clientId || (env.VITE_GOOGLE_CLIENT_ID ?? CONFIG.googleClientId),
-    dbxKey: s.dbxKey || (env.VITE_DROPBOX_APP_KEY ?? ''),
-    dbxRefresh: s.dbxRefresh ?? '',
     deviceId: s.deviceId || newId('dev'),
     deviceName: s.deviceName || guessDeviceName(),
     email: s.email ?? '',
@@ -104,18 +91,17 @@ export function saveSyncState(s: SyncState) {
 
 /** Pronto para sincronizar sozinho, sem janela de login: conectado e com a chave dos dados. */
 export function syncReady(s: SyncState): boolean {
-  if (!s.key) return false;
-  return s.provider === 'google' ? !!s.clientId : !!s.dbxKey && !!s.dbxRefresh;
+  return !!s.key && !!s.clientId;
 }
 
 interface RemoteFile {
   name: string;
   id?: string;
-  /** Versão do arquivo na nuvem (vazia se o provedor não informar). */
+  /** Versão do arquivo na nuvem (vazia se ele não informar). */
   ver: string;
 }
 
-/** Operações na pasta do app, iguais para os dois provedores. */
+/** Operações na pasta do app. */
 interface Remote {
   list(): Promise<RemoteFile[]>;
   read(f: RemoteFile): Promise<string>;
@@ -124,30 +110,19 @@ interface Remote {
 }
 
 async function remote(s: SyncState, interactive: boolean): Promise<Remote> {
-  if (s.provider === 'google') {
-    if (!s.clientId) throw new Error('no-client-id');
-    const access = await getToken(s.clientId, interactive, s.email);
-    if (s.email && (await googleAccount(s.clientId, access)).email !== s.email) {
-      forgetGoogleToken();
-      throw new Error('google-other');
-    }
-    return {
-      list: async () => (await listAppFiles(access)).map((f) => ({ name: f.name, id: f.id, ver: f.modifiedTime ?? '' })),
-      read: (f) => readAppFile(access, f.id ?? ''),
-      write: async (name, text, existing) => {
-        await writeAppFile(access, name, text, existing?.id);
-      },
-      remove: (f) => deleteAppFile(access, f.id ?? ''),
-    };
+  if (!s.clientId) throw new Error('no-client-id');
+  const access = await getToken(s.clientId, interactive, s.email);
+  if (s.email && (await googleAccount(s.clientId, access)).email !== s.email) {
+    forgetGoogleToken();
+    throw new Error('google-other');
   }
-  if (!s.dbxKey) throw new Error('no-app-key');
-  if (!s.dbxRefresh) throw new Error('not-ready');
-  const access = await dropboxAccess(s.dbxKey, s.dbxRefresh);
   return {
-    list: () => dropboxList(access),
-    read: (f) => dropboxRead(access, f.name),
-    write: (name, text) => dropboxWrite(access, name, text),
-    remove: (f) => dropboxDelete(access, f.name),
+    list: async () => (await listAppFiles(access)).map((f) => ({ name: f.name, id: f.id, ver: f.modifiedTime ?? '' })),
+    read: (f) => readAppFile(access, f.id ?? ''),
+    write: async (name, text, existing) => {
+      await writeAppFile(access, name, text, existing?.id);
+    },
+    remove: (f) => deleteAppFile(access, f.id ?? ''),
   };
 }
 
@@ -157,19 +132,7 @@ export async function connectGoogle(s: SyncState): Promise<{ state: SyncState; h
   const access = await getToken(s.clientId, true);
   const me = await whoAmI(access);
   const files = await listAppFiles(access);
-  const state: SyncState = { ...s, provider: 'google', email: me.email, name: me.name };
-  saveSyncState(state);
-  return { state, hasKey: files.some((f) => f.name === KEY_FILE) };
-}
-
-/** Termina o login do Dropbox com o código devolvido e diz se a conta já tem chave. */
-export async function connectDropbox(s: SyncState, code: string): Promise<{ state: SyncState; hasKey: boolean }> {
-  if (!s.dbxKey) throw new Error('no-app-key');
-  const refresh = await finishDropboxLogin(s.dbxKey, code);
-  const access = await dropboxAccess(s.dbxKey, refresh);
-  const me = await dropboxWhoAmI(access);
-  const files = await dropboxList(access);
-  const state: SyncState = { ...s, provider: 'dropbox', dbxRefresh: refresh, email: me.email, name: me.name };
+  const state: SyncState = { ...s, email: me.email, name: me.name };
   saveSyncState(state);
   return { state, hasKey: files.some((f) => f.name === KEY_FILE) };
 }
@@ -191,12 +154,12 @@ const readOpenKey = async (r: Remote, files: RemoteFile[]): Promise<string | nul
 };
 
 /**
- * Google: liga este aparelho só com o login. Usa a chave que já está na conta ou cria a primeira.
+ * Liga este aparelho só com o login. Usa a chave que já está na conta ou cria a primeira.
  * Devolve null quando a conta tem uma chave antiga, que só abre com o código (até um aparelho já
  * ligado sincronizar nesta versão e guardar a chave na pasta).
  */
 export async function autoJoin(s: SyncState): Promise<SyncState | null> {
-  if (s.provider !== 'google' || !s.email) return null;
+  if (!s.email) return null;
   if (s.key) return s;
   const r = await remote(s, false);
   let files = await r.list();
@@ -343,7 +306,7 @@ export async function syncNow(s: SyncState, interactive = false): Promise<SyncRe
   const key = await importKey(s.key);
   const files = await r.list();
   // Chave criada com código em outra versão: guarda na pasta, para os próximos aparelhos só entrarem na conta.
-  if (s.provider === 'google' && !files.some((f) => f.name === OPEN_KEY_FILE)) await r.write(OPEN_KEY_FILE, JSON.stringify({ v: 1, key: s.key }));
+  if (!files.some((f) => f.name === OPEN_KEY_FILE)) await r.write(OPEN_KEY_FILE, JSON.stringify({ v: 1, key: s.key }));
   // Outro aparelho mandou apagar tudo depois da última vez: apaga aqui antes de juntar.
   const cloudReset = latestReset(files.map((f) => f.name));
   const reset = mustReset(cloudReset, s.resetSeen);
@@ -454,9 +417,8 @@ export async function removeDevice(s: SyncState, deviceId: string): Promise<Sync
 
 /** Desliga a sincronização neste aparelho (os dados locais ficam; a cópia na nuvem também). */
 export async function disconnect(s: SyncState): Promise<SyncState> {
-  if (s.provider === 'google') forgetGoogleToken();
-  else if (s.dbxKey && s.dbxRefresh) await dropboxSignOut(s.dbxKey, s.dbxRefresh);
-  const state: SyncState = { ...s, email: '', name: '', key: '', lastSync: '', dbxRefresh: '', seen: {}, sentSeq: 0 };
+  forgetGoogleToken();
+  const state: SyncState = { ...s, email: '', name: '', key: '', lastSync: '', seen: {}, sentSeq: 0 };
   saveSyncState(state);
   return state;
 }

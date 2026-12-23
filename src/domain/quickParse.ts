@@ -49,6 +49,8 @@ export interface QuickItem {
   noDay?: boolean;
   /** "de manhã", "à noite": quando o objetivo combina mais. */
   when?: DayPart;
+  /** "Estou estudando": está acontecendo agora. */
+  live?: boolean;
   /** A pessoa disse quanto dura ou até que horas. */
   ends?: boolean;
   /** Último dia do que se repete: "toda quarta até março". */

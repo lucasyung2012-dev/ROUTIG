@@ -182,3 +182,5 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 ## Caderno: uma linha para cada coisa
 
 `domain/dayRows.ts` junta, só na leitura, o que a rota, o calendário e a pessoa anotaram da mesma coisa; escreve no passado e separa o que não tem hora. Tocar em qualquer linha corrige nome e horário (`fixThing`): o que veio de outro módulo vira uma linha contada que guarda de onde veio (`ref`, `also`), então apagar continua levando junto. Nada guardado muda até a pessoa salvar.
+- **Dropbox retirado (pedido do dono, 23/12/2026).** Só Google Drive + robô. Aparelho que estava no Dropbox recomeça no Google (`loadSyncState`): os dados locais ficam e só falta entrar na conta. O que está no Dropbox da pessoa não é apagado.
+- **Foco pelo "+":** "tô estudando alemão" oferece "Colocar e focar". Só para música, idioma, estudo, leitura e código.

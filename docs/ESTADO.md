@@ -22,7 +22,7 @@ Leia este arquivo no começo de toda conversa nova sobre o ROUTIG. A especifica�
 ## Estado da conversa (2026-12-22: V3, etapa 1)
 
 - **Feito:** tela Hoje em `/` (`features/today`), foco com o sol nascendo, comemoração e sequência; "+" que entende frases (`domain/quickParse.ts`, `features/quick`); objetivos viram paradas (`domain/route.ts`, `data/routeRepo.ts`, cartão "Na rota do dia" no objetivo); Módulos em `/modules`; mundo 3D em `/world`; barra de baixo no celular; dicas dos módulos fechadas em "Como funciona"; banco na versão 25 (`routeLogs`).
-- **Google Drive:** mesmas funções do Dropbox (`services/google.ts`). Falta criar o ID do cliente ([GOOGLE-CLOUD.md](GOOGLE-CLOUD.md)) e testar com conta e aparelhos reais.
+- **Google Drive:** única sincronização (`services/google.ts`), ligada e em uso ([GOOGLE-CLOUD.md](GOOGLE-CLOUD.md)). O Dropbox saiu em 23/12/2026.
 - **Robô na Cloudflare:** pronto e testado com simulação (`worker/robo.js`, `services/robot.ts`, `data/pushRepo.ts`, `public/push-sw.js`). Falta colocar no ar ([worker/LEIA-ME.md](../worker/LEIA-ME.md)) e preencher `src/config.ts`. Vazio, o app funciona como antes.
 - **Não verificado:** iPhone e iPad reais; avisos do sistema num aparelho real.
 - **Etapas 2, 4, 5 e 6 (mesmo dia):**

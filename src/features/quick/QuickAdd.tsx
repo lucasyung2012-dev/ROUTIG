@@ -2,7 +2,7 @@ import { TitleBox } from './TitleBox';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarPlus, Camera, ChevronRight, FileUp, FolderKanban, GraduationCap, Inbox, ListTodo, Mic, NotebookPen, Repeat, Sparkles, Square, Target, Timer, Trash2, Undo2, X } from 'lucide-react';
+import { CalendarPlus, Camera, ChevronRight, FileUp, FolderKanban, GraduationCap, Inbox, ListTodo, Mic, NotebookPen, Play, Repeat, Sparkles, Square, Target, Timer, Trash2, Undo2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { captureFile, captureText, InboxRuleError, softDeleteItem } from '@/data/inboxRepo';
@@ -25,8 +25,12 @@ import { sameThing } from '@/domain/habitLink';
 import { guessParent, shareDays } from '@/domain/goalFamily';
 import { GoalBits, goalDays } from './GoalBits';
 import { AskStart, LinkLine } from './Links';
-import { linksOf } from '@/domain/shelf';
+import { linksOf, usualMinutes } from '@/domain/shelf';
 import { routeOf, shortName } from '@/domain/route';
+import { ICON_KIND } from '@/domain/focusFacts';
+import { loadRouteDay } from '@/data/routeRepo';
+import { writeActive } from '@/features/focus/activeStop';
+import { useFocus } from '@/features/focus/FocusProvider';
 import { isExamTitle, studyDays } from '@/domain/study';
 import { useEventEditor } from '@/features/calendar/EventEditor';
 import { GoalDialog } from '@/features/goals/goalsUi';
@@ -184,6 +188,7 @@ const withNight = <F extends { bed: number | null; wake: number | null; hours: n
 
 function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: DateKey | null; onClose: () => void; onForm: (f: FormDialog) => void }) {
   const { t, settings } = useSettings();
+  const focus = useFocus();
   const toast = useToast();
   const navigate = useNavigate();
   const tasks = useTaskEditor();
@@ -251,7 +256,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
       if (m >= 1440) break;
       next[key] = { ...edits[key], time: fromMinutes(m) };
       const goal = planGoal(i, goals, today);
-      m += Math.ceil((goal && !i.ends ? routeOf(goal).minutes : i.durationMin) / 5) * 5;
+      m += Math.ceil((i.ends ? i.durationMin : goal ? routeOf(goal).minutes : usualMinutes(i.title, i.durationMin)) / 5) * 5;
     }
     setEdits((x) => ({ ...x, ...next }));
   };
@@ -299,7 +304,23 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const isPast = (i: QuickItem) => i.kind === 'event' && !!i.time && !i.hasDate && !i.repeat.length && i.date === today && toMinutes(i.time) + i.durationMin <= clock;
   const needsDay = (i: QuickItem) => !!i.noDay || isPast(i);
 
-  const save = async () => {
+  /** "Tô estudando alemão": dá para pôr na rota e já começar o cronômetro. */
+  const live = focus.timer || over ? undefined : items.find((i) => i.live && i.kind === 'task' && !!ICON_KIND[i.icon]);
+  const liveGoal = live && linksOf({ title: live.title, icon: live.icon, source: 'task' }, { goals, habits, items: [] }).goal;
+  const liveMin = live?.ends ? live.durationMin : liveGoal ? routeOf(liveGoal).minutes : 25;
+  const startLive = async (i: QuickItem) => {
+    const { stops } = await loadRouteDay(today, today, settings.weekStartsOn);
+    const stop = stops.find((s) => !s.done && s.source === 'task' && s.title === i.title) ?? stops.find((s) => !s.done && (s.title === i.title || (!!liveGoal && s.source === 'goal' && s.refId === liveGoal.id)));
+    if (!stop) return;
+    const goalId = stop.source === 'goal' ? stop.refId : stop.goal?.id;
+    playSfx('start');
+    focus.start({ mode: 'custom', kind: ICON_KIND[i.icon] ?? 'free', taskId: stop.source === 'task' ? stop.refId : null, ref: goalId ? { type: 'goal', id: goalId } : null, environment: 'nature', sound: 'none', customMin: liveMin });
+    writeActive({ stop: { ...stop, minutes: liveMin }, date: today });
+    onClose();
+    navigate('/focus');
+  };
+
+  const save = async (run?: QuickItem) => {
     if (!(items.length + heard.length + toRun.length) || saving) return;
     // Falta o dia: em vez de adivinhar, mostra a pergunta.
     if (items.some(needsDay)) return setNudge((n) => n + 1);
@@ -353,6 +374,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     setSaving(false);
     // O que não entrou continua escrito, para corrigir.
     setText(left.join('\n'));
+    if (run && !left.length) return startLive(run);
     if (done.length && !left.length) {
       navigator.vibrate?.(30);
       playSfx('added');
@@ -539,6 +561,11 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
             <Button variant="primary" size="lg" loading={saving} icon={<Sparkles className="h-5 w-5" />} onClick={() => void save()} className="h-14 text-lg">
               {t(items.length ? 'quickAdd.save' : heard.length ? 'dayTalk.save' : toRun.every((a) => a.type === 'remove') ? 'acts.doRemove' : toRun.every((a) => a.type === 'move') ? 'acts.doMove' : 'acts.do')}
             </Button>
+            {live && (
+              <Button variant="secondary" size="lg" disabled={saving} icon={<Play className="h-5 w-5 fill-current" />} onClick={() => void save(live)} className="h-14 text-lg">
+                {t('links.focusNow', { n: liveMin })}
+              </Button>
+            )}
           </>
         ) : acts.length ? null : (
           <div>

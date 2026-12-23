@@ -35,7 +35,7 @@ export function AutoSync() {
     const go = () => {
       const s = loadSyncState();
       if (!s.auto || !syncReady(s) || !navigator.onLine) return;
-      if (s.provider === 'google' && googleNeedsLogin(s.clientId)) {
+      if (googleNeedsLogin(s.clientId)) {
         if (!asked && document.visibilityState === 'visible') {
           asked = true;
           const { t, toast } = ui.current;

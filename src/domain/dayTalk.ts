@@ -583,7 +583,7 @@ function chores(s: string): string[] {
   const l = t.split(/\s*,\s*(?:e\s+)?|\s+e\s+/).map((x) => x.trim()).filter(Boolean);
   return t.includes(',') && l.length > 1 && l.every(isInf) ? l.map((x, i) => (i ? x : `${s.trim().slice(0, day.length)}${x}`)) : [s];
 }
-const VERBS = 'fazer|estudar|tocar|ler|jogar|tomar|ir|lavar|arrumar|comprar|terminar|correr|treinar|jantar|almocar|assistir|programar|dormir|acordar|escrever|limpar|ligar|praticar|desenhar|pagar|mandar|levar|buscar|passear|cozinhar';
+const VERBS = 'fazer|estudar|tocar|ler|jogar|tomar|ir|lavar|arrumar|comprar|terminar|correr|treinar|jantar|almocar|assistir|programar|dormir|acordar|escrever|limpar|ligar|praticar|desenhar|passear|cozinhar|escovar|ver|beber|comer|mandar|pagar|levar|buscar|pegar|guardar|dobrar|varrer|regar|descansar|meditar|caminhar|nadar|malhar|montar|gravar|editar|trocar|visitar|brincar|devolver|entregar|lanchar|escutar|ouvir|cantar|pintar|alongar|preparar';
 
 /** "Almoço 13h Kumon 14h academia 18h": sem vírgula nem verbo, quem separa é a hora. */
 function byClock(l: string): string[] | null {
@@ -767,7 +767,7 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
   // O que está acontecendo começa agora; o que vem depois segue dali.
   for (const v of [...begun, ...live.now]) {
     const q = kept.find((x) => !x.time && x.date === today && !x.repeat.length && new RegExp(`^(?:me )?${v}\\b`).test(plain(x.title)));
-    if (q) Object.assign(q, { kind: 'task', time: clockSaid('', now).match(/\d+:\d+/)![0].padStart(5, '0'), noDay: false, approx: false });
+    if (q) Object.assign(q, { kind: 'task', time: clockSaid('', now).match(/\d+:\d+/)![0].padStart(5, '0'), noDay: false, approx: false, live: true });
   }
   if (begun.length + live.now.length) flowNext(kept);
   // Dito às 16h: "fiz academia das 6 às 7" foi de manhã, e "ligar às 7" é hoje à noite.

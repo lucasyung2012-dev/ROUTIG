@@ -54,3 +54,14 @@ export function shelfPatch(item: LibraryItem, by: number, date: DateKey): Partia
   const read = Math.min(item.chapters ?? 0, Math.max(0, (item.read ?? 0) + by));
   return { readLog: log, read, ...(item.kind === 'book' ? { readStatus: item.chapters && read >= item.chapters ? ('read' as const) : ('reading' as const) } : {}) };
 }
+
+const SHORT: Array<[RegExp, number]> = [
+  [/\b(?:escovar|fio dental|remedio|agua|vitamina|lixo|arrumar a cama|regar|trocar de roupa)\b/, 5],
+  [/\b(?:banho|lanchar|lanche|cafe da manha|louca|varrer|alongar|meditar|mochila|ligar p|me arrumar|roupa)\b/, 15],
+  [/\b(?:almocar|almoco|jantar|janta|passear)\b/, 40],
+];
+/** Quanto leva, quando a pessoa não disse: escovar o dente não ocupa uma hora. */
+export function usualMinutes(title: string, otherwise: number): number {
+  const p = title.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return SHORT.find(([re]) => re.test(p))?.[1] ?? otherwise;
+}

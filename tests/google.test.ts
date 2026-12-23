@@ -88,7 +88,7 @@ describe('Google: acesso vencido e conta trocada', () => {
   it('acesso recusado pelo Google (401) esquece o token', async () => {
     token(Date.now() + 3_600_000);
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })));
-    await expect(listDevices({ ...loadSyncState(), provider: 'google', clientId: ID, email: 'a@b.c', key: 'k' })).rejects.toThrow('google-expired');
+    await expect(listDevices({ ...loadSyncState(), clientId: ID, email: 'a@b.c', key: 'k' })).rejects.toThrow('google-expired');
     expect(googleNeedsLogin(ID)).toBe(true);
   });
 
@@ -96,7 +96,7 @@ describe('Google: acesso vencido e conta trocada', () => {
     token(Date.now() + 3_600_000);
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ email: 'outra@b.c' }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
-    await expect(listDevices({ ...loadSyncState(), provider: 'google', clientId: ID, email: 'a@b.c', key: 'k' })).rejects.toThrow('google-other');
+    await expect(listDevices({ ...loadSyncState(), clientId: ID, email: 'a@b.c', key: 'k' })).rejects.toThrow('google-other');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(googleNeedsLogin(ID)).toBe(true);
   });
@@ -105,7 +105,7 @@ describe('Google: acesso vencido e conta trocada', () => {
     token(Date.now() + 3_600_000);
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    const s = await disconnect({ ...loadSyncState(), provider: 'google', clientId: ID, email: 'a@b.c', key: 'k' });
+    const s = await disconnect({ ...loadSyncState(), clientId: ID, email: 'a@b.c', key: 'k' });
     expect(s.key).toBe('');
     expect(googleNeedsLogin(ID)).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();

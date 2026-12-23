@@ -31,14 +31,14 @@ const two = (n: number) => String(n).padStart(2, '0');
 const DAY = '(?:hoje|amanha|depois de amanha|domingo|segunda|terca|quarta|quinta|sexta|sabado|dia \\d{1,2}(?:/\\d{1,2})?)(?:-feira)?(?: que vem)?';
 
 /** Coisas que se quer fazer: ditadas em fila, sem vírgula, cada uma começa num destes verbos. */
-const DO = 'fazer|estudar|tocar|ler|ir|jogar|lavar|arrumar|tomar|treinar|escrever|comprar|assistir|terminar|limpar|praticar|correr|almocar|jantar|dormir|desenhar|programar|ligar|organizar|revisar|passear|cozinhar|acordar|sair';
+const DO = 'fazer|estudar|tocar|ler|ir|jogar|lavar|arrumar|tomar|treinar|escrever|comprar|assistir|terminar|limpar|praticar|correr|almocar|jantar|dormir|desenhar|programar|ligar|organizar|revisar|passear|cozinhar|acordar|sair|escovar|ver|beber|comer|mandar|pagar|levar|buscar|pegar|guardar|dobrar|varrer|regar|descansar|meditar|caminhar|nadar|malhar|montar|gravar|editar|trocar|visitar|brincar|devolver|entregar|lanchar|escutar|ouvir|cantar|pintar|alongar|preparar';
 /** Antes destas palavras a ação ainda é a mesma: "para estudar", "vou ler". */
 const HOLD = /(?:^|[\s,.])(?:quero|vou|vai|ia|preciso|posso|consigo|conseguir|tentar|comecar|voltar|poder|deixar|para|pra|pro|de|a|que|e|ou|depois|sem|por|nao|me|ate|antes|ir|vamos|so|tambem|ja|agora|hoje|amanha|\d)[\s,]*$/;
 
 /** "Estudar alemão fazer Kumon ir na academia" → uma por linha. */
 function queue(s: string, again: string): string {
   const p = flat(s);
-  const cuts = [...p.matchAll(new RegExp(` (?:e (?:depois )?)?(?=(?:${DO}) )`, 'g'))].map((m) => ({ at: m.index, end: m.index + m[0].length })).filter(({ at }) => !HOLD.test(p.slice(0, at)) && new RegExp(`\\b(?:${DO}) `).test(p.slice(0, at)) && !/(?:^| )(?:ir|sair|passar) (?:(?!\b(?:e|depois)\b).)*$/.test(p.slice(0, at) + (/^ (?:comprar|ler|assistir|jantar|almocar)/.test(p.slice(at)) ? '' : ' e ')));
+  const cuts = [...p.matchAll(new RegExp(` (?:e (?:depois )?)?(?=(?:${DO}) |(?:dormir|almocar|jantar|lanchar|descansar|treinar|meditar)$)`, 'g'))].map((m) => ({ at: m.index, end: m.index + m[0].length })).filter(({ at }) => !HOLD.test(p.slice(0, at)) && new RegExp(`\\b(?:${DO}) `).test(p.slice(0, at)) && !/(?:^| )(?:ir|sair|passar) (?:(?!\b(?:e|depois)\b).)*$/.test(p.slice(0, at) + (/^ (?:comprar|ler|assistir|jantar|almocar|ver|buscar|pegar|comer|visitar|levar|devolver|entregar|brincar|nadar)/.test(p.slice(at)) ? '' : ' e ')));
   if (!cuts.length) return s;
   const out = cuts.reduceRight((all, c) => all.slice(0, c.at) + again + all.slice(c.end), s);
   // Dito em fila é para fazer agora, e não um objetivo novo.
@@ -71,6 +71,10 @@ const misheard = (text: string): string => {
   let s = swap(text, /\bvo(?= [a-z]+r\b)/, () => 'vou');
   // "Tô com fome, vou jantar": a tarefa é jantar.
   s = swap(s, /^(?:eu )?(?:to|estou) com [a-z]+,? (?=(?:eu )?(?:vou|preciso|quero) )/, () => '');
+  // "…hoje eu ainda quero também estudar": começa outra coisa, e "ainda" e "também" não são do nome.
+  s = swap(s, /(?<=[a-z0-9]) (?:e )?(?:(?:hoje|agora) )?eu (?:(?:ainda|tambem) )*(quero|vou|irei|preciso|tenho que)(?: (?:ainda|tambem))*(?= [a-z]+r\b)/, (m) => (/(?:^|[\s,.;])(?:que|se|quando|porque|onde|como|hoje|amanha|ontem|agora|depois|ai|entao|domingo|segunda|terca|quarta|quinta|sexta|sabado|feira|tambem|ainda|mas|so)$/.test(flat(s).slice(0, m.index)) ? null : ` depois ${m[1]}`));
+  s = swap(s, /\b(?:ainda|tambem) (quero|vou|irei|preciso|tenho que)(?= )/, (m) => m[1]!);
+  s = swap(s, /\b(quero|vou|irei|preciso|tenho que) (?:(?:ainda|tambem) )+(?=[a-z]+r\b)/, (m) => `${m[1]} `);
   s = swap(s, /\b(?:irie|iriei|irey|irrei|hirei|ireii)(?= [a-z]+r\b)/, () => 'irei');
   s = swap(s, /\b(?:depois|e|ai) iria(?= [a-z]+r\b)/, (m) => m[0].replace('iria', 'irei'));
   return swap(s, /^(?:(?:amanha|hoje) )?(?:eu )?iria (?=(?:n[ao]|pr[ao]|para|ao?) )/, (_, own) => own.slice(0, -5) + 'ir ');

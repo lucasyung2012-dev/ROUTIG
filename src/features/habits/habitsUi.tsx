@@ -345,6 +345,8 @@ export const HABIT_EXAMPLES: Array<{ key: 'german' | 'reading' | 'guitar' | 'foc
   { key: 'focus', input: { method: 'scale', color: '#16B8A6', category: 'Estudos', scaleMax: 5 } },
 ];
 
+const MAX_TIMES: Record<HabitFrequency['period'], number> = { day: 1, interval: 1, week: 7, month: 31, year: 366 };
+
 export function HabitDialog({ habit, preset, hasLogs, categories, onClose, onSaved }: { habit?: Habit; preset?: Partial<HabitInput>; hasLogs?: boolean; categories: string[]; onClose: () => void; onSaved?: (h: Habit) => void }) {
   const { t, settings } = useSettings();
   const toast = useToast();
@@ -399,7 +401,10 @@ export function HabitDialog({ habit, preset, hasLogs, categories, onClose, onSav
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label={t('habits.fields.period')}>
               {(id) => (
-                <Select id={id} value={f.period} onChange={(e) => setFreq({ period: e.target.value as HabitFrequency['period'] })}>
+                <Select id={id} value={f.period} onChange={(e) => {
+                    const period = e.target.value as HabitFrequency['period'];
+                    setFreq({ period, times: Math.min(f.times, MAX_TIMES[period]) });
+                  }}>
                   {HABIT_PERIODS.map((p) => (
                     <option key={p} value={p}>
                       {t(`habits.periods.${p}`)}
@@ -408,14 +413,26 @@ export function HabitDialog({ habit, preset, hasLogs, categories, onClose, onSav
                 </Select>
               )}
             </Field>
-            {(f.period === 'week' || f.period === 'month' || f.period === 'year') && (
+            {f.period === 'week' && (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-fg">{t('habits.fields.timesPer.week')}</span>
+                <div className="grid grid-cols-7 gap-1.5" role="group" aria-label={t('habits.fields.timesPer.week')}>
+                  {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                    <button key={n} type="button" aria-pressed={f.times === n} onClick={() => setFreq({ times: n })} className={cn('h-12 min-w-0 rounded-2xl text-lg font-bold tabular transition active:scale-90', f.times === n ? 'animate-pop bg-accent text-white' : 'bg-surface-2 text-fg')}>
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {(f.period === 'month' || f.period === 'year') && (
               <Field label={t(`habits.fields.timesPer.${f.period}`)}>
-                {(id) => <Input id={id} type="number" inputMode="numeric" min={1} max={f.period === 'week' ? 7 : f.period === 'month' ? 31 : 366} value={f.times} onChange={(e) => setFreq({ times: Math.max(1, Math.round(Number(e.target.value) || 1)) })} />}
+                {(id) => <Input id={id} type="number" inputMode="numeric" min={1} max={MAX_TIMES[f.period]} value={f.times} onChange={(e) => setFreq({ times: Math.min(MAX_TIMES[f.period], Math.max(1, Math.round(Number(e.target.value) || 1))) })} />}
               </Field>
             )}
             {f.period === 'interval' && (
               <Field label={t('habits.fields.intervalDays')}>
-                {(id) => <Input id={id} type="number" inputMode="numeric" min={2} max={365} value={f.intervalDays} onChange={(e) => setFreq({ intervalDays: Math.max(2, Math.round(Number(e.target.value) || 2)) })} />}
+                {(id) => <Input id={id} type="number" inputMode="numeric" min={2} max={365} value={f.intervalDays} onChange={(e) => setFreq({ intervalDays: Math.min(365, Math.max(2, Math.round(Number(e.target.value) || 2))) })} />}
               </Field>
             )}
           </div>

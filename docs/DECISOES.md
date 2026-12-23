@@ -115,3 +115,8 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 - O ditador escreve "das nove às nove e quarenta": `domain/spoken.ts` troca por algarismos só quando é mesmo hora. Depois das 19h, "às oito" é da noite.
 - No caderno, o que ainda não foi feito sai de "O que eu fiz" e vai para "Ainda vem hoje".
 - O prazo escrito no nome do objetivo não atrapalha mais a ligação, e o objetivo não aparece duas vezes na rota.
+
+## Campos de número (22/12/2026)
+
+- `Input type="number"` mostra o que a pessoa digita enquanto ela digita. Antes, apagar tudo voltava na hora para 1, e digitar 5 virava 15.
+- Hábito por semana: sete botões, de 1 a 7, no lugar do teclado.

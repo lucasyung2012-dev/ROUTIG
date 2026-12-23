@@ -1,4 +1,4 @@
-import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
+import { forwardRef, useId, useState, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { useSettings } from '@/app/SettingsProvider';
 import { cn } from './cn';
 
@@ -44,7 +44,33 @@ export function Field({ label, hint, error, optionalLabel, children }: FieldProp
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...rest }, ref) {
   // No iPhone, data e hora vazias viram uma caixa em branco. O convite fica por cima até a pessoa tocar.
   if (rest.type === 'date' || rest.type === 'time') return <WhenInput ref={ref} className={className} {...rest} />;
+  if (rest.type === 'number' && rest.value !== undefined) return <NumberInput ref={ref} className={className} {...rest} />;
   return <input ref={ref} className={cn(control, 'h-12', className)} {...rest} />;
+});
+
+/** Enquanto a pessoa digita, vale o que ela escreveu: dá para apagar tudo e pôr outro número. Ao sair, mostra o que ficou guardado. */
+const NumberInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function NumberInput({ className, value, onChange, onFocus, onBlur, ...rest }, ref) {
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <input
+      ref={ref}
+      {...rest}
+      className={cn(control, 'h-12', className)}
+      value={typed ?? value}
+      onFocus={(e) => {
+        e.target.select();
+        onFocus?.(e);
+      }}
+      onChange={(e) => {
+        setTyped(e.target === document.activeElement ? e.target.value : null);
+        onChange?.(e);
+      }}
+      onBlur={(e) => {
+        setTyped(null);
+        onBlur?.(e);
+      }}
+    />
+  );
 });
 
 const WhenInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function WhenInput({ className, ...rest }, ref) {

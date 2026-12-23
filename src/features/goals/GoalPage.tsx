@@ -327,7 +327,7 @@ function useLinkRows(goal: Goal, data: GoalsData): LinkRow[] | undefined {
     const ref = (kind: GoalRefType, path: string, list: Array<{ id: string; name: string; color?: string }>) => list.map((x): LinkRow => ({ kind, id: x.id, name: x.name, color: x.color, to: path + x.id, linked: goal.refs.some((r) => r.type === kind && r.id === x.id) }));
     return [
       ...ref('habit', '/habits/', habits).map((h) => (h.linked ? h : { ...h, auto: goalsOf(h, data.goals).some((g) => g.id === goal.id) })),
-      ...items.map((i): LinkRow => ({ kind: 'library', id: i.id, name: i.title, to: '/library', linked: i.refs.some((r) => r.type === 'goal' && r.id === goal.id) })),
+      ...items.map((i): LinkRow => ({ kind: 'library', id: i.id, name: i.title, to: `/library/${i.id}`, linked: i.refs.some((r) => r.type === 'goal' && r.id === goal.id) })),
       ...notes.map((n): LinkRow => ({ kind: 'note', id: n.id, name: n.title || t('notes.untitled'), to: `/notes/${n.id}`, linked: n.links.some((l) => l.type === 'goal' && l.id === goal.id) })),
       ...ref('project', '/projects/', projects),
       ...ref('subject', '/academy/subjects/', subjects),

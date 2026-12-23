@@ -38,6 +38,15 @@ export interface LibraryItem extends BaseEntity {
   importedAt: string;
   /** Módulos onde o material é usado (Parte 18.4). */
   refs: EntityRef[];
+  /** Livro sem objetivo: quantos capítulos tem e quantos já foram lidos (com objetivo, valem os dele). */
+  chapters?: number | null;
+  read?: number;
+  /** Capítulos lidos em cada dia. */
+  readLog?: Record<string, number>;
+  /** Diário de leitura. */
+  thoughts?: Array<{ id: string; date: string; chapter: number | null; text: string }>;
+  /** Nota do livro lido, de 1 a 5. */
+  rating?: number | null;
   /** Texto extraído de arquivos de texto (TXT, MD, CSV) para a busca global (Parte 4.3). */
   textContent?: string;
 }

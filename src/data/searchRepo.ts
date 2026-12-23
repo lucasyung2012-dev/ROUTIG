@@ -77,7 +77,7 @@ export async function searchModules(query: string, hidden: SearchableModule[]): 
     push(
       items
         .filter((i) => matchesAll(query, i.title, i.author, i.category, i.folder, i.fileName, i.tags.join(' '), i.notes, i.textContent))
-        .map((i) => ({ key: `lb:${i.id}`, group: 'library', type: i.kind, label: i.title, date: day(i.importedAt), snippet: snippetFor(query, `${i.notes} ${i.textContent ?? ''}`) || i.tags.map((x) => `#${x}`).join(' '), path: `/library?q=${encodeURIComponent(i.title)}` })),
+        .map((i) => ({ key: `lb:${i.id}`, group: 'library', type: i.kind, label: i.title, date: day(i.importedAt), snippet: snippetFor(query, `${i.notes} ${i.textContent ?? ''}`) || i.tags.map((x) => `#${x}`).join(' '), path: i.kind === 'book' ? `/library/${i.id}` : `/library?q=${encodeURIComponent(i.title)}` })),
     );
   }
   if (on('inbox')) {

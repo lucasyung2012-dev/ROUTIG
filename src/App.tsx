@@ -46,6 +46,7 @@ const WorkoutPage = lazy(() => import('@/features/sports/gym/WorkoutPage').then(
 const SportPage = lazy(() => import('@/features/sports/SportPage').then((m) => ({ default: m.SportPage })));
 const FinancePage = lazy(() => import('@/features/finance/FinancePage').then((m) => ({ default: m.FinancePage })));
 const AssetPage = lazy(() => import('@/features/finance/AssetPage').then((m) => ({ default: m.AssetPage })));
+const BookPage = lazy(() => import('@/features/library/BookPage').then((m) => ({ default: m.BookPage })));
 const LibraryPage = lazy(() => import('@/features/library/LibraryPage').then((m) => ({ default: m.LibraryPage })));
 const InsightsPage = lazy(() => import('@/features/insights/InsightsPage').then((m) => ({ default: m.InsightsPage })));
 const WeeklyReportPage = lazy(() => import('@/features/insights/WeeklyReportPage').then((m) => ({ default: m.WeeklyReportPage })));
@@ -191,6 +192,7 @@ function Gate() {
               <Route path="finance" element={<FinancePage />} />
               <Route path="finance/assets/:id" element={<AssetPage />} />
               <Route path="library" element={<LibraryPage />} />
+              <Route path="library/:id" element={<BookPage />} />
               <Route path="insights" element={<InsightsPage />} />
               <Route path="insights/weekly" element={<WeeklyReportPage />} />
               <Route path="journal" element={<JournalPage />} />

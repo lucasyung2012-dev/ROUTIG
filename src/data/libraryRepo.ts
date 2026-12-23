@@ -170,6 +170,25 @@ export async function updateItem(id: string, meta: ItemMeta): Promise<LibraryIte
   });
 }
 
+/** Muda só o que é do livro (capítulos, diário, nota). */
+export async function patchBook(id: string, patch: Partial<Pick<LibraryItem, 'chapters' | 'read' | 'readLog' | 'thoughts' | 'rating' | 'readStatus'>>): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', db.libraryItems, db.changelog, async () => {
+    const cur = await db.libraryItems.get(id);
+    if (!cur) return;
+    await db.libraryItems.put({ ...cur, ...patch, updatedAt: nowIso(), rev: cur.rev + 1 });
+    await log({ entityType: 'library', entityId: id, action: 'update' });
+  });
+}
+/** Anota no livro os capítulos lidos num dia. Livro acabado vai para os lidos; voltou um capítulo, volta para a leitura. */
+export async function trackChapters(id: string, by: number, date: string, over = false): Promise<void> {
+  const cur = await getDb().libraryItems.get(id);
+  if (!cur || !by) return;
+  const { [date]: had = 0, ...rest } = cur.readLog ?? {};
+  const n = Math.max(0, had + by);
+  await patchBook(id, { readLog: n ? { ...rest, [date]: n } : rest, ...(cur.kind === 'book' ? { readStatus: over ? 'read' : 'reading' } : {}) });
+}
+
 export async function toggleFavorite(id: string): Promise<void> {
   const db = getDb();
   const cur = await db.libraryItems.get(id);

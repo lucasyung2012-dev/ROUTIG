@@ -7,6 +7,7 @@ import { MODULES, type NavModuleId } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { saveMoney, softDeleteBudgetEntry } from '@/data/financePlanRepo';
+import { readTo } from '@/data/bookRepo';
 import { createLanguage, createVocab, softDeleteVocab } from '@/data/languagesRepo';
 import { focusMinutes } from '@/data/focusRepo';
 import { addLifts, ensureGym, gymActs, loadLive, loadPlans, startWorkout } from '@/data/gymRepo';
@@ -541,7 +542,9 @@ function LibraryNow() {
   }, []);
   if (!d) return null;
   const r = d.goal && routeOf(d.goal);
-  const book = r && currentBook(r);
+  // Sem objetivo de leitura, o livro da estante também anda por capítulo.
+  const alone = !d.goal && d.item?.chapters && (d.item.read ?? 0) < d.item.chapters ? { title: d.item.title, chapters: d.item.chapters, read: d.item.read ?? 0 } : undefined;
+  const book = (r && currentBook(r)) ?? alone;
   return (
     <NowCard id="library" title={book ? t('today.chapter', { book: book.title, n: book.read + 1 }) : d.item ? d.item.title : t('now.library.empty')} sub={book ? t('now.library.progress', { n: book.read, total: book.chapters }) : d.item ? t('now.library.reading') : t('now.library.emptySub')}>
       {book && (
@@ -549,6 +552,7 @@ function LibraryNow() {
           icon={<Check className="h-5 w-5" strokeWidth={3} aria-hidden />}
           onClick={() => {
             const title = t('today.chapter', { book: book.title, n: book.read + 1 });
+            if (!r) return void readTo(d.item!.id, book.read + 1, (x, n) => t('today.chapter', { book: x, n })).then((undo) => saved(title, undo, 'done'));
             void completeStop({ key: `goal:${d.goal!.id}`, source: 'goal', refId: d.goal!.id, title, from: '', icon: 'book', minutes: r.minutes, at: null, approx: false, done: false, short: false }, today).then((undo) => saved(title, undo, 'done'));
           }}
         >

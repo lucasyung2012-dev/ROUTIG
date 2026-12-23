@@ -33,6 +33,7 @@ export async function loadHistory(withEchoes = false): Promise<Done[]> {
     db.subjects.toArray(),
     db.focusSessions.toArray().then(live),
   ]);
+  const books = (await db.libraryItems.toArray().then(live)).filter((i) => i.readLog);
   const linked = new Set(logs.filter((l) => l.session && l.source === 'goal').map((l) => l.session));
   const out: Done[] = logs.filter((l) => !l.session || l.source === 'goal').map((l) => ({ date: l.date, title: l.title, icon: l.icon, minutes: l.minutes, source: l.source ?? 'task', refId: l.refId ?? '', from: { table: 'routeLogs', id: l.id } }));
   const seen = new Set(out.map((d) => `${d.source}:${d.refId}:${d.date}`));
@@ -59,6 +60,8 @@ export async function loadHistory(withEchoes = false): Promise<Done[]> {
     const title = nameOf(music ? instruments : languages, f.ref.id);
     if (isNew(f.id, f.date, title, music ? 'music' : 'language')) out.push({ date: f.date, title, icon: music ? 'music' : 'language', minutes: f.actualMin, source: music ? 'practice' : 'language', refId: f.ref.id, from: { table: 'focusSessions', id: f.id } });
   }
+  // Livro com objetivo já entra pela rota; sem ele, cada dia de leitura conta uma vez.
+  for (const b of books) for (const [date, n] of Object.entries(b.readLog!)) if (n > 0 && !b.refs.some((r) => r.type === 'goal') && isNew(`read:${b.id}:${date}`, date, b.title, 'book')) out.push({ date, title: b.title, icon: 'book', minutes: 0, source: 'library', refId: b.id });
   return out.filter((d) => d.title && (withEchoes || !d.echo));
 }
 

@@ -9,7 +9,11 @@ import { completeStop, createQuick, loadRouteDay, setGoalRoute, uncheckStop } fr
 import { createSport, saveActivity } from '@/data/sportsRepo';
 import { createTask, toggleDone } from '@/data/tasksRepo';
 import { defaultGradingModel, neededGrade, periodGrade, rescale } from '@/domain/academy';
-import { todayKey } from '@/domain/dates';
+import { addDays, todayKey } from '@/domain/dates';
+import { bookState, readingOf } from '@/domain/books';
+import { readTo, setChapters } from '@/data/bookRepo';
+import { saveFact } from '@/data/dayTalkRepo';
+import { createItem } from '@/data/libraryRepo';
 import { emptyGoalInput } from '@/domain/goals';
 import { quickWord } from '@/domain/languages';
 import { GUITAR_PRESET } from '@/domain/music';
@@ -78,5 +82,49 @@ describe('notas e palavras', () => {
   it('artigo alemão e caracteres chineses vão para o lugar certo', () => {
     expect(quickWord('l', 'german', 'der Tisch', 'mesa')).toMatchObject({ term: 'Tisch', partOfSpeech: 'noun', german: { article: 'der' } });
     expect(quickWord('l', 'mandarin', '你好', 'olá').mandarin!.characters).toBe('你好');
+  });
+});
+
+describe('livros', () => {
+  const put = (title: string, chapters: number) => createItem({ kind: 'book', title, author: '', url: '', folder: '', category: '', tags: [], collectionIds: [], favorite: false, readStatus: 'reading', notes: '' }).then(async (i) => (await setChapters(i.id, chapters), i.id));
+  const name = (b: string, n: number) => `${b}: capítulo ${n}`;
+  const item = async (id: string) => (await getDb().libraryItems.get(id))!;
+  it('sem objetivo: marca, conta no histórico, termina e desfaz', async () => {
+    const id = await put('O Hobbit', 3);
+    const undo = await readTo(id, 2, name);
+    expect(await item(id)).toMatchObject({ read: 2, readLog: { [T]: 2 }, readStatus: 'reading' });
+    expect((await loadHistory()).map((d) => d.title)).toEqual(['O Hobbit']);
+    const last = await readTo(id, 3, name);
+    expect((await item(id)).readStatus).toBe('read');
+    await last();
+    expect(await item(id)).toMatchObject({ read: 2, readStatus: 'reading' });
+    await undo();
+    expect(await item(id)).toMatchObject({ read: 0, readLog: {} });
+    expect(await loadHistory()).toEqual([]);
+  });
+  it('com objetivo: os capítulos são um só, na estante, no objetivo e na rota', async () => {
+    const g = await createGoal(emptyGoalInput({ name: 'Ler O Hobbit', status: 'active', deadline: addDays(T, 4) }));
+    await setGoalRoute(g.id, { icon: 'book', kind: 'rhythm', minutes: 20, perWeek: 7, books: [] });
+    const id = await put('O Hobbit', 10);
+    const state = async () => bookState(await item(id), await getDb().goals.toArray());
+    expect(await state()).toMatchObject({ chapters: 10, read: 0 });
+    const undo = await readTo(id, 3, name);
+    expect(await state()).toMatchObject({ read: 3, log: { [T]: 3 } });
+    expect((await loadRouteDay(T, T, 1)).stops.filter((x) => x.done).map((x) => x.title)).toEqual(['O Hobbit: capítulo 1']);
+    expect((await loadHistory()).length).toBe(1);
+    expect(readingOf(await state(), T)).toMatchObject({ left: 7, pace: 1, need: 2, onTime: false, ends: addDays(T, 7) });
+    await undo();
+    expect(await state()).toMatchObject({ read: 0, log: {} });
+    // Concluir pelo Hoje também entra no diário do livro.
+    const stop = (await loadRouteDay(T, T, 1)).stops.find((x) => x.refId === g.id)!;
+    const back = await completeStop(stop, T);
+    expect(await state()).toMatchObject({ read: 1, log: { [T]: 1 } });
+    await back();
+    expect(await state()).toMatchObject({ read: 0, log: {} });
+  });
+  it('"li até o capítulo 5 de O Hobbit" anda no livro da estante', async () => {
+    const id = await put('O Hobbit', 19);
+    await saveFact({ type: 'did', date: T, title: 'Li até o capítulo 5 de O Hobbit', icon: 'book', at: null, approx: false, minutes: 0, chapters: null, upTo: 5 }, { sleep: [0, 0], category: 'other', today: T });
+    expect((await item(id)).read).toBe(5);
   });
 });

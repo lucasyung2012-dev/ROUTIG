@@ -1,6 +1,7 @@
 import { getDb } from './db';
 import { addLine, loadJournalDay, removeLine, saveJournalDay, sayDayMood } from './journalRepo';
 import { completeStop, createQuick, setExtraStop, setGoalRoute, setRouteOrder } from './routeRepo';
+import { readTo } from './bookRepo';
 import { saveMoney, softDeleteBudgetEntry } from './financePlanRepo';
 import type { DayFact } from '@/domain/dayTalk';
 import type { DateKey } from '@/domain/dates';
@@ -59,10 +60,14 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
     const ended = /^(?:terminei|acabei|finished)\b/i.test(f.title) && /\b(?:livro|book)\b/i.test(f.title + (sameThing(book?.title ?? '', f.title, f.icon) ? ' livro' : ''));
     if (book && (f.chapters || f.upTo || ended)) {
       const read = Math.min(book.chapters, ended && !f.upTo && !f.chapters ? book.chapters : f.upTo ? Math.max(book.read, f.upTo) : book.read + f.chapters!);
-      await setGoalRoute(goal.id, { ...r, books: r.books.map((b) => (b === book ? { ...b, read } : b)) });
-      undo.push(() => setGoalRoute(goal.id, r));
+      await setGoalRoute(goal.id, { ...r, books: r.books.map((b) => (b === book ? { ...b, read } : b)) }, f.date);
+      undo.push(() => setGoalRoute(goal.id, r, f.date));
     }
   } else {
+    // Livro da estante, sem objetivo: "li o capítulo 5" anda nele.
+    const reading = f.icon === 'book' && (f.chapters || f.upTo) ? (await db.libraryItems.filter((i) => !i.deletedAt && i.readStatus === 'reading' && !!i.chapters).toArray()).filter((i) => !i.refs.some((r) => r.type === 'goal')) : [];
+    const book = reading.find((i) => sameThing(i.title, f.title, 'book')) ?? (reading.length === 1 && /\b(?:cap[ií]tulos?|livro|chapters?|book)\b/i.test(f.title) ? reading[0] : undefined);
+    if (book) undo.push(await readTo(book.id, f.upTo ? Math.max(book.read ?? 0, f.upTo) : (book.read ?? 0) + f.chapters!, (b) => b, f.date));
     for (const h of await db.habits.filter((x) => !x.deletedAt && !x.archived).toArray()) {
       if (!sameThing(h.name, f.title, f.icon)) continue;
       ref ??= `habit:${h.id}`;

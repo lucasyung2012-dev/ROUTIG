@@ -18,7 +18,7 @@ import { isLateSleep, isSleep, nightAt } from '@/domain/night';
 import { vacationEnd } from './quickKindsRepo';
 import { createEvent, restoreEvent, softDeleteEvent } from './eventsRepo';
 import { createGoal, restoreGoal, softDeleteGoal, toggleMilestone } from './goalsRepo';
-import { bookTitleOf, linkBook } from './libraryRepo';
+import { bookTitleOf, linkBook, trackChapters } from './libraryRepo';
 import { createHabit, restoreHabit, setHabitLog, softDeleteHabit, softDeleteHabitLog, updateHabit } from './habitsRepo';
 import { createTask, loadTasksConfig, restoreTask, softDeleteTask, toggleDone } from './tasksRepo';
 
@@ -44,6 +44,7 @@ export async function countedDays(today: DateKey): Promise<Set<DateKey>> {
     db.sportActivities.where('date').between(from, today, true, true).toArray(),
     db.practiceSessions.filter((s) => s.date >= from).toArray(),
   ]);
+  for (const i of await db.libraryItems.filter((x) => !x.deletedAt && !!x.readLog).toArray()) for (const [d, n] of Object.entries(i.readLog!)) if (n > 0 && d <= today && d >= from) days.add(d);
   [route, habits, focus, study, langs, sports, practice].forEach((r) => add(r as Array<{ date: DateKey; deletedAt: string | null }>));
   for (const t of tasks) for (const at of completionTimes(t)) if (at && !isLateSleep(t.title, new Date(at))) days.add(toDateKey(new Date(at)));
   return days;
@@ -262,8 +263,10 @@ export async function setDayMode(date: DateKey, mode: DayMode | null): Promise<v
 
 /* ---------- Objetivo na rota ---------- */
 
-export async function setGoalRoute(id: string, route: GoalRoute): Promise<void> {
+/** Com `readOn`, os capítulos que andaram entram no diário do livro, nesse dia. */
+export async function setGoalRoute(id: string, route: GoalRoute, readOn?: DateKey): Promise<void> {
   const db = getDb();
+  const before = readOn ? (await db.goals.get(id))?.route?.books ?? [] : [];
   await db.transaction('rw', db.goals, db.changelog, async () => {
     const g = await db.goals.get(id);
     if (!g) return;
@@ -272,6 +275,16 @@ export async function setGoalRoute(id: string, route: GoalRoute): Promise<void> 
     await db.goals.put(g);
     await log({ entityType: 'goal', entityId: id, action: 'update', note: 'route' });
   });
+  if (readOn) await trackBooks(id, before, route.books, readOn);
+}
+async function trackBooks(goalId: string, before: GoalRoute['books'], after: GoalRoute['books'], date: DateKey): Promise<void> {
+  for (const b of after) {
+    const old = before.find((x) => x.title === b.title);
+    if (!old || old.read === b.read) continue;
+    const mine = await getDb().libraryItems.filter((i) => !i.deletedAt && i.refs.some((r) => r.type === 'goal' && r.id === goalId)).toArray();
+    const item = mine.find((i) => sameThing(i.title, b.title, 'book') || sameThing(b.title, i.title, 'book')) ?? (mine.length === 1 && after.length === 1 ? mine[0] : undefined);
+    if (item) await trackChapters(item.id, b.read - old.read, date, b.read >= b.chapters);
+  }
 }
 
 /** A cor do objetivo. O hábito que é a mesma coisa muda junto: é uma cor só. */
@@ -372,11 +385,11 @@ async function unfeed(fed: Array<{ id: string; value: number }>, date: DateKey, 
 }
 
 /** Avança (ou volta) capítulos do livro de um objetivo. */
-async function moveBook(goalId: string, title: string, by: number): Promise<void> {
+async function moveBook(goalId: string, title: string, by: number, date: DateKey): Promise<void> {
   const g = await getDb().goals.get(goalId);
   if (!g) return;
   const r = routeOf(g);
-  await setGoalRoute(goalId, { ...r, books: r.books.map((b) => (b.title === title ? { ...b, read: Math.min(b.chapters, Math.max(0, b.read + by)) } : b)) });
+  await setGoalRoute(goalId, { ...r, books: r.books.map((b) => (b.title === title ? { ...b, read: Math.min(b.chapters, Math.max(0, b.read + by)) } : b)) }, date);
 }
 
 /**
@@ -416,12 +429,13 @@ export async function completeStop(stop: Stop, date: DateKey, minutes = stop.min
     if (!stop.short) {
       const book = r.kind === 'book' ? currentBook(r) : undefined;
       const step = r.kind === 'steps' ? before.milestones.find((m) => !m.done) : undefined;
-      if (book) await setGoalRoute(before.id, { ...r, books: r.books.map((b) => (b === book ? { ...b, read: b.read + 1 } : b)) });
+      if (book) await setGoalRoute(before.id, { ...r, books: r.books.map((b) => (b === book ? { ...b, read: b.read + 1 } : b)) }, date);
       if (step) await toggleMilestone(before.id, step.id);
       if (book || step)
         undo.push(async () => {
           const cur = await db.goals.get(before.id);
           await db.goals.put({ ...before, rev: (cur?.rev ?? before.rev) + 1, updatedAt: nowIso() });
+          if (book && cur?.route) await trackBooks(before.id, cur.route.books, r.books, date);
         });
     }
   }
@@ -431,8 +445,8 @@ export async function completeStop(stop: Stop, date: DateKey, minutes = stop.min
   const goal = linked && !linked.deletedAt && isOpenGoal(linked) && !twice ? linked : undefined;
   const read = goal ? chaptersOf(goal, stop.title) : null;
   if (goal && read) {
-    await moveBook(goal.id, read.title, read.count);
-    undo.push(() => moveBook(goal.id, read.title, -read.count));
+    await moveBook(goal.id, read.title, read.count, date);
+    undo.push(() => moveBook(goal.id, read.title, -read.count, date));
   }
   const fed = await feedHabits(stop, date, minutes, viaHabit, goal?.id);
   if (fed.length) undo.push(() => unfeed(fed, date));
@@ -493,7 +507,7 @@ export async function uncheckStop(stop: Stop, date: DateKey): Promise<void> {
   const made = await db.routeLogs.get(stop.key);
   if (made?.of) {
     // Feito por um compromisso ou tarefa: volta o que ele avançou, e ele volta para a rota.
-    if (made.read) await moveBook(made.refId!, made.read.title, -made.read.count);
+    if (made.read) await moveBook(made.refId!, made.read.title, -made.read.count, date);
     const t = made.of.startsWith('task:') ? await db.tasks.get(made.of.slice(5)) : undefined;
     if (t && isClosedKind(statusKind(await loadTasksConfig(), t.statusId))) await toggleDone(t.id);
   } else if (stop.source === 'task') {
@@ -508,7 +522,7 @@ export async function uncheckStop(stop: Stop, date: DateKey): Promise<void> {
     if (g && r?.kind === 'book') {
       const n = Number(/(\d+)\D*$/.exec(stop.title)?.[1]);
       const i = r.books.findIndex((b) => b.read === n && stop.title.startsWith(b.title));
-      if (i >= 0) await setGoalRoute(g.id, { ...r, books: r.books.map((b, k) => (k === i ? { ...b, read: b.read - 1 } : b)) });
+      if (i >= 0) await setGoalRoute(g.id, { ...r, books: r.books.map((b, k) => (k === i ? { ...b, read: b.read - 1 } : b)) }, date);
     }
     const step = r?.kind === 'steps' ? g!.milestones.find((m) => m.done && m.title === stop.title) : undefined;
     if (g && step) await toggleMilestone(g.id, step.id);

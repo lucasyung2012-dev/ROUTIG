@@ -6,7 +6,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { gradeHistory, restoreSubject, setPeriodResult, softDeleteSubject } from '@/data/academyRepo';
 import { getDb } from '@/data/db';
 import { formatDateKey } from '@/domain/dates';
-import { type AcademicPeriod, type Assessment, type Subject } from '@/domain/academy';
+import { partialGrade, type AcademicPeriod, type Assessment, type Subject } from '@/domain/academy';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
@@ -18,7 +18,7 @@ import { Surface } from '@/ui/Surface';
 import { cn } from '@/ui/cn';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
-import { AssessmentRow, openPeriodId, partialGrade } from './AcademyPage';
+import { AssessmentRow, openPeriodId } from './AcademyPage';
 import { DecimalInput, GradeBadge, GradeExplanation } from './academyUi';
 import { AssessmentDialog, SubjectDialog } from './dialogs';
 import { formatGrade, useAcademyData, type AcademyData } from './useAcademyData';
@@ -114,13 +114,13 @@ function SubjectDetail({ subject, data }: { subject: Subject; data: AcademyData 
             <div role="group" aria-label={t('academy.assessment.period')} className="flex gap-2">
               {periods.map((p) => {
                 const g = data.gradeOf(subject, p.id);
-                const partial = g.status === 'ok' || !data.year ? null : partialGrade(data.assessments, subject.id, p.id, data.year.model.scale);
+                const partial = partialGrade(data.modelOf(subject), g);
                 const on = p.id === period?.id;
                 return (
                   <button key={p.id} type="button" aria-pressed={on} onClick={() => setPeriodId(p.id)} className={cn('flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center rounded-2xl bg-surface px-1 transition active:scale-95', on ? 'ring-2 ring-accent' : 'ring-1 ring-line/70')}>
-                    <span className="text-xl font-bold text-fg">{g.status === 'ok' ? formatGrade(g.value, settings.locale) : partial !== null ? formatGrade(partial, settings.locale) : '—'}</span>
+                    <span className="text-xl font-bold text-fg">{g.status === 'ok' ? formatGrade(g.value, settings.locale) : partial !== null ? formatGrade(partial.value, settings.locale) : '—'}</span>
                     <span className="w-full truncate text-center text-xs text-muted">{p.name}</span>
-                    {partial !== null && <span className="text-xs text-muted">{t('academy.dash.partial')}</span>}
+                    {partial !== null && <span className="text-xs text-muted">{partial.missing.length ? t('academy.dash.partialMissing', { list: partial.missing.join(', ') }) : t('academy.dash.partial')}</span>}
                   </button>
                 );
               })}

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getDb, RoutigDB, setDbForTests } from '@/data/db';
 import { createAssessment, createSubject, createYear, gradeHistory, periodInUse, purgeSubject, setPeriodResult, updateAssessment } from '@/data/academyRepo';
-import { defaultGradingModel, emptyAssessmentInput, modelProblems, periodGrade, yearGrade, type GradingModel } from '@/domain/academy';
+import { defaultGradingModel, emptyAssessmentInput, modelProblems, partialGrade, periodGrade, yearGrade, type GradingModel } from '@/domain/academy';
 
 beforeEach(() => setDbForTests(new RoutigDB(`test-academy-${Math.random().toString(36).slice(2)}`)));
 
@@ -288,5 +288,15 @@ describe('preparação para provas e pós-avaliação (Parte 9.10 e 9.11)', () =
     expect(await getDb().examPreps.count()).toBe(1);
     await purgeAssessment(asm.id);
     expect(await getDb().examPreps.count()).toBe(0);
+  });
+});
+
+describe('nota até agora', () => {
+  it('usa o peso de cada parte e diz o que falta', () => {
+    const [pp, pu] = model.components;
+    const a = (componentId: string, score: number) => ({ name: 'x', componentId, maxScore: 10, score, weight: 1 });
+    // PP vale 2 e PU vale 4: 2 + 2 = 4 de 6, e não a média simples (7,5).
+    expect(partialGrade(model, periodGrade(model, [a(pp!.id, 10), a(pu!.id, 5)]))).toEqual({ value: 6.67, missing: ['PO', 'AC'] });
+    expect(partialGrade(model, periodGrade(model, []))).toBeNull();
   });
 });

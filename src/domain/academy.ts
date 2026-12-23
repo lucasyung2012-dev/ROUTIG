@@ -287,6 +287,17 @@ export function periodGrade(model: GradingModel, assessments: Pick<Assessment, '
   return { status: 'ok', value, original, passing: value >= model.passing, steps };
 }
 
+/**
+ * A nota "até agora" de um período que ainda não fechou, com o peso de cada parte:
+ * PP 2 de 2 e PU 2 de 4 dão 4 de 6 (6,7), e não a média simples das duas provas.
+ */
+export function partialGrade(model: GradingModel, result: GradeResult | null): { value: number; missing: string[] } | null {
+  if (!result || result.status !== 'pending' || result.reason === 'model') return null;
+  const parts = result.steps.flatMap((s) => (s.kind === 'component' ? [s] : []));
+  const max = parts.reduce((n, s) => n + s.max, 0);
+  return max > 0 ? { value: round2((parts.reduce((n, s) => n + s.points, 0) / max) * model.scale), missing: result.missing } : null;
+}
+
 /** Nota do ano a partir dos períodos. Se algum período estiver pendente, o ano também fica. */
 export function yearGrade(model: GradingModel, periods: GradeResult[]): { status: 'ok'; value: number; passing: boolean } | { status: 'pending' } {
   if (model.yearAggregation === 'none' || periods.length === 0) return { status: 'pending' };

@@ -122,9 +122,9 @@ describe('Campus: quadros dos andares com os dados reais', () => {
     const only = insightsBoards([m(30, 0)], c);
     expect(only.rooms.comparisons).toEqual({ title: 'Esta semana × a anterior', lines: ['Ainda não dá para comparar: faltam duas semanas com dados'], empty: true });
     const both = insightsBoards([m(30, 20), { ...m(5, 0), mod: 'tasks', label: 'tarefas concluídas' }], c);
-    expect(both.rooms.comparisons!.lines).toEqual(['Focus: 30 minutos de foco (semana passada: 20)']);
+    expect(both.rooms.comparisons!.lines).toEqual(['Foco: 30 minutos de foco (semana passada: 20)']);
     expect(both.rooms.deep!.lines).toEqual(['Ainda não dá para comparar: faltam duas semanas com dados']);
-    expect(both.rooms.charts!.lines).toEqual(['Tasks: 5 tarefas concluídas']);
+    expect(both.rooms.charts!.lines).toEqual(['Tarefas: 5 tarefas concluídas']);
   });
 
   it('Finanças trancado pelo PIN: todos os quadros escuros, sem valor nenhum (nem no Insights)', () => {

@@ -3337,6 +3337,7 @@ export const en: Messages = {
       tabPlan: 'Plan',
       coming: 'Coming up',
       partial: 'so far',
+      partialMissing: 'so far, missing {list}',
       mean: 'average grade · {ok} of {count} subjects passing',
       comingEmpty: 'Nothing for now. Exams, missing grades and activities show up here.',
       noGradeYet: 'No grade',

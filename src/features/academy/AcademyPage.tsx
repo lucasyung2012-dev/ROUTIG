@@ -4,7 +4,7 @@ import { BookOpenCheck, CalendarRange, ChevronLeft, CircleHelp, FileUp, Graduati
 import { useSettings } from '@/app/SettingsProvider';
 import { setCurrentYear } from '@/data/academyRepo';
 import { addDays, formatDateKey, todayKey } from '@/domain/dates';
-import { contentProgress, masteryLevelsOf, type AcademicYear, type Assessment } from '@/domain/academy';
+import { partialGrade, contentProgress, masteryLevelsOf, type AcademicYear, type Assessment } from '@/domain/academy';
 import { Button } from '@/ui/Button';
 import { IconButton } from '@/ui/IconButton';
 import { PageHeader } from '@/ui/PageHeader';
@@ -34,12 +34,6 @@ export function openPeriodId(year: AcademicYear, assessments: Assessment[]): str
   const today = todayKey();
   if (year.periods.some((p) => p.start && p.end && today >= p.start && today <= p.end)) return currentPeriodId(year);
   return [...year.periods].reverse().find((p) => assessments.some((a) => a.periodId === p.id && a.score !== null))?.id ?? currentPeriodId(year);
-}
-
-/** A nota do período ainda não fechou: a média do que já saiu. */
-export function partialGrade(assessments: Assessment[], subjectId: string, periodId: string | undefined, scale: number): number | null {
-  const scored = assessments.filter((a) => a.subjectId === subjectId && a.periodId === periodId && a.score !== null && a.maxScore > 0);
-  return scored.length ? (scored.reduce((x, a) => x + a.score! / a.maxScore, 0) / scored.length) * scale : null;
 }
 
 const VIEWS = ['progress', 'years'] as const;
@@ -186,8 +180,8 @@ function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: ()
   const period = year.periods.find((p) => p.id === (periodId ?? openPeriodId(year, data.assessments))) ?? year.periods[0] ?? null;
   const today = todayKey();
   const grades = data.subjects.map((s) => {
-    const partial = partialGrade(data.assessments, s.id, period?.id, year.model.scale);
-    return { s, g: period ? data.gradeOf(s, period.id) : null, partial };
+    const g = period ? data.gradeOf(s, period.id) : null;
+    return { s, g, partial: partialGrade(data.modelOf(s), g) };
   });
   const fmtDay = (d: string) => (d === today ? t('tasks.due.today') : formatDateKey(d, settings.locale, { weekday: 'short', day: 'numeric', month: 'short' }));
 
@@ -216,7 +210,8 @@ function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: ()
           </div>
         )}
         {(() => {
-          const ok = grades.flatMap(({ g }) => (g?.status === 'ok' ? [g] : []));
+          // Disciplina com outra nota máxima entra na mesma escala.
+          const ok = grades.flatMap(({ s, g }) => (g?.status === 'ok' ? [{ passing: g.passing, value: (g.value / data.modelOf(s).scale) * year.model.scale }] : []));
           return (
             ok.length > 1 && (
               <p className="flex items-center gap-3 rounded-2xl bg-surface-2 px-4 py-3 text-sm text-muted">
@@ -231,13 +226,13 @@ function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: ()
             <li key={s.id}>
               <Link to={`/academy/subjects/${s.id}`} className="flex h-full items-center gap-3 rounded-2xl bg-surface p-3 shadow-soft ring-1 ring-line/70 transition hover:shadow-lift active:scale-[0.98]">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-lg font-bold text-white" style={{ background: s.color }} aria-hidden>
-                  {g?.status === 'ok' ? formatGrade(g.value, settings.locale) : partial !== null ? formatGrade(partial, settings.locale) : s.name.trim()[0]?.toUpperCase()}
+                  {g?.status === 'ok' ? formatGrade(g.value, settings.locale) : partial !== null ? formatGrade(partial.value, settings.locale) : s.name.trim()[0]?.toUpperCase()}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-fg">{s.name}</span>
                   {s.teacherId && data.teacherById.get(s.teacherId) && <span className="block truncate text-xs text-muted">{data.teacherById.get(s.teacherId)!.name}</span>}
                 </span>
-                {g?.status === 'pending' && partial !== null ? <span className="shrink-0 text-sm text-muted">{t('academy.dash.partial')}</span> : g && !(g.status === 'ok' && g.passing) && <GradeBadge result={g} locale={settings.locale} />}
+                {g?.status === 'pending' && partial !== null ? <span className="shrink-0 text-sm text-muted">{partial.missing.length ? t('academy.dash.partialMissing', { list: partial.missing.join(', ') }) : t('academy.dash.partial')}</span> : g && !(g.status === 'ok' && g.passing) && <GradeBadge result={g} locale={settings.locale} />}
               </Link>
             </li>
           ))}

@@ -76,10 +76,10 @@ export function ModuleNow({ pathname }: { pathname: string }) {
 
 function NowCard({ id, title, sub, children }: { id: NavModuleId; title: string; sub?: string; children?: ReactNode }) {
   const Icon = MODULES[id].icon;
-  const [a, b] = MODULE_COLORS[id];
+  const [, color] = MODULE_COLORS[id];
   return (
-    <section aria-label={title} className="relative mb-6 overflow-hidden [overflow:clip] rounded-[2rem] p-5 text-white" style={{ backgroundImage: `linear-gradient(140deg, ${a}, ${b})` }}>
-      <Icon className="absolute -right-5 -top-5 h-32 w-32 rotate-12 animate-float opacity-20" strokeWidth={1.5} aria-hidden />
+    <section aria-label={title} className="relative mb-6 overflow-hidden [overflow:clip] on-grid rounded-3xl p-5 text-white" style={{ backgroundColor: color }}>
+      <Icon className="absolute right-4 top-4 h-9 w-9 rotate-6" strokeWidth={2} aria-hidden />
       <div className="relative">
         <h2 className="line-clamp-2 max-w-[80%] text-2xl font-bold leading-tight tracking-tight">{title}</h2>
         {sub && <p className="mt-1 max-w-[80%] text-white/90">{sub}</p>}
@@ -91,7 +91,7 @@ function NowCard({ id, title, sub, children }: { id: NavModuleId; title: string;
 
 function Act({ children, icon, onClick, soft = false }: { children: ReactNode; icon?: ReactNode; onClick: () => void; soft?: boolean }) {
   return (
-    <button type="button" onClick={onClick} className={cn('flex h-12 max-w-full items-center gap-2 rounded-2xl px-5 font-bold transition active:scale-95', soft ? 'bg-black/25 text-white' : 'bg-white text-[#2B2350]')}>
+    <button type="button" onClick={onClick} className={cn('flex h-12 max-w-full items-center gap-2 rounded-xl px-5 font-bold transition active:scale-95', soft ? 'bg-black/25 text-white' : 'bg-white text-[#211D2A]')}>
       {icon}
       <span className="truncate">{children}</span>
     </button>

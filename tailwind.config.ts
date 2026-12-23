@@ -30,17 +30,18 @@ export default {
         warning: token('warning'),
       },
       fontFamily: {
+        display: ['"Gabarito Variable"', '"Inter Variable"', 'system-ui', 'sans-serif'],
         sans: ['"Inter Variable"', 'Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
       },
       borderRadius: {
-        xl: '0.875rem',
-        '2xl': '1.125rem',
-        '3xl': '1.5rem',
+        xl: '0.625rem',
+        '2xl': '0.875rem',
+        '3xl': '1.125rem',
       },
       boxShadow: {
-        soft: '0 1px 2px rgb(var(--shadow) / 0.06), 0 8px 24px -12px rgb(var(--shadow) / 0.18)',
-        lift: '0 2px 4px rgb(var(--shadow) / 0.08), 0 18px 40px -18px rgb(var(--shadow) / 0.35)',
-        glow: '0 0 0 1px rgb(var(--accent) / 0.35), 0 10px 30px -10px rgb(var(--accent) / 0.55)',
+        soft: '0 1px 0 rgb(var(--shadow) / 0.07)',
+        lift: '0 2px 0 rgb(var(--shadow) / 0.08), 0 10px 24px -14px rgb(var(--shadow) / 0.35)',
+        glow: '0 0 0 0 transparent',
       },
       keyframes: {
         'fade-up': { from: { opacity: '0', transform: 'translateY(6px)' }, to: { opacity: '1', transform: 'none' } },

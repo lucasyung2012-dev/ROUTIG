@@ -35,7 +35,7 @@ export function GymPanel({ sport, acts, onOpen }: { sport: Sport; acts: SportAct
   return (
     <div className="flex flex-col gap-6">
       {hero ? (
-        <section className="flex flex-col gap-4 rounded-3xl p-5 text-white shadow-soft" style={{ background: 'linear-gradient(135deg,#B4470A,#8A2F5C)' }}>
+        <section className="flex flex-col gap-4 on-grid rounded-3xl p-5 text-white" style={{ backgroundColor: '#0D6B4B' }}>
           <div>
             <p className="text-sm font-semibold">{t(live ? 'gym.going' : 'gym.today')}</p>
             <h2 className="text-2xl font-bold leading-tight">{hero.name}</h2>
@@ -51,17 +51,17 @@ export function GymPanel({ sport, acts, onOpen }: { sport: Sport; acts: SportAct
               </li>
             ))}
           </ul>
-          <button type="button" onClick={() => go(live ? undefined : next!.id)} className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-white text-lg font-bold text-[#8A2F5C] transition active:scale-95">
+          <button type="button" onClick={() => go(live ? undefined : next!.id)} className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-white text-lg font-bold text-[#0D6B4B] transition active:scale-95">
             <Play className="h-5 w-5 fill-current" aria-hidden />
             {t(live ? 'gym.resume' : 'gym.start')}
           </button>
         </section>
       ) : (
-        <section className="flex flex-col gap-3 rounded-3xl p-5 text-white shadow-soft" style={{ background: 'linear-gradient(135deg,#B4470A,#8A2F5C)' }}>
+        <section className="flex flex-col gap-3 on-grid rounded-3xl p-5 text-white" style={{ backgroundColor: '#0D6B4B' }}>
           <Dumbbell className="h-8 w-8" aria-hidden />
           <h2 className="text-2xl font-bold">{t('gym.setupTitle')}</h2>
           <p>{t('gym.setup')}</p>
-          <button type="button" onClick={() => (playSfx('added'), void savePlans(templatePlans(() => newId('gym'))))} className="h-14 rounded-2xl bg-white text-lg font-bold text-[#8A2F5C] active:scale-95">
+          <button type="button" onClick={() => (playSfx('added'), void savePlans(templatePlans(() => newId('gym'))))} className="h-14 rounded-2xl bg-white text-lg font-bold text-[#0D6B4B] active:scale-95">
             {t('gym.template')}
           </button>
           <button type="button" onClick={() => setEditing('new')} className="h-14 rounded-2xl bg-black/25 text-lg font-bold active:scale-95">

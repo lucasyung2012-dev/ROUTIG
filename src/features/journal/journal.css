@@ -18,6 +18,10 @@
   color: var(--jink);
   font: 17px/1.3 'Patrick Hand', 'Comic Sans MS', cursive;
 }
+/* Aqui tudo é letra de mão, até os títulos. */
+.jn :is(h1, h2, h3, button, p, span) {
+  font-family: inherit;
+}
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .jn {
     --desk: #17122e;

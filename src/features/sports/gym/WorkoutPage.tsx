@@ -96,7 +96,7 @@ export function WorkoutPage() {
 
   return (
     <div className={cn('mx-auto flex w-full max-w-xl flex-col gap-4', rest > 0 && 'pb-24')}>
-      <header className="flex flex-col gap-3 rounded-3xl p-5 text-white shadow-soft" style={{ background: 'linear-gradient(135deg,#B4470A,#8A2F5C)' }}>
+      <header className="flex flex-col gap-3 on-grid rounded-3xl p-5 text-white" style={{ backgroundColor: '#0D6B4B' }}>
         <div className="flex items-start gap-3">
           <h1 className="min-w-0 flex-1 text-2xl font-bold leading-tight">{live.name}</h1>
           <span className="tabular text-xl font-bold" role="timer">{clock(Math.max(0, Math.floor((now - new Date(live.startedAt).getTime()) / 1000)))}</span>
@@ -177,7 +177,7 @@ export function WorkoutPage() {
       </Button>
 
       {rest > 0 && createPortal(
-        <div role="status" className="fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-xl items-center gap-2 rounded-3xl bg-[#2B2350] p-3 pl-5 text-white shadow-lift">
+        <div role="status" className="fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-xl items-center gap-2 rounded-3xl bg-[#4B2FB5] md:bottom-4 p-3 pl-5 text-white shadow-lift">
           <span className="min-w-0 flex-1">
             <span className="block text-xs font-semibold text-white/80">{t('gym.rest')}</span>
             <span className="block text-2xl font-bold leading-none tabular">{clock(rest)}</span>
@@ -185,7 +185,7 @@ export function WorkoutPage() {
           <button type="button" onClick={() => put({ ...live, restUntil: live.restUntil! + 30_000 })} className="h-11 rounded-full bg-white/15 px-4 font-semibold active:scale-95">
             {t('gym.restMore')}
           </button>
-          <button type="button" onClick={() => put({ ...live, restUntil: null })} className="h-11 rounded-full bg-white px-4 font-semibold text-[#2B2350] active:scale-95">
+          <button type="button" onClick={() => put({ ...live, restUntil: null })} className="h-11 rounded-full bg-white px-4 font-semibold text-[#211D2A] active:scale-95">
             {t('gym.restSkip')}
           </button>
         </div>,
@@ -201,8 +201,8 @@ function Summary({ done, onClose }: { done: Finished; onClose: () => void }) {
   const kg = volume(a.sets ?? []);
   const facts = [a.durationMin ? t('today.minutes', { count: a.durationMin }) : '', t('gym.sets', { count: a.sets?.length ?? 0 }), kg ? t('gym.lifted', { kg: formatKg(kg, settings.locale) }) : ''].filter(Boolean);
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-4 rounded-3xl p-6 text-center text-white shadow-soft" style={{ background: 'linear-gradient(135deg,#B4470A,#8A2F5C)' }}>
-      <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-white text-[#B4470A] motion-safe:animate-pop" aria-hidden>
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-4 on-grid rounded-3xl p-6 text-center text-white" style={{ backgroundColor: '#0D6B4B' }}>
+      <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-white text-[#0D6B4B] motion-safe:animate-pop" aria-hidden>
         {records.length ? <Trophy className="h-10 w-10" /> : <Dumbbell className="h-10 w-10" />}
       </span>
       <h1 className="text-3xl font-bold">{t('gym.doneTitle')}</h1>
@@ -223,7 +223,7 @@ function Summary({ done, onClose }: { done: Finished; onClose: () => void }) {
           ))}
         </div>
       )}
-      <button type="button" onClick={onClose} className="h-14 rounded-2xl bg-white text-lg font-bold text-[#8A2F5C] active:scale-95">
+      <button type="button" onClick={onClose} className="h-14 rounded-2xl bg-white text-lg font-bold text-[#0D6B4B] active:scale-95">
         {t('gym.close')}
       </button>
     </div>

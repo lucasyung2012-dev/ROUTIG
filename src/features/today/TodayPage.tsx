@@ -344,7 +344,7 @@ export function TodayPage() {
   return (
     <div className={tablet ? 'min-[1080px]:grid min-[1080px]:grid-cols-2 min-[1080px]:items-start min-[1080px]:gap-6' : undefined}>
     <div className="mx-auto w-full max-w-2xl">
-      <section className="relative -mx-4 -mt-6 overflow-hidden rounded-b-[2rem] text-white sm:mx-0 sm:mt-0 sm:rounded-[2rem]">
+      <section className="relative -mx-4 -mt-6 overflow-hidden rounded-b-3xl text-white sm:mx-0 sm:mt-0 sm:rounded-3xl">
         <Scenery period={period} park={park} className="absolute inset-0 h-full w-full" />
         <div className="relative flex min-h-[13.5rem] flex-col p-5">
           <div className="flex items-start justify-between gap-3">
@@ -357,29 +357,29 @@ export function TodayPage() {
               type="button"
               onClick={() => setSheet('streak')}
               aria-label={t('today.streakLabel', { count: streak.days })}
-              className="flex h-12 shrink-0 animate-pop items-center gap-1.5 rounded-full bg-[#0B1030]/45 pl-3 pr-4 text-xl font-bold tabular backdrop-blur transition active:scale-90"
+              className="flex h-12 shrink-0 animate-pop items-center gap-1.5 rounded-full bg-[#17151D]/60 pl-3 pr-4 text-xl font-bold tabular transition active:scale-90"
             >
               <FlameArt days={streak.days} awake={streak.todayCounts} className="-my-1 h-9 w-8" />
               {streak.days}
             </button>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={() => setSheet('mode')} aria-label={`${t(`today.modes.${day.mode}`)}. ${t('today.modeChange')}`} className="flex h-10 items-center gap-2 rounded-full bg-[#0B1030]/45 pl-4 pr-3 text-sm font-semibold backdrop-blur transition active:scale-95">
+            <button type="button" onClick={() => setSheet('mode')} aria-label={`${t(`today.modes.${day.mode}`)}. ${t('today.modeChange')}`} className="flex h-10 items-center gap-2 rounded-full bg-[#17151D]/60 pl-4 pr-3 text-sm font-semibold transition active:scale-95">
               {t(`today.modes.${day.mode}`)}
               <SlidersHorizontal className="h-4 w-4" aria-hidden />
             </button>
             {day.tags.map((g) => (
-              <Link key={g.id} to="/calendar" className="flex h-10 items-center rounded-full bg-white px-4 text-sm font-semibold text-[#4A22C4] transition active:scale-95">
+              <Link key={g.id} to="/calendar" className="flex h-10 items-center rounded-full bg-white px-4 text-sm font-semibold text-[#211D2A] transition active:scale-95">
                 {g.end > g.start ? t('today.season', { name: g.title, n: diffDays(today, g.start) + 1, total: diffDays(g.end, g.start) + 1 }) : g.title}
               </Link>
             ))}
-            {feast && !day.tags.some((g) => g.categoryId === 'holiday') && <span className="flex h-10 items-center rounded-full bg-white px-4 text-sm font-semibold text-[#4A22C4]">{t(`today.feasts.${feast}`)}</span>}
+            {feast && !day.tags.some((g) => g.categoryId === 'holiday') && <span className="flex h-10 items-center rounded-full bg-white px-4 text-sm font-semibold text-[#211D2A]">{t(`today.feasts.${feast}`)}</span>}
           </div>
           {total > 0 && (
-            <div className="mt-auto flex h-10 items-center gap-3 rounded-full bg-[#0B1030]/50 px-4 backdrop-blur">
+            <div className="mt-auto flex h-10 items-center gap-3 rounded-full bg-[#17151D]/60 px-4">
               <p className="shrink-0 text-sm font-semibold">{t('today.progress', { done: doneCount, total })}</p>
               <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-white/25">
-                <div className="h-full rounded-full bg-gradient-to-r from-[#FFC24B] to-[#FF6B8B] transition-[width] duration-700 ease-out" style={{ width: `${(doneCount / total) * 100}%` }} />
+                <div className="h-full rounded-full bg-[#FFC24B] transition-[width] duration-700 ease-out" style={{ width: `${(doneCount / total) * 100}%` }} />
               </div>
             </div>
           )}
@@ -572,15 +572,10 @@ function Route({ onPick, lit: litTo, stops, nextIndex, burst, titleOf, activeKey
     <div className="relative mt-4">
       <svg width="92" height={height} className="pointer-events-none absolute left-0 top-0" aria-hidden>
         <defs>
-          <linearGradient id="td-path" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={height}>
-            <stop stopColor="#6C63F0" />
-            <stop offset="0.5" stopColor="#A045D8" />
-            <stop offset="1" stopColor="#EE4B7A" />
-          </linearGradient>
-        </defs>
+          </defs>
         <path d={d} fill="none" stroke="rgb(var(--surface-3))" strokeWidth="14" strokeLinecap="round" />
         <path d={d} fill="none" stroke="rgb(var(--subtle))" strokeOpacity="0.55" strokeWidth="2" strokeDasharray="1 10" strokeLinecap="round" />
-        {lit > 0 && <path d={d} fill="none" stroke="url(#td-path)" strokeWidth="14" strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - lit} className="transition-[stroke-dashoffset] duration-1000 ease-out" />}
+        {lit > 0 && <path d={d} fill="none" stroke="#6542E0" strokeWidth="14" strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - lit} className="transition-[stroke-dashoffset] duration-1000 ease-out" />}
       </svg>
       <ol>
         {stops.map((s, i) => {

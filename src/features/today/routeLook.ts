@@ -21,7 +21,7 @@ export const ROUTE_LOOK: Record<RouteIcon, { icon: LucideIcon; from: string; to:
   habit: { icon: Repeat, from: '#2DD4BF', to: '#0E8F83' },
   star: { icon: Star, from: '#A06BFF', to: '#C1489F' },
 };
-export const lookStyle = (i: RouteIcon) => ({ backgroundImage: `linear-gradient(145deg, ${ROUTE_LOOK[i].from}, ${ROUTE_LOOK[i].to})` });
+export const lookStyle = (i: RouteIcon) => ({ backgroundColor: ROUTE_LOOK[i].to });
 
 /** Cor por assunto do desenho, para o que ainda não tem um tipo de parada ("fui dormir", "lavar a louça"). */
 const GROUP: Record<string, [string, string]> = {
@@ -41,8 +41,7 @@ export interface Look {
 export function dye(look: Look, color: string | undefined): Look {
   if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return look;
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)) as [number, number, number];
-  const to = `#${[r, g, b].map((v) => Math.round(v * 0.72).toString(16).padStart(2, '0')).join('')}`;
-  return { icon: look.icon, from: color, to, ...(0.299 * r + 0.587 * g + 0.114 * b > 190 ? { ink: '#1B1B2B' } : {}) };
+  return { icon: look.icon, from: color, to: color, ...(0.299 * r + 0.587 * g + 0.114 * b > 190 ? { ink: '#1B1B2B' } : {}) };
 }
 /** O desenho e a cor desta coisa. A cor que a pessoa escolheu para o assunto vem antes de tudo. */
 export const lookFor = (title: string, icon: RouteIcon): Look => dye(plainLook(title, icon), tintOf(title, icon));
@@ -66,4 +65,4 @@ function plainLook(title: string, icon: RouteIcon): Look {
   const color = general ? GROUP[g.group] : undefined;
   return { icon: GLYPH_ICONS[g.name] ?? base.icon, from: color?.[0] ?? base.from, to: color?.[1] ?? base.to };
 }
-export const paint = (l: Look) => ({ backgroundImage: `linear-gradient(145deg, ${l.from}, ${l.to})`, ...(l.ink ? { color: l.ink } : {}) });
+export const paint = (l: Look) => ({ backgroundColor: l.to, ...(l.ink ? { color: l.ink } : {}) });

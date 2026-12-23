@@ -124,10 +124,9 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
           size === 'lg' && 'sm:max-w-3xl',
         )}
       >
-        <div className={cn('relative flex shrink-0 items-center gap-3 overflow-hidden px-5 sm:px-6', color ? 'py-4 text-white' : 'items-start pb-2 pt-6')} style={brand ? { backgroundImage: 'var(--grad-brand)' } : id ? { backgroundImage: `linear-gradient(130deg, ${MODULE_COLORS[id][0]}, ${MODULE_COLORS[id][1]})` } : undefined}>
+        <div className={cn('relative flex shrink-0 items-center gap-3 overflow-hidden px-5 sm:px-6', color ? 'on-grid py-4 text-white' : 'items-start pb-2 pt-6')} style={brand ? { backgroundColor: '#6542E0' } : id ? { backgroundColor: MODULE_COLORS[id][1] } : undefined}>
           {Icon && (
             <>
-              <Icon className="absolute -right-3 -top-4 h-28 w-28 rotate-12 opacity-15" strokeWidth={1.5} aria-hidden />
               <span className="relative flex h-12 w-12 shrink-0 animate-pop items-center justify-center rounded-2xl bg-white/20">
                 <Icon className="h-6 w-6" aria-hidden />
               </span>

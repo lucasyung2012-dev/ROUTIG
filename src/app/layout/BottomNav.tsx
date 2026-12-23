@@ -12,7 +12,7 @@ export function BottomNav() {
     <nav aria-label={t('hub.nav')} className="relative z-30 grid shrink-0 grid-cols-5 items-end border-t border-line/70 bg-surface/95 px-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl md:hidden">
       <Tab to="/" end icon={Route} label={t('today.title')} />
       <Tab to="/calendar" icon={CalendarDays} label={t('modules.calendar')} />
-      <button type="button" onClick={() => quick.open()} aria-label={t('quickAdd.open')} className="group mx-auto -mt-6 flex h-[60px] w-[60px] items-center justify-center rounded-full bg-brand text-white ring-[5px] ring-surface transition active:scale-90">
+      <button type="button" onClick={() => quick.open()} aria-label={t('quickAdd.open')} className="group mx-auto -mt-6 flex h-[60px] w-[60px] items-center justify-center rounded-full bg-logo text-white ring-[5px] ring-surface transition active:scale-90">
         <Plus className="h-8 w-8 transition-transform duration-300 group-active:rotate-90" strokeWidth={2.6} aria-hidden />
       </button>
       <Tab to="/journal" icon={NotebookText} label={t('journal.title')} />

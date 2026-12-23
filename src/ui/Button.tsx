@@ -14,7 +14,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variants: Record<Variant, string> = {
   primary:
-    'btn-primary bg-brand text-white shadow-glow hover:brightness-110 active:brightness-95 disabled:shadow-none',
+    'btn-primary bg-brand text-white hover:brightness-110',
   secondary: 'bg-surface-2 text-fg ring-1 ring-inset ring-line hover:bg-surface-3',
   ghost: 'text-muted hover:bg-surface-2 hover:text-fg',
   danger: 'bg-danger/10 text-danger ring-1 ring-inset ring-danger/25 hover:bg-danger/15',
@@ -22,7 +22,7 @@ const variants: Record<Variant, string> = {
 
 // Alturas mínimas de 40–48px: confortáveis para toque no iPad e no iPhone.
 const sizes: Record<Size, string> = {
-  sm: 'h-9 gap-1.5 px-3 text-sm rounded-lg',
+  sm: 'h-9 gap-1.5 px-3 text-sm rounded-xl',
   md: 'h-11 gap-2 px-4 text-[0.9375rem] rounded-2xl',
   lg: 'h-[3.25rem] gap-2.5 px-6 text-base rounded-2xl',
 };

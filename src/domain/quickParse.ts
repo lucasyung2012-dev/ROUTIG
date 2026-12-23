@@ -417,7 +417,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     steps: chapters === null && /\b(terminar|finalizar|acabar|concluir|desenvolver|lancar|construir|montar|criar|finish|build)\b/.test(all),
     ...(untilSeason ? { untilSeason } : {}),
     ...(due && isGoal ? { deadline: due } : due && repeat.length ? { last: due } : due && kind === 'task' ? { due: true } : {}),
-    ...(short.note ? { note: short.note } : {}),
+    ...(short.note ? { note: short.note.replace(/_/g, ' ') } : {}),
     ...(yearly && date && !endDate ? { yearly } : {}),
     ...(monthly && date ? { monthly } : {}),
     ...(every ? { every: 2 as const } : {}),

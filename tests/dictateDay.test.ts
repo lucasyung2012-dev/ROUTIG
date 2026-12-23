@@ -79,4 +79,28 @@ describe('o jeito de falar do dia a dia', () => {
     expect(run('fiz supino 3 de 10 com 30 kg e agachamento 4 de 8 com 40').acts).toMatchObject([{ type: 'lift', list: [{ kg: 30 }, { kg: 40 }] }]);
     expect(run('comprei um livro de 50 reais na livraria').facts).toMatchObject([{ money: { title: 'Livro', amount: 50 } }]);
   });
+
+  it('esperar alguém é agora; esperar as férias não', () => {
+    expect(run('tô esperando minha mãe no carro').plans).toMatchObject([{ title: 'Esperar minha mãe no carro', time: '16:20', live: true }]);
+    expect(run('tô esperando as férias').plans[0]!.live).toBeFalsy();
+  });
+
+  it('o que achou do que já passou vai para o caderno', () => {
+    expect(run('o jantar foi bom').facts).toMatchObject([{ type: 'did', title: 'O jantar foi bom' }]);
+    const r = run('o jantar foi bom e depois eu vou ler');
+    expect([r.facts.length, r.plans.map((p) => p.title)]).toEqual([1, ['Ler']]);
+    expect(run('o show ontem foi incrível').facts).toMatchObject([{ date: '2026-12-22' }]);
+    expect(run('o dia foi bom').facts).toMatchObject([{ type: 'mood' }]);
+  });
+
+  it('entende a condição', () => {
+    const no = run('se chover eu não vou na academia');
+    expect(no.acts).toMatchObject([{ type: 'note', title: 'Se chover, não vou na academia' }]);
+    expect(no.plans).toEqual([]);
+    expect(run('não vou na academia se chover').acts).toMatchObject([{ type: 'note' }]);
+    expect(run('se chover eu vou ver filme').plans).toMatchObject([{ title: 'Ver filme', note: 'Se chover' }]);
+    expect(run('se eu acordar cedo amanhã vou correr').plans).toMatchObject([{ title: 'Correr', date: '2026-12-24', note: 'Se eu acordar cedo' }]);
+    const two = run('se chover eu não vou na academia vou estudar em casa');
+    expect([two.acts.length, two.plans.map((p) => p.title)]).toEqual([1, ['Estudar em casa']]);
+  });
 });

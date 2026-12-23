@@ -31,7 +31,10 @@ const DID =
 const NOT_DID = new Set(['sei', 'lei', 'rei', 'hei']);
 const words = (s: string) => plain(s).split(/[^a-z0-9]+/).filter(Boolean);
 /** O verbo no passado aparece logo no começo do pedaço. */
-const isPast = (s: string) => words(s).slice(0, 5).some((w) => DID.test(w) && !NOT_DID.has(w) && !isFuture(w));
+/** "O jantar foi bom", "a prova foi difícil": é o que achou do que já passou. O dia inteiro é humor, e não entra aqui. */
+const FELT = 'bom|boa|bons|boas|legal|legais|otim[oa]|incrivel|incriveis|divertid[oa]|dificil|dificeis|facil|faceis|chat[oa]|ruim|ruins|pessim[oa]|horrivel|pesad[oa]|cansativ[oa]|tranquil[oa]|delicios[oa]|gostos[oa]|demais|top|massa|maravilhos[oa]|longo|longa|normal';
+const OPINION = new RegExp(`^(?:(?:hoje|ontem|e|mas),? )*(?:[oa]s?|meus?|minhas?) (?!dia\\b)[a-z][a-z ]*? (?:(?:hoje|ontem|de hoje|de ontem) )?(?:foi|foram|tava|tavam|estava|estavam) (?:(?:muito|bem|super|meio|mais ou menos|tao|um pouco) )*(?:${FELT})\\b`);
+const isPast = (s: string) => OPINION.test(plain(s).trim()) || words(s).slice(0, 5).some((w) => DID.test(w) && !NOT_DID.has(w) && !isFuture(w));
 
 /* ---------- "Acabei de…", "faz 20 minutos": a hora é dita sem número ---------- */
 
@@ -659,7 +662,9 @@ function fromNow(input: string, today: DateKey, now: number): string {
 }
 
 /** O que não se faz com hora marcada: "estou pensando", "estou gostando". */
-const STATE = /^(?:pens|quer|precis|sent|aprend|tent|fic|gost|ach|pass|planej|consegu|hav|melhor|pior|t|s|est|ador|am|odi|esper|chov|v)$/;
+const STATE = /^(?:pens|quer|precis|sent|aprend|tent|fic|gost|ach|pass|planej|consegu|hav|melhor|pior|t|s|est|ador|am|odi|chov|v)$/;
+/** Esperar o ônibus é agora; esperar as férias, uma resposta ou "que dê certo", não. */
+const WAITS = /^ (?:que|muito|demais|ansios[oa]|(?:[oa]s? |uma? |pel[oa]s? |(?:meu|minha) )?(?:ferias|natal|aniversario|resposta|resultado|nota|dia|fim|ano|semana|mes)\b)|^$/;
 const LONE = 'almocando|jantando|lanchando|estudando|lendo|tocando|jogando|treinando|programando|assistindo|trabalhando|cozinhando|descansando|escrevendo|desenhando|correndo';
 function swapPlain(s: string, re: RegExp, by: string, seen?: (word: string) => void): string {
   const m = re.exec(flat(s));
@@ -688,7 +693,7 @@ function ongoing(input: string): { text: string; now: string[] } {
     else if (stem === 'precis') by = 'preciso';
     else if (stem === 'quer') by = 'quero';
     else if (stem === 'aprend') by = 'quero aprender';
-    else if (word.toLowerCase() === 'vendo' || (!STATE.test(stem) && !/^ (?:\d+ anos|bem|mal)\b/.test(after))) {
+    else if (word.toLowerCase() === 'vendo' || (!STATE.test(stem) && !/^ (?:\d+ anos|bem|mal)\b/.test(after) && !(stem === 'esper' && WAITS.test(after)))) {
       const inf = word.replace(/(a|e|i)ndo$/i, '$1r');
       // "Indo dormir" já é dormir.
       const goes = plain(inf) === 'ir' && /^ [a-z]+[aei]r\b/.test(after);

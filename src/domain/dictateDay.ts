@@ -19,6 +19,29 @@ export function everyday(input: string, now: Date): string {
   if (/^(?:hoje )?(?:eu )?(?:nao )?vou fazer nada(?: hoje)?[.!]?$/.test(flat(s))) return '';
   // "Se der tempo eu vou tocar violão", "quando eu chegar em casa vou tomar banho": o que vale é a coisa a fazer.
   s = swap(s, new RegExp(`^(?:e |ai )?se (?:der|sobrar|eu tiver)(?: um)?(?: tempo)?,? (?:eu )?(?=${WISH} )`), () => '');
+  s = swap(s, /,? se (?:der|sobrar)(?: um)?(?: tempo)?[.!]?$/, () => '');
+  // "Se chover eu vou ver filme": a condição fica nas observações. "Se chover eu não vou": é um recado, e a academia fica.
+  const cond = new RegExp(`^(se (?!${WISH}\\b|nao\\b)(?:(?!\\b(?:nao )?${WISH}\\b)[^,\\n])+?),? (?:eu )?((nao )?${WISH} .+)$`).exec(flat(s))
+    ?? new RegExp(`^(?:eu )?((nao )?${WISH} .+?),? (se (?:chover|nao chover|(?:fizer|estiver|tiver|tiver sol|puder|parar de|minha|meu|[oa]|eu) ?.*))$`).exec(flat(s));
+  if (cond) {
+    const first = /^se /.test(cond[0]);
+    const cut = (part: string) => s.slice(flat(s).lastIndexOf(part), flat(s).lastIndexOf(part) + part.length);
+    let why = cut(first ? cond[1]! : cond[3]!);
+    let what = cut(first ? cond[2]! : cond[1]!);
+    const no = first ? cond[3] : cond[2];
+    if (no) {
+      // "Não vou na academia, vou estudar em casa": a segunda parte é o que vai fazer.
+      const then = /,?(?: e| mas)?(?: eu)? (?=(?:vou|quero) )/.exec(flat(what).slice(8));
+      const rest = then ? `\n${why} ${what.slice(8 + then.index + then[0].length)}` : '';
+      if (then) what = what.slice(0, 8 + then.index);
+      return `anota: ${why}, ${what}${rest}`;
+    }
+    // O dia dito na condição é o dia da coisa.
+    const day = new RegExp(` ${DAY}$`).exec(flat(why))?.[0];
+    if (day) { what += why.slice(-day.length); why = why.slice(0, -day.length); }
+    // Colado: "se eu acordar cedo" não é uma coisa a fazer. A observação separa de novo.
+    return `${what} porque ${why.replace(/ /g, '_')}`;
+  }
   s = swap(s, new RegExp(`^(?:quando|assim que|logo que) (?:(?!\\b${WISH}\\b)[^,\\n])+?,? (?:eu )?(?=${WISH} (?:me )?[a-z]+r\\b)`), () => '');
   s = swap(s, /^talvez (?:eu )?va (?=(?:n[oa]|pr[ao]|em|ao?) )/, () => 'vou ');
   s = swap(s, /^(?:eu )?(?:queria|quero) ((?:me )?[a-z]+[aei]r\b.*?) agora[.!]?$/, (m, own) => `agora vou ${own.slice(flat(own).indexOf(m[1]!), flat(own).indexOf(m[1]!) + m[1]!.length)}`);

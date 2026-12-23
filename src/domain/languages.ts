@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { BaseEntity } from './entity';
 import type { DateKey } from './dates';
-import type { SrsState } from './srs';
+import { cardStage, type CardStage, type SrsState } from './srs';
 
 /* ---------- Idiomas (Parte 10.1) ---------- */
 
@@ -356,16 +356,29 @@ export function grammarInputOf(g: GrammarRule): GrammarInput {
  * Um "baralho" de revisão do idioma: tudo, a gramática, todo o vocabulário
  * (`category` ausente), uma categoria do vocabulário ou as palavras sem categoria (`null`).
  */
-export type LanguageDeck = { kind: 'all' } | { kind: 'vocab'; category?: string | null } | { kind: 'grammar' };
+export type LanguageDeck = { kind: 'all' } | { kind: 'vocab'; category?: string | null } | { kind: 'grammar' } | { kind: 'words'; ids: string[] };
 
 export function deckKey(d: LanguageDeck): string {
-  return d.kind === 'vocab' ? `vocab:${d.category === undefined ? '*' : (d.category ?? '')}` : d.kind;
+  return d.kind === 'words' ? `words:${d.ids.join()}` : d.kind === 'vocab' ? `vocab:${d.category === undefined ? '*' : (d.category ?? '')}` : d.kind;
 }
 
 /** O baralho inclui esta palavra? */
-export function deckHasVocab(d: LanguageDeck, v: Pick<VocabEntry, 'category'>): boolean {
+export function deckHasVocab(d: LanguageDeck, v: Pick<VocabEntry, 'category'> & { id?: string }): boolean {
+  if (d.kind === 'words') return !!v.id && d.ids.includes(v.id);
   if (d.kind === 'all') return true;
   if (d.kind !== 'vocab') return false;
   if (d.category === undefined) return true;
   return d.category === null ? !v.category : v.category === d.category;
+}
+
+/** As que a pessoa mais erra. Acertou três revisões seguidas, a palavra sai daqui. */
+export function hardWords(vocab: readonly VocabEntry[], limit = 8): VocabEntry[] {
+  return vocab.filter((v) => !v.deletedAt && v.srs.lapses > 0 && v.srs.streak < 3).sort((a, b) => b.srs.lapses - a.srs.lapses || a.srs.ease - b.srs.ease || a.term.localeCompare(b.term)).slice(0, limit);
+}
+
+/** Em que pé está cada palavra: nova, aprendendo, quase ou sabida. */
+export function wordStages(vocab: ReadonlyArray<Pick<VocabEntry, 'srs' | 'deletedAt'>>): Record<CardStage, number> {
+  const out: Record<CardStage, number> = { new: 0, learning: 0, young: 0, mature: 0 };
+  for (const v of vocab) if (!v.deletedAt) out[cardStage(v.srs)]++;
+  return out;
 }

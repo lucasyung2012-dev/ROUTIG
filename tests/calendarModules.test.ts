@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { FocusSession } from '@/domain/focus';
 import type { Language, LanguageSession } from '@/domain/languages';
+import type { Instrument, PracticeSession, Song } from '@/domain/music';
 import type { Sport, SportActivity } from '@/domain/sports';
-import { focusCalendarItems, languageCalendarItems, sportCalendarItems } from '@/features/calendar/moduleItems';
+import { focusCalendarItems, languageCalendarItems, musicCalendarItems, sportCalendarItems } from '@/features/calendar/moduleItems';
 
 const base = { createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z', deletedAt: null as string | null, rev: 1 };
 
@@ -107,5 +108,15 @@ describe('Calendar: sessões de foco', () => {
     expect(focusCalendarItems([fsess({ deletedAt: 'x' })], '2026-11-01', '2026-11-30', () => '')).toEqual([]);
     expect(focusCalendarItems([fsess({ actualMin: 0 })], '2026-11-01', '2026-11-30', () => '')).toEqual([]);
     expect(focusCalendarItems([fsess()], '2026-11-13', '2026-11-30', () => '')).toEqual([]);
+  });
+});
+
+describe('treinos de música no calendário', () => {
+  const ins = { ...base, id: 'i1', name: 'Violão', color: '#EC6695' } as unknown as Instrument;
+  const songs = [{ ...base, id: 's1', name: 'Riptide' }, { ...base, id: 's2', name: 'Hey Jude' }] as unknown as Song[];
+  const pr = (over: Partial<PracticeSession>) => ({ ...base, id: 'p1', instrumentId: 'i1', date: '2026-11-10', durationMin: 30, songIds: ['s1'], itemIds: [], ...over }) as unknown as PracticeSession;
+  it('mostra as músicas tocadas e abre a música quando foi uma só', () => {
+    const out = musicCalendarItems([ins], songs, [pr({}), pr({ id: 'p2', songIds: ['s1', 's2'] }), pr({ id: 'p3', songIds: [] }), pr({ id: 'p4', deletedAt: 'x' }), pr({ id: 'p5', date: '2026-12-01' })], '2026-11-01', '2026-11-30');
+    expect(out.map((x) => [x.title, x.songId])).toEqual([['Violão: Riptide · 30 min', 's1'], ['Violão: Riptide, Hey Jude · 30 min', undefined], ['Violão · 30 min', undefined]]);
   });
 });

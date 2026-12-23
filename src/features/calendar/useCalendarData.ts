@@ -10,12 +10,12 @@ import { findConflicts, occurrencesInRange, toMinutes, type CalendarEvent, type 
 import { isClosedKind, statusKind, type Task } from '@/domain/tasks';
 import { useTasksData, type TasksData } from '@/features/tasks/useTasksData';
 import { habitColor } from '@/features/today/routeLook';
-import { focusCalendarItems, languageCalendarItems, sportCalendarItems } from './moduleItems';
+import { focusCalendarItems, languageCalendarItems, musicCalendarItems, sportCalendarItems } from './moduleItems';
 
 /** Um item no calendário: ocorrência de evento ou tarefa com prazo (o registro original, nunca uma cópia). */
 export interface CalendarItem {
   key: string;
-  kind: 'event' | 'task' | 'milestone' | 'assessment' | 'study' | 'habit' | 'goal' | 'sport' | 'language' | 'focus';
+  kind: 'event' | 'task' | 'milestone' | 'assessment' | 'study' | 'habit' | 'goal' | 'sport' | 'language' | 'music' | 'focus';
   date: DateKey;
   endDate: DateKey;
   allDay: boolean;
@@ -45,6 +45,9 @@ export interface CalendarItem {
   sportId?: string;
   /** Sessão de idioma: abre o idioma. */
   languageId?: string;
+  /** Treino de música: abre a música (quando foi uma só) ou o instrumento. */
+  instrumentId?: string;
+  songId?: string;
   conflictWith: string[];
 }
 
@@ -77,6 +80,12 @@ export function useCalendarData(range?: { from: DateKey; to: DateKey }): Calenda
     async () => (rangeFrom && rangeTo ? getDb().languageSessions.where('date').between(rangeFrom, rangeTo, true, true).filter((s) => !s.deletedAt).toArray() : []),
     [rangeFrom, rangeTo],
   );
+  const music = useLiveQuery(async () => {
+    if (!rangeFrom || !rangeTo) return null;
+    const db = getDb();
+    const [instruments, songs, practice] = await Promise.all([db.instruments.toArray(), db.songs.toArray(), db.practiceSessions.where('date').between(rangeFrom, rangeTo, true, true).toArray()]);
+    return { instruments, songs, practice };
+  }, [rangeFrom, rangeTo]);
   const focusSessions = useLiveQuery(
     async () => (rangeFrom && rangeTo ? getDb().focusSessions.where('date').between(rangeFrom, rangeTo, true, true).filter((s) => !s.deletedAt).toArray() : []),
     [rangeFrom, rangeTo],
@@ -263,6 +272,7 @@ export function useCalendarData(range?: { from: DateKey; to: DateKey }): Calenda
             outcome: (x) => t(`sports.outcomes.${x}`),
           }),
           ...languageCalendarItems(languages ?? [], langSessions ?? [], from, to, (x) => t(`languages.activities.${x}`)),
+          ...(music ? musicCalendarItems(music.instruments, music.songs, music.practice, from, to) : []),
           ...focusCalendarItems(focusSessions ?? [], from, to, (kind, min) => `${t('modules.focus')}: ${t(`focus.kinds.${kind}`)} · ${min} min`),
         );
       }
@@ -286,7 +296,7 @@ export function useCalendarData(range?: { from: DateKey; to: DateKey }): Calenda
       tasks,
       itemsInRange,
     };
-  }, [all, config, tasks, projects, assessments, subjects, sessions, habits, habitLogs, goals, sports, sportActs, languages, langSessions, focusSessions, t]);
+  }, [all, config, tasks, projects, assessments, subjects, sessions, habits, habitLogs, goals, sports, sportActs, languages, langSessions, music, focusSessions, t]);
 }
 
 export function useCategoryName() {

@@ -3,7 +3,9 @@ import { getDb, RoutigDB, setDbForTests } from '@/data/db';
 import { focusMinutes, saveFocusSession, softDeleteFocusSession } from '@/data/focusRepo';
 import { createGoal } from '@/data/goalsRepo';
 import { loadHistory } from '@/data/historyRepo';
-import { createInstrument } from '@/data/musicRepo';
+import { createInstrument, createSong, editParts, patchSong, savePractice, updateSong } from '@/data/musicRepo';
+import { chordShape, parseSong, partsProgress, songForToday, songStats } from '@/domain/songs';
+import { newSrsState } from '@/domain/srs';
 import { parseQuick } from '@/domain/quickParse';
 import { completeStop, createQuick, loadRouteDay, setGoalRoute, uncheckStop } from '@/data/routeRepo';
 import { createSport, saveActivity } from '@/data/sportsRepo';
@@ -15,8 +17,8 @@ import { readTo, setChapters } from '@/data/bookRepo';
 import { saveFact } from '@/data/dayTalkRepo';
 import { createItem } from '@/data/libraryRepo';
 import { emptyGoalInput } from '@/domain/goals';
-import { quickWord } from '@/domain/languages';
-import { GUITAR_PRESET } from '@/domain/music';
+import { deckHasVocab, hardWords, quickWord, type VocabEntry } from '@/domain/languages';
+import { emptyPracticeInput, emptySongInput, GUITAR_PRESET, songInputOf } from '@/domain/music';
 import { emptyActivityInput } from '@/domain/sports';
 import { emptyTaskInput } from '@/domain/tasks';
 
@@ -126,5 +128,42 @@ describe('livros', () => {
     const id = await put('O Hobbit', 19);
     await saveFact({ type: 'did', date: T, title: 'Li até o capítulo 5 de O Hobbit', icon: 'book', at: null, approx: false, minutes: 0, chapters: null, upTo: 5 }, { sleep: [0, 0], category: 'other', today: T });
     expect((await item(id)).read).toBe(5);
+  });
+});
+
+describe('músicas e palavras difíceis', () => {
+  it('a música guarda as partes, o tempo tocado e sugere a que está parada', async () => {
+    const i = await createInstrument({ ...GUITAR_PRESET, startedOn: null, notes: '' });
+    expect(parseSong('Wonderwall - Oasis')).toEqual({ name: 'Wonderwall', artist: 'Oasis' });
+    expect(parseSong('Hey Jude')).toEqual({ name: 'Hey Jude', artist: '' });
+    const a = await createSong({ ...emptySongInput(i.id), name: 'Wonderwall', status: 'learning' });
+    const b = await createSong({ ...emptySongInput(i.id), name: 'Hey Jude', status: 'learning' });
+    await savePractice(null, { ...emptyPracticeInput(i.id, T), durationMin: 30, songIds: [a.id, b.id] });
+    await savePractice(null, { ...emptyPracticeInput(i.id, addDays(T, -3)), durationMin: 10, songIds: [a.id] });
+    const all = await getDb().practiceSessions.toArray();
+    expect(songStats(a.id, all)).toMatchObject({ times: 2, minutes: 25, last: T });
+    expect(songForToday([a, b], all.filter((p) => p.songIds.length === 1), T)?.song.name).toBe('Hey Jude');
+    expect(songForToday([a, b], all, T)).toBeNull();
+    const parts = [{ id: '1', name: 'Verso', level: 2 as const }, { id: '2', name: 'Solo', level: 0 as const }];
+    await patchSong(a.id, { parts, progress: partsProgress(parts) });
+    await Promise.all(['1', '2'].map((id) => editParts(b.id, (l) => [...l, { id, name: id, level: 1 }])));
+    expect((await getDb().songs.get(b.id))?.parts).toHaveLength(2);
+    // Editar pelo formulário não apaga as partes.
+    await updateSong(a.id, { ...songInputOf((await getDb().songs.get(a.id))!), artist: 'Oasis' });
+    expect(await getDb().songs.get(a.id)).toMatchObject({ artist: 'Oasis', progress: 50, parts });
+  });
+  it('acorde: o seu desenho vem antes do comum, e só no violão de 6 cordas', () => {
+    const g = { strings: 6, tuning: 'E A D G B E' };
+    expect(chordShape('Am', [], g)).toBe('x02210');
+    expect(chordShape('Am', [{ category: 'chord', name: 'Am', frets: '577555' }], g)).toBe('577555');
+    expect(chordShape('Am', [], { strings: 4, tuning: 'G C E A' })).toBeNull();
+    expect(chordShape('Am', [], { strings: 6, tuning: 'D A D G B E' })).toBeNull();
+  });
+  it('as mais erradas entram na lista e saem com três acertos seguidos', () => {
+    const w = (term: string, lapses: number, streak: number) => ({ id: term, term, deletedAt: null, category: '', srs: { ...newSrsState(), reps: 5, lapses, streak } }) as unknown as VocabEntry;
+    const list = [w('Tisch', 1, 0), w('Fenster', 4, 1), w('Haus', 5, 3), w('Hund', 0, 2)];
+    expect(hardWords(list).map((v) => v.term)).toEqual(['Fenster', 'Tisch']);
+    expect(deckHasVocab({ kind: 'words', ids: ['Tisch'] }, list[0]!)).toBe(true);
+    expect(deckHasVocab({ kind: 'words', ids: ['Tisch'] }, list[1]!)).toBe(false);
   });
 });

@@ -126,6 +126,7 @@ export function CalendarPage({ initialView }: { initialView?: CalendarView } = {
       else if (i.kind === 'goal' && i.goalId) navigate(`/goals/${i.goalId}`);
       else if (i.kind === 'sport' && i.sportId) navigate(`/sports/${i.sportId}`);
       else if (i.kind === 'language' && i.languageId) navigate(`/languages/${i.languageId}`);
+      else if (i.kind === 'music' && i.instrumentId) navigate(`/music/${i.instrumentId}${i.songId ? `/songs/${i.songId}` : ''}`);
       else if (i.kind === 'focus') navigate('/focus');
       else if (i.occurrence) events.openEvent(i.occurrence.event.id, i.occurrence.seriesDate);
     },

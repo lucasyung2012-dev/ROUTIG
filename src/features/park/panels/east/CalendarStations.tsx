@@ -39,7 +39,7 @@ export function CalendarStations({ id }: { id: CalendarSector }) {
 const ALL = { showTasks: true, categoryId: null } as const;
 
 /** Módulo de onde vem cada item que não é evento (a legenda do item). */
-const KIND_MODULE = { event: 'calendar', task: 'tasks', milestone: 'projects', assessment: 'academy', study: 'academy', habit: 'habits', goal: 'goals', sport: 'sports', language: 'languages', focus: 'focus' } as const;
+const KIND_MODULE = { event: 'calendar', task: 'tasks', milestone: 'projects', assessment: 'academy', study: 'academy', habit: 'habits', goal: 'goals', sport: 'sports', language: 'languages', music: 'music', focus: 'focus' } as const;
 
 function ItemLine({ item, toggle, showDate }: { item: CalendarItem; toggle: (task: Task) => void; showDate?: boolean }) {
   const { t, settings } = useSettings();

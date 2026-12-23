@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { PurgeButton } from '@/features/trash/PurgeButton';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BookOpen, ChevronLeft, Music2, NotebookPen, PenLine, Plus, Timer, Trash2 } from 'lucide-react';
+import { BookOpen, ChevronLeft, Music2, NotebookPen, PenLine, Play, Plus, Timer, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
-import { focusMinutes } from '@/data/focusRepo';
 import { instrumentHistory, restoreInstrument, restoreItem, restorePractice, restoreSong, softDeleteInstrument, softDeletePractice, updateInstrument } from '@/data/musicRepo';
 import { createNote, emptyNoteInput, linkNote } from '@/data/notesRepo';
 import { addDays, formatDateKey, todayKey } from '@/domain/dates';
 import { instrumentInputOf, MUSIC_CATEGORIES, practiceStats, SONG_STATUSES, type Instrument, type InstrumentInput, type MusicCategory, type MusicItem, type PracticeSession, type Song, type SongStatus } from '@/domain/music';
+import { perDay, songForToday } from '@/domain/songs';
 import { notePreview } from '@/domain/notes';
 import { LinkedGoals } from '@/features/goals/goalsUi';
 import { Badge } from '@/ui/Badge';
@@ -21,6 +21,7 @@ import { GroupTabs } from '@/ui/GroupTabs';
 import { IconButton } from '@/ui/IconButton';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
+import { WeekBars } from '@/ui/WeekBars';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
@@ -44,7 +45,8 @@ export function InstrumentPage() {
   const toast = useToast();
   const navigate = useNavigate();
   const data = useMusic();
-  const [tab, setTab] = useState<Tab>('overview');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => (params.get('tab') === 'repertoire' ? 'repertoire' : 'overview'));
   const [editing, setEditing] = useState(false);
   const [practice, setPractice] = useState<{ session?: PracticeSession } | null>(null);
   if (data.loading) return <LoadingState label={t('common.loading')} lines={5} />;
@@ -115,34 +117,36 @@ function BackLink() {
 
 /* ---------- Visão geral ---------- */
 
-function Stat({ value, label }: { value: string | number; label: string }) {
-  return (
-    <Surface className="flex flex-col gap-1">
-      <span className="text-2xl font-semibold tabular text-fg">{value}</span>
-      <span className="text-xs text-muted">{label}</span>
-    </Surface>
-  );
-}
-
 function Overview({ ins, data, onTab, onPractice }: { ins: Instrument; data: MusicData; onTab: (t: Tab) => void; onPractice: () => void }) {
   const { t, settings } = useSettings();
   const today = todayKey();
   const sessions = data.practiceOf(ins.id);
-  const week = practiceStats(sessions.filter((s) => s.date >= addDays(today, -6)));
-  const month = practiceStats(sessions.filter((s) => s.date >= addDays(today, -29)));
-  const focus = useLiveQuery(async () => ({ week: await focusMinutes('instrument', ins.id, addDays(today, -6)), month: await focusMinutes('instrument', ins.id, addDays(today, -29)) }), [ins.id, today]) ?? { week: 0, month: 0 };
+  const focus = useLiveQuery(() => getDb().focusSessions.where('date').between(addDays(today, -6), today, true, true).filter((f) => !f.deletedAt && f.ref?.type === 'instrument' && f.ref.id === ins.id).toArray(), [ins.id, today]) ?? [];
+  const days = perDay([...sessions.map((s) => ({ date: s.date, n: s.durationMin })), ...focus.map((f) => ({ date: f.date, n: f.actualMin }))], today);
   const songs = data.songsOf(ins.id);
   const inProgress = songs.filter((s) => s.status === 'learning' || s.status === 'reviewing');
+  const pick = songForToday(songs, sessions, today);
   const items = data.itemsOf(ins.id);
   const counts = MUSIC_CATEGORIES.map((c) => [c, items.filter((i) => i.category === c).length] as const);
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat value={t('focus.min', { min: week.minutes + focus.week })} label={t('music.stats.week')} />
-        <Stat value={t('focus.min', { min: month.minutes + focus.month })} label={t('music.stats.month')} />
-        <Stat value={songs.filter((s) => s.status === 'mastered').length} label={t('music.stats.masteredSongs')} />
-        <Stat value={sessions.length} label={t('music.stats.sessions')} />
-      </div>
+      {pick && (
+        <Link to={`/music/${ins.id}/songs/${pick.song.id}`} className="on-grid flex items-center gap-4 rounded-3xl bg-[#A32A60] p-5 text-white transition active:scale-[0.98]">
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">{t('songPage.today')}</span>
+            <span className="block font-display text-xl font-bold leading-tight">{pick.song.name}</span>
+            <span className="block text-sm">{pick.last ? t('songPage.last', { date: formatDateKey(pick.last, settings.locale) }) : t('songPage.never')}</span>
+          </span>
+          <Play className="h-8 w-8 shrink-0 fill-current" aria-hidden />
+        </Link>
+      )}
+      <Surface>
+        <p className="text-lg font-bold text-fg">{t('songPage.week', { min: days.reduce((n, d) => n + d.n, 0) })}</p>
+        <p className="text-sm text-muted">{[t('songPage.masteredCount', { count: songs.filter((s) => s.status === 'mastered').length }), t('songPage.sessions', { count: sessions.length })].join(' · ')}</p>
+        <div className="mt-4">
+          <WeekBars days={days} color="#A32A60" label={t('songPage.perDay')} />
+        </div>
+      </Surface>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Surface className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
@@ -158,7 +162,9 @@ function Overview({ ins, data, onTab, onPractice }: { ins: Instrument; data: Mus
               {inProgress.map((s) => (
                 <li key={s.id} className="flex flex-col gap-1">
                   <div className="flex items-center gap-2 text-sm">
-                    <span className="min-w-0 flex-1 truncate font-medium text-fg">{s.name}</span>
+                    <Link to={`/music/${ins.id}/songs/${s.id}`} className="min-w-0 flex-1 truncate py-2 text-base font-medium text-fg">
+                      {s.name}
+                    </Link>
                     <Badge>{t(`music.songStatuses.${s.status}`)}</Badge>
                   </div>
                   {s.progress !== null && (
@@ -215,7 +221,7 @@ function Overview({ ins, data, onTab, onPractice }: { ins: Instrument; data: Mus
 
 function Repertoire({ ins, data }: { ins: Instrument; data: MusicData }) {
   const { t, settings } = useSettings();
-  const [editing, setEditing] = useState<{ song?: Song } | null>(null);
+  const [editing, setEditing] = useState(false);
   const [reading, setReading] = useState<Song | null>(null);
   const [filter, setFilter] = useState<SongStatus | 'all'>('all');
   const songs = data.songsOf(ins.id);
@@ -225,7 +231,7 @@ function Repertoire({ ins, data }: { ins: Instrument; data: MusicData }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setEditing({})}>
+        <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setEditing(true)}>
           {t('music.newSong')}
         </Button>
         <div className="flex flex-wrap gap-1">
@@ -252,13 +258,13 @@ function Repertoire({ ins, data }: { ins: Instrument; data: MusicData }) {
             const used = times.get(s.id);
             return (
               <li key={s.id} className="flex flex-col gap-2 rounded-2xl bg-surface p-4 shadow-soft ring-1 ring-line/70">
-                <button type="button" className="flex items-start gap-2 text-left" onClick={() => setEditing({ song: s })}>
+                <Link to={`/music/${ins.id}/songs/${s.id}`} className="flex items-start gap-2 text-left">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold text-fg">{s.name}</span>
                     <span className="block truncate text-sm text-muted">{[s.artist, s.genre].filter(Boolean).join(' · ') || '—'}</span>
                   </span>
                   <Badge tone={s.status === 'mastered' ? 'success' : s.status === 'learning' ? 'accent' : 'neutral'}>{t(`music.songStatuses.${s.status}`)}</Badge>
-                </button>
+                </Link>
                 {s.progress !== null && (
                   <div className="flex items-center gap-2">
                     <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-3">
@@ -286,7 +292,7 @@ function Repertoire({ ins, data }: { ins: Instrument; data: MusicData }) {
         </ul>
       )}
       {trash.length > 0 && <TrashList table="songs" items={trash} onRestore={(id) => void restoreSong(id)} />}
-      {editing && <SongDialog instrument={ins} song={editing.song} onClose={() => setEditing(null)} />}
+      {editing && <SongDialog instrument={ins} onClose={() => setEditing(false)} />}
       {reading && <ChordSheetView song={reading} onClose={() => setReading(null)} />}
     </div>
   );

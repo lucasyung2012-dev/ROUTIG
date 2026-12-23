@@ -8,6 +8,7 @@ import { answerVocab, saveLanguageSession } from '@/data/languagesRepo';
 import { todayKey } from '@/domain/dates';
 import { deckHasVocab, deckKey, type GrammarRule, type Language, type LanguageDeck, type VocabEntry } from '@/domain/languages';
 import { masteryScore, previewIntervals, RATINGS, sessionQueue, type Rating, type SrsState } from '@/domain/srs';
+import { playSfx } from '@/services/sfx';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
@@ -124,6 +125,7 @@ export function LanguageReviewSession({ lang, deck, manual, direction, onClose }
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [answers, setAnswers] = useState<Rating[]>([]);
+  const [missed, setMissed] = useState<string[]>([]);
   const [requeued, setRequeued] = useState<string[]>([]);
   const items = data ? itemsOf(deck, data) : null;
   if (items && order === null) setOrder(manual ? [...items].sort(() => Math.random() - 0.5).map((i) => i.id) : sessionQueue(items, today, { newLimit: NEW_PER_SESSION, reviewLimit: 200 }).map((i) => i.id));
@@ -152,6 +154,9 @@ export function LanguageReviewSession({ lang, deck, manual, direction, onClose }
     else await answerGrammar(item.id, r, manual);
     setAnswers((a) => [...a, r]);
     if (index + 1 >= queue.length && (r !== 'again' || requeued.includes(item.id))) await keep(answers.length + 1);
+    if (index + 1 >= queue.length && (r !== 'again' || requeued.includes(item.id))) playSfx('finish');
+    else playSfx(r === 'again' ? 'tap' : 'done');
+    if (r === 'again' && !requeued.includes(item.id)) setMissed((m) => [...m, item.kind === 'vocab' ? `${displayTerm(item.v)}: ${item.v.translation || item.v.meaning}` : item.g.title]);
     if (r === 'again' && !requeued.includes(item.id)) setRequeued((q) => [...q, item.id]);
     setFlipped(false);
     setIndex((i) => i + 1);
@@ -160,20 +165,22 @@ export function LanguageReviewSession({ lang, deck, manual, direction, onClose }
   const speakText = item?.kind === 'vocab' ? speakTextOf(item.v) : '';
 
   return (
-    <Dialog open onClose={close} closeLabel={t('common.close')} title={manual ? t('academy.review.practiceTitle') : t(deck.kind === 'vocab' ? 'languages.vocab.sessionTitle' : deck.kind === 'grammar' ? 'languages.reviews.sessionGrammar' : 'languages.reviews.sessionAll', { lang: lang.name })} size="lg">
+    <Dialog open onClose={close} closeLabel={t('common.close')} title={deck.kind === 'words' ? t('words.hard') : manual ? t('academy.review.practiceTitle') : t(deck.kind === 'vocab' ? 'languages.vocab.sessionTitle' : deck.kind === 'grammar' ? 'languages.reviews.sessionGrammar' : 'languages.reviews.sessionAll', { lang: lang.name })} size="lg">
       {!items || order === null ? (
         <LoadingState label={t('common.loading')} lines={3} />
       ) : done || !item ? (
         <div className="flex flex-col items-center gap-4 py-6 text-center">
           <p className="text-lg font-semibold text-fg">{queue.length === 0 ? t('academy.review.nothingDue') : t('academy.review.finished')}</p>
-          {answers.length > 0 && (
-            <div className="flex flex-wrap justify-center gap-2">
-              {RATINGS.map((r) => (
-                <Badge key={r}>
-                  {t(`academy.review.ratings.${r}`)}: {answers.filter((a) => a === r).length}
-                </Badge>
+          {order.length > 0 && <p className="font-display text-4xl font-bold text-fg">{t('words.score', { n: order.length - missed.length, total: order.length })}</p>}
+          {order.length > 0 && <p className="text-muted">{t(missed.length ? 'words.again' : 'words.perfect')}</p>}
+          {missed.length > 0 && (
+            <ul className="w-full divide-y divide-line text-left">
+              {missed.map((m) => (
+                <li key={m} className="py-2 text-lg text-fg">
+                  {m}
+                </li>
               ))}
-            </div>
+            </ul>
           )}
           <Button variant="primary" onClick={close}>
             {t('common.done')}
@@ -185,7 +192,7 @@ export function LanguageReviewSession({ lang, deck, manual, direction, onClose }
             <span>{t('academy.review.progress', { n: index + 1, total: queue.length })}</span>
             <span className="flex gap-1">
               <Badge>{item.kind === 'vocab' ? t('languages.tabs.vocab') : t('languages.tabs.grammar')}</Badge>
-              {manual && <Badge>{t('academy.review.manualTag')}</Badge>}
+              {manual && deck.kind !== 'words' && <Badge>{t('academy.review.manualTag')}</Badge>}
             </span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-surface-3" aria-hidden>
@@ -233,7 +240,7 @@ export function LanguageReviewSession({ lang, deck, manual, direction, onClose }
               </>
             )}
           </button>
-          {item.kind === 'vocab' && canSpeak() && (
+          {item.kind === 'vocab' && canSpeak() && (direction === 'forward' || flipped) && (
             <Button size="sm" variant="ghost" className="w-fit self-center" icon={<Volume2 className="h-4 w-4" />} onClick={() => speak(speakText, lang.code)}>
               {t('languages.vocab.listen')}
             </Button>

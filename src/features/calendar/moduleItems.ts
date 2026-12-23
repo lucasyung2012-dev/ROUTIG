@@ -1,6 +1,7 @@
 import { toDateKey, type DateKey } from '@/domain/dates';
 import type { FocusKind, FocusSession } from '@/domain/focus';
 import type { Language, LanguageActivity, LanguageSession } from '@/domain/languages';
+import type { Instrument, PracticeSession, Song } from '@/domain/music';
 import type { ActivityType, Outcome, Sport, SportActivity } from '@/domain/sports';
 import type { CalendarItem } from './useCalendarData';
 
@@ -68,6 +69,37 @@ export function languageCalendarItems(languages: Language[], sessions: LanguageS
       categoryId: null,
       done: false,
       languageId: l.id,
+      conflictWith: [],
+    });
+  }
+  return out;
+}
+
+/** Treinos de música no dia deles, com as músicas tocadas e os minutos. Uma música só: abre a página dela. */
+export function musicCalendarItems(instruments: Instrument[], songs: Song[], practice: PracticeSession[], from: DateKey, to: DateKey): CalendarItem[] {
+  const byId = new Map(instruments.filter((i) => !i.deletedAt).map((i) => [i.id, i]));
+  const songById = new Map(songs.filter((s) => !s.deletedAt).map((s) => [s.id, s]));
+  const out: CalendarItem[] = [];
+  for (const p of practice) {
+    const i = byId.get(p.instrumentId);
+    if (!i || p.deletedAt || !inRange(p.date, from, to)) continue;
+    const played = p.songIds.map((id) => songById.get(id)).filter((s): s is Song => !!s);
+    out.push({
+      key: `mu:${p.id}`,
+      kind: 'music',
+      date: p.date,
+      endDate: p.date,
+      allDay: true,
+      start: null,
+      end: null,
+      title: `${i.name}${played.length ? `: ${played.map((s) => s.name).join(', ')}` : ''} · ${p.durationMin} min`,
+      location: '',
+      tone: 'rose',
+      color: i.color,
+      categoryId: null,
+      done: false,
+      instrumentId: i.id,
+      ...(played.length === 1 ? { songId: played[0]!.id } : {}),
       conflictWith: [],
     });
   }

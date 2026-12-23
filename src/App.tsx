@@ -40,6 +40,7 @@ const GoalsPage = lazy(() => import('@/features/goals/GoalsPage').then((m) => ({
 const GoalPage = lazy(() => import('@/features/goals/GoalPage').then((m) => ({ default: m.GoalPage })));
 const FocusPage = lazy(() => import('@/features/focus/FocusPage').then((m) => ({ default: m.FocusPage })));
 const MusicPage = lazy(() => import('@/features/music/MusicPage').then((m) => ({ default: m.MusicPage })));
+const SongPage = lazy(() => import('@/features/music/SongPage').then((m) => ({ default: m.SongPage })));
 const InstrumentPage = lazy(() => import('@/features/music/InstrumentPage').then((m) => ({ default: m.InstrumentPage })));
 const SportsPage = lazy(() => import('@/features/sports/SportsPage').then((m) => ({ default: m.SportsPage })));
 const WorkoutPage = lazy(() => import('@/features/sports/gym/WorkoutPage').then((m) => ({ default: m.WorkoutPage })));
@@ -186,6 +187,7 @@ function Gate() {
               <Route path="focus" element={<FocusPage />} />
               <Route path="music" element={<MusicPage />} />
               <Route path="music/:id" element={<InstrumentPage />} />
+              <Route path="music/:id/songs/:songId" element={<SongPage />} />
               <Route path="sports" element={<SportsPage />} />
               <Route path="sports/gym" element={<WorkoutPage />} />
               <Route path="sports/:id" element={<SportPage />} />

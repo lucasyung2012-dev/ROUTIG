@@ -7,7 +7,7 @@ import { addThought, readTo, removeThought, setChapters } from '@/data/bookRepo'
 import { getDb } from '@/data/db';
 import { patchBook, toggleFavorite } from '@/data/libraryRepo';
 import { bookState, lastDays, readingOf, type BookState } from '@/domain/books';
-import { capitalizeFirst, formatDateKey, todayKey } from '@/domain/dates';
+import { formatDateKey, todayKey } from '@/domain/dates';
 import type { LibraryItem } from '@/domain/library';
 import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
@@ -15,6 +15,7 @@ import { IconButton } from '@/ui/IconButton';
 import { LoadingState } from '@/ui/States';
 import { Stepper } from '@/ui/Stepper';
 import { Surface } from '@/ui/Surface';
+import { WeekBars } from '@/ui/WeekBars';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { Cover, coverColor } from './Cover';
@@ -157,7 +158,6 @@ function Pace({ item, s }: { item: LibraryItem; s: BookState }) {
   const today = todayKey();
   const r = readingOf(s, today);
   const days = lastDays(s.log, today);
-  const top = Math.max(1, ...days.map((d) => d.n));
   const total = days.reduce((n, d) => n + d.n, 0);
   const day = (k: string) => formatDateKey(k, settings.locale, { day: 'numeric', month: 'long' });
   return (
@@ -171,15 +171,9 @@ function Pace({ item, s }: { item: LibraryItem; s: BookState }) {
       <Surface>
         <p className="text-lg font-bold leading-snug text-fg">{r.ends ? t('bookPage.ends', { date: day(r.ends) }) : t('bookPage.noPace')}</p>
         {r.need && r.deadline && <p className={cn('mt-1', r.onTime === false ? 'font-semibold text-warning' : 'text-muted')}>{t('bookPage.need', { count: r.need, date: day(r.deadline) })}</p>}
-        <ul className="mt-5 flex h-28 items-end gap-2" aria-label={t('bookPage.pace')}>
-          {days.map((d) => (
-            <li key={d.date} className="flex h-full flex-1 flex-col items-center justify-end gap-1" aria-label={`${day(d.date)}: ${d.n}`}>
-              {d.n > 0 && <span className="text-sm font-bold tabular text-fg">{d.n}</span>}
-              <span className={cn('w-full max-w-9 rounded-t', !d.n && 'bg-surface-3')} style={{ height: d.n ? `${(d.n / top) * 62}%` : 4, ...(d.n ? { backgroundColor: coverColor(item) } : {}) }} />
-              <span className={cn('text-xs', d.date === today ? 'font-bold text-fg' : 'text-muted')}>{d.date === today ? t('bookPage.today') : capitalizeFirst(formatDateKey(d.date, settings.locale, { weekday: 'short' }).replace('.', ''))}</span>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-5">
+          <WeekBars days={days} color={coverColor(item)} label={t('bookPage.pace')} />
+        </div>
       </Surface>
     </section>
   );

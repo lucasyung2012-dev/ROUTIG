@@ -10,7 +10,7 @@ import { dye, lookFor, paint, type Look } from '@/features/today/routeLook';
 import { cn } from '@/ui/cn';
 import type { CalendarItem } from './useCalendarData';
 
-const KIND_ICON: Partial<Record<CalendarItem['kind'], RouteIcon>> = { task: 'task', assessment: 'study', study: 'study', habit: 'habit', sport: 'sport', language: 'language', milestone: 'code', goal: 'star', focus: 'star' };
+const KIND_ICON: Partial<Record<CalendarItem['kind'], RouteIcon>> = { task: 'task', assessment: 'study', study: 'study', habit: 'habit', sport: 'sport', language: 'language', music: 'music', milestone: 'code', goal: 'star', focus: 'star' };
 /** Sinais que o calendário grande põe na frente do nome ("↻ Kumon"): aqui o desenho já diz o que é. */
 const nameOf = (i: CalendarItem) => i.title.replace(/^[↻✎◎◇]\s*/, '');
 

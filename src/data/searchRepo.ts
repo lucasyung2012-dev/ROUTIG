@@ -56,7 +56,7 @@ export async function searchModules(query: string, hidden: SearchableModule[]): 
   if (on('music')) {
     const [songs, items, practice] = await Promise.all([db.songs.filter((s) => !s.deletedAt).toArray(), db.musicItems.filter((i) => !i.deletedAt).toArray(), db.practiceSessions.filter((p) => !p.deletedAt).toArray()]);
     push([
-      ...songs.filter((s) => matchesAll(query, s.name, s.artist, s.composer, s.genre, s.chords.join(' '), s.chordSheet, s.notes)).map((s) => ({ key: `sg:${s.id}`, group: 'music' as const, type: 'song', label: `${s.name}${s.artist ? ` · ${s.artist}` : ''}`, date: null, snippet: snippetFor(query, `${s.chordSheet} ${s.notes}`), path: `/music/${s.instrumentId}` })),
+      ...songs.filter((s) => matchesAll(query, s.name, s.artist, s.composer, s.genre, s.chords.join(' '), s.chordSheet, s.notes)).map((s) => ({ key: `sg:${s.id}`, group: 'music' as const, type: 'song', label: `${s.name}${s.artist ? ` · ${s.artist}` : ''}`, date: null, snippet: snippetFor(query, `${s.chordSheet} ${s.notes}`), path: `/music/${s.instrumentId}/songs/${s.id}` })),
       ...items.filter((i) => matchesAll(query, i.name, i.description, i.pattern, i.notes, i.difficulties)).map((i) => ({ key: `mi:${i.id}`, group: 'music' as const, type: i.category, label: i.name, date: null, snippet: snippetFor(query, `${i.description} ${i.notes}`), path: `/music/${i.instrumentId}` })),
       ...practice.filter((p) => matchesAll(query, p.goal, p.practiced, p.difficulties, p.notes)).map((p) => ({ key: `pr:${p.id}`, group: 'music' as const, type: 'practice', label: p.goal || p.practiced.slice(0, 60), date: p.date, snippet: snippetFor(query, `${p.practiced} ${p.notes}`), path: `/music/${p.instrumentId}` })),
     ]);

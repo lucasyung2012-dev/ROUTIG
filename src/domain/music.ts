@@ -138,6 +138,8 @@ export interface Song extends BaseEntity {
   files: SongFile[];
   videoUrl: string;
   notes: string;
+  /** Intro, verso, refrão…: o quanto cada parte já sai. */
+  parts?: Array<{ id: string; name: string; level: 0 | 1 | 2 }>;
 }
 
 export const songInputSchema = z.object({

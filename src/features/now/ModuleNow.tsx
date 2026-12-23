@@ -14,7 +14,7 @@ import { addLifts, ensureGym, gymActs, loadLive, loadPlans, startWorkout } from 
 import { exerciseLine, isGym, nextPlan, parseLift } from '@/domain/gym';
 import { loadHistory } from '@/data/historyRepo';
 import { createItem, softDeleteItem } from '@/data/libraryRepo';
-import { createInstrument, savePractice, softDeletePractice } from '@/data/musicRepo';
+import { createInstrument, createSong, savePractice, softDeletePractice, softDeleteSong } from '@/data/musicRepo';
 import { createNote, emptyNoteInput, softDeleteNote } from '@/data/notesRepo';
 import { createProject, projectInputOf, softDeleteProject, updateProject } from '@/data/projectsRepo';
 import { completeStop, createQuick } from '@/data/routeRepo';
@@ -26,7 +26,8 @@ import type { FocusKind } from '@/domain/focus';
 import { isOpenGoal } from '@/domain/goals';
 
 import { LANGUAGE_PRESETS, quickWord } from '@/domain/languages';
-import { emptyPracticeInput, GUITAR_PRESET } from '@/domain/music';
+import { emptyPracticeInput, emptySongInput, GUITAR_PRESET } from '@/domain/music';
+import { parseSong } from '@/domain/songs';
 import { newBlock } from '@/domain/notes';
 import { emptyProjectInput, isClosedProject } from '@/domain/projects';
 import { fold } from '@/domain/academyImport';
@@ -341,18 +342,20 @@ function MusicNow() {
   const start = useStart();
   const saved = useSaved();
   const today = todayKey();
+  const [song, setSong] = useState<string | null>(null);
   const d = useLiveQuery(async () => {
     const db = getDb();
     const inst = (await db.instruments.filter((i) => !i.deletedAt).toArray()).sort((a, b) => a.order - b.order)[0] ?? null;
     const min = (await db.practiceSessions.filter((s) => !s.deletedAt && s.date > addDays(today, -7)).toArray()).reduce((n, s) => n + s.durationMin, 0);
-    return { inst, min: min + (await focusMinutes('instrument', null, addDays(today, -6))) };
+    const songs = inst ? (await db.songs.where('instrumentId').equals(inst.id).filter((x) => !x.deletedAt && (x.status === 'learning' || x.status === 'reviewing')).toArray()).sort((x, y) => y.updatedAt.localeCompare(x.updatedAt)).slice(0, 4) : [];
+    return { inst, songs, min: min + (await focusMinutes('instrument', null, addDays(today, -6))) };
   }, [today]);
   if (!d) return null;
   const log = async (durationMin: number) => {
     // Sem instrumento cadastrado: o primeiro registro já cria o violão.
     const inst = d.inst ?? (await createInstrument({ ...GUITAR_PRESET, startedOn: null, notes: '' }));
-    const p = await savePractice(null, { ...emptyPracticeInput(inst.id, today), durationMin });
-    saved(`${inst.name}, ${durationMin} min`, () => softDeletePractice(p.id), 'done');
+    const p = await savePractice(null, { ...emptyPracticeInput(inst.id, today), durationMin, songIds: song ? [song] : [] });
+    saved(`${d.songs.find((x) => x.id === song)?.name ?? inst.name}, ${durationMin} min`, () => softDeletePractice(p.id), 'done');
   };
   return (
     <NowCard id="music" title={t('now.music.title')} sub={d.min ? t('now.music.week', { count: d.min }) : t('now.music.sub')}>
@@ -360,11 +363,33 @@ function MusicNow() {
         {t('now.music.play')}
       </Act>
       <p className="w-full pt-1 text-sm font-semibold">{t('now.music.already')}</p>
+      {d.songs.length > 0 && (
+        <div role="group" aria-label={t('songPage.which')} className="flex w-full flex-wrap gap-2">
+          {d.songs.map((x) => (
+            <button key={x.id} type="button" aria-pressed={song === x.id} onClick={() => setSong(song === x.id ? null : x.id)} className={cn('inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-xl border-2 border-white/70 px-3 font-semibold transition active:scale-95', song === x.id && 'bg-white text-[#211D2A]')}>
+              {song === x.id && <Check className="h-4 w-4 shrink-0" strokeWidth={3} aria-hidden />}
+              <span className="truncate">{x.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {[15, 30, 60].map((m) => (
         <Act key={m} soft onClick={() => void log(m)}>
           {t('today.minutes', { count: m })}
         </Act>
       ))}
+      <QuickLine
+        label={t('songPage.addSong')}
+        placeholder={t('songPage.addPh')}
+        run={async (text) => {
+          const q = parseSong(text);
+          if (!q) return false;
+          const inst = d.inst ?? (await createInstrument({ ...GUITAR_PRESET, startedOn: null, notes: '' }));
+          const s = await createSong({ ...emptySongInput(inst.id), ...q, status: 'learning' });
+          saved(s.name, () => softDeleteSong(s.id));
+          return true;
+        }}
+      />
     </NowCard>
   );
 }

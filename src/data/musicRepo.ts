@@ -1,4 +1,5 @@
 import { getDb, touchById } from './db';
+import { partsProgress, type SongPart } from '@/domain/songs';
 import { linkSession, unlinkSession } from './routeRepo';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
@@ -172,6 +173,23 @@ export async function updateSong(id: string, input: SongInput): Promise<Song> {
     return next;
   });
 }
+/** Muda só o andamento da música (em que pé está e as partes). */
+export async function patchSong(id: string, patch: Partial<Pick<Song, 'status' | 'parts' | 'progress'>>): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', db.songs, db.changelog, async () => {
+    const cur = await db.songs.get(id);
+    if (!cur) return;
+    await db.songs.put({ ...cur, ...patch, updatedAt: nowIso(), rev: cur.rev + 1 });
+    const note = patch.status && patch.status !== cur.status ? `status:${patch.status}` : typeof patch.progress === 'number' && patch.progress !== cur.progress ? `progress:${patch.progress}` : undefined;
+    await log({ entityType: 'song', entityId: id, action: 'update', ...(note ? { note } : {}) });
+  });
+}
+/** Mexe nas partes a partir do que está guardado agora: dois toques rápidos não se atropelam. */
+export const editParts = (id: string, change: (parts: SongPart[]) => SongPart[]) =>
+  getDb().transaction('rw', getDb().songs, getDb().changelog, async () => {
+    const parts = change((await getDb().songs.get(id))?.parts ?? []);
+    await patchSong(id, { parts, progress: partsProgress(parts) });
+  });
 export const softDeleteSong = (id: string) => setDeleted('songs', 'song', id, nowIso());
 export const restoreSong = (id: string) => setDeleted('songs', 'song', id, null);
 

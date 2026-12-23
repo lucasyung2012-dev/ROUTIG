@@ -1351,6 +1351,7 @@ function TalkBubble({ name, text, onDone }: { name: string; text: string; onDone
 
 /** Cor de cada tipo de item do calendário na parede do dia (o item com cor própria usa a dele). */
 const KIND_COLOR: Record<CalendarItem['kind'], string> = {
+  music: '#EC6695',
   event: '#60A5FA',
   task: '#22D3EE',
   milestone: '#A78BFA',

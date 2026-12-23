@@ -1,13 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, PenLine, Plus, Trash2, X } from 'lucide-react';
+import { ChevronLeft, PenLine, Play, Plus, Trash2, Volume2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { focusMinutes } from '@/data/focusRepo';
 import { languageHistory, LanguageRuleError, restoreLanguage, restoreLanguageSession, saveLanguageSession, softDeleteLanguage, softDeleteLanguageSession, updateLanguage } from '@/data/languagesRepo';
 import { addDays, formatDateKey, todayKey } from '@/domain/dates';
-import { CEFR_LEVELS, LANGUAGE_ACTIVITIES, languageInputOf, profileForCode, SKILLS, sessionStats, type CefrLevel, type Language, type LanguageActivity, type LanguageInput, type LanguageSession, type LanguageSessionInput, type Skill } from '@/domain/languages';
+import { CEFR_LEVELS, LANGUAGE_ACTIVITIES, hardWords, languageInputOf, profileForCode, SKILLS, sessionStats, wordStages, type CefrLevel, type Language, type LanguageActivity, type LanguageInput, type LanguageSession, type LanguageSessionInput, type Skill } from '@/domain/languages';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { ColorPicker } from '@/ui/ColorPicker';
@@ -23,7 +23,8 @@ import { cn } from '@/ui/cn';
 import { useLanguages, type LanguagesData } from './useLanguages';
 import { GrammarTab } from './GrammarTab';
 import { MaterialsTab, PronunciationTab } from './PronunciationTab';
-import { ReviewsTab } from './ReviewsTab';
+import { LanguageReviewSession, ReviewsTab } from './ReviewsTab';
+import { canSpeak, displayTerm, speak, speakTextOf } from './vocabUtils';
 import { VocabTab } from './VocabTab';
 import { LinkedGoals } from '@/features/goals/goalsUi';
 
@@ -152,6 +153,7 @@ function Overview({ lang, data, onTab }: { lang: Language; data: LanguagesData; 
   };
   return (
     <div className="flex flex-col gap-5">
+      <Words lang={lang} onTab={onTab} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {stat(t('languages.stats.week'), t('languages.minutes', { min: week.total + focus }))}
         {stat(t('languages.stats.month'), t('languages.minutes', { min: month.total }))}
@@ -227,6 +229,77 @@ function Overview({ lang, data, onTab }: { lang: Language; data: LanguagesData; 
       </Surface>
       <Field label={t('languages.notes')}>{(id) => <Textarea id={id} rows={3} defaultValue={lang.notes} onBlur={(e) => e.target.value !== lang.notes && void save({ notes: e.target.value })} />}</Field>
     </div>
+  );
+}
+
+const STAGES = [
+  ['new', '#8A8397'],
+  ['learning', '#C2570C'],
+  ['young', '#2A6FC9'],
+  ['mature', '#0D7A5F'],
+] as const;
+
+/** Quantas palavras já ficaram, e as que mais escapam, com o treino delas num toque. */
+function Words({ lang, onTab }: { lang: Language; onTab: (t: Tab) => void }) {
+  const { t } = useSettings();
+  const [training, setTraining] = useState<string[] | null>(null);
+  const vocab = useLiveQuery(() => getDb().vocab.where('languageId').equals(lang.id).filter((v) => !v.deletedAt).toArray(), [lang.id]);
+  if (!vocab || lang.native) return null;
+  const stages = wordStages(vocab);
+  const hard = hardWords(vocab);
+  if (!vocab.length)
+    return (
+      <Surface className="flex flex-col items-start gap-3">
+        <h2 className="text-xl font-bold text-fg">{t('words.none')}</h2>
+        <p className="text-muted">{t('words.noneHint')}</p>
+        <Button variant="primary" onClick={() => onTab('vocab')}>
+          {t('words.add')}
+        </Button>
+      </Surface>
+    );
+  return (
+    <>
+      <Surface>
+        <h2 className="text-xl font-bold text-fg">{t('words.known', { count: stages.mature + stages.young })}</h2>
+        <p className="text-muted">{t('words.total', { count: vocab.length })}</p>
+        <div className="mt-4 flex h-5 gap-0.5 overflow-hidden rounded-lg" aria-hidden>
+          {STAGES.map(([k, c]) => stages[k] > 0 && <span key={k} style={{ flexGrow: stages[k], backgroundColor: c }} />)}
+        </div>
+        <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-4">
+          {STAGES.map(([k, c]) => (
+            <li key={k} className="flex items-center gap-2 text-fg">
+              <span className="h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: c }} aria-hidden />
+              <span className="flex-1">{t(`words.stages.${k}`)}</span>
+              <span className="font-bold tabular">{stages[k]}</span>
+            </li>
+          ))}
+        </ul>
+      </Surface>
+      {hard.length > 0 && (
+        <section className="flex flex-col gap-3" aria-labelledby="hard-words">
+          <h2 id="hard-words" className="text-xl font-bold text-fg">
+            {t('words.hard')}
+          </h2>
+          <ul className="flex flex-col divide-y divide-line">
+            {hard.map((v) => (
+              <li key={v.id} className="flex items-center gap-3 py-2.5">
+                <span className="min-w-0 flex-1">
+                  <span className="block break-words text-lg font-bold leading-snug text-fg">{displayTerm(v)}</span>
+                  <span className="block text-muted">{v.translation || v.meaning}</span>
+                </span>
+                <span className="shrink-0 text-sm font-semibold text-danger">{t('words.missed', { count: v.srs.lapses })}</span>
+                {canSpeak() && <IconButton label={t('words.listen', { word: v.term })} icon={<Volume2 className="h-5 w-5" />} onClick={() => speak(speakTextOf(v), lang.code)} />}
+              </li>
+            ))}
+          </ul>
+          <Button variant="primary" size="lg" className="w-full" icon={<Play className="h-5 w-5 fill-current" />} onClick={() => setTraining(hard.map((v) => v.id))}>
+            {t('words.train', { count: hard.length })}
+          </Button>
+          <p className="text-sm text-muted">{t('words.leave')}</p>
+        </section>
+      )}
+      {training && <LanguageReviewSession lang={lang} deck={{ kind: 'words', ids: training }} manual direction="backward" onClose={() => setTraining(null)} />}
+    </>
   );
 }
 

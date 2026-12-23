@@ -5,7 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, Dumbbell, Minus, Plus, Trophy, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { ensureGym, finishWorkout, gymActs, loadLive, saveLive, type Finished } from '@/data/gymRepo';
-import { doneSets, exerciseStats, exKey, formatKg, parseExercise, volume, type LiveWorkout } from '@/domain/gym';
+import { doneSets, exerciseStats, exKey, formatKg, parseExercise, repsText, volume, type LiveWorkout } from '@/domain/gym';
 import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
 import { Input } from '@/ui/Field';
@@ -69,7 +69,7 @@ export function WorkoutPage() {
   const add = () => {
     const e = parseExercise(more, true);
     if (!e) return;
-    put({ ...live, items: [...live.items, { name: e.name, sets: Array.from({ length: e.sets }, () => ({ reps: e.reps, kg: e.kg ?? stats.get(exKey(e.name))?.days.at(-1)?.top.kg ?? null, done: false })) }] });
+    put({ ...live, items: [...live.items, { name: e.name, ...(e.unit ? { unit: e.unit } : {}), ...(e.max || e.fail ? { aim: repsText(e, settings.locale) } : {}), sets: Array.from({ length: e.sets }, () => ({ reps: e.reps, kg: e.kg ?? stats.get(exKey(e.name))?.days.at(-1)?.top.kg ?? null, done: false })) }] });
     setOpen(live.items.length);
     setMore('');
   };
@@ -118,7 +118,7 @@ export function WorkoutPage() {
                   <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold', all ? 'bg-success text-white' : 'bg-surface-3 text-fg')}>{all ? <Check className="h-4 w-4" strokeWidth={3} aria-hidden /> : i + 1}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold text-fg">{e.name}</span>
-                    <span className="block text-sm text-muted">{setsText(e.sets, settings.locale)}</span>
+                    <span className="block text-sm text-muted">{setsText(e.sets.map((s) => ({ ...s, unit: e.unit })), settings.locale)}</span>
                   </span>
                 </button>
               </li>
@@ -129,12 +129,13 @@ export function WorkoutPage() {
                 <div>
                   <h2 className="text-xl font-bold text-fg">{e.name}</h2>
                   <p className="text-sm text-muted">{last ? t('gym.last', { sets: setsText(last, settings.locale) }) : t('gym.first')}</p>
+                  {e.aim && <p className="text-sm font-semibold text-fg">{t('gym.aim', { aim: e.aim })}</p>}
                 </div>
                 <ul className="flex flex-col gap-2">
                   {e.sets.map((s, k) => (
                     <li key={k} className={cn('flex items-center gap-2', s.done && 'opacity-80')}>
                       <Stepper label={t('gym.kg', { n: k + 1 })} unit="kg" step={2.5} value={s.kg} onChange={(kg) => change(i, k, { kg })} />
-                      <Stepper label={t('gym.repsOf', { n: k + 1 })} step={1} value={s.reps} onChange={(r) => change(i, k, { reps: r ?? 1 })} />
+                      <Stepper label={t(e.unit ? 'gym.timeOf' : 'gym.repsOf', { n: k + 1 })} step={e.unit === 's' ? 5 : 1} suffix={e.unit ?? 'reps'} value={s.reps} onChange={(r) => change(i, k, { reps: r ?? 1 })} />
                       <button type="button" aria-pressed={s.done} aria-label={t('gym.setDone', { n: k + 1 })} onClick={() => mark(i, k)} className={cn('flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition active:scale-90', s.done ? 'bg-success text-white' : 'bg-surface text-muted ring-2 ring-line')}>
                         <Check className="h-6 w-6" strokeWidth={3} aria-hidden />
                       </button>

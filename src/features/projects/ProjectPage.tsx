@@ -421,8 +421,8 @@ function Work({ project, draft, change, data }: { project: Project; draft: Proje
                 <h3 className="px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-[0.14em] text-subtle">{g.name}</h3>
                 <ul className="flex flex-col divide-y divide-line/50">
                   {list.map((task) => (
-                    <li key={task.id} className="flex items-center gap-2">
-                      <div className="min-w-0 flex-1">
+                    <li key={task.id} className="flex flex-col pb-2">
+                      <div className="min-w-0">
                         <TaskRow task={task} data={data.tasks} onOpen={editor.openTask} onToggle={actions.toggle} />
                       </div>
                       {draft.phases.length > 0 && (
@@ -435,7 +435,7 @@ function Work({ project, draft, change, data }: { project: Project; draft: Proje
                             else delete next[task.id];
                             change({ taskPhases: next });
                           }}
-                          className="h-9 max-w-[9rem] rounded-lg bg-surface-2 px-2 text-xs text-muted ring-1 ring-line"
+                          className="pl-12"
                         >
                           <option value="">{t('projects.noPhase')}</option>
                           {draft.phases.map((p) => (
@@ -462,6 +462,7 @@ function Milestones({ draft, change }: { draft: ProjectInput; change: (p: Partia
   const { t, settings } = useSettings();
   const [title, setTitle] = useState('');
   const [date, setDate] = useState('');
+  const toast = useToast();
   const sorted = [...draft.milestones].sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'));
   return (
     <Surface className="flex flex-col gap-3">
@@ -479,7 +480,11 @@ function Milestones({ draft, change }: { draft: ProjectInput; change: (p: Partia
             <Input value={m.title} aria-label={t('projects.milestoneTitle')} onChange={(e) => change({ milestones: draft.milestones.map((x) => (x.id === m.id ? { ...x, title: e.target.value } : x)) })} className={cn('min-w-[10rem] flex-1', m.done && 'text-subtle line-through')} />
             <Input type="date" aria-label={t('inbox.dateLabel')} value={m.date ?? ''} onChange={(e) => change({ milestones: draft.milestones.map((x) => (x.id === m.id ? { ...x, date: e.target.value || null } : x)) })} className="w-auto" />
             {m.done && m.doneAt && <span className="text-xs text-success">{new Intl.DateTimeFormat(settings.locale, { dateStyle: 'medium' }).format(new Date(m.doneAt))}</span>}
-            <IconButton size="sm" label={t('projects.removeMilestone', { title: m.title })} icon={<X className="h-4 w-4" />} onClick={() => change({ milestones: draft.milestones.filter((x) => x.id !== m.id) })} />
+            <IconButton size="sm" label={t('projects.removeMilestone', { title: m.title })} icon={<X className="h-4 w-4" />} onClick={() => {
+                const all = draft.milestones;
+                change({ milestones: all.filter((x) => x.id !== m.id) });
+                toast.show(t('projects.milestoneRemoved', { title: m.title }), 'success', { label: t('notes.undo'), run: () => change({ milestones: all }) });
+              }} />
           </li>
         ))}
       </ol>

@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { formatKg, exKey, type GymSet } from '@/domain/gym';
+import { formatKg, exKey, repsText, type GymSet } from '@/domain/gym';
 
-const one = (s: { reps: number; kg: number | null }, locale: string) => (s.kg ? `${s.reps} × ${formatKg(s.kg, locale)} kg` : `${s.reps}`);
+type Shown = Parameters<typeof repsText>[0] & { kg: number | null };
+const one = (s: Shown, locale: string) => (s.kg ? `${repsText(s, locale)} × ${formatKg(s.kg, locale)} kg` : repsText(s, locale));
 /** "3 × 10 com 20 kg" quando todas são iguais; senão, série por série. */
-export function setsText(sets: ReadonlyArray<{ reps: number; kg: number | null }>, locale: string): string {
+export function setsText(sets: readonly Shown[], locale: string): string {
   const same = sets.every((s) => s.reps === sets[0]!.reps && s.kg === sets[0]!.kg);
-  return same ? `${sets.length} × ${sets[0]!.reps}${sets[0]!.kg ? `, ${formatKg(sets[0]!.kg, locale)} kg` : ''}` : sets.map((s) => one(s, locale)).join(' / ');
+  return same ? `${sets.length} × ${repsText(sets[0]!, locale)}${sets[0]!.kg ? `, ${formatKg(sets[0]!.kg, locale)} kg` : ''}` : sets.map((s) => one(s, locale)).join(' / ');
 }
 export function setLines(sets: readonly GymSet[], locale: string): string[] {
   const by = new Map<string, GymSet[]>();
@@ -16,7 +17,7 @@ export function setLines(sets: readonly GymSet[], locale: string): string[] {
 }
 
 /** Menos, número e mais: o número também aceita digitar. */
-export function Stepper({ label, value, step, unit, onChange }: { label: string; value: number | null; step: number; unit?: string; onChange: (v: number | null) => void }) {
+export function Stepper({ label, value, step, unit, suffix, onChange }: { suffix?: string; label: string; value: number | null; step: number; unit?: string; onChange: (v: number | null) => void }) {
   const { t, settings } = useSettings();
   const [text, setText] = useState<string | null>(null);
   const move = (by: number) => {
@@ -37,7 +38,7 @@ export function Stepper({ label, value, step, unit, onChange }: { label: string;
       </button>
       <span className="relative flex min-w-0 flex-1 flex-col items-center">
         <input aria-label={label} inputMode="decimal" value={text ?? (value === null ? '' : formatKg(value, settings.locale))} placeholder="0" onFocus={(e) => (setText(value === null ? '' : formatKg(value, settings.locale)), e.target.select())} onChange={(e) => setText(e.target.value)} onBlur={commit} className="w-full bg-transparent text-center text-lg font-bold tabular text-fg outline-none placeholder:text-muted" />
-        {unit && <span className="-mt-1 text-[0.6875rem] leading-none text-muted" aria-hidden>{unit}</span>}
+        {(unit ?? suffix) && <span className="-mt-1 text-[0.6875rem] leading-none text-muted" aria-hidden>{unit ?? suffix}</span>}
       </span>
       <button type="button" aria-label={t('gym.more')} onClick={() => move(step)} className="flex h-12 w-9 shrink-0 items-center justify-center text-muted active:scale-90">
         <Plus className="h-4 w-4" aria-hidden />

@@ -74,7 +74,7 @@ export async function finishWorkout(w: LiveWorkout): Promise<Finished | null> {
 
 /** "Fiz supino 3x10 com 20 quilos": entra no treino daquele dia. Devolve como desfazer. */
 export async function addLifts(list: readonly GymExercise[], date: DateKey, today: DateKey): Promise<{ records: GymSet[]; undo: () => Promise<unknown> }> {
-  const sets: GymSet[] = list.flatMap((e) => Array.from({ length: e.sets }, () => ({ ex: e.name, reps: e.reps, kg: e.kg })));
+  const sets: GymSet[] = list.flatMap((e) => Array.from({ length: e.sets }, () => ({ ex: e.name, reps: e.reps, kg: e.kg, ...(e.unit ? { unit: e.unit } : {}) })));
   const gym = await ensureGym();
   const acts = await gymActs();
   const records = newRecords(sets, acts);

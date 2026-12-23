@@ -27,7 +27,7 @@ export function GrowPop({ grew, onClose }: { grew: Grew; onClose: () => void }) 
   }, []);
   const up = b.parts > from;
   return createPortal(
-    <div role="status" className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-[60] mx-auto max-w-md animate-fade-up rounded-[1.75rem] bg-[linear-gradient(130deg,#0E7F6B,#2F6FCC)] p-3 text-white shadow-2xl">
+    <div role="status" className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-30 mx-auto max-w-md animate-fade-up rounded-[1.75rem] bg-[linear-gradient(130deg,#0E7F6B,#2F6FCC)] p-3 text-white shadow-2xl">
       <div className="flex items-center gap-3">
         <span className="relative shrink-0">
           <BuildingArt b={b} from={from} className="h-24 w-24" />

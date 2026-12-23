@@ -89,8 +89,8 @@ function SubjectDetail({ subject, data }: { subject: Subject; data: AcademyData 
       <div className="overflow-hidden rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
         <div className="h-2" style={{ background: subject.color }} aria-hidden />
         <div className="flex flex-wrap items-start gap-3 p-5 sm:p-6">
-          <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">{subject.name}</h1>
+          <div className="min-w-0 flex-1 basis-56">
+            <h1 className="break-words text-2xl font-semibold tracking-tight text-fg sm:text-3xl">{subject.name}</h1>
             <p className="mt-1 text-sm text-muted">
               {subject.kind !== 'subject' && `${t(`academy.subject.kinds.${subject.kind}`)} · `}
               {teacher && `${teacher.name} · `}

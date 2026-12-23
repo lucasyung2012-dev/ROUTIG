@@ -33,7 +33,9 @@ import { parseSong } from '@/domain/songs';
 import { newBlock } from '@/domain/notes';
 import { emptyProjectInput, isClosedProject } from '@/domain/projects';
 import { fold } from '@/domain/academyImport';
-import { parseMoney } from '@/domain/quickMoney';
+import { loadHideValues } from '@/data/financeRepo';
+import { useQuickPrivacy } from '@/features/security/QuickPrivacy';
+import { parseMonies } from '@/domain/quickMoney';
 import { parseQuick } from '@/domain/quickParse';
 import { saveAct } from '@/data/talkActRepo';
 import { parseHabit } from '@/domain/quickHabit';
@@ -540,6 +542,7 @@ function FinanceNow() {
   const { t, settings } = useSettings();
   const saved = useSaved();
   const locked = useFinanceLocked();
+  const privacy = useQuickPrivacy();
   const today = todayKey();
   if (locked !== false) return null;
   return (
@@ -549,12 +552,19 @@ function FinanceNow() {
         placeholder={t('now.finance.ph')}
         run={async (text) => {
           const said = saidDay(text, today);
-          const m = parseMoney(said.text);
-          if (!m) return false;
-          const name = t(`now.finance.cats.${m.category}`);
-          const e = await saveMoney(m, name, said.date, today);
-          const money = new Intl.NumberFormat(settings.locale, { style: 'currency', currency: 'BRL' }).format(m.amount);
-          saved(`${m.kind === 'income' ? '+' : '−'}${money} · ${m.title || name}`, () => softDeleteBudgetEntry(e.id), 'done');
+          const hidden = privacy.hides('finance') || (await loadHideValues());
+          const list = parseMonies(said.text);
+          if (!list.length) return false;
+          const ids: string[] = [];
+          const lines: string[] = [];
+          for (const m of list) {
+            const name = t(`now.finance.cats.${m.category}`);
+            ids.push((await saveMoney(m, name, said.date, today)).id);
+            // Com os valores escondidos, o aviso também não mostra.
+            const money = hidden ? '•••' : new Intl.NumberFormat(settings.locale, { style: 'currency', currency: 'BRL' }).format(m.amount);
+            lines.push(`${m.kind === 'income' ? '+' : '−'}${money} · ${m.title || name}`);
+          }
+          saved(lines.join('; '), () => Promise.all(ids.map((id) => softDeleteBudgetEntry(id))), 'done');
           return true;
         }}
       />

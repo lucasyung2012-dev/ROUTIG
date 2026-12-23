@@ -122,6 +122,7 @@ function Played({ song, data }: { song: Song; data: MusicData }) {
 function Parts({ song }: { song: Song }) {
   const { t } = useSettings();
   const [name, setName] = useState('');
+  const toast = useToast();
   const parts = song.parts ?? [];
   const save = (change: (list: SongPart[]) => SongPart[]) => void editParts(song.id, change);
   const add = (raw: string) => {
@@ -159,7 +160,11 @@ function Parts({ song }: { song: Song }) {
                   </button>
                 ))}
               </span>
-              <IconButton label={t('songPage.removePart', { name: p.name })} icon={<X className="h-4 w-4" />} onClick={() => save((list) => list.filter((x) => x.id !== p.id))} />
+              <IconButton label={t('songPage.removePart', { name: p.name })} icon={<X className="h-4 w-4" />} onClick={() => {
+                const at = parts.findIndex((x) => x.id === p.id);
+                save((list) => list.filter((x) => x.id !== p.id));
+                toast.show(t('songPage.partRemoved', { name: p.name }), 'success', { label: t('notes.undo'), run: () => save((list) => (list.some((x) => x.id === p.id) ? list : [...list.slice(0, at), p, ...list.slice(at)])) });
+              }} />
             </li>
           ))}
         </ul>

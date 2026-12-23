@@ -47,7 +47,7 @@ settings: configurar, configurei, configuracao, setup, settings
 #sleep
 moon: dormir, dormi, sono, sleep*, slept, deitar, deitei, ir pra cama, bedtime
 alarm-clock: acordar, acordei, levantar, levantei, despertador, wake*, woke, alarm
-bed-double: cama, quarto?, bed, bedroom?, lencol
+bed-double: arrumar meu quarto, arrumar o quarto, arrumei meu quarto, arrumei o quarto, cama, quarto?, bed, bedroom?, lencol
 bed-single: cochilo, soneca, cochilei, descansar?, descansei?, nap, rest?
 armchair: relaxar, relaxei, relax*, sofa, nao fazer nada, chill, poltrona
 #food
@@ -187,7 +187,7 @@ watch: relogio, watch
 pillow: travesseiro, pillow
 bucket: balde, lavar o carro, bucket
 toolbox-2: ferramenta, caixa de ferramentas, toolbox, tools
-shirt: roupa, uniforme, camisa, camiseta, clothes, uniform, guarda-roupa, vestir
+shirt: me arrumar, me arrumei, me vestir, roupa, uniforme, camisa, camiseta, clothes, uniform, guarda-roupa, vestir
 iron: passar roupa, ferro de passar, ironing
 dishwasher: louca, lavar a louca, lavar louca, prato, dish*
 brush-cleaning: limpar, limpei, limpeza, faxina, varrer, varri, aspirar, passar pano, clean*, sweep, vacuum

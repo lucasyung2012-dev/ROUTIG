@@ -51,7 +51,7 @@ export function editedFact(f: DayFact, e: CardEdit | undefined): DayFact {
   if (!e || f.type !== 'did') return f;
   const title = e.title?.trim() || f.title;
   const at = e.time ? toMinutes(e.time) : f.at;
-  const minutes = e.end && at !== null ? (toMinutes(e.end) - at + 1440) % 1440 || f.minutes : f.minutes;
+  const minutes = e.end && at !== null ? (toMinutes(e.end) - at + 1440) % 1440 || f.minutes : f.minutes || (at !== null && f.until && f.until > at ? f.until - at : 0);
   return { ...f, title, at, minutes, approx: f.approx && !e.time, ...(title !== f.title ? { icon: iconFor(title, f.icon) } : {}) };
 }
 
@@ -122,6 +122,7 @@ export function DayFacts({ facts, fixed, onEdit, goals, today, sleepOf, onSleep,
                     {day && <span>{day},</span>}
                     {did.approx && did.at !== null && '≈'}
                     <TimeBox label={t('dayTalk.startOf', { title: did.title })} value={did.at === null ? '' : fromMinutes(did.at)} empty={t('dayTalk.addTime')} onChange={(time) => onEdit(f, { time })} />
+                    {did.at === null && (did.until || did.minutes > 0) && <span className="pl-1">{did.until ? t('dayTalk.until', { time: fromMinutes(did.until) }) : hoursText(did.minutes / 60)}</span>}
                     {did.at !== null && did.minutes > 0 && (
                       <>
                         –<TimeBox label={t('dayTalk.endOf', { title: did.title })} value={fromMinutes((did.at + did.minutes) % 1440)} onChange={(end) => onEdit(f, { end })} />

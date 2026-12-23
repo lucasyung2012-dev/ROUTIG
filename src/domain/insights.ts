@@ -209,7 +209,9 @@ export function sportsInsights(sports: Sport[], acts: SportActivity[], r: Range)
 /* ---------- Finanças ---------- */
 
 /** Patrimônio só com valores informados, por moeda (sem converter câmbio); rendimentos registrados no período. */
-export function financeInsights(assets: FinAsset[], txs: FinTransaction[], quotes: FinQuote[], r: Range, entries: ReadonlyArray<{ deletedAt: string | null; date: string }> = []) {
+export function financeInsights(assets: FinAsset[], txs: FinTransaction[], quotes: FinQuote[], r: Range, entries: ReadonlyArray<{ deletedAt: string | null; date: string; amount?: number; categoryId?: string }> = [], categories: ReadonlyArray<{ id: string; kind: 'income' | 'expense' }> = []) {
+  const kindOf = new Map(categories.map((c) => [c.id, c.kind]));
+  const flow = (kind: 'income' | 'expense') => month.filter((e) => inRange(e.date, r) && kindOf.get(e.categoryId ?? '') === kind).reduce((n, e) => n + (e.amount ?? 0), 0);
   const month = entries.filter((e) => !e.deletedAt);
   const live = assets.filter((a) => !a.deletedAt);
   const liveAssetIds = new Set(live.map((a) => a.id));
@@ -229,5 +231,5 @@ export function financeInsights(assets: FinAsset[], txs: FinTransaction[], quote
     row.income += mine.filter((t) => t.type === 'income' && inRange(t.date, r)).reduce((x, t) => x + t.amount, 0);
     byCur.set(a.currency, row);
   }
-  return { has: live.length > 0 || month.length > 0, byCurrency: [...byCur.entries()].map(([currency, v]) => ({ currency, ...v })), transactions: liveTx.filter((t) => inRange(t.date, r)).length + month.filter((e) => inRange(e.date, r)).length };
+  return { has: live.length > 0 || month.length > 0, spent: flow('expense'), earned: flow('income'), byCurrency: [...byCur.entries()].map(([currency, v]) => ({ currency, ...v })), transactions: liveTx.filter((t) => inRange(t.date, r)).length + month.filter((e) => inRange(e.date, r)).length };
 }

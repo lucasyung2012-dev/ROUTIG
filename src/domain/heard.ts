@@ -164,7 +164,7 @@ function several(s: string): string {
   const p = flat(s);
   // "Levar o cachorro para passear às 5 e às 9 da noite".
   const twice = new RegExp(`^(.{4,}?) ((?:as) \\d{1,2}(?::\\d\\d|h\\d{0,2})?(?: e meia)?${PART}) e (as \\d{1,2}(?::\\d\\d|h\\d{0,2})?(?: e meia)?${PART})$`).exec(p);
-  if (twice && !new RegExp(`\\b(?:das?|entre)\\b.*$`).test(twice[2]!)) {
+  if (twice && !/\b(?:das|entre|de)$/.test(twice[1]!)) {
     const b = s.slice(p.length - twice[3]!.length);
     return `${s.slice(0, p.length - twice[3]!.length - 3)}\n${s.slice(0, twice[1]!.length)} ${b}`;
   }

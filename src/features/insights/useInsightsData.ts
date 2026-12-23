@@ -5,7 +5,7 @@ import { getDb } from '@/data/db';
 export function useInsightsData() {
   return useLiveQuery(async () => {
     const db = getDb();
-    const [tasks, projects, goals, goalCheckins, habits, habitLogs, focus, subjects, years, assessments, contents, studySessions, languages, languageSessions, vocab, grammar, cardReviews, instruments, practice, songs, sports, sportActivities, finAssets, finTransactions, finQuotes, songChanges, budgetEntries] = await Promise.all([
+    const [tasks, projects, goals, goalCheckins, habits, habitLogs, focus, subjects, years, assessments, contents, studySessions, languages, languageSessions, vocab, grammar, cardReviews, instruments, practice, songs, sports, sportActivities, finAssets, finTransactions, finQuotes, songChanges, budgetEntries, budgetCategories] = await Promise.all([
       db.tasks.toArray(),
       db.projects.toArray(),
       db.goals.toArray(),
@@ -33,8 +33,9 @@ export function useInsightsData() {
       db.finQuotes.toArray(),
       db.changelog.where('entityType').equals('song').toArray(),
       db.budgetEntries.toArray(),
+      db.budgetCategories.toArray(),
     ]);
-    return { tasks, projects, goals, goalCheckins, habits, habitLogs, focus, subjects, years, assessments, contents, studySessions, languages, languageSessions, vocab, grammar, cardReviews, instruments, practice, songs, sports, sportActivities, finAssets, finTransactions, finQuotes, songChanges, budgetEntries };
+    return { tasks, projects, goals, goalCheckins, habits, habitLogs, focus, subjects, years, assessments, contents, studySessions, languages, languageSessions, vocab, grammar, cardReviews, instruments, practice, songs, sports, sportActivities, finAssets, finTransactions, finQuotes, songChanges, budgetEntries, budgetCategories };
   }, []);
 }
 

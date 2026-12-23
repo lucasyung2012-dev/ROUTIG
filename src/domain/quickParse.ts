@@ -68,6 +68,12 @@ const NUMBERS: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres:
 /** Horas: "15", "15h", "15h30", "15:30", "15 horas", "3 e meia", "3 e 20", com "da tarde" no fim. */
 const HOUR = '(\\d{1,2})(?:(?::|\\s?h(?:oras?)?(?![a-z]))\\s?([0-5]\\d(?!\\d))?)?(?:\\s?(am|pm)(?![a-z]))?(?:\\s+e\\s+(meia|[0-5]?\\d))?(?:\\s+(?:da|de)\\s+(manha|tarde|noite|madrugada))?';
 
+const SHORT: Record<string, string> = { seg: 'segunda', ter: 'terça', qua: 'quarta', qui: 'quinta', sex: 'sexta', sab: 'sábado', dom: 'domingo' };
+const S_DAY = '(?:seg|ter|qua|qui|sex|s[aá]b|dom)';
+/** "seg e qua", "ter, qui e sáb", "toda sex": só em par ou depois de "toda", porque "ter" e "dom" também são palavras. */
+export const longDays = (s: string): string =>
+  s.replace(new RegExp(`(?<!\\p{L})(?:${S_DAY}(?:(?:\\s*[,/]\\s*(?:e )?| e )${S_DAY})+|(?<=(?:tod[ao]s?|na|no|pr[oó]xim[ao]) )${S_DAY})(?!\\p{L})\\.?`, 'giu'), (m) => m.replace(/\s*\/\s*/g, ', ').replace(/\p{L}{3}/gu, (d) => SHORT[plain(d)] ?? d));
+
 /** Texto original e a versão sem acento lado a lado (mesmo tamanho), para cortar os dois juntos. */
 class Text {
   p: string;
@@ -148,6 +154,7 @@ const dm = (d: DateKey) => `${+d.slice(8)}/${+d.slice(5, 7)}`;
 const PRACTICE = /^\s*(?:(?:tocar|praticar|treinar) |(?:estudar|aprender|falar) (?:alemao|chines|mandarim|ingles|espanhol|frances|japones|coreano|italiano)|(?:ir (?:na|a|pra|para a) |fazer )?(?:academia|kumon|musculacao|yoga|natacao|esportes?|exercicios?)\b|correr\b|meditar\b|(?:practice|play the|play guitar|work out|study german|study chinese)\b)/;
 
 export function parseQuick(input: string, today: DateKey): QuickItem | null {
+  input = longDays(input);
   // "Urgente: pagar a conta", "pagar a conta sexta, urgente". No meio do nome fica como foi dito.
   const pr = /^\s*(?:(?:é |e )?(urgente|urgent)|importante|important)\s*[:,!-]\s*(?=\S)/iu.exec(input) ?? /(?<=\S)[\s,.;!-]+(?:(?:que )?(?:é |e |it's )?(?:muito |bem )?(urgente|urgent)|com (urg[êe]ncia)|(?:que )?(?:é |e )(?:muito |bem )?importante|it's important)[!.\s]*$/iu.exec(input);
   if (pr) {
@@ -269,11 +276,11 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     if (due) date = null;
     else if (d) date = dayOf(Number(d[1]), Number(d[2] ?? 0), today);
     else if (x.take(word('depois de amanha|day after tomorrow'))) date = addDays(today, 2);
-    else if (x.take(word('amanha(?! cedo)|tomorrow'))) date = addDays(today, 1);
+    else if (x.take(word('amanha|tomorrow'))) date = addDays(today, 1);
     else if (x.take(word('hoje|today|tonight'))) date = today;
     else if (!repeat.length)
       for (let i = 0; i < 7 && !date; i++)
-        if (x.take(new RegExp(`${B}(?:(?:n[ao]|d[eao]|on|esse|essa|nesse|nessa|neste|nesta|este|esta|pr[oa]xim[oa]) )*(?:${WEEKDAYS[i]})(?: que vem)?${E}`))) date = addDays(today, (i - weekday(today) + 7) % 7 || 7);
+        if (x.take(new RegExp(`${B}(?:(?:n[ao]|d[eao]|on|esse|essa|nesse|nessa|neste|nesta|este|esta|pr[oa]xim[oa]) )*(?:${WEEKDAYS[i]})(?: que vem)?(?: (?:bem )?cedo(?= [a-z]))?${E}`))) date = addDays(today, (i - weekday(today) + 7) % 7 || 7);
     if (!date && !due && x.take(word('natal|christmas'))) {
       date = dayOf(25, 12, today);
       x.s += ' Natal';

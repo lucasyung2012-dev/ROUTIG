@@ -181,6 +181,12 @@ body {
   border-radius: 0.5rem;
 }
 
+/* Num campo, o contorno próprio dele já mostra onde a pessoa está. */
+input.outline-none:focus-visible,
+textarea.outline-none:focus-visible {
+  outline: none;
+}
+
 .text-gradient {
   background: var(--grad-brand);
   -webkit-background-clip: text;

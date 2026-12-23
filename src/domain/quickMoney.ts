@@ -35,6 +35,13 @@ export function parseMonies(input: string): QuickMoney[] {
     const l = [...input.matchAll(/(?<![\p{L}])(?:uma?|uns|umas|o|a) ([^,\d]+?) (?:de|por) (?:r\$ ?)?(\d+(?:[.,]\d{1,2})?)(?: reais)?(?=\s*(?:$|,| e |[.!]))/giu)].map((m) => parseMoney(`comprei ${m[1]} ${m[2]} reais`)).filter((m): m is QuickMoney => !!m);
     if (l.length > 1) return l;
   }
+  // "Açaí 12 e coca 6": cada coisa com o seu preço.
+  const pairs = input.trim().split(/\s*,\s*(?:e\s+)?(?=\p{L})|(?<=\d(?: reais)?)\s+(?:e|mais)\s+(?=\p{L})/iu);
+  if (pairs.length > 1 && pairs.every((x) => /^\p{L}[^\d]*? (?:r\$ ?)?\d+(?:[.,]\d{1,2})?(?: reais)?$/iu.test(x))) {
+    const head = /^(?:eu )?(?:gastei|paguei|comprei|ganhei|recebi)/i.exec(input)?.[0] ?? '';
+    const l = pairs.map((x, i) => parseMoney(i && head ? `${head} ${x}` : x)).filter((m): m is QuickMoney => !!m);
+    if (l.length === pairs.length) return l;
+  }
   const parts = input.split(/(?<!\d|reais|r\$)\s*(?:,|\s+e|\s+mais)\s+(?=(?:r\$\s*)?\d+(?:[.,]\d{1,2})?(?: reais)? (?:no|na|com|de|em|para|pra) )/i);
   const verb = /^(?:eu )?(?:gastei|paguei|comprei|ganhei|recebi)/i.exec(input)?.[0] ?? '';
   return parts.map((x, i) => parseMoney(i ? `${verb} ${x}` : x)).filter((m): m is QuickMoney => !!m);

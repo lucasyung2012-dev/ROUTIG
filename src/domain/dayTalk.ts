@@ -4,7 +4,8 @@ import { readMoods, saysMood, type MoodId } from './moods';
 import { tidyHeard } from './heard';
 import { splitDates } from './manyDates';
 import { parseMoney, parseMonies, type QuickMoney } from './quickMoney';
-import { parseQuick, type QuickItem } from './quickParse';
+import { longDays, parseQuick, type QuickItem } from './quickParse';
+import { retell, toPast } from './retell';
 import { dropWhen, futureToPlan, isFuture, spokenHours } from './spoken';
 
 /**
@@ -30,7 +31,7 @@ const words = (s: string) => plain(s).split(/[^a-z0-9]+/).filter(Boolean);
 /** O verbo no passado aparece logo no começo do pedaço. */
 const isPast = (s: string) => words(s).slice(0, 5).some((w) => DID.test(w) && !NOT_DID.has(w) && !isFuture(w));
 
-const WANT = /^(?:(?:eu|ja|tambem|so) )*(?:quero|vou|irei|preciso|pretendo|espero|queria|falta|tenho que|tenho de|gostaria de|i want to|i will|i need to|going to)\b(?: (?:comecar a|so))?/;
+const WANT = /^(?:(?:eu|ja|tambem|so) )*(?:quero|vou|irei|preciso|pretendo|espero|queria|falta|tenho que|tenho de|gostaria de|i want to|i will|i need to|going to)\b(?: (?:comecar a|so|ja|logo)(?![a-z]))*/;
 const INF = '[a-z]+(?:ar|er|ir)';
 const isInf = (s: string) => new RegExp(`^(?:ler|ir|ver|${INF})\\b`).test(plain(s).trim());
 const FILL = /^(?:[\s,.;:-]+|(?:e|ai|dai|entao|tipo|ne|hoje|eu|la|sei la|mais tarde|logo|then|and|today|so)(?=[\s,]|$))/;
@@ -52,7 +53,7 @@ function bare(s: string): string {
 }
 
 const BREAK = new RegExp(
-  `\\s*[.;!]\\s+|,\\s+|\\s+(?=(?:e )?(?:ai|dai|entao|em seguida|a seguir|por ultimo|por fim|apos isso|logo apos|logo depois|agora|depois(?! d[aeo]s? ))(?:[\\s,]|$))|\\s+e\\s+(?=(?:eu |ja )?(?:(?:ler|ir|ver|${INF})\\b|(?:[a-z]+ei|fiz|fui|li|vi|comi|corri|dormi|sai)\\b))|(?<!\\bentre (?:as )?\\S+)\\s+e\\s+(?=(?:as|la pelas|umas) \\d{1,2}(?::\\d\\d|\\s?h(?:oras?)?(?:\\d\\d)?)?(?: da (?:manha|tarde|noite))? [a-z]{3,})|\\s+e\\s+(?=(?:a|de|pela) (?:manha|tarde|noite) [a-z]{3,})|\\s+e\\s+(?=(?:amanha|depois de amanha|hoje|ontem) (?:(?:eu|ja) )*(?:tenho|tem|vou|vai|quero|preciso|fui|fiz|${INF})\\b)|\\s+e\\s+(?=(?:eu )?(?:to|tou|estou) [a-z])|\\s+(?:and )?then\\s+|\\s+and\\s+(?=i )`,
+  `\\s*[.;!]\\s+|,\\s+|\\s+(?=(?:e )?(?:ai|dai|entao|em seguida|a seguir|por ultimo|por fim|apos isso|logo apos|logo depois|agora|depois(?! d[aeo]s? ))(?:[\\s,]|$))|\\s+e\\s+(?=(?:eu |ja )?(?:me )?(?:(?:ler|ir|ver|${INF})\\b|(?:[a-z]+ei|fiz|fui|li|vi|comi|corri|dormi|sai)\\b))|(?<!\\bentre (?:as )?\\S+)\\s+e\\s+(?=(?:as|la pelas|umas) \\d{1,2}(?::\\d\\d|\\s?h(?:oras?)?(?:\\d\\d)?)?(?: da (?:manha|tarde|noite))? [a-z]{3,})|\\s+e\\s+(?=(?:a|de|pela) (?:manha|tarde|noite) [a-z]{3,})|\\s+e\\s+(?=(?:amanha|depois de amanha|hoje|ontem) (?:(?:eu|ja) )*(?:tenho|tem|vou|vai|quero|preciso|fui|fiz|${INF})\\b)|\\s+e\\s+(?=(?:eu )?(?:to|tou|estou) [a-z])|\\s+(?:and )?then\\s+|\\s+and\\s+(?=i )`,
 );
 function pieces(s: string): string[] {
   const out: string[] = [];
@@ -85,7 +86,7 @@ function byVerb(s: string): string[] {
   let from = 0;
   let open = false;
   let future = false;
-  for (const m of p.matchAll(new RegExp(`(?<![a-z0-9])(?:eu )?(?:(?:ja|tambem) )?(?:(${FUTURE})(?= )|([a-z]+))(?![a-z])`, 'g'))) {
+  for (const m of p.matchAll(new RegExp(`(?<![a-z0-9])(?:eu )?(?:(?:ja|tambem) )?(?:me )?(?:(${FUTURE})(?= )|([a-z]+))(?![a-z])`, 'g'))) {
     const verb = m[1] ?? ((DID.test(m[2]!) && !NOT_DID.has(m[2]!)) || isFuture(m[2]!) ? m[2] : undefined);
     const ahead = !!m[1] || isFuture(m[2] ?? '');
     if (!verb) continue;
@@ -440,6 +441,7 @@ const loose = (input: string) =>
         .replace(/^\s*(?:tempo de )?tela:?\s+(\d.*)$/i, 'fiquei $1 no celular')
         .replace(/^\s*sono:?\s+(\d{1,2}(?:h\d*| horas?.*))$/i, 'dormi $1')
         .replace(/^\s*mud(?:a|ar|e) (?:o )?meu humor (?:para|pra)\s+/i, 'estou ')
+        .replace(/^\s*(?:feit[oa]|pront[oa]):?\s+([a-zà-ú]+[aei]r)(?=\s|$)/i, (_all, v: string) => toPast(v))
         .replace(/^\s*(?:marc(?:a|ar|que)|coloca) (?:o |a )?(.+?) como (?:feit[oa]|conclu[íi]d[oa]|pront[oa])\s*$/i, 'fiz $1'),
     )
     .join('\n');
@@ -482,7 +484,7 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
   const out: DayTalk = { facts: [], plans: [] };
   // "Capítulo 5, 6 e 7": a vírgula separa números, não coisas.
   input = input.replace(/(cap[íi]tulos? \d{1,3})(?:\s*,\s*\d{1,3}(?![\dh:]))+(?:\s*,?\s*e\s*\d{1,3}(?![\dh:]))?/gi, (all, head: string) => `${head} a ${/(\d+)$/.exec(all)![1]}`);
-  input = tidyHeard(loose(fromNow(input, today, now)), today);
+  input = tidyHeard(retell(longDays(loose(fromNow(input, today, now))), now), today);
   for (const l of input.split(/\n+/).filter((x) => x.trim()).map(spokenHours)) {
     const own = date === today ? ownWhen(l, today) : null;
     if (own) {

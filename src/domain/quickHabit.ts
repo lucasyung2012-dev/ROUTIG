@@ -1,5 +1,5 @@
 import type { DateKey } from './dates';
-import { parseQuick } from './quickParse';
+import { longDays, parseQuick } from './quickParse';
 import { plain } from './routeIcons';
 
 export interface QuickHabit {
@@ -14,7 +14,7 @@ const cap = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
 
 /** "Nadar segunda e quarta", "correr 3x por semana", "meditar 10 min às 7h": os dias e a hora não são parte do nome. */
 export function parseHabit(input: string, today: DateKey): QuickHabit | null {
-  let text = input.replace(/\s+/g, ' ').trim();
+  let text = longDays(input).replace(/\s+/g, ' ').trim();
   if (!text) return null;
   const m = /,?\s+(\d{1,2}|uma?|duas|dois|tr[êe]s) ?(?:x|vez(?:es)?) (?:por|ao|no|a cada) m[êe]s(?!\p{L})/iu.exec(text) ?? /,?\s+tod[oa]s? (?:o |os )?m[êe]s(?:es)?(?!\p{L})/iu.exec(text);
   if (m) {

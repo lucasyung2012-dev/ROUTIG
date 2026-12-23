@@ -63,7 +63,7 @@ function compute(raw: InsightsRaw, r: Range, today: DateKey, weekStartsOn: 0 | 1
     sports: sportsInsights(raw.sports, raw.sportActivities, r),
     projects: projectsInsights(raw.projects, r),
     goals: goalsInsights(raw.goals, raw.goalCheckins, r),
-    finance: financeInsights(raw.finAssets, raw.finTransactions, raw.finQuotes, r, raw.budgetEntries),
+    finance: financeInsights(raw.finAssets, raw.finTransactions, raw.finQuotes, r, raw.budgetEntries, raw.budgetCategories),
   };
 }
 type Computed = ReturnType<typeof compute>;
@@ -317,8 +317,16 @@ function Overview({ now, before, modules, range, prev, kind, onOpen }: { kind: P
     ),
     finance: (
       <Card title={t('modules.finance')} to="/finance" has={now.finance.has} onOpen={() => onOpen('finance')}>
+        <div className="grid grid-cols-2 gap-3">
+          {(['spent', 'earned'] as const).map((k) => (
+            <span key={k} className="flex flex-col">
+              <Money value={now.finance[k]} currency="BRL" className="text-xl font-bold text-fg" />
+              <span className="text-xs text-muted">{t(`insights.${k}`)}</span>
+            </span>
+          ))}
+        </div>
         <div className="flex flex-col gap-1">
-          {now.finance.byCurrency.map((c) => (
+          {now.finance.byCurrency.filter((c) => c.income > 0).map((c) => (
             <span key={c.currency} className="text-sm text-fg">
               {t('insights.incomeIn')} <Money value={c.income} currency={c.currency} className="font-semibold" />
             </span>

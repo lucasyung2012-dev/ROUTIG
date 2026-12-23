@@ -255,7 +255,9 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   ]);
   const seen = stops.filter((s) => !(s.done && isSleep(s.title) && gone.has(s.key)));
   const sheet = date === today ? await db.journalDays.where('date').equals(today).filter((x) => !x.deletedAt).first() : undefined;
-  const tracks = seen.length < stops.length || (sheet?.bed ?? null) !== null || (!bedtime && seen.some((s) => !s.done && s.source !== 'goal' && isSleep(s.title)));
+  // Quem anota o sono quase sempre também acorda quase sempre: o dia começa por aí.
+  const lately = date === today && (await db.journalDays.where('date').between(addDays(today, -7), today, true, false).filter((x) => !x.deletedAt && (x.wake !== null || x.bed !== null)).count()) > 1;
+  const tracks = lately || seen.length < stops.length || (sheet?.bed ?? null) !== null || (!bedtime && seen.some((s) => !s.done && s.source !== 'goal' && isSleep(s.title)));
   // Quem já tem o próprio "Acordar" na rota não ganha outro.
   const wake = date === today && !seen.some((s) => isWake(s.title)) ? wakeOf(sheet, tracks, now * 60 + 59) : undefined;
   const on = new Set(stops.filter((s) => !s.done && (s.source === 'goal' || s.goal)).map((s) => s.goal?.id ?? s.refId));

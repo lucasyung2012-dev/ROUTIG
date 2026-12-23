@@ -77,7 +77,7 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
     }
   }
   const id = newId('jl');
-  await addLine(f.date, { id, text: f.title, icon: f.icon, at: f.at, approx: f.approx, minutes: f.minutes, ...(ref ? { ref } : {}) });
+  await addLine(f.date, { id, text: f.at === null && f.until ? `${f.title} até ${Math.floor(f.until / 60)}:${String(f.until % 60).padStart(2, '0')}` : f.title, icon: f.icon, at: f.at, approx: f.approx, minutes: f.minutes, ...(ref ? { ref } : {}) });
   undo.push(() => removeLine(f.date, id));
   return async () => {
     for (const u of undo.reverse()) await u();

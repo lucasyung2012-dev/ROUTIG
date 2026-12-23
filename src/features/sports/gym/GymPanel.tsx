@@ -5,7 +5,7 @@ import { Dumbbell, PenLine, Play, Plus, Trash2, Trophy } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { loadLive, loadPlans, newPlan, savePlan, savePlans, startWorkout } from '@/data/gymRepo';
 import { formatDateKey } from '@/domain/dates';
-import { exerciseLine, exerciseStats, formatKg, nextPlan, parsePlan, templatePlans, type ExerciseStat, type GymPlan } from '@/domain/gym';
+import { exerciseLine, exerciseStats, formatKg, nextPlan, parsePlan, planMissed, repsText, templatePlans, type ExerciseStat, type GymPlan } from '@/domain/gym';
 import { newId } from '@/domain/ids';
 import type { Sport, SportActivity } from '@/domain/sports';
 import { playSfx } from '@/services/sfx';
@@ -169,7 +169,7 @@ export function GymPanel({ sport, acts, onOpen }: { sport: Sport; acts: SportAct
   );
 }
 
-const top = (s: ExerciseStat, locale: string, t: ReturnType<typeof useSettings>['t']) => [s.best.kg ? `${formatKg(s.best.kg, locale)} kg` : '', t('gym.reps', { count: s.best.reps })].filter(Boolean).join(' × ');
+const top = (s: ExerciseStat, locale: string, t: ReturnType<typeof useSettings>['t']) => [s.best.kg ? `${formatKg(s.best.kg, locale)} kg` : '', s.best.unit ? repsText(s.best, locale) : t('gym.reps', { count: s.best.reps })].filter(Boolean).join(' × ');
 
 /** Uma barra por treino: a melhor carga (ou as repetições, quando não tem carga). O recorde fica cheio. */
 function Bars({ stat, color, big }: { stat: ExerciseStat; color: string; big?: boolean }) {
@@ -199,6 +199,7 @@ function PlanDialog({ plan, onClose }: { plan: GymPlan | null; onClose: () => vo
   const [name, setName] = useState(plan?.name ?? '');
   const [text, setText] = useState(() => plan?.exercises.map((e) => exerciseLine(e, settings.locale)).join('\n') ?? '');
   const list = parsePlan(text);
+  const missed = planMissed(text);
   const save = async () => {
     const letter = String.fromCharCode(65 + (await loadPlans()).length);
     const p = newPlan(name.trim() || plan?.name || letter, list);
@@ -236,6 +237,14 @@ function PlanDialog({ plan, onClose }: { plan: GymPlan | null; onClose: () => vo
                 <span className="text-fg">{e.name}</span>
                 <span className="shrink-0 tabular text-muted">{setsText(Array.from({ length: e.sets }, () => e), settings.locale)}</span>
               </p>
+            ))}
+          </div>
+        )}
+        {missed.length > 0 && (
+          <div role="status" className="flex flex-col gap-1 rounded-2xl bg-surface-2 p-4 text-sm">
+            <p className="font-semibold text-danger">{t('gym.missed')}</p>
+            {missed.map((l, i) => (
+              <p key={i} className="text-fg">{l}</p>
             ))}
           </div>
         )}

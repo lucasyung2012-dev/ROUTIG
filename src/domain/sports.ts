@@ -82,7 +82,7 @@ export const activityInputSchema = z.object({
   evolution: z.string().max(4000),
   notes: z.string().max(10_000),
   planId: z.string().nullable().optional(),
-  sets: z.array(z.object({ ex: z.string().trim().min(1).max(60), reps: z.number().int().min(1).max(300), kg: z.number().min(0).max(999).nullable() })).max(200).optional(),
+  sets: z.array(z.object({ ex: z.string().trim().min(1).max(60), reps: z.number().int().min(1).max(300), kg: z.number().min(0).max(999).nullable(), unit: z.enum(['s', 'min']).optional() })).max(200).optional(),
 });
 export type ActivityInput = z.infer<typeof activityInputSchema>;
 

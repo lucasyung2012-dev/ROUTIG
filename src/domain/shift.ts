@@ -10,6 +10,9 @@ const WITH_OTHERS = /\b(?:kumon|aula|escola|colegio|prova|dentista|medic[oa]|con
 const PEOPLE = /\b(?:com|n[ao]|d[ao]|na casa d[aeo]) (?:[ao]s? |minhas? |meus? )?(?:vo|vovo|avo|tia|tio|mae|pai|pais|prim[ao]s?|irma|irmao|amig[ao]s?|namorad[ao]|professora?|chefe|galera|familia)\b/;
 export const stays = (title: string): boolean => WITH_OTHERS.test(plain(title)) || PEOPLE.test(plain(title)) || isSleep(title);
 
+/** "Tocar violão às 16h" é uma atividade da pessoa e dá para começar; "Kumon" ou "Ir ao cinema" só acontece. */
+export const startable = (title: string): boolean => /^(?!(?:ir|sair|jantar|almocar|lanchar|viajar|encontrar|buscar|levar|acordar)\b)[a-z]+(?:ar|er|ir)\b/.test(plain(title)) && !stays(title);
+
 /** As paradas com hora que vêm depois desta hoje, na ordem. */
 export function laterThan<T extends Pick<Stop, 'key' | 'at' | 'done' | 'source'>>(stop: Pick<Stop, 'key' | 'at'>, stops: readonly T[]): T[] {
   if (stop.at === null) return [];

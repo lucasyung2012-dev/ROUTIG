@@ -11,7 +11,7 @@ import { loadTown, type Town } from '@/data/townRepo';
 import { startWorkout } from '@/data/gymRepo';
 import { isGymStop } from '@/domain/gym';
 import { setStopTimes } from '@/data/stopTimeRepo';
-import { laterThan } from '@/domain/shift';
+import { laterThan, startable } from '@/domain/shift';
 import { completeStop, loadRouteDay, loadStreak, removeStop, setDayMode, setExtraStop, skipStop, uncheckStop, type DayHabit } from '@/data/routeRepo';
 import { createTask, softDeleteTask } from '@/data/tasksRepo';
 import { addDays, capitalizeFirst, diffDays, formatDateKey, todayKey, weekday, type DateKey } from '@/domain/dates';
@@ -60,6 +60,7 @@ import { SchoolWeek } from './SchoolWeek';
 import { closingDay, leftovers, loadClosePrefs } from '@/data/closeDayRepo';
 import { GrowPop, type Grew } from './GrowPop';
 import { HabitRow } from './HabitRow';
+import { startGap, StartShift } from './StartShift';
 import { HOME_OF, StopSheet, useHold } from './StopSheet';
 import { useEventEditor } from '@/features/calendar/EventEditor';
 import { useTaskEditor } from '@/features/tasks/TaskEditor';
@@ -111,6 +112,8 @@ export function TodayPage() {
   const [ended, setEnded] = useState<{ id: string; name: string } | null>(null);
   const active = useActiveStop();
   const [journey, setJourney] = useState(false);
+  /** Começou antes ou depois da hora: pergunta se as próximas vão junto. */
+  const [gap, setGap] = useState<{ stop: Stop; by: number } | null>(null);
   const [sheet, setSheet] = useState<'mode' | 'streak' | 'add' | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [burst, setBurst] = useState<string | null>(null);
@@ -233,6 +236,9 @@ export function TodayPage() {
     focus.start({ mode: 'custom', kind: FOCUS_KIND[stop.icon] ?? 'free', taskId: stop.source === 'task' ? stop.refId : null, ref: stop.source === 'goal' ? { type: 'goal', id: stop.refId } : stop.goal ? { type: 'goal', id: stop.goal.id } : null, environment: 'nature', sound: 'none', customMin: stop.minutes });
     writeActive({ stop: { ...stop, title: titleOf(stop) }, date: today });
     setJourney(true);
+    const d = new Date();
+    const by = stop.done ? 0 : startGap(stop, day.stops, d.getHours() * 60 + d.getMinutes());
+    if (by) setGap({ stop, by });
   };
   const finish = async (minutes: number) => {
     if (!active) return;
@@ -511,6 +517,18 @@ export function TodayPage() {
           }}
         />
       )}
+      {gap && (
+        <StartShift
+          title={titleOf(gap.stop)}
+          by={gap.by}
+          later={laterThan(gap.stop, day.stops).filter((s) => s.at! > gap.stop.at! + Math.max(gap.by, 0)).map((s) => ({ stop: s, title: titleOf(s) }))}
+          onTake={(also) => {
+            setGap(null);
+            change(t('shift.done', { count: also.length }), () => setStopTimes(also, today));
+          }}
+          onClose={() => setGap(null)}
+        />
+      )}
       {drawing && <DrawIdea today={today} {...drawNow()} onClose={() => setDrawing(false)} onStart={startIdea} onLater={keepIdea} />}
       {ended && !party && (
         <Dialog open onClose={() => setEnded(null)} closeLabel={t('common.close')} title={t('film.goalTitle')} size="sm">
@@ -658,7 +676,7 @@ function Route({ wakeMeta, onWake, onPick, lit: litTo, stops, nextIndex, burst, 
                         <Moon className="h-5 w-5 fill-current" aria-hidden />
                         {t('night.title')}
                       </button>
-                    ) : s.source === 'event' ? (
+                    ) : s.source === 'event' && !startable(s.title) ? (
                       <button type="button" onClick={() => onComplete(s)} className={mainBtn}>
                         <Check className="h-5 w-5" strokeWidth={3} aria-hidden />
                         {t(/^(?!ir\b|sair\b)\S+(?:ar|er|ir)\b/i.test(s.title) || s.goal ? 'today.already' : 'today.went')}

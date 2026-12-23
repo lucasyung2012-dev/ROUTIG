@@ -348,9 +348,12 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   };
 
   const save = async (run?: QuickItem) => {
-    if (!(items.length + heard.length + toRun.length) || saving) return;
+    if (!(items.length + heard.length + toRun.length) || saving) return false;
     // Falta o dia: em vez de adivinhar, mostra a pergunta.
-    if (items.some(needsDay)) return setNudge((n) => n + 1);
+    if (items.some(needsDay)) {
+      setNudge((n) => n + 1);
+      return false;
+    }
     setSaving(true);
     const done: Saved['items'] = [];
     const left: string[] = [];
@@ -401,12 +404,14 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     setSaving(false);
     // O que não entrou continua escrito, para corrigir.
     setText(left.join('\n'));
-    if (run && !left.length) return startLive(run);
+    if (run && !left.length) await startLive(run);
+    else
     if (done.length && !left.length) {
       navigator.vibrate?.(30);
       playSfx('added');
       setSaved({ items: done, study, ...(items.length || !heard.length ? {} : { day: heard[0]!.date }) });
     }
+    return !left.length;
   };
 
   /* ---------- Guardar para depois (a Inbox) ---------- */
@@ -478,7 +483,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
           className="w-full resize-none rounded-2xl bg-surface-2 px-4 py-3 text-lg leading-snug text-fg outline-none ring-2 ring-inset ring-line transition placeholder:text-muted focus:ring-accent"
         />
         <Dictate onText={(said) => setText((x) => (x.trim() ? `${x.trim()}\n${said}` : said))} />
-        <ActCards acts={acts} found={found} chosen={chosen} onChoose={(raw, key) => setChosen((x) => ({ ...x, [raw]: key }))} onRemove={(raw) => setGone((x) => [...x, raw])} onAdd={(raw, fresh) => setText((x) => (x.includes(raw) ? x.replace(raw, fresh) : fresh))} onClose={onClose} today={today} busy={busyOf(0)} />
+        <ActCards acts={acts} found={found} chosen={chosen} onChoose={(raw, key) => setChosen((x) => ({ ...x, [raw]: key }))} onRemove={(raw) => setGone((x) => [...x, raw])} onAdd={(raw, fresh) => setText((x) => (x.includes(raw) ? x.replace(raw, fresh) : fresh))} onClose={onClose} before={async () => !(items.length + heard.length + toRun.length) || !!(await save())} today={today} busy={busyOf(0)} />
         {items.length + heard.length + toRun.length > 0 ? (
           <>
             {heard.length > 0 && (

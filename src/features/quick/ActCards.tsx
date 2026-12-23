@@ -17,6 +17,7 @@ import { findThings, type Act } from '@/domain/talkAct';
 import { useFocus } from '@/features/focus/FocusProvider';
 import { clashOf, type Busy } from '@/domain/clash';
 import { Clash } from './Ask';
+import { ShiftCard } from './ShiftCard';
 import { lookFor, paint } from '@/features/today/routeLook';
 import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
@@ -125,7 +126,7 @@ export function useActText(today: DateKey) {
 }
 
 /** O que o "+" entendeu como ordem ou pergunta. As respostas aparecem na hora. */
-export function ActCards({ acts, found, chosen, onChoose, onRemove, onAdd, onClose, today, busy }: { /** Não existe: vira coisa nova. */ onAdd: (raw: string, text: string) => void; busy: Busy[]; acts: Act[]; found: Map<string, Thing[]>; chosen: Record<string, string>; onChoose: (raw: string, key: string) => void; onRemove: (raw: string) => void; onClose: () => void; today: DateKey }) {
+export function ActCards({ acts, found, chosen, onChoose, onRemove, onAdd, onClose, before, today, busy }: { /** Guarda o resto do que foi dito antes de sair. */ before: () => Promise<boolean>; /** Não existe: vira coisa nova. */ onAdd: (raw: string, text: string) => void; busy: Busy[]; acts: Act[]; found: Map<string, Thing[]>; chosen: Record<string, string>; onChoose: (raw: string, key: string) => void; onRemove: (raw: string) => void; onClose: () => void; today: DateKey }) {
   const { t } = useSettings();
   const { text, when } = useActText(today);
   const navigate = useNavigate();
@@ -188,8 +189,9 @@ export function ActCards({ acts, found, chosen, onChoose, onRemove, onAdd, onClo
             </li>
           );
         if (a.type === 'focus') {
-          return <FocusCard key={a.raw} act={a} onClose={onClose} />;
+          return <FocusCard key={a.raw} act={a} before={before} onClose={onClose} />;
         }
+        if (a.type === 'shift') return <ShiftCard key={a.raw} act={a} today={today} before={before} onClose={onClose} />;
         const thing = picked(a);
         const lost = a.type === 'move' && !thing && (a.time || a.date) ? a : null;
         const about = text(a, thing);
@@ -244,7 +246,7 @@ export function ActCards({ acts, found, chosen, onChoose, onRemove, onAdd, onClo
 
 const MINUTES = [15, 25, 45, 60];
 /** O foco pedido por frase: diz quanto tempo, para qual objetivo, e deixa trocar os minutos antes de começar. */
-function FocusCard({ act: a, onClose }: { act: Extract<Act, { type: 'focus' }>; onClose: () => void }) {
+function FocusCard({ act: a, before, onClose }: { act: Extract<Act, { type: 'focus' }>; before: () => Promise<boolean>; onClose: () => void }) {
   const { t } = useSettings();
   const focus = useFocus();
   const navigate = useNavigate();
@@ -283,7 +285,8 @@ function FocusCard({ act: a, onClose }: { act: Extract<Act, { type: 'focus' }>; 
       <Button
         size="lg"
         icon={<Play className="h-5 w-5 fill-current" aria-hidden />}
-        onClick={() => {
+        onClick={async () => {
+          if (!(await before())) return;
           onClose();
           // Com objetivo, o foco é a parada dele: no fim, já fica feita.
           if (goal) return navigate(`/?begin=${goal.id}&min=${minutes}`);

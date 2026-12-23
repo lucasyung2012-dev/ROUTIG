@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RoutigDB, setDbForTests } from '@/data/db';
 import { createQuick, loadRouteDay } from '@/data/routeRepo';
@@ -8,8 +8,12 @@ import { todayKey } from '@/domain/dates';
 import { fromMinutes } from '@/domain/events';
 import { parseQuick } from '@/domain/quickParse';
 import { defaultSettings } from '@/domain/settings';
-import { laterThan, shifted, stays } from '@/domain/shift';
+import { laterThan, shifted, startable, stays } from '@/domain/shift';
 import { App } from '@/App';
+import { readShift } from '@/domain/shiftTalk';
+import { everyday as dictate } from '@/domain/dictateDay';
+import { takeActs } from '@/domain/talkAct';
+import { startGap } from '@/features/today/StartShift';
 
 const T = () => todayKey();
 const add = (s: string) => createQuick(parseQuick(s, T())!);
@@ -36,6 +40,7 @@ const open = async (name: string) => fireEvent.click((await screen.findAllByRole
 it('regras: o que é com outra pessoa fica, e nada passa da meia-noite', async () => {
   expect([stays('Kumon'), stays('Dentista'), stays('Dormir'), stays('Tocar violão'), stays('Ler Secret Wars')]).toEqual([true, true, true, false, false]);
   expect([stays('Jantar na vó'), stays('Ver filme com meu pai'), stays('Jantar')]).toEqual([true, true, false]);
+  expect(['Tocar violão', 'Ler Secret Wars', 'Kumon', 'Ir na academia', 'Jantar na vó', 'Estudar com meu pai'].map(startable)).toEqual([true, true, false, false, false, false]);
   expect([shifted(900, 50), shifted(1420, 30), shifted(5, -10)]).toEqual(['15:50', null, null]);
   const all = await route();
   expect(laterThan(all.find((s) => /Secret/.test(s.title))!, all).map((s) => s.title)).toEqual(['Kumon', 'Programar']);
@@ -71,4 +76,52 @@ it('na tela: "Agora" adianta, e "Só esta" deixa as outras', async () => {
   expect(await screen.findByText('2h mais cedo')).toBeInTheDocument();
   fireEvent.click(await screen.findByRole('button', { name: /Só esta/ }));
   await waitFor(async () => expect(await times()).toMatchObject({ 'Tocar violão': '13:00', 'Ler Secret Wars': '16:00' }));
+});
+
+it('"+": entende o atraso dito de vários jeitos', () => {
+  for (const [x, by] of [['adia tudo em 50 minutos', 50], ['adia o resto do dia em meia hora', 30], ['tô atrasado meia hora', 30], ['estou 30 minutos atrasada', 30], ['me atrasei 40 minutos', 40], ['empurra tudo 1h30', 90], ['atrasa tudo em uma hora e meia', 90], ['adianta as próximas 30 minutos', -30], ['meu dia atrasou 1 hora', 60]] as const) expect(readShift(x), x).toEqual({ q: '', by });
+  expect(readShift('adia tudo de amanhã em 1 hora')).toEqual({ q: '', by: 60, tomorrow: true });
+  expect(readShift('adia o violão em 50 minutos e as próximas também')).toEqual({ q: 'violão', by: 50 });
+  expect(readShift('adianta o violão pra agora')).toEqual({ q: 'violão', by: null, alone: true });
+  for (const x of ['tô atrasado com a lição de casa', 'tô atrasado pro Kumon', 'adia o violão em 50 minutos', 'adiantar a lição de casa', 'adia tudo pra amanhã']) expect(readShift(x), x).toBeNull();
+  const f = takeActs(dictate('foco de 25 minutos no Kumon e depois ler', new Date()), T());
+  expect([f.acts, f.rest]).toMatchObject([[{ type: 'focus', about: 'Kumon', minutes: 25 }], 'ler']);
+});
+
+const say = async (x: string) => {
+  render(<App />);
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Adicionar' }, { timeout: 5000 }))[0]!);
+  fireEvent.change(await screen.findByRole('textbox', { name: 'O que vem aí?' }), { target: { value: x } });
+};
+
+it('"+": "adia tudo em 50 minutos" mostra as horas novas, deixa o Kumon e desfaz', async () => {
+  await say('adia tudo em 50 minutos');
+  expect(await screen.findByRole('switch', { name: /Kumon/ })).not.toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: 'Adiar 3 paradas' }));
+  await waitFor(async () => expect(await times()).toMatchObject({ 'Tocar violão': '15:50', 'Ler Secret Wars': '16:50', Kumon: '17:00', Programar: '18:50' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Desfazer' }));
+  await waitFor(async () => expect(await times()).toMatchObject({ 'Tocar violão': '15:00', Programar: '18:00' }));
+});
+
+it('"+": "adianta o violão pra agora" mexe só nele, e guarda o resto do que foi dito', async () => {
+  await say('adianta o violão pra agora');
+  fireEvent.click(await screen.findByRole('button', { name: 'Adiantar 1 parada' }));
+  await waitFor(async () => expect(await times()).toMatchObject({ 'Tocar violão': '13:00', 'Ler Secret Wars': '16:00' }));
+});
+
+it('começar fora da hora: adiantado sempre pergunta; atrasado, só se atropela a próxima', async () => {
+  const all = await route();
+  const v = { ...all.find((s) => s.title === 'Tocar violão')!, minutes: 30 };
+  expect([startGap(v, all, 780), startGap(v, all, 895), startGap(v, all, 915), startGap(v, all, 940)]).toEqual([-120, 0, 0, 40]);
+  render(<App />);
+  const row = await waitFor(() => {
+    const li = screen.getAllByText('Tocar violão').map((x) => x.closest('li[data-stop]')).find(Boolean);
+    expect(li).toBeTruthy();
+    return li as HTMLElement;
+  }, { timeout: 3000 });
+  if (!within(row).queryByRole('button', { name: /^Começar/ })) fireEvent.click(within(row).getByText('Tocar violão'));
+  fireEvent.click(await within(row).findByRole('button', { name: /^Começar/ }));
+  expect(await screen.findByText('Você começou 2h antes')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Adiantar 2 paradas' }));
+  await waitFor(async () => expect(await times()).toMatchObject({ 'Ler Secret Wars': '14:00', Kumon: '17:00', Programar: '16:00' }));
 });

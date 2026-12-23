@@ -6,7 +6,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { takesTime, usualOf } from '@/data/stopTimeRepo';
 import { clashOf, taskMinutes, type Busy } from '@/domain/clash';
 import { fromMinutes, toMinutes } from '@/domain/events';
-import { shifted, stays } from '@/domain/shift';
+import { shifted } from '@/domain/shift';
 import type { Stop } from '@/domain/route';
 import { Clash } from '@/features/quick/Ask';
 import { TimeBox } from '@/features/quick/DayFacts';
@@ -14,6 +14,7 @@ import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
 import { lookFor, paint } from './routeLook';
+import { longOf, ShiftList, useShift, type Later } from './ShiftList';
 
 /** Onde cada parada fica guardada de verdade: a rota só mostra. */
 export const HOME_OF = (s: Stop) => {
@@ -24,11 +25,6 @@ export const HOME_OF = (s: Stop) => {
   return 'tasks' as const;
 };
 
-/** Uma parada que vem depois, com o nome que a rota mostra. */
-export interface Later {
-  stop: Stop;
-  title: string;
-}
 type OnTime = (time: string, always?: boolean, also?: Array<{ stop: Stop; time: string }>) => void;
 
 /** A hora, ali mesmo, e três quadradinhos: hoje não, editar e apagar. Feita, só dá para desmarcar. */
@@ -81,23 +77,19 @@ function StopTime({ stop, title, busy, later, onTime }: { stop: Stop; title: str
   const { t } = useSettings();
   const was = stop.at === null ? '' : fromMinutes(((stop.at % 1440) + 1440) % 1440);
   const [time, setTime] = useState(was);
-  /** O que a pessoa tocou na lista; sem tocar, só fica parado o que é marcado com outra pessoa. */
-  const [flipped, setFlipped] = useState<string[]>([]);
   const usual = useLiveQuery(() => usualOf(stop), [stop.key]);
   const d = new Date();
   const now = d.getHours() * 60 + d.getMinutes();
   const changed = !!time && time !== was;
   const by = changed && was ? toMinutes(time) - toMinutes(was) : 0;
-  const next = by ? later.map((x) => ({ ...x, to: shifted(x.stop.at!, by) })) : [];
-  const goes = (x: (typeof next)[number]) => x.to !== null && stays(x.title) === flipped.includes(x.stop.key);
-  const moving = next.filter(goes);
+  const shift = useShift(later, by);
+  const { next, moving } = shift;
   const still = busy.filter((b) => !moving.some((m) => m.title === b.title && fromMinutes(m.stop.at!) === b.time));
   const clash = changed && busy[0] ? clashOf({ title: stop.title, date: busy[0].date, time, minutes: stop.source === 'event' ? stop.minutes : taskMinutes(stop.title, stop.source === 'goal' ? stop.minutes : 60) }, still) : null;
   const nudge = (n: number) => {
     const to = shifted(toMinutes(time), n);
     if (to) setTime(to);
   };
-  const long = (n: number) => (n >= 60 ? `${Math.floor(n / 60)}h${n % 60 ? String(n % 60).padStart(2, '0') : ''}` : `${n} min`);
   const also = moving.map((x) => ({ stop: x.stop, time: x.to! }));
   return (
     <div className="flex flex-col gap-3 rounded-3xl bg-surface-2 p-3 pl-4">
@@ -105,7 +97,7 @@ function StopTime({ stop, title, busy, later, onTime }: { stop: Stop; title: str
         <Clock className="h-5 w-5 shrink-0 text-accent" aria-hidden />
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block font-semibold text-fg">{t(was ? 'stop.nudge' : 'stop.time')}</span>
-          {!!by && <span className="block text-sm text-muted">{t(by > 0 ? 'stop.laterBy' : 'stop.soonerBy', { time: long(Math.abs(by)) })}</span>}
+          {!!by && <span className="block text-sm text-muted">{t(by > 0 ? 'stop.laterBy' : 'stop.soonerBy', { time: longOf(Math.abs(by)) })}</span>}
         </span>
         <TimeBox label={t('stop.timeOf', { title })} value={time} empty={t('stop.noTime')} onChange={setTime} />
       </div>
@@ -117,26 +109,7 @@ function StopTime({ stop, title, busy, later, onTime }: { stop: Stop; title: str
       {next.length > 0 && (
         <div className="pr-1">
           <p className="mb-1.5 text-sm font-semibold text-fg">{t('stop.thenNext')}</p>
-          <ul className="flex flex-col gap-1.5">
-            {next.map((x) => {
-              const on = goes(x);
-              const look = lookFor(x.stop.title, x.stop.icon);
-              const Icon = look.icon;
-              return (
-                <li key={x.stop.key}>
-                  <button type="button" role="switch" aria-checked={on} disabled={x.to === null} onClick={() => setFlipped((f) => (f.includes(x.stop.key) ? f.filter((k) => k !== x.stop.key) : [...f, x.stop.key]))} className="flex min-h-12 w-full items-center gap-3 rounded-2xl bg-surface px-3 py-2 text-left transition active:scale-[0.98]">
-                    <span style={paint(look)} className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white', !on && 'opacity-50')}>
-                      <Icon className="h-4 w-4" aria-hidden />
-                    </span>
-                    <span className="line-clamp-2 min-w-0 flex-1 text-sm font-semibold leading-tight text-fg">{x.title}</span>
-                    <span className="shrink-0 text-sm tabular-nums">
-                      {on ? <><s className="text-muted">{fromMinutes(x.stop.at!)}</s> <b className="text-fg">{x.to}</b></> : <span className="text-muted">{t('stop.staysAt', { time: fromMinutes(x.stop.at!) })}</span>}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <ShiftList shift={shift} />
         </div>
       )}
       {changed && usual !== undefined && (also.length > 0 || usual ? (

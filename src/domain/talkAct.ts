@@ -4,6 +4,7 @@ import { iconFor, plain, type RouteIcon } from './routeIcons';
 import { parseQuick } from './quickParse';
 import { parseLift, type GymExercise } from './gym';
 import { saidDay } from './saidDay';
+import { readShift, type ShiftSaid } from './shiftTalk';
 import { spokenHours } from './spoken';
 import { tidyHeard } from './heard';
 
@@ -22,6 +23,8 @@ export type Act = { raw: string } & (
   | { type: 'list'; title: string; items: string[]; date: DateKey | null }
   /** `minutes` nulo: a pessoa não disse quanto. `until`: "até 23h35", em minutos do dia. */
   | { type: 'focus'; minutes: number | null; until?: number; about: string; icon: RouteIcon }
+  /** "Adia tudo em 50 minutos", "tô atrasado meia hora". */
+  | ({ type: 'shift' } & ShiftSaid)
   | { type: 'day'; date: DateKey }
   | { type: 'when'; q: string; date?: DateKey }
   | { type: 'exam' }
@@ -313,6 +316,8 @@ function readOrder(input: string, today: DateKey): Act | null {
   if (/^(?:apag|exclu|delet|remov|tir)\w* (?:[oa]s? |meu |minha )?(?:gastos?|entradas?|compras?)\b/.test(p)) return { raw, type: 'go', to: '/finance', name: 'Finanças' };
   if (/^apag\w* tudo$/.test(p)) return { raw, type: 'remove', q: '', date: today, soft: false, all: true };
   const cut = (x: string) => x.replace(/\s+(?:porque|pq|que eu vou|ja que|because)\s.*$/i, '');
+  const moved = readShift(s);
+  if (moved) return { raw, type: 'shift', ...moved };
   // "Adia o jantar em 1 hora", "atrasa a academia 30 minutos".
   if ((m = /^(?:(?:pode|quero|preciso) )*(adi(?:ar?|e)|atras(?:ar?|e)|empurr(?:ar?|e)|antecip(?:ar?|e)|adiant(?:ar?|e)) (?:[oa]s? |meu |minha )?(.+?) (?:em |por |mais )?(\d{1,3}|uma?|duas|dois|meia) ?(min(?:utos?)?|h(?:oras?)?|dias?)$/.exec(p))) {
     const n = (({ um: 1, uma: 1, duas: 2, dois: 2, meia: 0.5 }) as Record<string, number>)[m[3]!] ?? Number(m[3]);
@@ -397,7 +402,7 @@ export function takeActs(input: string, today: DateKey): { acts: Act[]; rest: st
   return { acts, rest: rest.join('\n') };
 }
 
-const ORDER = '(?:apag(?:a|ue)|desmar(?:ca|que)|cancel(?:a|e)|exclui|delet(?:a|e)|mud(?:a|e)|adi(?:a|e)|atrasa|antecipa|me avisa|remar(?:ca|que)|passa|anot(?:a|e)|cria|adiciona|marca|marque|coloca|bota)';
+const ORDER = '(?:apag(?:a|ue)|desmar(?:ca|que)|cancel(?:a|e)|exclui|delet(?:a|e)|mud(?:a|e)|adi(?:a|e)|atrasa|antecipa|adianta|empurra|(?:to|estou) (?:atrasad|adiantad)[oa]|me avisa|remar(?:ca|que)|passa|anot(?:a|e)|cria|adiciona|marca|marque|coloca|bota)';
 function splitOrders(line: string): string[] {
   const p = flat(line);
   const out: string[] = [];

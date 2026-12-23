@@ -249,14 +249,18 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const items = parsed.map((i, n) => edited({ ...withKind(i, kinds[keyOf(i)] ?? guess(i, n)), ...(kinds[keyOf(i)] === 'task' ? { own: true, noDay: false } : {}) }, edits[keyOf(i)])).map((i) => (i.kind === 'goal' && !i.chapters && chapters[i.title] ? { ...i, chapters: chapters[i.title]! } : i)).map(placed);
   /** Coisas de hoje, ditas sem hora: dá para pôr uma depois da outra. */
   const loose = items.flatMap((i, n) => (i.kind === 'task' && i.date === today && !i.time && !i.due && !i.noDay && !i.repeat.length && !inRoute(i, known ?? [], today) ? [{ i, key: keyOf(parsed[n]!) }] : []));
+  /** Quanto cada coisa ocupa quando entram em sequência. */
+  const lasts = (i: QuickItem): number => {
+    const goal = planGoal({ ...i, time: null }, goals, today);
+    return Math.ceil((i.ends ? i.durationMin : goal ? routeOf(goal).minutes : usualMinutes(i.title, i.durationMin)) / 5) * 5;
+  };
   const startAt = (time: string) => {
     let m = toMinutes(time);
     const next: Record<string, CardEdit> = {};
     for (const { i, key } of loose) {
       if (m >= 1440) break;
       next[key] = { ...edits[key], time: fromMinutes(m) };
-      const goal = planGoal(i, goals, today);
-      m += Math.ceil((i.ends ? i.durationMin : goal ? routeOf(goal).minutes : usualMinutes(i.title, i.durationMin)) / 5) * 5;
+      m += lasts(i);
     }
     setEdits((x) => ({ ...x, ...next }));
   };
@@ -265,6 +269,30 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     ...things.flatMap((x) => (x.kind === 'event' && x.time && x.date ? [{ title: x.title, date: x.date, time: x.time, minutes: x.minutes }] : [])),
     ...items.flatMap((x, k) => (k < n && x.kind === 'event' && x.time ? [{ title: x.title, date: x.date, time: x.time, minutes: x.durationMin }] : [])),
   ];
+  const timedTask = (i: QuickItem): i is QuickItem & { time: string } => i.kind === 'task' && !!i.time && !i.repeat.length && !i.due;
+  // A tarefa só avisa quando invade mesmo o compromisso: 5 minutos não contam, nem uma duração que ninguém disse.
+  const taskBusy = (i: QuickItem & { time: string }): Busy => ({ title: i.title, date: i.date, time: i.time, minutes: Math.max(1, (i.ends ? i.durationMin : usualMinutes(i.title, Math.min(25, i.durationMin))) - 5) });
+  /** Hora que veio da sequência, e não da boca da pessoa. */
+  const inLine = (n: number) => timedTask(items[n]!) && (!!parsed[n]!.approx || !parsed[n]!.time);
+  const after = (n: number) => items.flatMap((x, k) => (k > n && inLine(k) && x.date === items[n]!.date && x.time! >= items[n]!.time! ? [k] : []));
+  /** Põe esta depois do compromisso e leva junto o que vinha em seguida. */
+  const pushFrom = (n: number, time: string) => {
+    const next: Record<string, CardEdit> = {};
+    let m = toMinutes(time);
+    for (const k of [n, ...after(n)]) {
+      const i = items[k]!;
+      const at = clashOf({ ...taskBusy({ ...i, time: fromMinutes(m) }) }, busyOf(k));
+      if (at) {
+        if (!at.free) break;
+        m = toMinutes(at.free);
+      }
+      if (m >= 1440) break;
+      const key = keyOf(parsed[k]!);
+      next[key] = { ...edits[key], time: fromMinutes(m) };
+      m += lasts(i);
+    }
+    setEdits((x) => ({ ...x, ...next }));
+  };
   const clock = new Date().getHours() * 60 + new Date().getMinutes();
   const soon = Math.ceil(clock / 5) * 5;
   const starts = [soon, ...[1, 2, 3].map((k) => (Math.floor(soon / 30) + k) * 30)].filter((m) => m < 1440).map(fromMinutes);
@@ -476,7 +504,10 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                 const later = past && toMinutes(i.time!) < 720 && toMinutes(i.time!) + 720 > clock ? fromMinutes(toMinutes(i.time!) + 720) : null;
                 const ask = i.noDay || past ? 'day' : i.guess && i.kind === 'event' && !i.repeat.length ? 'time' : null;
                 const twin = busy && !ask ? twinOf(busy, busyOf(n)) : undefined;
-                const clash = busy && !ask && !twin ? clashOf(busy, busyOf(n)) : null;
+                const hit = !ask && !twin && !there ? (busy ? clashOf(busy, busyOf(n)) : timedTask(i) ? clashOf(taskBusy(i), busyOf(n)) : null) : null;
+                // Na sequência basta avisar na primeira: o botão dela leva as outras.
+                const told = hit && inLine(n) && items.some((x, k) => k < n && timedTask(x) && x.date === i.date && clashOf(taskBusy(x), busyOf(k))?.with.title === hit.with.title);
+                const clash = told ? null : hit;
                 const bits = i.kind === 'goal' && !goal && ((items.length <= 2 && !ask) || picking === key);
                 const auto = new Set(bits ? habits.filter((h) => sameThing(h.name, shortName(i.title), i.icon)).map((h) => h.id) : []);
                 const book = i.kind === 'goal' && !parsed[n]!.chapters ? bookTitleOf(i.title) : '';
@@ -529,7 +560,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                     {ask === 'day' && <AskDay title={i.title} today={today} past={past ? i.time : null} later={later} nudge={nudge} onPick={(date, time) => edit({ date, ...(time ? { time } : {}) })} />}
                     {ask === 'time' && <AskTime title={i.title} guess={i.guess!} onPick={(time) => edit({ time })} />}
                     {twin && <Clash twin={twin} onDrop={() => setGone((x) => [...x, key])} />}
-                    {clash && <Clash busy={clash.with} free={i.repeat.length ? null : clash.free} onFree={(time) => edit({ time, end: undefined })} />}
+                    {clash && <Clash busy={clash.with} free={i.repeat.length ? null : clash.free} more={timedTask(i) && after(n).length > 0} onFree={(time) => (timedTask(i) ? pushFrom(n, time) : edit({ time, end: undefined }))} />}
                     {there ? (
                       <div className="w-full pl-[3.75rem]">
                         <button type="button" onClick={() => setKinds((x) => ({ ...x, [key]: 'task' }))} className="min-h-11 font-semibold text-accent">

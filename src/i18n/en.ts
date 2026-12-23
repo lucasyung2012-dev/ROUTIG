@@ -2471,6 +2471,7 @@ export const en: Messages = {
     dayOf: 'Which day is {title}',
     past: '{time} has passed. Today or tomorrow?',
     clash: 'Clashes with {name}, at {time}',
+    freeAll: 'Move to {time}, the rest after',
     free: 'Move to {time}',
     twin: 'This is already set for that day, at {time}',
     drop: 'Skip it',

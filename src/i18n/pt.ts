@@ -2469,6 +2469,7 @@ export const pt = {
     dayOf: 'Que dia é {title}',
     past: '{time} já passou. É hoje ou amanhã?',
     clash: 'Bate com {name}, às {time}',
+    freeAll: 'Pôr às {time} e o resto depois',
     free: 'Pôr às {time}',
     twin: 'Isso já está marcado nesse dia, às {time}',
     drop: 'Não repetir',

@@ -52,22 +52,22 @@ export function AskDay({ title, today, past, later, nudge, onPick }: { title: st
 }
 
 /** Dois compromissos na mesma hora, ou o mesmo já marcado. */
-export function Clash({ twin, busy, free, onFree, onDrop }: { twin?: Busy; busy?: Busy; free?: string | null; onFree?: (time: string) => void; onDrop?: () => void }) {
+export function Clash({ twin, busy, free, more, onFree, onDrop }: { twin?: Busy; busy?: Busy; free?: string | null; more?: boolean; onFree?: (time: string) => void; onDrop?: () => void }) {
   const { t } = useSettings();
   const Icon = twin ? CopyX : TriangleAlert;
   return (
     <div role="status" className="mr-2 flex w-full animate-fade-up flex-wrap items-center gap-x-2.5 gap-y-2 rounded-2xl bg-warning/15 p-3">
       <Icon className="h-5 w-5 shrink-0 text-warning" aria-hidden />
-      <p className="min-w-0 flex-1 text-sm font-semibold leading-snug text-fg">{twin ? t('quickAsk.twin', { time: twin.time }) : t('quickAsk.clash', { name: shortName(busy!.title), time: busy!.time })}</p>
+      <p className={cn('min-w-0 flex-1 text-sm font-semibold leading-snug text-fg', more && 'basis-[70%]')}>{twin ? t('quickAsk.twin', { time: twin.time }) : t('quickAsk.clash', { name: shortName(busy!.title), time: busy!.time })}</p>
       {twin && onDrop && (
         <button type="button" onClick={onDrop} className="min-h-11 rounded-xl bg-surface px-3.5 text-sm font-bold text-fg transition active:scale-95">
           {t('quickAsk.drop')}
         </button>
       )}
       {!twin && free && onFree && (
-        <button type="button" onClick={() => onFree(free)} className="flex min-h-11 items-center gap-1.5 rounded-xl bg-surface px-3.5 text-sm font-bold text-fg transition active:scale-95">
+        <button type="button" onClick={() => onFree(free)} className={cn('flex min-h-11 items-center gap-1.5 rounded-xl bg-surface px-3.5 text-sm font-bold text-fg transition active:scale-95', more && 'w-full justify-center')}>
           <CalendarClock className="h-4 w-4 text-accent" aria-hidden />
-          {t('quickAsk.free', { time: free })}
+          {t(more ? 'quickAsk.freeAll' : 'quickAsk.free', { time: free })}
         </button>
       )}
     </div>

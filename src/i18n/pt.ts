@@ -2340,6 +2340,17 @@ export const pt = {
     doMove: 'Mudar',
     doRemove: 'Apagar',
   },
+  quickAsk: {
+    time: 'Que horas?',
+    timeOf: 'Que horas é {title}',
+    day: 'Que dia?',
+    dayOf: 'Que dia é {title}',
+    past: '{time} já passou. É hoje ou amanhã?',
+    clash: 'Bate com {name}, às {time}',
+    free: 'Pôr às {time}',
+    twin: 'Isso já está marcado nesse dia, às {time}',
+    drop: 'Não repetir',
+  },
   quickAdd: {
     untilSeason: 'até o fim das férias',
     removed: 'Tirei da rota.',
@@ -3612,6 +3623,8 @@ export const pt = {
     },
   },
   habits: {
+    simple: { every: 'Todo dia', days: 'Dias certos', week: 'Vezes por semana', create: 'Criar hábito', later: 'Cor, medida e lembrete ficam no lápis do hábito.' },
+    ideas: { water: 'Beber água', read: 'Ler', bed: 'Arrumar a cama', stretch: 'Alongar', phone: 'Menos celular', sleep: 'Dormir cedo' },
     new: 'Novo hábito',
     edit: 'Editar hábito',
     created: 'Hábito criado',

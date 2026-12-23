@@ -40,6 +40,8 @@ export interface CardEdit {
   title?: string;
   time?: string;
   end?: string;
+  /** O dia respondido no "+". */
+  date?: DateKey;
 }
 /** O que já aconteceu, com o nome e a hora que a pessoa acertou. Mudar só o começo leva o fim junto. */
 export function editedFact(f: DayFact, e: CardEdit | undefined): DayFact {

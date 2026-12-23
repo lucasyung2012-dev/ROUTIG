@@ -1,0 +1,71 @@
+import type { ReactNode } from 'react';
+import { CalendarClock, CopyX, TriangleAlert } from 'lucide-react';
+import { useSettings } from '@/app/SettingsProvider';
+import { addDays, capitalizeFirst, formatDateKey, type DateKey } from '@/domain/dates';
+import { likelyTimes, type Busy } from '@/domain/clash';
+import { shortName } from '@/domain/route';
+import { cn } from '@/ui/cn';
+
+const Chip = ({ children, onClick, label }: { children: ReactNode; onClick: () => void; label?: string }) => (
+  <button type="button" onClick={onClick} aria-label={label} className="min-h-11 min-w-0 rounded-xl bg-surface px-1 text-sm font-bold tabular text-fg transition active:scale-95">
+    {children}
+  </button>
+);
+
+/** A frase não disse a hora: um toque responde. Sem resposta, fica aproximado. */
+export function AskTime({ title, guess, onPick }: { title: string; guess: string; onPick: (time: string) => void }) {
+  const { t } = useSettings();
+  return (
+    <div role="group" aria-label={t('quickAsk.timeOf', { title })} className="w-full animate-fade-up pr-2">
+      <p className="mb-1.5 font-semibold text-fg">{t('quickAsk.time')}</p>
+      <div className="grid grid-cols-4 gap-1.5">
+        {likelyTimes(guess).map((x) => (
+          <Chip key={x} onClick={() => onPick(x)}>
+            {x}
+          </Chip>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Falta o dia, ou a hora dita já passou hoje. */
+export function AskDay({ title, today, past, onPick }: { title: string; today: DateKey; past: string | null; onPick: (date: DateKey) => void }) {
+  const { t, settings } = useSettings();
+  const days = Array.from({ length: past ? 2 : 8 }, (_, i) => addDays(today, i));
+  return (
+    <div role="group" aria-label={t('quickAsk.dayOf', { title })} className="w-full animate-fade-up pr-2">
+      <p className="mb-1.5 font-semibold text-fg">{past ? t('quickAsk.past', { time: past }) : t('quickAsk.day')}</p>
+      <div className={cn('grid gap-1.5', past ? 'grid-cols-2' : 'grid-cols-4')}>
+        {days.map((d, i) => (
+          <Chip key={d} onClick={() => onPick(d)} label={formatDateKey(d, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' })}>
+            {capitalizeFirst(i === 0 ? t('quickAdd.today') : i === 1 ? t('quickAdd.tomorrow') : formatDateKey(d, settings.locale, { weekday: 'short', day: 'numeric' }).replace('.', ''))}
+          </Chip>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Dois compromissos na mesma hora, ou o mesmo já marcado. */
+export function Clash({ twin, busy, free, onFree, onDrop }: { twin?: Busy; busy?: Busy; free?: string | null; onFree?: (time: string) => void; onDrop?: () => void }) {
+  const { t } = useSettings();
+  const Icon = twin ? CopyX : TriangleAlert;
+  return (
+    <div role="status" className="mr-2 flex w-full animate-fade-up flex-wrap items-center gap-x-2.5 gap-y-2 rounded-2xl bg-warning/15 p-3">
+      <Icon className="h-5 w-5 shrink-0 text-warning" aria-hidden />
+      <p className="min-w-0 flex-1 text-sm font-semibold leading-snug text-fg">{twin ? t('quickAsk.twin', { time: twin.time }) : t('quickAsk.clash', { name: shortName(busy!.title), time: busy!.time })}</p>
+      {twin && onDrop && (
+        <button type="button" onClick={onDrop} className="min-h-11 rounded-xl bg-surface px-3.5 text-sm font-bold text-fg transition active:scale-95">
+          {t('quickAsk.drop')}
+        </button>
+      )}
+      {!twin && free && onFree && (
+        <button type="button" onClick={() => onFree(free)} className="flex min-h-11 items-center gap-1.5 rounded-xl bg-surface px-3.5 text-sm font-bold text-fg transition active:scale-95">
+          <CalendarClock className="h-4 w-4 text-accent" aria-hidden />
+          {t('quickAsk.free', { time: free })}
+        </button>
+      )}
+    </div>
+  );
+}

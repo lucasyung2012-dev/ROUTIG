@@ -38,11 +38,11 @@ it('hábito por semana: escolhe de 1 a 7 com um toque e guarda', async () => {
   render(<App />);
   fireEvent.click((await screen.findAllByRole('button', { name: /Novo hábito/ }, { timeout: 6000 }))[0]!);
   fireEvent.change(await screen.findByLabelText('Nome'), { target: { value: 'Correr' } });
-  fireEvent.click(screen.getByRole('radio', { name: 'Por semana' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Vezes por semana' }));
   const four = screen.getByRole('button', { name: '4' });
   fireEvent.click(four);
   expect(four.getAttribute('aria-pressed')).toBe('true');
-  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Criar hábito' }));
   await screen.findByText('Hábito criado.').catch(() => undefined);
   const [h] = await getDb().habits.toArray();
   expect(JSON.stringify(h)).toMatch(/"period":"week","times":4/);

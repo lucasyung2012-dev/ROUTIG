@@ -16,6 +16,8 @@ import { type QuickItem, type QuickKind } from '@/domain/quickParse';
 import { spokenFix } from '@/domain/quickTitle';
 import { learnedKey, learnKinds, loadLearned, vacationEnd, type Learned } from '@/data/quickKindsRepo';
 import { KindPick, PICKS } from './KindPick';
+import { AskDay, AskTime, Clash } from './Ask';
+import { clashOf, twinOf, type Busy } from '@/domain/clash';
 import { iconFor } from '@/domain/routeIcons';
 import { goalFor } from '@/domain/habitLink';
 import { shortName } from '@/domain/route';
@@ -78,7 +80,8 @@ function withKind(i: QuickItem, kind: QuickKind): QuickItem {
   const perWeek = i.kind === 'habit' && kind === 'goal' && !i.perWeek && !i.repeat.length ? 7 : i.perWeek;
   // O prazo de um objetivo vira o dia da tarefa.
   const by = i.deadline && kind === 'task' ? { date: i.deadline, endDate: i.deadline, hasDate: true, due: true, deadline: undefined } : i.due && kind === 'goal' ? { deadline: i.date, due: undefined } : {};
-  return { ...i, ...by, kind, perWeek, time: kind === 'event' ? (i.time ?? '15:00') : kind === 'goal' ? null : i.time, durationMin: kind === 'goal' ? Math.min(i.durationMin, 60) : i.durationMin };
+  const guess = kind === 'event' && !i.time ? { guess: '15:00', approx: true } : {};
+  return { ...i, ...by, ...guess, kind, perWeek, time: kind === 'event' ? (i.time ?? '15:00') : kind === 'goal' ? null : i.time, durationMin: kind === 'goal' ? Math.min(i.durationMin, 60) : i.durationMin };
 }
 
 /** "Criar hábito correr" vira um cartão como os outros, com o tipo já escolhido. */
@@ -94,11 +97,13 @@ const learnedKind = (i: QuickItem, l: Learned): QuickKind => {
 const keyOf = (i: QuickItem) => `${i.title}:${i.date}:${i.time ?? ''}`;
 function edited(i: QuickItem, e: CardEdit | undefined): QuickItem {
   if (!e) return i;
+  // "Dentista" sem dia vira compromisso quando o dia é respondido.
+  if (e.date) i = { ...i, date: e.date, endDate: e.date, hasDate: true, noDay: false, ...(i.noDay ? { kind: 'event' as const, time: i.guess!, approx: true } : {}) };
   const time = e.time ?? i.time;
   const title = e.title?.trim() || i.title;
   // Mudar só o começo leva o fim junto.
   const durationMin = e.end && time ? (toMinutes(e.end) - toMinutes(time) + 1440) % 1440 || i.durationMin : i.durationMin;
-  return { ...i, title, time, durationMin, ...(e.title?.trim() ? { icon: iconFor(title, i.icon) } : {}), approx: i.approx && !e.time };
+  return { ...i, title, time, durationMin, ...(e.title?.trim() ? { icon: iconFor(title, i.icon) } : {}), approx: i.approx && !e.time, ...(e.time ? { guess: undefined } : {}) };
 }
 
 interface Saved {
@@ -206,7 +211,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const learned = useLiveQuery(loadLearned, []) ?? {};
   const holidays = useLiveQuery(vacationEnd, []) ?? null;
   const [picking, setPicking] = useState('');
-  const { list: orders, back, found } = useActs(said.acts, today);
+  const { list: orders, back, found, things } = useActs(said.acts, today);
   const acts = orders.filter((a) => !gone.includes(a.raw));
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const actText = useActText(today);
@@ -219,6 +224,11 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const items = parsed.map((i, n) => edited({ ...withKind(i, kinds[keyOf(i)] ?? guess(i, n)), ...(kinds[keyOf(i)] === 'task' ? { own: true } : {}) }, edits[keyOf(i)])).map((i) => (i.kind === 'goal' && !i.chapters && chapters[i.title] ? { ...i, chapters: chapters[i.title]! } : i));
   const goals = useLiveQuery(openGoals, []) ?? [];
   const usual = useLiveQuery(usualSleep, []) ?? ([23 * 60, 7 * 60] as [number, number]);
+  const busyOf = (n: number): Busy[] => [
+    ...things.flatMap((x) => (x.kind === 'event' && x.time && x.date ? [{ title: x.title, date: x.date, time: x.time, minutes: x.minutes }] : [])),
+    ...items.flatMap((x, k) => (k < n && x.kind === 'event' && x.time ? [{ title: x.title, date: x.date, time: x.time, minutes: x.durationMin }] : [])),
+  ];
+  const clock = new Date().getHours() * 60 + new Date().getMinutes();
   const heard = all.facts.filter((f) => !gone.includes(factKey(f)));
   const fixedFact = (f: DayFact) => editedFact(f, edits[factKey(f)]);
   const sleepOf = (f: DayFact): [number, number] => sleeps[factKey(f)] ?? (f.type === 'sleep' ? fillSleep(f, usual) : usual);
@@ -370,7 +380,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
           placeholder={t(over ? 'dayTalk.phPast' : asGoal ? 'quickAdd.placeholder' : 'dayTalk.ph')}
           className="w-full resize-none rounded-2xl bg-surface-2 px-4 py-3 text-lg leading-snug text-fg outline-none ring-2 ring-inset ring-line transition placeholder:text-muted focus:ring-accent"
         />
-        <ActCards acts={acts} found={found} chosen={chosen} onChoose={(raw, key) => setChosen((x) => ({ ...x, [raw]: key }))} onRemove={(raw) => setGone((x) => [...x, raw])} onClose={onClose} today={today} />
+        <ActCards acts={acts} found={found} chosen={chosen} onChoose={(raw, key) => setChosen((x) => ({ ...x, [raw]: key }))} onRemove={(raw) => setGone((x) => [...x, raw])} onClose={onClose} today={today} busy={busyOf(0)} />
         {items.length + heard.length + toRun.length > 0 ? (
           <>
             {heard.length > 0 && (
@@ -386,6 +396,14 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                 const Icon = look.icon;
                 const goal = planGoal(i, goals, today);
                 const counts = goal || i.kind !== 'event' ? undefined : goalFor(goals, i.title, i.icon);
+                const key = keyOf(parsed[n]!);
+                const edit = (e: CardEdit) => setEdits((x) => ({ ...x, [key]: { ...x[key], ...e } }));
+                const busy = i.kind === 'event' && i.time ? { title: i.title, date: i.date, time: i.time, minutes: i.durationMin } : null;
+                // Uma pergunta por vez: primeiro o dia, depois a hora, e só então o aviso de horário.
+                const past = !!busy && !i.hasDate && !i.repeat.length && toMinutes(i.time!) + i.durationMin <= clock && i.date === today;
+                const ask = i.noDay || past ? 'day' : i.guess && i.kind === 'event' && !i.repeat.length ? 'time' : null;
+                const twin = busy && !ask ? twinOf(busy, busyOf(n)) : undefined;
+                const clash = busy && !ask && !twin ? clashOf(busy, busyOf(n)) : null;
                 const book = i.kind === 'goal' && !parsed[n]!.chapters ? bookTitleOf(i.title) : '';
                 return (
                   <li key={keyOf(parsed[n]!)} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 pl-3 pr-1">
@@ -428,8 +446,12 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                         <input type="number" inputMode="numeric" min={1} max={300} value={chapters[i.title] ?? ''} onChange={(e) => setChapters((x) => ({ ...x, [i.title]: Math.min(300, Math.max(0, Math.round(Number(e.target.value)))) }))} className="h-11 w-20 rounded-xl bg-surface text-center text-lg font-bold text-fg" />
                       </label>
                     )}
+                    {ask === 'day' && <AskDay title={i.title} today={today} past={past ? i.time : null} onPick={(date) => edit({ date })} />}
+                    {ask === 'time' && <AskTime title={i.title} guess={i.guess!} onPick={(time) => edit({ time })} />}
+                    {twin && <Clash twin={twin} onDrop={() => setGone((x) => [...x, key])} />}
+                    {clash && <Clash busy={clash.with} free={i.repeat.length ? null : clash.free} onFree={(time) => edit({ time, end: undefined })} />}
                     {i.kind !== 'span' &&
-                      (items.length <= 2 || picking === keyOf(parsed[n]!) ? (
+                      ((items.length <= 2 && !ask && !twin && !clash) || picking === keyOf(parsed[n]!) ? (
                         <KindPick
                           title={i.title}
                           value={goal ? 'goal' : i.kind}

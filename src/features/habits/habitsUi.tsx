@@ -2,12 +2,11 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { CalendarDays, Check, Gauge, Minus, NotebookPen, Palette, Plus, Trash2 } from 'lucide-react';
 import { habitColor } from '@/features/today/routeLook';
 import { useSettings } from '@/app/SettingsProvider';
-import { createHabit, HabitRuleError, restoreHabitLog, setHabitLog, softDeleteHabitLog, updateHabit } from '@/data/habitsRepo';
+import { HabitRuleError, restoreHabitLog, setHabitLog, softDeleteHabitLog, updateHabit } from '@/data/habitsRepo';
 import { toggleHabitOn } from '@/data/journalRepo';
 import { addDays, formatDateKey, parseDateKey, startOfWeek, todayKey, type DateKey } from '@/domain/dates';
 import {
   dayState,
-  emptyHabitInput,
   HABIT_METHODS,
   HABIT_PERIODS,
   habitInputOf,
@@ -20,6 +19,7 @@ import {
   type HabitLog,
   type HabitMethod,
 } from '@/domain/habits';
+import { NewHabit } from './NewHabit';
 import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
 import { ColorPicker } from '@/ui/ColorPicker';
@@ -347,11 +347,15 @@ export const HABIT_EXAMPLES: Array<{ key: 'german' | 'reading' | 'guitar' | 'foc
 
 const MAX_TIMES: Record<HabitFrequency['period'], number> = { day: 1, interval: 1, week: 7, month: 31, year: 366 };
 
-export function HabitDialog({ habit, preset, hasLogs, categories, onClose, onSaved }: { habit?: Habit; preset?: Partial<HabitInput>; hasLogs?: boolean; categories: string[]; onClose: () => void; onSaved?: (h: Habit) => void }) {
+export function HabitDialog({ habit, preset, ...rest }: { habit?: Habit; preset?: Partial<HabitInput>; hasLogs?: boolean; categories: string[]; onClose: () => void; onSaved?: (h: Habit) => void }) {
+  return habit ? <HabitEditor habit={habit} {...rest} /> : <NewHabit preset={preset} onClose={rest.onClose} onSaved={rest.onSaved} />;
+}
+
+function HabitEditor({ habit, hasLogs, categories, onClose, onSaved }: { habit: Habit; hasLogs?: boolean; categories: string[]; onClose: () => void; onSaved?: (h: Habit) => void }) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const names = useWeekdayNames();
-  const [input, setInput] = useState<HabitInput>(() => (habit ? habitInputOf(habit) : emptyHabitInput(todayKey(), preset)));
+  const [input, setInput] = useState<HabitInput>(() => habitInputOf(habit));
   const set = (p: Partial<HabitInput>) => setInput((i) => ({ ...i, ...p }));
   const setFreq = (p: Partial<HabitFrequency>) => setInput((i) => ({ ...i, frequency: { ...i.frequency, ...p } }));
   const f = input.frequency;
@@ -359,8 +363,8 @@ export function HabitDialog({ habit, preset, hasLogs, categories, onClose, onSav
 
   const save = async () => {
     try {
-      const h = habit ? await updateHabit(habit.id, input) : await createHabit(input);
-      toast.show(habit ? t('habits.saved') : t('habits.created'));
+      const h = await updateHabit(habit.id, input);
+      toast.show(t('habits.saved'));
       onSaved?.(h);
       onClose();
     } catch (e) {
@@ -376,7 +380,7 @@ export function HabitDialog({ habit, preset, hasLogs, categories, onClose, onSav
       onClose={onClose}
       closeLabel={t('common.close')}
       size="lg"
-      title={habit ? t('habits.edit') : t('habits.new')}
+      title={t('habits.edit')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -463,7 +467,7 @@ export function HabitDialog({ habit, preset, hasLogs, categories, onClose, onSav
               <p className="text-xs text-muted">{t('habits.weekdaysHint')}</p>
             </div>
           )}
-          {habit && <p className="text-xs text-muted">{t('habits.frequencyChangeHint')}</p>}
+          <p className="text-xs text-muted">{t('habits.frequencyChangeHint')}</p>
           <Field label={t('habits.fields.startDate')}>{(id) => <Input id={id} type="date" value={input.startDate} onChange={(e) => e.target.value && set({ startDate: e.target.value })} />}</Field>
         </section>
 
@@ -483,11 +487,11 @@ export function HabitDialog({ habit, preset, hasLogs, categories, onClose, onSav
           <Segmented<HabitMethod>
             label={t('habits.fields.method')}
             value={input.method}
-            onChange={(method) => (habit && hasLogs ? toast.show(t('habits.errors.methodLocked'), 'error') : set({ method }))}
+            onChange={(method) => (hasLogs ? toast.show(t('habits.errors.methodLocked'), 'error') : set({ method }))}
             options={HABIT_METHODS.map((m) => ({ value: m, label: t(`habits.methods.${m}`) }))}
           />
           <p className="text-xs text-muted">{t(`habits.methodHints.${input.method}`)}</p>
-          {habit && hasLogs && <p className="text-xs text-muted">{t('habits.methodLockedHint')}</p>}
+          {hasLogs && <p className="text-xs text-muted">{t('habits.methodLockedHint')}</p>}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {input.method === 'quantity' && (
               <Field label={t('habits.fields.unit')}>{(id) => <Input id={id} value={input.unit} maxLength={30} placeholder={t('habits.unitPlaceholder')} onChange={(e) => set({ unit: e.target.value })} />}</Field>

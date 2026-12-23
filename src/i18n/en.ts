@@ -2342,6 +2342,17 @@ export const en: Messages = {
     doMove: 'Move',
     doRemove: 'Delete',
   },
+  quickAsk: {
+    time: 'What time?',
+    timeOf: 'What time is {title}',
+    day: 'Which day?',
+    dayOf: 'Which day is {title}',
+    past: '{time} has passed. Today or tomorrow?',
+    clash: 'Clashes with {name}, at {time}',
+    free: 'Move to {time}',
+    twin: 'This is already set for that day, at {time}',
+    drop: 'Skip it',
+  },
   quickAdd: {
     untilSeason: 'until the end of the break',
     removed: 'Taken off the route.',
@@ -3614,6 +3625,8 @@ export const en: Messages = {
     },
   },
   habits: {
+    simple: { every: 'Every day', days: 'Set days', week: 'Times a week', create: 'Create habit', later: 'Colour, measure and reminder live in the habit\'s pencil.' },
+    ideas: { water: 'Drink water', read: 'Read', bed: 'Make the bed', stretch: 'Stretch', phone: 'Less phone', sleep: 'Sleep early' },
     new: 'New habit',
     edit: 'Edit habit',
     created: 'Habit created',

@@ -14,6 +14,8 @@ import { openGoals } from '@/data/dayTalkRepo';
 import { hoursText } from '@/domain/journal';
 import { findThings, type Act } from '@/domain/talkAct';
 import { useFocus } from '@/features/focus/FocusProvider';
+import { clashOf, type Busy } from '@/domain/clash';
+import { Clash } from './Ask';
 import { lookFor, paint } from '@/features/today/routeLook';
 import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
@@ -65,7 +67,7 @@ export function useActs(acts: Act[], today: DateKey) {
       found.set(a.raw, f);
       return true;
     });
-    return { list, back, found };
+    return { list, back, found, things: things ?? [] };
   }, [acts, things]);
 }
 
@@ -112,7 +114,7 @@ export function useActText(today: DateKey) {
 }
 
 /** O que o "+" entendeu como ordem ou pergunta. As respostas aparecem na hora. */
-export function ActCards({ acts, found, chosen, onChoose, onRemove, onClose, today }: { acts: Act[]; found: Map<string, Thing[]>; chosen: Record<string, string>; onChoose: (raw: string, key: string) => void; onRemove: (raw: string) => void; onClose: () => void; today: DateKey }) {
+export function ActCards({ acts, found, chosen, onChoose, onRemove, onClose, today, busy }: { busy: Busy[]; acts: Act[]; found: Map<string, Thing[]>; chosen: Record<string, string>; onChoose: (raw: string, key: string) => void; onRemove: (raw: string) => void; onClose: () => void; today: DateKey }) {
   const { t } = useSettings();
   const { text, when } = useActText(today);
   const navigate = useNavigate();
@@ -166,6 +168,10 @@ export function ActCards({ acts, found, chosen, onChoose, onRemove, onClose, tod
         }
         const thing = list.find((l) => l.key === chosen[a.raw]) ?? list[0];
         const about = text(a, thing);
+        const [toDay, toTime] = a.type === 'move' && thing ? movedTo(thing, a) : [null, null];
+        const others = thing ? busy.filter((b) => !(b.title === thing.title && b.date === thing.date && b.time === thing.time)) : busy;
+        const time = toTime ?? thing?.time;
+        const hit = toDay && time && thing?.kind === 'event' ? clashOf({ title: '', date: toDay, time, minutes: (a.type === 'move' && a.minutes) || thing.minutes }, others) : null;
         return (
           <li key={a.raw} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-3xl bg-surface-2 py-2 pl-3 pr-1">
             <ActIcon act={a} />
@@ -174,6 +180,7 @@ export function ActCards({ acts, found, chosen, onChoose, onRemove, onClose, tod
               <span className="block text-sm leading-snug text-muted">{about.sub}</span>
             </span>
             {x(a, about.title)}
+            {hit && <Clash busy={hit.with} />}
             {list.length > 1 && (
               <div className="w-full pr-2">
                 <p className="mb-1.5 text-sm font-medium text-fg">{t('acts.which')}</p>

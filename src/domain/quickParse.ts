@@ -39,6 +39,10 @@ export interface QuickItem {
   note?: string;
   /** A pessoa disse que é mesmo isto, e não o objetivo parecido que já existe. */
   own?: boolean;
+  /** A hora não foi dita: esta é só um palpite, e o "+" pergunta. */
+  guess?: string;
+  /** Parece compromisso, mas sem dia nenhum: o "+" pergunta qual. */
+  noDay?: boolean;
   /** "de manhã", "à noite": quando o objetivo combina mais. */
   when?: DayPart;
   /** A pessoa disse quanto dura ou até que horas. */
@@ -320,7 +324,13 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   const away = vacation || (icon === 'trip' && !/^\s*(?!viajar|ir\b)[a-z]+(?:ar|er|ir)\b/.test(all)) || /\b(feriado|natal|ano novo|ano-novo|reveillon)\b/.test(all);
   const social = !/^\s*(?:quero |vou )?(?:comprar|levar|arrumar|lavar|buscar|fazer)\b/.test(all) && (icon === 'food' || icon === 'party' || icon === 'health');
   const kind: QuickKind = isGoal ? 'goal' : endDate || (yearly && start === null && date) || (away && start === null && date) ? 'span' : start !== null || (social && !!date) ? 'event' : 'task';
-  if (kind === 'event' && start === null) start = icon === 'health' ? 9 * 60 : evening ? 20 * 60 : /almoco|lunch/.test(all) ? 12 * 60 + 30 : 15 * 60;
+  const likely = icon === 'health' ? 9 * 60 : evening || /\b(?:jantar|dinner)\b/.test(all) ? 20 * 60 : /almoco|lunch/.test(all) ? 12 * 60 + 30 : 15 * 60;
+  const blind = kind === 'event' && start === null;
+  if (blind) {
+    start = likely;
+    approx = true;
+  }
+  const noDay = kind === 'task' && !date && !repeat.length && start === null && /^(?:ir (?:no |na |ao |a )?)?(?:dentista|medic[oa]|consulta|exame|reuniao|cinema|show|teatro|festa|vacina|oftalmo|dermato|psicolog[oa]|fisioterapia|dentist|doctor|appointment|meeting)\b/.test(all.trim());
   // Num objetivo, "à noite" é quando combina mais, não um horário.
   let when: DayPart | undefined;
   if (kind === 'goal')
@@ -348,6 +358,8 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     ...(due && isGoal ? { deadline: due } : due && kind === 'task' ? { due: true } : {}),
     ...(short.note ? { note: short.note } : {}),
     ...(yearly && date && !endDate ? { yearly } : {}),
+    ...(blind || noDay ? { guess: fromMinutes(blind ? start! : likely) } : {}),
+    ...(noDay ? { noDay } : {}),
     ...(when ? { when } : {}),
     ...(duration !== null ? { ends: true } : {}),
   };

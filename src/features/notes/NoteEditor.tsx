@@ -34,6 +34,7 @@ export function NoteEditor({ note, data, onDeleted }: { note: Note; data: NotesD
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [historyOpen, setHistoryOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
+  const [organizing, setOrganizing] = useState(false);
   const dirty = useRef(false);
   // Conta as edições: o que mudar durante um salvamento é salvo logo depois, não se perde.
   const edits = useRef(0);
@@ -185,7 +186,13 @@ export function NoteEditor({ note, data, onDeleted }: { note: Note; data: NotesD
         )}
       </div>
 
-      <MetaRow draft={draft} data={data} onChange={change} />
+      {/* Caderno, tags e ligações: numa folha só para isso, para a nota ficar limpa. */}
+      <Button className="w-fit" icon={<FolderKanban className="h-4 w-4" aria-hidden />} onClick={() => setOrganizing(true)}>
+        {t('notes.organize')}
+      </Button>
+      <Dialog open={organizing} onClose={() => setOrganizing(false)} closeLabel={t('common.close')} title={t('notes.organize')}>
+        <MetaRow draft={draft} data={data} onChange={change} />
+      </Dialog>
 
       <p className="text-xs text-subtle">{t('notes.updatedAt', { date: new Intl.DateTimeFormat(settings.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(note.updatedAt)) })}</p>
 
@@ -240,9 +247,8 @@ function MetaRow({ draft, data, onChange }: { draft: NoteInput; data: NotesData;
   };
 
   return (
-    <section className="rounded-3xl bg-surface-2/50 ring-1 ring-line/60">
-      <h2 className="px-4 pt-4 text-base font-bold text-fg">{t('notes.organize')}</h2>
-      <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2">
+    <section>
+      <div className="grid grid-cols-1 gap-4 pb-2 sm:grid-cols-2">
         <Field label={t('notes.notebook')}>
           {(id) => (
             <Select id={id} value={draft.notebookId ?? ''} onChange={(e) => onChange({ notebookId: e.target.value || null })}>

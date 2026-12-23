@@ -106,12 +106,12 @@ describe('Centro de Projetos (Projects)', () => {
     await waitFor(async () => expect((await getDb().projects.toArray()).map((p) => p.name)).toEqual(['Feira de ciências']));
   });
 
-  it('a galeria marca um marco de verdade', async () => {
+  it('a galeria marca um passo de verdade', async () => {
     const user = userEvent.setup();
     await createProject(emptyProjectInput({ name: 'Maquete', status: 'active', milestones: [{ id: 'm1', title: 'Entrega 1', date: null, done: false, doneAt: null }] }));
     show(<ProjectsPanel id="gallery" />);
     await user.click(await screen.findByRole('button', { name: /Maquete/ }));
-    await user.click(await screen.findByRole('checkbox', { name: 'Marco alcançado: Entrega 1' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Passo feito: Entrega 1' }));
     await waitFor(async () => expect((await getDb().projects.toArray())[0]?.milestones[0]).toMatchObject({ done: true }));
   });
 });

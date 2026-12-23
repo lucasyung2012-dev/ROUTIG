@@ -79,7 +79,9 @@ export function NotesPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      {/* Com uma nota aberta no celular, a tela é só dela. */}
       <PageHeader
+        className={cn(current && 'hidden lg:flex')}
         icon={
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-amber/10 text-amber">
             <NotebookPen className="h-7 w-7" aria-hidden />

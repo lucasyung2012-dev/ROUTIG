@@ -316,7 +316,8 @@ function WeekView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Date
               {days.map((d) => (
                 <div key={d} className="flex min-w-0 flex-col gap-1">
                   <span className={cn('text-center text-xs font-medium', d === today ? 'text-accent' : 'text-subtle')}>
-                    {capitalizeFirst(names[weekday(d)]!)} {Number(d.slice(8))}
+                    <span className="block">{capitalizeFirst(names[weekday(d)]!)}</span>
+                    <span className="block tabular">{Number(d.slice(8))}</span>
                   </span>
                   <Cell habit={h} date={d} data={data} onLog={onLog} />
                 </div>

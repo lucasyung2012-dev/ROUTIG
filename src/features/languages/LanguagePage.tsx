@@ -77,7 +77,6 @@ function LanguageDetail({ lang, data }: { lang: Language; data: LanguagesData })
   const [params] = useSearchParams();
   const [tab, setTab] = useState<Tab>(() => (params.get('tab') === 'reviews' ? 'reviews' : 'overview'));
   const [editing, setEditing] = useState(false);
-  const save = useSaveLanguage(lang);
 
   const trash = async () => {
     await softDeleteLanguage(lang.id);
@@ -101,16 +100,7 @@ function LanguageDetail({ lang, data }: { lang: Language; data: LanguagesData })
           {lang.native ? (
             <Badge tone="success">{t('languages.native')}</Badge>
           ) : (
-            <div className="w-52">
-              <Select aria-label={t('languages.level')} value={lang.level ?? ''} onChange={(e) => void save({ level: (e.target.value || null) as CefrLevel | null })}>
-                <option value="">{t('languages.levelUnset')}</option>
-                {CEFR_LEVELS.map((l) => (
-                  <option key={l} value={l}>
-                    {t('languages.levelValue', { level: l, name: t(`languages.cefr.${l}`) })}
-                  </option>
-                ))}
-              </Select>
-            </div>
+            <Badge tone="neutral">{lang.level ?? t('languages.levelUnset')}</Badge>
           )}
           <IconButton label={t('languages.edit')} icon={<PenLine className="h-4 w-4" />} onClick={() => setEditing(true)} />
           <IconButton label={t('languages.moveToTrash')} icon={<Trash2 className="h-4 w-4" />} onClick={() => void trash()} />
@@ -493,6 +483,7 @@ function EditLanguageDialog({ lang, onClose }: { lang: Language; onClose: () => 
   const [code, setCode] = useState(lang.code);
   const [native, setNative] = useState(lang.native);
   const [color, setColor] = useState(lang.color);
+  const [level, setLevel] = useState(lang.level);
   return (
     <Dialog
       open
@@ -504,7 +495,7 @@ function EditLanguageDialog({ lang, onClose }: { lang: Language; onClose: () => 
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!name.trim()} onClick={() => void save({ name, code, native, color, profile: profileForCode(code) }).then(onClose)}>
+          <Button variant="primary" disabled={!name.trim()} onClick={() => void save({ name, code, native, color, level, profile: profileForCode(code) }).then(onClose)}>
             {t('common.save')}
           </Button>
         </>
@@ -517,6 +508,20 @@ function EditLanguageDialog({ lang, onClose }: { lang: Language; onClose: () => 
             {(id, d) => <Input id={id} aria-describedby={d} value={code} maxLength={12} onChange={(e) => setCode(e.target.value)} />}
           </Field>
         </div>
+        {!native && (
+          <Field label={t('languages.level')}>
+            {(id) => (
+              <Select id={id} value={level ?? ''} onChange={(e) => setLevel((e.target.value || null) as CefrLevel | null)}>
+                <option value="">{t('languages.levelUnset')}</option>
+                {CEFR_LEVELS.map((l) => (
+                  <option key={l} value={l}>
+                    {t('languages.levelValue', { level: l, name: t(`languages.cefr.${l}`) })}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
         <Switch label={t('languages.nativeLabel')} hint={t('languages.nativeHint')} checked={native} onChange={setNative} />
         <ColorPicker value={color} onChange={setColor} label={t('projects.fields.color')} showLabel />
       </div>

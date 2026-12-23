@@ -206,7 +206,7 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
       />
 
       {/* Criação rápida. No celular, o cartão do topo já tem esse campo. */}
-      <div className="max-sm:hidden flex flex-col gap-2 rounded-2xl bg-surface p-2 shadow-soft ring-1 ring-line/70 sm:flex-row sm:items-center">
+      <div className="hidden flex-col gap-2 rounded-2xl bg-surface p-2 shadow-soft ring-1 ring-line/70 xl:flex xl:flex-row xl:items-center">
         <div className="flex min-w-0 flex-1 items-center gap-2 px-2">
           <Plus className="h-5 w-5 shrink-0 text-accent" aria-hidden />
           <input

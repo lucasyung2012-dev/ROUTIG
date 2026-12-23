@@ -36,7 +36,8 @@ function coverFirst(today: DateKey): boolean {
 
 /** Tocar em Caderno de novo, ou num link com o dia, abre no dia certo. */
 export function JournalPage() {
-  return <Book key={useLocation().key} />;
+  const { key, search } = useLocation();
+  return <Book key={key + search} />;
 }
 
 /** O caderno do mês. A folha vira pelas setas: arrastar brigava com o gesto de voltar do iPhone. */

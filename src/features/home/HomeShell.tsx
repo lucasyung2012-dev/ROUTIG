@@ -75,7 +75,7 @@ export function HomeShell() {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2">
         {t('app.skipToContent')}
       </a>
-      <aside className={cn('relative hidden shrink-0 border-r transition-[width] duration-300 md:block', home ? 'theme-dark border-white/10 bg-surface/55 text-fg shadow-[8px_0_40px_rgba(8,11,28,0.35)] backdrop-blur-2xl' : 'border-line/70 bg-surface/70 backdrop-blur-xl', collapsed ? 'w-[76px]' : 'w-[248px]')}>
+      <aside className={cn('relative z-30 hidden shrink-0 border-r transition-[width] duration-300 md:block', home ? 'theme-dark border-white/10 bg-surface/55 text-fg shadow-[8px_0_40px_rgba(8,11,28,0.35)] backdrop-blur-2xl' : 'border-line/70 bg-surface/70 backdrop-blur-xl', collapsed ? 'w-[76px]' : 'w-[248px]')}>
         {content(collapsed)}
         <IconButton
           label={collapsed ? t('nav.expand') : t('nav.collapse')}

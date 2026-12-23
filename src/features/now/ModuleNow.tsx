@@ -9,6 +9,7 @@ import { getDb } from '@/data/db';
 import { saveMoney, softDeleteBudgetEntry } from '@/data/financePlanRepo';
 import { createHabit, softDeleteHabit } from '@/data/habitsRepo';
 import { createLanguage, createVocab, softDeleteVocab } from '@/data/languagesRepo';
+import { loadHistory } from '@/data/historyRepo';
 import { createItem, softDeleteItem } from '@/data/libraryRepo';
 import { createInstrument, savePractice, softDeletePractice } from '@/data/musicRepo';
 import { createNote, emptyNoteInput, softDeleteNote } from '@/data/notesRepo';
@@ -560,7 +561,8 @@ function InsightsNow() {
     const db = getDb();
     const [logs, focus, goals] = await Promise.all([db.routeLogs.where('date').between(from, today, true, true).filter((l) => l.kind === 'done' && !l.deletedAt).toArray(), db.focusSessions.where('date').between(from, today, true, true).filter((s) => !s.deletedAt).toArray(), db.goals.filter((g) => !g.deletedAt && isOpenGoal(g) && !g.route?.off).toArray()]);
     const touched = new Set(logs.filter((l) => l.source === 'goal').map((l) => l.refId));
-    return { stops: logs.length, min: focus.reduce((n, s) => n + s.actualMin, 0), idle: goals.find((g) => !touched.has(g.id))?.name ?? null };
+    const things = (await loadHistory()).filter((h) => h.date >= from && h.date <= today).length;
+    return { stops: things, min: focus.reduce((n, s) => n + s.actualMin, 0), idle: goals.find((g) => !touched.has(g.id))?.name ?? null };
   }, [from, today]);
   if (!d) return null;
   return (

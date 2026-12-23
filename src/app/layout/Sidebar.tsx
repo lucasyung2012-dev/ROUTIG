@@ -61,7 +61,7 @@ export function Sidebar() {
       {/* Tablet e computador: barra fixa, expandida ou compacta. */}
       <aside
         className={cn(
-          'relative z-30 hidden shrink-0 border-r border-line/70 bg-surface/70 backdrop-blur-xl transition-[width] duration-300 md:block',
+          'relative z-40 hidden shrink-0 border-r border-line/70 bg-surface/70 backdrop-blur-xl transition-[width] duration-300 md:block',
           collapsed ? 'w-[76px]' : 'w-[264px]',
         )}
       >

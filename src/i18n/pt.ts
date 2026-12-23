@@ -1090,7 +1090,7 @@ export const pt = {
     finance: { title: 'Gastou ou ganhou?', sub: 'Escreva do seu jeito.', ph: 'lanche 25', cats: { food: 'Comida', transport: 'Transporte', fun: 'Lazer', school: 'Escola', clothes: 'Roupas', gift: 'Presentes', other: 'Outros gastos', income: 'Entradas' } },
     notes: { title: 'O que está na sua cabeça?', sub: 'Escreva rápido e organize depois.', ph: 'ideia para o jogo', draw: 'Desenhar' },
     library: { empty: 'O que você está lendo?', emptySub: 'Com o número de capítulos, ele entra na sua rota.', reading: 'Lendo agora', progress: '{n} de {total} capítulos', read: 'Li este capítulo', add: 'Adicionar livro', ph: 'ler O Hobbit 19 capítulos' },
-    insights: { stops: '{count} paradas nesta semana', stops_one: '1 parada nesta semana', empty: 'A semana está começando', focus: '{count} min de foco.', idle: 'Que tal retomar {name}?', go: 'Ver o dia de hoje' },
+    insights: { stops: '{count} coisas feitas nesta semana', stops_one: '1 coisa feita nesta semana', empty: 'A semana está começando', focus: '{count} min de foco.', idle: 'Que tal retomar {name}?', go: 'Ver o dia de hoje' },
   },
   startOver: {
     title: 'Recomeçar do zero',

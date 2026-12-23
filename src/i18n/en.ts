@@ -1092,7 +1092,7 @@ export const en: Messages = {
     finance: { title: 'Spent or earned?', sub: 'Write it your way.', ph: 'lunch 25', cats: { food: 'Food', transport: 'Transport', fun: 'Fun', school: 'School', clothes: 'Clothes', gift: 'Gifts', other: 'Other expenses', income: 'Income' } },
     notes: { title: 'What is on your mind?', sub: 'Write fast, organize later.', ph: 'idea for the game', draw: 'Draw' },
     library: { empty: 'What are you reading?', emptySub: 'With the number of chapters, it joins your route.', reading: 'Reading now', progress: '{n} of {total} chapters', read: 'I read this chapter', add: 'Add a book', ph: 'read The Hobbit 19 chapters' },
-    insights: { stops: '{count} stops this week', stops_one: '1 stop this week', empty: 'The week is starting', focus: '{count} min of focus.', idle: 'How about going back to {name}?', go: 'See today' },
+    insights: { stops: '{count} things done this week', stops_one: '1 thing done this week', empty: 'The week is starting', focus: '{count} min of focus.', idle: 'How about going back to {name}?', go: 'See today' },
   },
   startOver: {
     title: 'Start over',

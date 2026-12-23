@@ -37,6 +37,7 @@ import { Switch } from '@/ui/Switch';
 import { Surface } from '@/ui/Surface';
 import { cn } from '@/ui/cn';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { loadHistory } from '@/data/historyRepo';
 import { loadPrivacy } from '@/data/privacyRepo';
 import { hasFinancePin } from '@/data/financePlanRepo';
 import { isFinanceUnlocked } from '@/features/finance/FinanceLock';
@@ -176,7 +177,7 @@ export function InsightsPage({ initialModule }: { initialModule?: InsightsModule
         {financeLocked && <p className="text-xs text-muted print:hidden">{t('insights.financeLocked')}</p>}
 
         <div className="flex flex-col gap-6 print:gap-3" data-private="insights">
-        {level === 'overview' && <Overview now={now} before={prefs.compare ? before : null} modules={visible} range={range} onOpen={(m) => (setMod(m), setLevel('module'))} />}
+        {level === 'overview' && <Overview now={now} before={prefs.compare ? before : null} modules={visible} range={range} prev={prev} onOpen={(m) => (setMod(m), setLevel('module'))} />}
         {level === 'module' && (shownMod ? <ModuleView mod={shownMod} modules={allowed} setMod={setMod} now={now} before={prefs.compare ? before : null} range={range} /> : <Surface tone="flat"><EmptyState title={t('insights.allPrivate')} /></Surface>)}
         {level === 'panel' && (
           <Suspense fallback={<LoadingState label={t('common.loading')} lines={4} />}>
@@ -238,9 +239,13 @@ function Big({ value, label, delta }: { value: ReactNode; label: string; delta?:
   );
 }
 
-function Overview({ now, before, modules, range, onOpen }: { now: Computed; before: Computed | null; modules: Mod[]; range: Range; onOpen: (m: Mod) => void }) {
+/** De que módulo veio cada coisa feita: o que está escondido no Insights não entra na conta. */
+const SOURCE_MOD: Partial<Record<string, Mod>> = { habit: 'habits', task: 'tasks', practice: 'music', sport: 'sports', language: 'languages', study: 'academy', studySession: 'academy', goal: 'goals' };
+
+function Overview({ now, before, modules, range, prev, onOpen }: { prev: Range; now: Computed; before: Computed | null; modules: Mod[]; range: Range; onOpen: (m: Mod) => void }) {
   const { t } = useSettings();
   const min = t('insights.unitMin');
+  const history = useLiveQuery(() => loadHistory(), []);
   const cards: Record<Mod, ReactNode> = {
     focus: (
       <Card title={t('modules.focus')} to="/focus" has={now.focus.has} onOpen={() => onOpen('focus')}>
@@ -330,8 +335,10 @@ function Overview({ now, before, modules, range, onOpen }: { now: Computed; befo
     );
   const active = modules.filter((m) => now[m].has);
   const empty = modules.filter((m) => !now[m].has);
-  const done = active.flatMap((m) => pointsOf(now, m));
-  const old = before ? active.flatMap((m) => pointsOf(before, m)).length : null;
+  // A mesma conta do cartão de cima, da Semana e dos filmes.
+  const inside = (r: Range) => (history ?? []).filter((d) => d.date >= r.from && d.date <= r.to && (!SOURCE_MOD[d.source] || modules.includes(SOURCE_MOD[d.source]!)));
+  const done = inside(range).map((d) => ({ date: d.date, value: 1 }));
+  const old = before ? inside(prev).length : null;
   return (
     <div className="flex flex-col gap-5">
       {done.length > 0 && (
@@ -369,12 +376,6 @@ function Overview({ now, before, modules, range, onOpen }: { now: Computed; befo
       )}
     </div>
   );
-}
-
-/** Cada registro do período vale 1: dá para somar foco, hábito e tarefa no mesmo gráfico. */
-function pointsOf(c: Computed, m: Mod): Array<{ date: DateKey; value: number }> {
-  const x = c[m];
-  return 'points' in x ? x.points.map((p) => ({ date: p.date, value: 1 })) : [];
 }
 
 /* ---------- Análise por módulo ---------- */

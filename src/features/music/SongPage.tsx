@@ -1,6 +1,7 @@
+import { BackLink as BackTo } from '@/ui/BackLink';
 import { useState, type FormEvent } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
-import { BookOpen, ChevronLeft, PenLine, Plus, Trash2, X } from 'lucide-react';
+import { Navigate, useParams } from 'react-router-dom';
+import { BookOpen, PenLine, Plus, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { editParts, patchSong, restorePractice, savePractice, softDeletePractice } from '@/data/musicRepo';
 import { formatDateKey, todayKey } from '@/domain/dates';
@@ -34,10 +35,7 @@ export function SongPage() {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 min-[1080px]:mx-0 min-[1080px]:max-w-none">
       <div>
-        <Link to={`/music/${ins.id}?tab=repertoire`} className="inline-flex min-h-11 w-fit items-center gap-1 text-muted hover:text-fg">
-          <ChevronLeft className="h-4 w-4" aria-hidden />
-          {t('songPage.back', { name: ins.name })}
-        </Link>
+        <BackTo to={`/music/${ins.id}?tab=repertoire`}>{t('songPage.back', { name: ins.name })}</BackTo>
         <header className="on-grid mt-1 rounded-3xl p-5 text-white" style={{ backgroundColor: '#A32A60' }}>
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">

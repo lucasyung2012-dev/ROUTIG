@@ -55,7 +55,8 @@ const FOOD = '(?:pao|paes|leite|ovos?|arroz|feijao|macarrao|carne|frango|queijo|
 
 /** O ditado do iPhone troca letras no "irei" e no "vou". */
 const misheard = (text: string): string => {
-  let s = swap(text, /\bvo(?= [a-z]+r\b)/, () => 'vou');
+  // "Vó" com acento é a avó.
+  let s = swap(text, /\bvo(?= (?!por\b)[a-z]+r\b)/, (_, own) => (/ó/i.test(own) ? own : 'vou'));
   // "Tô com fome, vou jantar": a tarefa é jantar.
   s = swap(s, /^(?:eu )?(?:to|estou) com [a-z]+,? (?=(?:eu )?(?:vou|preciso|quero) )/, () => '');
   // "…hoje eu ainda quero também estudar": começa outra coisa, e "ainda" e "também" não são do nome.

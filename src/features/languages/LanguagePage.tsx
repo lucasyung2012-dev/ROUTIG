@@ -1,7 +1,8 @@
+import { BackLink as BackTo } from '@/ui/BackLink';
 import { useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, PenLine, Play, Plus, Trash2, Volume2, X } from 'lucide-react';
+import { PenLine, Play, Plus, Trash2, Volume2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { focusMinutes } from '@/data/focusRepo';
@@ -59,10 +60,7 @@ export function LanguagePage() {
 function BackLink() {
   const { t } = useSettings();
   return (
-    <Link to="/languages" className="inline-flex w-fit items-center gap-1 text-sm font-medium text-muted hover:text-fg">
-      <ChevronLeft className="h-4 w-4" aria-hidden />
-      {t('languages.back')}
-    </Link>
+    <BackTo to="/languages">{t('languages.back')}</BackTo>
   );
 }
 
@@ -132,7 +130,6 @@ function LanguageDetail({ lang, data }: { lang: Language; data: LanguagesData })
 function Overview({ lang, data, onTab }: { lang: Language; data: LanguagesData; onTab: (t: Tab) => void }) {
   const { t, settings } = useSettings();
   const save = useSaveLanguage(lang);
-  const [goal, setGoal] = useState('');
   const today = todayKey();
   const all = data.sessionsOf(lang.id);
   const week = sessionStats(all.filter((s) => s.date >= addDays(today, -6)));
@@ -140,12 +137,6 @@ function Overview({ lang, data, onTab }: { lang: Language; data: LanguagesData; 
   const total = sessionStats(all);
   const focus = useLiveQuery(() => focusMinutes('language', lang.id, addDays(today, -6)), [lang.id, today]) ?? 0;
   const maxSkill = Math.max(1, ...SKILLS.map((s) => month.bySkill[s]));
-  const addGoal = () => {
-    const g = goal.trim();
-    if (!g || lang.goals.includes(g)) return;
-    void save({ goals: [...lang.goals, g] });
-    setGoal('');
-  };
   return (
     <div className="flex flex-col gap-5">
       <Words lang={lang} onTab={onTab} />
@@ -157,27 +148,7 @@ function Overview({ lang, data, onTab }: { lang: Language; data: LanguagesData; 
         <WeekBars label={t('languages.stats.title', { min: week.total })} color={lang.color} days={Array.from({ length: 7 }, (_, n) => addDays(today, n - 6)).map((date) => ({ date, n: all.filter((x) => x.date === date).reduce((m, x) => m + x.durationMin, 0) }))} />
       </section>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <Surface className="flex flex-col gap-3">
-          <h2 className="font-semibold text-fg">{t('languages.goals')}</h2>
-          {lang.goals.length === 0 ? (
-            <p className="text-sm text-muted">{t('languages.goalsEmpty')}</p>
-          ) : (
-            <ul className="flex flex-col gap-1">
-              {lang.goals.map((g) => (
-                <li key={g} className="flex items-center gap-2 rounded-xl bg-surface-2/60 px-3 py-2 text-sm text-fg">
-                  <span className="min-w-0 flex-1">{g}</span>
-                  <IconButton size="sm" label={t('languages.removeGoal')} icon={<X className="h-4 w-4" />} onClick={() => void save({ goals: lang.goals.filter((x) => x !== g) })} />
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="flex gap-2">
-            <Input aria-label={t('languages.addGoal')} placeholder={t('languages.goalPlaceholder')} value={goal} maxLength={200} onChange={(e) => setGoal(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addGoal()} />
-            <IconButton label={t('languages.addGoal')} icon={<Plus className="h-4 w-4" />} disabled={!goal.trim()} onClick={addGoal} />
-          </div>
-          <p className="text-xs text-subtle">{t('languages.goalsHint')}</p>
-        </Surface>
-        <LinkedGoals refType="language" refId={lang.id} preset={{ area: 'learning' }} />
+        <LinkedGoals refType="language" refId={lang.id} preset={{ area: 'learning' }} notes={lang.goals} onNoteGone={(g) => save({ goals: lang.goals.filter((x) => x !== g) })} />
         <Surface className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
             <h2 className="min-w-0 flex-1 font-semibold text-fg">{t('languages.skillTime')}</h2>

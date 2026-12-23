@@ -345,10 +345,12 @@ export function CheckinDialog({ goal, onClose }: { goal: Goal; onClose: () => vo
 /* ---------- Objetivos ligados (do outro lado da ligação) ---------- */
 
 /** Mostra os objetivos que ligam este registro e cria um já ligado. A ligação mora só no objetivo. */
-export function LinkedGoals({ refType, refId, preset }: { refType: string; refId: string; preset?: Partial<GoalInput> }) {
+/** `notes`: objetivos escritos só como texto, que podem virar um objetivo de verdade. */
+export function LinkedGoals({ refType, refId, preset, notes = [], onNoteGone }: { refType: string; refId: string; preset?: Partial<GoalInput>; notes?: string[]; onNoteGone?: (note: string) => Promise<unknown> }) {
   const { t } = useSettings();
   const data = useGoals();
   const [creating, setCreating] = useState(false);
+  const [from, setFrom] = useState<string | null>(null);
   const byName = useLiveQuery(async () => (refType === 'habit' ? await getDb().habits.get(refId) : undefined), [refType, refId]);
   const linked = data.goalsLinkedTo(refType, refId);
   const goals = byName ? [...linked, ...goalsOf(byName, data.goals).map((g) => data.byId.get(g.id)!).filter((g) => g && !linked.includes(g))] : linked;
@@ -360,8 +362,21 @@ export function LinkedGoals({ refType, refId, preset }: { refType: string; refId
           {t('goals.newLinked')}
         </Button>
       </div>
+      {notes.length > 0 && (
+        <ul className="flex flex-col">
+          {notes.map((n) => (
+            <li key={n} className="flex min-h-12 items-center gap-2">
+              <span className="min-w-0 flex-1 text-fg">{n}</span>
+              <Button size="sm" variant="secondary" onClick={() => setFrom(n)}>
+                {t('goals.promote')}
+              </Button>
+              <IconButton label={t('languages.removeGoal')} icon={<X className="h-4 w-4" />} onClick={() => void onNoteGone?.(n)} />
+            </li>
+          ))}
+        </ul>
+      )}
       {goals.length === 0 ? (
-        <p className="text-sm text-muted">{t('goals.noLinkedGoals')}</p>
+        notes.length === 0 && <p className="text-sm text-muted">{t('goals.noLinkedGoals')}</p>
       ) : (
         <ul className="flex flex-col gap-3">
           {goals.map((g) => (
@@ -378,6 +393,7 @@ export function LinkedGoals({ refType, refId, preset }: { refType: string; refId
         </ul>
       )}
       {creating && <GoalDialog preset={preset} refs={[{ type: refType, id: refId }]} onClose={() => setCreating(false)} />}
+      {from !== null && <GoalDialog preset={{ ...preset, name: from }} refs={[{ type: refType, id: refId }]} onSaved={() => void onNoteGone?.(from)} onClose={() => setFrom(null)} />}
     </Surface>
   );
 }

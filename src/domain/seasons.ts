@@ -6,6 +6,8 @@ import type { DayMode } from './route';
 
 export type SeasonKind = 'vacation' | 'class' | 'exam' | 'travel';
 export const SEASON_KINDS: readonly SeasonKind[] = ['vacation', 'class', 'exam', 'travel'];
+/** A mesma cor no cartão, no mês e na semana. */
+export const SEASON_COLOR: Record<SeasonKind, string> = { vacation: '#D8436F', class: '#5B34C9', exam: '#96285A', travel: '#2457A8' };
 /** Ritmo sugerido para cada tipo (a pessoa pode trocar). */
 export const SEASON_LOAD: Record<SeasonKind, DayMode> = { vacation: 'free', class: 'busy', exam: 'busy', travel: 'away' };
 

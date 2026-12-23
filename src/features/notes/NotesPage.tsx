@@ -1,7 +1,8 @@
+import { BackLink as BackTo } from '@/ui/BackLink';
 import { useMemo, useState } from 'react';
 import { purgeForever } from '@/data/trashRepo';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, Layers, LayoutTemplate, NotebookPen, Pencil, Plus, RotateCcw, Search, Star, Trash2, X } from 'lucide-react';
+import { Layers, LayoutTemplate, NotebookPen, Pencil, Plus, RotateCcw, Search, Star, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import {
   createCollection,
@@ -153,10 +154,7 @@ export function NotesPage() {
         <section className={cn('min-w-0', !current && 'hidden lg:block')}>
           {current ? (
             <>
-              <Link to="/notes" className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-fg lg:hidden">
-                <ChevronLeft className="h-4 w-4" aria-hidden />
-                {t('notes.back')}
-              </Link>
+              <BackTo to="/notes" className="lg:hidden">{t('notes.back')}</BackTo>
               <NoteEditor key={current.id} note={current} data={data} onDeleted={() => navigate('/notes')} />
             </>
           ) : (

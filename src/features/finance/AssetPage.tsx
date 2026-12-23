@@ -1,6 +1,7 @@
+import { BackLink as BackTo } from '@/ui/BackLink';
 import { useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Archive, ChevronLeft, PenLine, Plus, Tag, Trash2 } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Archive, PenLine, Plus, Tag, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { restoreAsset, restoreQuote, setAssetArchived, softDeleteAsset, softDeleteQuote } from '@/data/financeRepo';
 import { formatDateKey } from '@/domain/dates';
@@ -52,9 +53,9 @@ export function AssetPage() {
       <div className="flex flex-col gap-5">
         <BackLink />
         <div className="overflow-hidden rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
-          <div className="h-2 bg-brand" aria-hidden />
-          <div className="flex flex-wrap items-center gap-3 p-5 sm:p-6">
-            <div className="min-w-0 flex-1 basis-56">
+          <div className="h-2 bg-accent" aria-hidden />
+          <div className="flex flex-col gap-4 p-5 sm:p-6">
+            <div className="min-w-0">
               <h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">{asset.name}</h1>
               <div className="mt-1 flex flex-wrap gap-1.5">
                 {asset.ticker && <Badge>{asset.ticker}</Badge>}
@@ -65,16 +66,20 @@ export function AssetPage() {
                 {asset.archived && <Badge tone="warning">{t('finance.archived')}</Badge>}
               </div>
             </div>
-            <HideButton hide={hide} toggle={toggle} />
+            <div className="flex flex-wrap gap-2">
             <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setTx({})}>
               {t('finance.newTx')}
             </Button>
             <Button variant="secondary" size="sm" icon={<Tag className="h-4 w-4" />} onClick={() => setQuote(true)}>
               {t('finance.newQuote')}
             </Button>
+            <span className="-ml-1 flex items-center">
+            <HideButton hide={hide} toggle={toggle} />
             <IconButton label={t('finance.editAsset')} icon={<PenLine className="h-4 w-4" />} onClick={() => setEditing(true)} />
             <IconButton label={asset.archived ? t('finance.unarchive') : t('finance.archive')} icon={<Archive className="h-4 w-4" />} onClick={() => void setAssetArchived(asset.id, !asset.archived)} />
             <IconButton label={t('finance.moveToTrash')} icon={<Trash2 className="h-4 w-4" />} onClick={() => void trash()} />
+            </span>
+            </div>
           </div>
         </div>
         <Disclaimer />
@@ -181,10 +186,7 @@ export function AssetPage() {
 function BackLink() {
   const { t } = useSettings();
   return (
-    <Link to="/finance" className="inline-flex w-fit items-center gap-1 text-sm text-muted hover:text-fg">
-      <ChevronLeft className="h-4 w-4" aria-hidden />
-      {t('finance.back')}
-    </Link>
+    <BackTo to="/finance">{t('finance.back')}</BackTo>
   );
 }
 
@@ -211,7 +213,7 @@ function Evolution({ assetId, currency, data }: { assetId: string; currency: Fin
         {points.map((p) => (
           <div key={p.date} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
             <span className="relative w-full" style={{ height: `${(p.value / top) * 100}%` }}>
-              <span className="absolute inset-0 rounded-t-md bg-brand" />
+              <span className="absolute inset-0 rounded-t-md bg-accent" />
               <span className="absolute inset-x-0 border-t-2 border-dashed border-fg/50" style={{ bottom: `${p.value ? (p.invested / p.value) * 100 : 0}%` }} aria-hidden />
             </span>
             <span className="w-full truncate text-center text-[0.625rem] text-subtle">{formatDateKey(p.date, settings.locale)}</span>

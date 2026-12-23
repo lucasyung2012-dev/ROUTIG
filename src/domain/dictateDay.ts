@@ -113,6 +113,9 @@ export function everyday(input: string, now: Date): string {
     for (const c of cuts) { list.push(all.slice(from, c.index)); from = c.index + c[0].length; }
     return [...list, all.slice(from)].map((x) => `objetivo ${x.trim()} até o fim das férias`).join('\n');
   });
+  // "Parar de roer unha", "não comer doce durante a semana": é de todo dia.
+  if (!/\b(?:hoje|amanha|ontem|agora|as \d|dia \d)\b/.test(flat(s)) && /^(?:parar de [a-z]|nao (?:comer|beber|tomar|mexer|usar|jogar|gastar|roer|brigar|gritar|xingar|dormir tarde|ficar|ver|fumar|atrasar|reclamar)\b)/.test(flat(s)))
+    s = `hábito ${s}`.replace(/,? (?:durante a semana|nos dias de semana)$/i, ' de segunda a sexta');
   s = swap(s, /^(?:eu )?(?:quero|preciso) (?=(?:parar de|usar menos|beber mais|tomar mais|comer mais|comer menos|dormir mais|gastar menos|dormir (?:\d{1,2}|sete|oito|nove) horas)(?: |$))/, () => 'hábito ');
   s = swap(s, /^(habito dormir (?:\d{1,2}|sete|oito|nove) horas) (?:por (?:dia|noite)|tod[oa]s? (?:os? )?(?:as )?(?:dias?|noites?))$/, (m, own) => own.slice(0, m[1]!.length));
   s = swap(s, /^((?:eu )?nao quero mais) (?:o |ter o )?habito de /, (m, own) => `${own.slice(0, m[1]!.length)} `);

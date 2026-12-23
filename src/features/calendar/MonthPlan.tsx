@@ -1,10 +1,9 @@
 import { useSettings } from '@/app/SettingsProvider';
 import { formatDateKey, monthGrid, todayKey, type DateKey } from '@/domain/dates';
 import type { CalendarEvent } from '@/domain/events';
-import { isSeason, seasonKind } from '@/domain/seasons';
+import { isSeason, SEASON_COLOR, seasonKind } from '@/domain/seasons';
 import { cn } from '@/ui/cn';
 import { DayHead, DayRows, itemLook, itemsOn, useSwipe } from './PhoneViews';
-import { SEASON_LOOK } from './Seasons';
 import type { CalendarItem } from './useCalendarData';
 
 /** O mês no celular: pontinhos no lugar de textos cortados, e o dia escolhido aberto logo abaixo. */
@@ -42,7 +41,7 @@ export function MonthPlan({ anchor, selected, items, events, onSelect, onMonth, 
                 aria-label={[formatDateKey(d, settings.locale, { dateStyle: 'full' }), season?.title, mine.length ? t('calendar.itemCount', { count: mine.length }) : ''].filter(Boolean).join(', ')}
                 className={cn('relative flex h-11 flex-col items-center justify-center', !inMonth && 'opacity-40')}
               >
-                {season && <span className={cn('absolute inset-x-0 inset-y-[3px] opacity-20', (d === season.start || d === days[0]) && 'left-0.5 rounded-l-full', (d === season.endDate || d === days.at(-1)) && 'right-0.5 rounded-r-full')} style={{ background: SEASON_LOOK[seasonKind(season)].from }} aria-hidden />}
+                {season && <span className={cn('absolute inset-x-0 inset-y-[3px] opacity-20', (d === season.start || d === days[0]) && 'left-0.5 rounded-l-full', (d === season.endDate || d === days.at(-1)) && 'right-0.5 rounded-r-full')} style={{ background: SEASON_COLOR[seasonKind(season)] }} aria-hidden />}
                 <span className={cn('relative -mt-1 flex h-8 w-8 flex-col items-center justify-center rounded-full text-[0.95rem] tabular transition', isSel ? 'animate-pop bg-brand font-bold text-white' : d === today ? 'font-bold text-accent ring-2 ring-accent' : 'font-medium text-fg')}>
                   {Number(d.slice(8))}
                 </span>

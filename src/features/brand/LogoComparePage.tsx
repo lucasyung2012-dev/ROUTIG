@@ -1,6 +1,6 @@
+import { BackLink as BackTo } from '@/ui/BackLink';
 import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
-import { Check, ChevronLeft, Undo2 } from 'lucide-react';
+import { Check, Undo2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { RoutigMark, logoPngUrl, useVectorApproved } from '@/brand/Logo';
 import { VECTOR_APPROVED_AT } from '@/brand/mark';
@@ -37,10 +37,7 @@ export function LogoComparePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <Link to="/settings/about" className="inline-flex w-fit items-center gap-1 text-sm font-medium text-muted hover:text-fg">
-        <ChevronLeft className="h-4 w-4" aria-hidden />
-        {t('settings.sections.about')}
-      </Link>
+      <BackTo to="/settings/about">{t('settings.sections.about')}</BackTo>
       <PageHeader
         title={t('logo.title')}
         description={t('logo.body')}

@@ -1,7 +1,8 @@
+import { BackLink as BackTo } from '@/ui/BackLink';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, ImagePlus, Plus, Trash2, X } from 'lucide-react';
+import { ImagePlus, Plus, Trash2, X } from 'lucide-react';
 import { MODULES } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
@@ -48,10 +49,7 @@ export function InterestPage() {
 function BackLink() {
   const { t } = useSettings();
   return (
-    <Link to="/profile" className="inline-flex w-fit items-center gap-1 text-sm font-medium text-muted hover:text-fg">
-      <ChevronLeft className="h-4 w-4" aria-hidden />
-      {t('profile.interests.back')}
-    </Link>
+    <BackTo to="/profile">{t('profile.interests.back')}</BackTo>
   );
 }
 

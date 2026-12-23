@@ -1,7 +1,10 @@
+import { TabGrid } from '@/ui/TabGrid';
+import { forWhite } from '@/features/today/routeLook';
+import { BackLink as BackTo } from '@/ui/BackLink';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CheckCircle2, ChevronLeft, CircleX, ClipboardCheck, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { CheckCircle2, CircleX, Plus, Sparkles, Trash2, PenLine } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { updateAssessment } from '@/data/academyRepo';
 import { getDb } from '@/data/db';
@@ -39,10 +42,7 @@ export function ExamPage() {
   if (!assessment || assessment.deletedAt || !subject)
     return (
       <div className="flex flex-col gap-4">
-        <Link to="/academy" className="inline-flex w-fit items-center gap-1 text-sm font-medium text-muted hover:text-fg">
-          <ChevronLeft className="h-4 w-4" aria-hidden />
-          {t('academy.subject.back')}
-        </Link>
+        <BackTo to="/academy">{t('academy.subject.back')}</BackTo>
         <p className="text-muted">{t('academy.exam.notFound')}</p>
       </div>
     );
@@ -64,51 +64,29 @@ function ExamDetail({ assessment, prep, data }: { assessment: Assessment; prep: 
 
   return (
     <div className="flex flex-col gap-5">
-      <Link to={`/academy/subjects/${subject.id}`} className="inline-flex w-fit items-center gap-1 text-sm font-medium text-muted hover:text-fg">
-        <ChevronLeft className="h-4 w-4" aria-hidden />
-        {subject.name}
-      </Link>
-      <div className="overflow-hidden rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
-        <div className="h-2" style={{ background: subject.color }} aria-hidden />
-        <div className="flex flex-wrap items-start gap-3 p-5 sm:p-6">
+      <BackTo to={`/academy/subjects/${subject.id}`}>{subject.name}</BackTo>
+      <div className="on-grid flex flex-col gap-4 rounded-3xl p-5 text-white sm:p-6" style={{ backgroundColor: forWhite(subject.color) }}>
+        <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">{assessment.name}</h1>
-            <p className="mt-1 text-sm text-muted">
-              {[t(`academy.assessment.types.${assessment.type}`), assessment.date ? formatDateKey(assessment.date, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' }) : t('academy.exam.noDate'), assessment.time].filter(Boolean).join(' · ')}
+            <h1 className="text-balance text-2xl font-bold leading-tight tracking-tight sm:text-3xl">{assessment.name}</h1>
+            <p className="mt-1.5 first-letter:uppercase">
+              {[assessment.date ? formatDateKey(assessment.date, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' }) : t('academy.exam.noDate'), assessment.time].filter(Boolean).join(' · ')}
             </p>
-            {days !== null && days >= 0 && <p className="mt-1 text-sm font-medium text-accent">{days === 0 ? t('academy.exam.today') : t('academy.exam.inDays', { count: days })}</p>}
           </div>
-          <div className="flex items-center gap-2">
-            {assessment.score !== null ? (
-              <Badge tone="success">
-                {formatGrade(assessment.score, settings.locale)}/{formatGrade(assessment.maxScore, settings.locale)}
-              </Badge>
-            ) : (
-              <Badge>{t('academy.assessment.noScore')}</Badge>
-            )}
-            <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-              {t('academy.exam.editAssessment')}
-            </Button>
-          </div>
+          <IconButton label={t('academy.exam.editAssessment')} className="-mr-2 -mt-2 !text-white hover:!bg-black/20" icon={<PenLine className="h-5 w-5" />} onClick={() => setEditing(true)} />
         </div>
+        <p className="font-display text-3xl font-bold tabular">
+          {assessment.score !== null
+            ? t('academy.exam.resultValue', { score: formatGrade(assessment.score, settings.locale), max: formatGrade(assessment.maxScore, settings.locale) })
+            : days !== null && days >= 0
+              ? days === 0
+                ? t('academy.exam.today')
+                : t('academy.exam.inDays', { count: days })
+              : t('academy.assessment.noScore')}
+        </p>
       </div>
 
-      <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <div role="tablist" aria-label={assessment.name} className="inline-flex gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line">
-          {TABS.map((id) => (
-            <button
-              key={id}
-              role="tab"
-              type="button"
-              aria-selected={tab === id}
-              onClick={() => setTab(id)}
-              className={cn('h-9 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition', tab === id ? 'bg-surface text-fg shadow-soft ring-1 ring-line' : 'text-muted hover:text-fg')}
-            >
-              {t(`academy.exam.tabs.${id}`)}
-            </button>
-          ))}
-        </div>
-      </div>
+      <TabGrid label={assessment.name} tabs={TABS} value={tab} onChange={setTab} name={(id) => t(`academy.exam.tabs.${id}`)} />
 
       {tab === 'prep' && <PrepTab assessment={assessment} prep={prep} data={data} contents={contents} contentById={contentById} />}
       {tab === 'questions' && <QuestionsTab prep={prep} contents={contents} contentById={contentById} onSave={save} />}
@@ -141,8 +119,15 @@ function PrepTab({ assessment, prep, data, contents, contentById }: { assessment
   const right = prep.questions.filter((q) => q.result === 'right').length;
   const tried = prep.questions.filter((q) => q.result !== 'pending').length;
 
+  // Só entra o que já tem alguma coisa: nada de "0 de 0".
+  const marks = [
+    prep.questions.length ? t('academy.exam.questionsSummary', { right, tried, total: prep.questions.length }) : '',
+    prep.mocks.length ? t('academy.exam.mocksSummary', { count: prep.mocks.length, last: `${mockTrend(prep.mocks).at(-1)!.pct}%` }) : '',
+    prep.errors.length ? t('academy.exam.errorsSummary', { open: prep.errors.filter((e) => !e.fixed).length, total: prep.errors.length }) : '',
+  ].filter(Boolean);
+
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+    <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
       <Surface className="flex flex-col gap-3">
         <h2 className="font-semibold text-fg">{t('academy.exam.covered')}</h2>
         <p className="text-sm text-muted">{t('academy.exam.coveredHint')}</p>
@@ -150,14 +135,12 @@ function PrepTab({ assessment, prep, data, contents, contentById }: { assessment
         {assessment.topics && <p className="whitespace-pre-wrap rounded-xl bg-surface-2/50 p-3 text-sm text-muted">{assessment.topics}</p>}
       </Surface>
 
+      {reinforce.size > 0 && (
       <Surface className="flex flex-col gap-3">
         <h2 className="flex items-center gap-2 font-semibold text-fg">
           <Sparkles className="h-5 w-5 text-warning" aria-hidden />
           {t('academy.exam.reinforce')}
         </h2>
-        {reinforce.size === 0 ? (
-          <p className="text-sm text-muted">{covered.length ? t('academy.exam.reinforceNone') : t('academy.exam.reinforceNeedsContents')}</p>
-        ) : (
           <ul className="flex flex-col gap-2">
             {[...reinforce.entries()].map(([id, reasons]) => {
               const c = contentById.get(id)!;
@@ -176,8 +159,8 @@ function PrepTab({ assessment, prep, data, contents, contentById }: { assessment
               );
             })}
           </ul>
-        )}
       </Surface>
+      )}
 
       <Surface className="flex flex-col gap-3">
         <h2 className="font-semibold text-fg">{t('academy.exam.reviewPlan')}</h2>
@@ -196,6 +179,13 @@ function PrepTab({ assessment, prep, data, contents, contentById }: { assessment
             ))}
           </ul>
         )}
+        {marks.length > 0 && (
+          <ul className="flex flex-col gap-1 text-sm text-fg">
+            {marks.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ul>
+        )}
         {(!assessment.date || assessment.date < todayKey()) && <p className="text-xs text-muted">{assessment.date ? t('academy.exam.pastDate') : t('academy.exam.needsDate')}</p>}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="secondary" icon={<Sparkles className="h-4 w-4" />} disabled={!assessment.date || assessment.date < todayKey()} onClick={() => setDistributing(true)}>
@@ -205,15 +195,6 @@ function PrepTab({ assessment, prep, data, contents, contentById }: { assessment
             {t('academy.exam.openPlan')}
           </Link>
         </div>
-      </Surface>
-
-      <Surface className="flex flex-col gap-2">
-        <h2 className="font-semibold text-fg">{t('academy.exam.progress')}</h2>
-        <ul className="flex flex-col gap-1 text-sm text-muted">
-          <li>{t('academy.exam.questionsSummary', { right, tried, total: prep.questions.length })}</li>
-          <li>{t('academy.exam.mocksSummary', { count: prep.mocks.length, last: prep.mocks.length ? `${mockTrend(prep.mocks).at(-1)!.pct}%` : '—' })}</li>
-          <li>{t('academy.exam.errorsSummary', { open: prep.errors.filter((e) => !e.fixed).length, total: prep.errors.length })}</li>
-        </ul>
       </Surface>
 
       {distributing && <DistributeDialog data={data} examId={assessment.id} onClose={() => setDistributing(false)} />}
@@ -427,19 +408,12 @@ function PostTab({ assessment, prep, data, contents, onSave }: { assessment: Ass
   const scope = (assessment.contentIds ?? []).length ? contents.filter((c) => assessment.contentIds!.includes(c.id)) : contents;
   return (
     <div className="flex flex-col gap-4">
-      <Surface className="flex flex-col gap-2">
-        <h2 className="flex items-center gap-2 font-semibold text-fg">
-          <ClipboardCheck className="h-5 w-5 text-accent" aria-hidden />
-          {t('academy.exam.result')}
-        </h2>
-        <p className="text-sm text-muted">
-          {assessment.score !== null ? t('academy.exam.resultValue', { score: formatGrade(assessment.score, settings.locale), max: formatGrade(assessment.maxScore, settings.locale) }) : t('academy.exam.resultMissing')}
-        </p>
-      </Surface>
+      {assessment.score === null && <p className="text-muted">{t('academy.exam.resultMissing')}</p>}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Field label={t('academy.lessons.difficulties')}>{(id) => <Textarea id={id} rows={4} defaultValue={post.difficulties} onBlur={(e) => e.target.value !== post.difficulties && set({ difficulties: e.target.value })} />}</Field>
         <Field label={t('academy.exam.postErrors')}>{(id) => <Textarea id={id} rows={4} defaultValue={post.errors} onBlur={(e) => e.target.value !== post.errors && set({ errors: e.target.value })} />}</Field>
       </div>
+      {scope.length > 0 && (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Surface className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold text-success">{t('academy.exam.mastered')}</h3>
@@ -450,7 +424,9 @@ function PostTab({ assessment, prep, data, contents, onSave }: { assessment: Ass
           <ContentPickerFrom list={scope} value={post.reviewContentIds} onChange={(ids) => set({ reviewContentIds: ids, masteredContentIds: post.masteredContentIds.filter((x) => !ids.includes(x)) })} />
         </Surface>
       </div>
+      )}
       <Field label={t('academy.exam.reflections')}>{(id) => <Textarea id={id} rows={4} defaultValue={post.reflections} placeholder={t('academy.exam.reflectionsPlaceholder')} onBlur={(e) => e.target.value !== post.reflections && set({ reflections: e.target.value })} />}</Field>
+      {scope.length > 0 && (
       <Surface tone="flat" className="flex flex-wrap items-center gap-3">
         <p className="min-w-0 flex-1 basis-60 text-sm text-muted">
           {post.appliedAt ? t('academy.exam.appliedAt', { date: new Intl.DateTimeFormat(settings.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(post.appliedAt)) }) : t('academy.exam.applyHint', { top: levels[levels.length - 1] ?? '' })}
@@ -459,6 +435,7 @@ function PostTab({ assessment, prep, data, contents, onSave }: { assessment: Ass
           {t('academy.exam.apply')}
         </Button>
       </Surface>
+      )}
       <ConfirmDialog
         open={confirming}
         title={t('academy.exam.applyTitle')}

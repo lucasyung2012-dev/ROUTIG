@@ -195,6 +195,8 @@ function readOrder(input: string, today: DateKey): Act | null {
   if (/^quanto (?:dinheiro )?(?:eu )?(?:tenho|sobrou)(?: de dinheiro| guardado)?\??$|^quanto dinheiro\b/.test(p)) return { raw, type: 'go', to: '/finance', name: 'Finanças' };
   if (/^qual (?:e |que e |foi )?(?:a )?(?:minha )?(?:nota|media)\b/.test(p)) return { raw, type: 'go', to: '/academy', name: 'Academy' };
   if (/^(?:hoje )?(?:choveu|nevou|fez (?:muito )?(?:sol|frio|calor))\b|^(?:hoje )?(?:eu )?(?:acordei (?:muito |bem )?(?:cedo|tarde))(?: hoje)?$/.test(p)) return { raw, type: 'phrase', text: cap(tidy(s)) };
+  if (/^(?:me )?(?:avis|lembr|cham)\w*(?: me)? (?:se|quando|caso|antes de) (?:for |vai |comecar a )?(?:chover|chovesse|chuva|fizer (?:sol|frio|calor)|esfriar|esquentar)\b/.test(p)) return { raw, type: 'say', text: 'Ainda não sei ver a previsão do tempo. Não guardei nada.' };
+  if (/^(?:eu )?(?:(?:to|tou|estou) (?:so )?(?:esperando|contando os dias (?:para|pra)|na espera d[aeo]s?)|nao vejo a hora d[aeo]s?) (?:[oa]s? |chegar (?:[oa]s? )?)?(?:minhas |meu |minha )?(?:ferias|natal|ano novo|aniversario|viagem|fim de semana|fim do ano|feriado|sexta|sabado|domingo)\b/.test(p)) return { raw, type: 'phrase', text: cap(tidy(s)) };
   if (/^que horas (?:sao|e agora)\b/.test(p)) return { raw, type: 'say', text: new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date()) };
   if ((m = /^(?:quero )?(?:me )?(?:abr(?:ir?|e|a)|mostr(?:ar?|e)|ver|vai (?:para|pra|no|na)|(?:quero )?ir (?:para|pra) (?=[oa] (?:parque$|caderno|calendario))|open|show|go to) (?:me )?(?:[oa]s? |meus? |minhas? |the |my )?([a-z ]+)$/.exec(p))) {
     const to = PAGES.find(([re]) => re.test(m![1]!));
@@ -329,6 +331,9 @@ function readOrder(input: string, today: DateKey): Act | null {
   if (/^(?:hoje )?nao (?:quero|vou) fazer nada\b/.test(p)) return { raw, type: 'dunno' };
   if ((m = /^troc\w* (?:[oa] )?(.+?) por ([a-z].+)$/.exec(p))) {
     const what = parseQuick(s.slice(p.indexOf(m[1]!), p.indexOf(m[1]!) + m[1]!.length), today);
+    // "Troca o Kumon por sexta": é o dia que muda, e não o nome.
+    const day = parseQuick(`qq ${s.slice(s.length - m[2]!.length)}`, today);
+    if (what && day && (day.hasDate || day.time) && !day.repeat.length && /^qq$/i.test(day.title)) return { raw, type: 'move', q: what.title, from: what.hasDate ? what.date : null, date: day.hasDate ? day.date : null, time: day.time, minutes: null };
     if (what) return { raw, type: 'rename', q: what.title, title: cap(tidy(s.slice(s.length - m[2]!.length))) };
   }
   // "De 8 em 8 horas", "a cada dois dias": acontece sempre, é hábito.

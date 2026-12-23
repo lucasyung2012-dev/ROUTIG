@@ -1,7 +1,9 @@
+import { TabGrid } from '@/ui/TabGrid';
+import { BackLink as BackTo } from '@/ui/BackLink';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarClock, Check, ChevronLeft, Clapperboard, Link2, ListChecks, NotebookPen, Pause, PenLine, Play, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { CalendarClock, Check, Clapperboard, Link2, ListChecks, NotebookPen, Pause, PenLine, Play, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { addCheckin, addMilestone, goalHistory, GoalRuleError, linkGoal, refuseHabit, removeMilestone, restoreCheckin, restoreGoal, setGoalParent, setGoalStatus, softDeleteCheckin, softDeleteGoal, toggleMilestone, unlinkGoal } from '@/data/goalsRepo';
@@ -39,12 +41,16 @@ import { GoalRhythm, PaceBar, countLogs, useGoalLogs, usePaceText, WeekDots } fr
 import { GoalRouteCard } from './GoalRouteCard';
 import { useGoals, type GoalsData } from './useGoals';
 
-/** Uma tela só, sem abas: progresso, etapas, como está indo, ligado a, na rota e o que mudou. */
+const PARTS = ['now', 'links', 'more'] as const;
+type Part = (typeof PARTS)[number];
+
+/** Progresso, etapas e como está indo; o que está ligado; e a rota com o que mudou. */
 export function GoalPage() {
   const { id } = useParams();
   const { t } = useSettings();
   const data = useGoals();
   const logs = useGoalLogs() ?? [];
+  const [part, setPart] = useState<Part>('now');
   if (data.loading) return <LoadingState label={t('common.loading')} lines={5} />;
   const goal = id ? data.byId.get(id) : undefined;
   if (!goal || goal.deletedAt)
@@ -61,15 +67,23 @@ export function GoalPage() {
     <div className="flex flex-col gap-5">
       <BackLink />
       <Hero goal={goal} data={data} />
+      {/* No celular, três partes; no iPad, tudo à vista em duas colunas. */}
+      <div className="lg:hidden">
+        <TabGrid label={goal.name} tabs={PARTS} value={part} onChange={setPart} name={(x) => t(`goals.parts.${x}`)} />
+      </div>
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-        <div className="flex flex-col gap-5">
-          <GoalRhythm goal={goal} logs={countLogs(goal, data.goals, logs)} checkins={data.checkinsOf(goal.id)} />
-          {!goal.parentId && (isOpenGoal(goal) || childrenOf(goal.id, data.goals).length > 0) && <Inside goal={goal} data={data} logs={logs} />}
-          {stages && <Stages goal={goal} />}
-          <HowItGoes goal={goal} data={data} />
-          <Linked goal={goal} data={data} />
+        <div className={cn('flex-col gap-5 lg:flex', part === 'more' ? 'hidden' : 'flex')}>
+          <div className={cn('flex-col gap-5 lg:flex', part === 'now' ? 'flex' : 'hidden')}>
+            <GoalRhythm goal={goal} logs={countLogs(goal, data.goals, logs)} checkins={data.checkinsOf(goal.id)} />
+            {!goal.parentId && (isOpenGoal(goal) || childrenOf(goal.id, data.goals).length > 0) && <Inside goal={goal} data={data} logs={logs} />}
+            {stages && <Stages goal={goal} />}
+            <HowItGoes goal={goal} data={data} />
+          </div>
+          <div className={cn('flex-col gap-5 lg:flex', part === 'links' ? 'flex' : 'hidden')}>
+            <Linked goal={goal} data={data} />
+          </div>
         </div>
-        <div className="flex flex-col gap-5">
+        <div className={cn('flex-col gap-5 lg:flex', part === 'more' ? 'flex' : 'hidden')}>
           {goal.notes && (
             <Surface className="flex flex-col gap-2">
               <h2 className="text-lg font-semibold text-fg">{t('goals.fields.notes')}</h2>
@@ -87,10 +101,7 @@ export function GoalPage() {
 function BackLink() {
   const { t } = useSettings();
   return (
-    <Link to="/goals" className="inline-flex min-h-11 w-fit items-center gap-1 text-sm text-muted hover:text-fg">
-      <ChevronLeft className="h-4 w-4" aria-hidden />
-      {t('goals.back')}
-    </Link>
+    <BackTo to="/goals">{t('goals.back')}</BackTo>
   );
 }
 
@@ -504,6 +515,7 @@ function History({ goal }: { goal: Goal }) {
         return t('goals.history.edited');
     }
   };
+  if (!changes.some((c) => c.note !== 'route')) return null;
   return (
     <Surface className="flex flex-col gap-2">
       <h2 className="font-semibold text-fg">{t('goals.historyTitle')}</h2>

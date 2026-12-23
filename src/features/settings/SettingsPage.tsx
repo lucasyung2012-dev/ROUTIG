@@ -1,3 +1,4 @@
+import { BackLink as BackTo } from '@/ui/BackLink';
 import { NotificationsSection } from '@/features/notifications/NotificationsSection';
 import { ParkSettingsSection } from '@/features/park/ParkSettingsSection';
 import { TrashSection } from '@/features/trash/TrashSection';
@@ -10,7 +11,7 @@ import { SecuritySection } from '@/features/security/securityUi';
 import { TransferSection } from '@/features/transfer/TransferSection';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, BookOpen, NotebookPen, PiggyBank, Sparkles, ChevronLeft, ChevronRight, Eye, EyeOff, Monitor, Moon, RotateCcw, Star, Sun } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, NotebookPen, PiggyBank, Sparkles, ChevronRight, Eye, EyeOff, Monitor, Moon, RotateCcw, Star, Sun } from 'lucide-react';
 import { MODULES, NAV_MODULE_IDS, type NavModuleId } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { APP_VERSION } from '@/app/version';
@@ -121,10 +122,7 @@ export function SettingsSectionPage() {
 
   return (
     <div className="max-w-3xl">
-      <Link to="/settings" className="mb-4 inline-flex min-h-11 items-center gap-1 rounded-xl bg-surface-2 px-3.5 text-sm font-semibold text-fg">
-        <ChevronLeft className="h-4 w-4" aria-hidden />
-        {t('settings.title')}
-      </Link>
+      <BackTo to="/settings">{t('settings.title')}</BackTo>
       <PageHeader title={t(`settings.pages.${page as Exclude<typeof page, keyof typeof MERGED>}`)} className="mb-6" />
       <div className="flex flex-col gap-9">
         {parts.map((id, i) => (

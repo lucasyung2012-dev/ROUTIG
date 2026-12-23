@@ -38,9 +38,9 @@ describe('ditado sem vírgula', () => {
     // Datas.
     ['viagem pra praia do dia 2 ao dia 10 de janeiro', ['span Viagem pra praia 2027-01-02>2027-01-10 -']],
     ['mês que vem dia 10 consulta com ortodontista às 14h30', ['event Consulta com ortodontista 2027-01-10 14:30']],
-    ['semana que vem tenho prova de química na terça', ['task Prova de química 2026-12-29 -']],
+    ['semana que vem tenho prova de química na terça', ['span Prova de química 2026-12-29 -']],
     ['prova de matemática dia vinte e oito às oito', ['event Prova de matemática 2026-12-28 08:00']],
-    ['tenho três provas semana que vem matemática segunda português terça e ciências quinta', ['task Prova de matemática 2026-12-28 -', 'task Prova de português 2026-12-29 -', 'task Prova de ciências 2026-12-31 -']],
+    ['tenho três provas semana que vem matemática segunda português terça e ciências quinta', ['span Prova de matemática 2026-12-28 -', 'span Prova de português 2026-12-29 -', 'span Prova de ciências 2026-12-31 -']],
     ['levar o cachorro pra passear às 5 e às 9 da noite', ['event Levar o cachorro pra passear 2026-12-23 17:00', 'event Levar o cachorro pra passear 2026-12-23 21:00']],
     // Hora que já passou.
     ['ligar pra minha avó às 7', ['event Ligar pra minha avó 2026-12-23 19:00']],

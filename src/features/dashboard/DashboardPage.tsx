@@ -54,6 +54,9 @@ const SPAN: Record<CardSize, string> = {
   lg: 'col-span-2 lg:col-span-4',
 };
 
+/** O que a tela Hoje já mostra. */
+const ON_TODAY = new Set<CardId>(['kpi:tasksToday', 'events', 'tasks', 'habits']);
+
 function moduleOf(id: CardId) {
   return isKpi(id) ? KPI_MODULE[id.slice(4) as KpiMetric] : CARD_MODULE[id as LiveCard];
 }
@@ -84,8 +87,8 @@ export function DashboardPage({ embedded = false }: { embedded?: boolean } = {})
   // Módulos ocultos no menu ou escondidos do Dashboard pela privacidade (Parte 26.1).
   const hidden = new Set<string>([...settings.nav.hidden, ...(privacy ? dashboardHiddenIds(privacy) : [])]);
   const visible = (profile?.cards ?? []).filter((c) => {
-    // Dentro do Insights, o cartão que repete a tela Hoje não entra.
-    if (embedded && !editing && c.id === 'today') return false;
+    // Dentro do Insights, o que repete a tela Hoje não entra nos painéis prontos. Num painel montado à mão, entra o que a pessoa pôs.
+    if (embedded && !editing && (c.id === 'today' || (profile?.builtin && ON_TODAY.has(c.id)))) return false;
     const mod = moduleOf(c.id);
     return !mod || !hidden.has(mod);
   });

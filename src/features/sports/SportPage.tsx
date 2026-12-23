@@ -1,8 +1,9 @@
+import { BackLink as BackTo } from '@/ui/BackLink';
 import { useState } from 'react';
 import { PurgeButton } from '@/features/trash/PurgeButton';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, NotebookPen, PenLine, Plus, Trash2 } from 'lucide-react';
+import { NotebookPen, PenLine, Plus, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { createNote, emptyNoteInput, linkNote } from '@/data/notesRepo';
@@ -117,10 +118,7 @@ type TabKey = 'overview' | 'training' | 'match' | 'tournament' | 'event' | 'tech
 function BackLink() {
   const { t } = useSettings();
   return (
-    <Link to="/sports" className="-mb-2 inline-flex min-h-11 w-fit items-center gap-1 text-muted hover:text-fg">
-      <ChevronLeft className="h-4 w-4" aria-hidden />
-      {t('sports.back')}
-    </Link>
+    <BackTo to="/sports">{t('sports.back')}</BackTo>
   );
 }
 

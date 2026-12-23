@@ -1,7 +1,8 @@
+import { BackLink as BackTo } from '@/ui/BackLink';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, Layers, PenLine, Play, Plus, RotateCcw, Shuffle, Trash2, X } from 'lucide-react';
+import { PenLine, Play, Plus, RotateCcw, Shuffle, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { AcademyRuleError } from '@/data/academyRepo';
 import { getDb } from '@/data/db';
@@ -15,7 +16,6 @@ import { ColorPicker, PALETTE } from '@/ui/ColorPicker';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
-import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
@@ -72,23 +72,25 @@ export function DecksPanel({ subject, onStart }: { subject?: Subject; onStart: (
   const all = deckStats(fc.cards, today);
   return (
     <div className="flex flex-col gap-4">
-      <Surface className="flex flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-1 basis-56">
-          <div className="font-semibold text-fg">{t('academy.review.today')}</div>
-          <p className="text-sm text-muted">{t('academy.review.todayDetail', { due: all.due, fresh: Math.min(all.fresh, NEW_PER_SESSION) })}</p>
+      <section className="on-grid flex flex-col gap-4 rounded-3xl bg-[#6A35E8] p-5 text-white sm:p-6">
+        <div>
+          <h2 className="text-balance text-2xl font-bold tracking-tight">{t(fc.decks.length ? 'academy.review.today' : 'academy.review.emptyTitle')}</h2>
+          <p className="mt-1">{fc.decks.length ? t('academy.review.todayDetail', { due: all.due, fresh: Math.min(all.fresh, NEW_PER_SESSION) }) : t('academy.review.empty')}</p>
         </div>
-        <Button variant="primary" icon={<Play className="h-4 w-4" />} disabled={all.due === 0 && all.fresh === 0} onClick={() => onStart(fc.decks.map((d) => d.id), false)}>
-          {t('academy.review.start')}
-        </Button>
-        <Button variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={() => setCreating(true)}>
-          {t('academy.review.newDeck')}
-        </Button>
-      </Surface>
-      {fc.decks.length === 0 ? (
-        <Surface tone="flat">
-          <EmptyState icon={<Layers className="h-6 w-6" />} title={t('academy.review.emptyTitle')} body={t('academy.review.empty')} />
-        </Surface>
-      ) : (
+        <div className="flex flex-wrap gap-2">
+          {fc.decks.length > 0 && (
+            <button type="button" disabled={all.due === 0 && all.fresh === 0} onClick={() => onStart(fc.decks.map((d) => d.id), false)} className="flex min-h-12 items-center gap-2 rounded-xl bg-white px-4 font-bold text-[#211D2A] transition active:scale-95 disabled:opacity-60">
+              <Play className="h-5 w-5 fill-current" aria-hidden />
+              {t('academy.review.start')}
+            </button>
+          )}
+          <button type="button" onClick={() => setCreating(true)} className={cn('flex min-h-12 items-center gap-2 rounded-xl px-4 font-bold transition active:scale-95', fc.decks.length ? 'bg-black/25' : 'bg-white text-[#211D2A]')}>
+            <Plus className="h-5 w-5" aria-hidden />
+            {t('academy.review.newDeck')}
+          </button>
+        </div>
+      </section>
+      {fc.decks.length > 0 && (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {fc.decks.map((d) => {
             const s = deckStats(fc.cardsOf(d.id), today);
@@ -132,11 +134,8 @@ export function ReviewHubPage() {
   const [session, setSession] = useState<{ deckIds: string[]; manual: boolean } | null>(null);
   return (
     <div className="flex flex-col gap-6">
-      <Link to="/academy" className="inline-flex w-fit items-center gap-1 text-sm font-medium text-muted hover:text-fg">
-        <ChevronLeft className="h-4 w-4" aria-hidden />
-        {t('academy.subject.back')}
-      </Link>
-      <PageHeader eyebrow={t('modules.academy')} title={t('academy.review.title')} description={t('academy.review.hint')} icon={<Layers className="h-7 w-7" aria-hidden />} />
+      <BackTo to="/academy">{t('academy.subject.back')}</BackTo>
+      <h1 className="text-2xl font-bold tracking-tight text-fg">{t('academy.review.title')}</h1>
       <DecksPanel onStart={(deckIds, manual) => setSession({ deckIds, manual })} />
       {session && <ReviewSession deckIds={session.deckIds} manual={session.manual} onClose={() => setSession(null)} />}
     </div>
@@ -172,10 +171,7 @@ export function DeckPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <Link to={deck.subjectId ? `/academy/subjects/${deck.subjectId}` : '/academy/review'} className="inline-flex w-fit items-center gap-1 text-sm font-medium text-muted hover:text-fg">
-        <ChevronLeft className="h-4 w-4" aria-hidden />
-        {deck.subjectId ? fc.subjectName(deck.subjectId) : t('academy.review.title')}
-      </Link>
+      <BackTo to={deck.subjectId ? `/academy/subjects/${deck.subjectId}` : '/academy/review'}>{deck.subjectId ? fc.subjectName(deck.subjectId) : t('academy.review.title')}</BackTo>
       <div className="overflow-hidden rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
         <div className="h-2" style={{ background: deck.color }} aria-hidden />
         <div className="flex flex-wrap items-start gap-3 p-5">

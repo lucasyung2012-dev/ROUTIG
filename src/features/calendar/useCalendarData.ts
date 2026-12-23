@@ -1,4 +1,5 @@
 import { useMemo, type CSSProperties } from 'react';
+import { isSeason, SEASON_COLOR, seasonKind } from '@/domain/seasons';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
@@ -124,7 +125,7 @@ export function useCalendarData(range?: { from: DateKey; to: DateKey }): Calenda
             title: o.title,
             location: o.location,
             tone: toneOf(o.categoryId),
-            color: colorOf(o.categoryId),
+            color: isSeason(e) ? SEASON_COLOR[seasonKind(e)] : colorOf(o.categoryId),
             categoryId: o.categoryId,
             done: false,
             occurrence: o,

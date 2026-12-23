@@ -61,7 +61,7 @@ describe('Goals sem termos confusos', () => {
     });
   });
 
-  it('a tela não tem abas: anota como está indo e mostra o hábito ligado sozinho', async () => {
+  it('a tela tem só três partes: anota como está indo e mostra o hábito ligado sozinho', async () => {
     const g = await createGoal(emptyGoalInput({ name: 'Tocar violão', status: 'active' }));
     await createHabit({ ...emptyHabitInput('2026-12-01'), name: 'Violão' });
     location.hash = `#/goals/${g.id}`;
@@ -69,7 +69,7 @@ describe('Goals sem termos confusos', () => {
     render(<App />);
     expect(await screen.findByRole('heading', { name: 'Ligado a' }, { timeout: 5000 })).toBeInTheDocument();
     expect(await screen.findByText('ligado sozinho')).toBeInTheDocument();
-    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Agora', 'Ligações', 'Rota']);
     expect(screen.queryByText(/qualitativ|marcos/i)).toBeNull();
     await user.type(screen.getByRole('textbox', { name: 'Como está indo' }), 'Aprendi Blackbird');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));

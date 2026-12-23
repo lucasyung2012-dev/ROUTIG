@@ -8,23 +8,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { restoreFocusSession, saveFocusSession, softDeleteFocusSession, updateFocusSession } from '@/data/focusRepo';
 import { addDays, formatDateKey, todayKey } from '@/domain/dates';
-import {
-  ENVIRONMENT_SOUND,
-  FOCUS_ENVIRONMENTS,
-  FOCUS_KINDS,
-  FOCUS_MODES,
-  FOCUS_SOUNDS,
-  formatClock,
-  phaseElapsed,
-  phaseRemaining,
-  totalFocusMs,
-  type FocusConfig,
-  type FocusEnvironment,
-  type FocusKind,
-  type FocusMode,
-  type FocusSession,
-  type FocusSound,
-} from '@/domain/focus';
+import { ENVIRONMENT_SOUND, FOCUS_ENVIRONMENTS, FOCUS_KINDS, FOCUS_SOUNDS, formatClock, phaseElapsed, phaseRemaining, totalFocusMs, type FocusConfig, type FocusEnvironment, type FocusKind, type FocusSession, type FocusSound } from '@/domain/focus';
 import type { EntityRef } from '@/domain/entity';
 import { isClosedKind, statusKind } from '@/domain/tasks';
 import { useTasksData } from '@/features/tasks/useTasksData';
@@ -34,7 +18,6 @@ import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { PageHeader } from '@/ui/PageHeader';
-import { Segmented } from '@/ui/Segmented';
 import { LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
@@ -169,11 +152,8 @@ const minutesOf = (v: string) => Math.min(1440, Math.max(0, Math.round(Number(v.
 
 function Setup() {
   const { t } = useSettings();
-  const focus = useFocus();
-  const [params, setParams] = useSearchParams();
-  const [mode, setMode] = useState<FocusMode>('pomodoro');
+  const [params] = useSearchParams();
   const [kind, setKind] = useState<FocusKind>(() => loadSetup().kind);
-  const [customMin, setCustomMin] = useState(45);
   const [taskId, setTaskId] = useState<string | null>(() => params.get('task'));
   const [ref, setRef] = useState<EntityRef | null>(null);
   const [environment, setEnvironment] = useState<FocusEnvironment>(() => loadSetup().environment);
@@ -191,12 +171,7 @@ function Setup() {
   useEffect(() => saveSetup({ kind, taskId, ref, environment, sound: snd }), [kind, taskId, ref, environment, snd]);
   useEffect(() => dropLink, []);
 
-  const start = () => {
-    focus.start({ mode, kind, taskId, ref, environment, sound: snd, customMin });
-    if (params.has('task')) setParams({}, { replace: true });
-  };
-
-  // O cartão de cima já começa com um toque. Aqui, só para quem quer escolher tudo.
+  // Só ajusta: quem começa é o cartão de cima, e o que está aqui vale nele.
   return (
     <section className="rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
       <div className="flex min-h-[4.5rem] items-center gap-3 px-5">
@@ -212,23 +187,6 @@ function Setup() {
       <SquareTabs
         label={t('forms.parts')}
         tabs={[
-          { id: 'time', label: t('focus.parts.time'), icon: Timer, body: (
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold text-fg">{t('focus.fields.mode')}</h2>
-        <Segmented<FocusMode> fill label={t('focus.fields.mode')} value={mode} onChange={setMode} options={FOCUS_MODES.map((m) => ({ value: m, label: t(`focus.modes.${m}`) }))} />
-        <p className="text-xs text-muted">{mode === 'pomodoro' ? t('focus.modeHints.pomodoro', { focus: focus.config.focusMin, short: focus.config.shortBreakMin, long: focus.config.longBreakMin, cycles: focus.config.cyclesBeforeLong }) : t(`focus.modeHints.${mode}`)}</p>
-        {mode === 'custom' && (
-          <div className="flex flex-wrap items-center gap-2">
-            {[15, 30, 45, 60, 90].map((m) => (
-              <Button key={m} size="sm" variant={customMin === m ? 'primary' : 'secondary'} onClick={() => setCustomMin(m)}>
-                {t('focus.min', { min: m })}
-              </Button>
-            ))}
-            <Input aria-label={t('focus.fields.minutes')} type="number" inputMode="numeric" min={1} max={480} value={customMin} onChange={(e) => setCustomMin(Math.max(1, Math.min(480, Math.round(Number(e.target.value) || 1))))} className="h-9 w-24" />
-          </div>
-        )}
-      </section>
-          ) },
           { id: 'kind', label: t('focus.fields.kind'), icon: Shapes, body: (
         <Field label={t('focus.fields.kind')}>
           {(id) => (
@@ -263,10 +221,6 @@ function Setup() {
           ) },
         ]}
       />
-
-      <Button variant="primary" size="lg" icon={<Play className="h-5 w-5" />} onClick={start} className="w-full sm:w-fit">
-        {t('focus.start')}
-      </Button>
       </div>
     </section>
   );

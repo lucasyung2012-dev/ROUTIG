@@ -1,8 +1,9 @@
+import { BackLink as BackTo } from '@/ui/BackLink';
 import { StartFocus } from '@/features/focus/StartFocus';
 import { useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, History, PenLine, Plus, Trash2 } from 'lucide-react';
+import { History, PenLine, Plus, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { gradeHistory, restoreSubject, setPeriodResult, softDeleteSubject, updateAssessment } from '@/data/academyRepo';
 import { getDb } from '@/data/db';
@@ -52,10 +53,7 @@ export function SubjectPage() {
 function BackLink() {
   const { t } = useSettings();
   return (
-    <Link to="/academy" className="inline-flex w-fit items-center gap-1 text-sm font-medium text-muted hover:text-fg">
-      <ChevronLeft className="h-4 w-4" aria-hidden />
-      {t('academy.subject.back')}
-    </Link>
+    <BackTo to="/academy">{t('academy.subject.back')}</BackTo>
   );
 }
 

@@ -1,8 +1,9 @@
+import { BackLink as BackTo } from '@/ui/BackLink';
 import { useState } from 'react';
 import { PurgeButton } from '@/features/trash/PurgeButton';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BookOpen, ChevronLeft, Music2, NotebookPen, PenLine, Play, Plus, Timer, Trash2 } from 'lucide-react';
+import { BookOpen, Music2, NotebookPen, PenLine, Play, Plus, Timer, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { instrumentHistory, restoreInstrument, restoreItem, restorePractice, restoreSong, softDeleteInstrument, softDeletePractice, updateInstrument } from '@/data/musicRepo';
@@ -108,10 +109,7 @@ export function InstrumentPage() {
 function BackLink() {
   const { t } = useSettings();
   return (
-    <Link to="/music" className="-mb-2 inline-flex min-h-11 w-fit items-center gap-1 text-muted hover:text-fg">
-      <ChevronLeft className="h-4 w-4" aria-hidden />
-      {t('music.back')}
-    </Link>
+    <BackTo to="/music">{t('music.back')}</BackTo>
   );
 }
 

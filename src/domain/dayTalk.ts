@@ -27,7 +27,7 @@ export interface DayTalk {
 }
 
 const DID =
-  /^(?:fomos|fizemos|jogamos|ganhamos|perdemos|empatamos|vencemos|assistimos|vimos|comemos|almocamos|jantamos|saimos|treinamos|fiz|fui|li|vi|comi|bebi|corri|escrevi|dormi|sai|assisti|tive|estive|aprendi|usei|conclui|vendi|venci|cumpri|decidi|resolvi|consegui|conheci|recebi|subi|abri|perdi|desci|sofri|tirei|comprei|virei|entrei|parei|esperei|encontrei|melhorei|demorei|preparei|adorei|paguei|did|went|woke|slept|played|studied|worked|watched|spent|finished|started|practiced|trained|[a-z]{2,}[^raeio\s]ei|[a-z]{2,}(?:e|i|o)ei)$/;
+  /^(?:fomos|fizemos|jogamos|ganhamos|perdemos|empatamos|vencemos|assistimos|vimos|comemos|almocamos|jantamos|saimos|treinamos|fiz|fui|li|vi|comi|bebi|corri|escrevi|dormi|sai|assisti|tive|estive|aprendi|usei|conclui|vendi|venci|cumpri|decidi|resolvi|consegui|conheci|recebi|subi|abri|perdi|desci|sofri|tirei|comprei|virei|entrei|parei|esperei|encontrei|melhorei|demorei|preparei|adorei|paguei|devolvi|escolhi|respondi|atendi|corrigi|imprimi|construi|descobri|pedi|dividi|discuti|agradeci|assumi|cozi|vesti|servi|parti|reuni|repeti|transferi|did|went|woke|slept|played|studied|worked|watched|spent|finished|started|practiced|trained|[a-z]{2,}[^raeio\s]ei|[a-z]{2,}(?:e|i|o)ei)$/;
 const NOT_DID = new Set(['sei', 'lei', 'rei', 'hei']);
 const words = (s: string) => plain(s).split(/[^a-z0-9]+/).filter(Boolean);
 /** O verbo no passado aparece logo no começo do pedaço. */

@@ -372,6 +372,8 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     .trim();
   title = title.charAt(0).toLocaleUpperCase() + title.slice(1);
   if (!title) return null;
+  // O "pra entregar" já é o dia.
+  if (date || due) title = title.replace(/^((?:trabalho|redação|lição|projeto|tarefa|resumo|relatório)\b.+?),? (?:para|pra) entregar$/i, '$1');
   const short = shortTitle(title);
   title = short.title;
   const isGoal = wantsGoal && start === null && !date;
@@ -381,9 +383,11 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   const icon = iconFor(input);
   const vacation = /\b(ferias|vacation|holidays)\b/.test(all);
   const away = vacation || (icon === 'trip' && !/^\s*(?!viajar|ir\b)[a-z]+(?:ar|er|ir)\b/.test(all)) || /\b(feriado|natal|ano novo|ano-novo|reveillon)\b/.test(all);
+  // Prova com dia marcado ocupa o dia no calendário, não é uma tarefa de riscar.
+  const exam = /^(?:(?:tenho|tem|vou ter|a|uma|minha) )*(?:prova|simulado|recuperacao)\b/.test(all.trim()) && !due;
   const appointment = /^(?:ir (?:no |na |ao |a )?)?(?:dentista|medic[oa]|consulta|exame|reuniao|cinema|show|teatro|festa|vacina|oftalmo|dermato|psicolog[oa]|fisioterapia|dentist|doctor|appointment|meeting)\b/.test(all.trim());
   const social = appointment || (!/^\s*(?:quero |vou )?(?:comprar|levar|arrumar|lavar|buscar|fazer)\b/.test(all) && (icon === 'food' || icon === 'party' || icon === 'health'));
-  const kind: QuickKind = isGoal ? 'goal' : endDate || (whole && start === null) || (yearly && start === null && date) || (away && start === null && date) ? 'span' : start !== null || (social && !!date) ? 'event' : 'task';
+  const kind: QuickKind = isGoal ? 'goal' : endDate || (whole && start === null) || (yearly && start === null && date) || (exam && start === null && date && !repeat.length) || (away && start === null && date) ? 'span' : start !== null || (social && !!date) ? 'event' : 'task';
   const likely = icon === 'health' ? 9 * 60 : evening || /\b(?:jantar|dinner)\b/.test(all) ? 20 * 60 : /almoco|lunch/.test(all) ? 12 * 60 + 30 : 15 * 60;
   const blind = kind === 'event' && start === null;
   if (blind) {

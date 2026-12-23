@@ -1,7 +1,8 @@
+import { BackLink as BackTo } from '@/ui/BackLink';
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarRange, Check, ChevronLeft, PenLine, Plus, SkipForward, Sparkles, Trash2, Undo2 } from 'lucide-react';
+import { Check, PenLine, Plus, SkipForward, Sparkles, Trash2, Undo2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { AcademyRuleError } from '@/data/academyRepo';
 import { getDb } from '@/data/db';
@@ -14,7 +15,6 @@ import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
-import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
@@ -54,53 +54,45 @@ export function StudyPlanPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <Link to="/academy" className="inline-flex w-fit items-center gap-1 text-sm font-medium text-muted hover:text-fg">
-        <ChevronLeft className="h-4 w-4" aria-hidden />
-        {t('academy.subject.back')}
-      </Link>
-      <PageHeader
-        eyebrow={t('modules.academy')}
-        title={t('academy.plan.title')}
-        description={t('academy.plan.hint')}
-        icon={<CalendarRange className="h-7 w-7" aria-hidden />}
-        actions={
-          data.subjects.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" icon={<Sparkles className="h-4 w-4" />} onClick={() => setDistributing(true)}>
-                {t('academy.plan.distribute')}
-              </Button>
-              <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setEditing('new')}>
-                {t('academy.plan.new')}
-              </Button>
-            </div>
-          )
-        }
-      />
+      <BackTo to="/academy">{t('academy.subject.back')}</BackTo>
+      <section className="on-grid flex flex-col gap-4 rounded-3xl bg-[#0B7168] p-5 text-white sm:p-6">
+        <div>
+          <h1 className="text-balance text-2xl font-bold tracking-tight sm:text-3xl">{t('academy.plan.title')}</h1>
+          <p className="mt-1">{week.sessions ? [t('academy.plan.weekSessions', { done: week.completed, total: week.sessions }), t('academy.plan.weekDone', { min: week.done }), week.skipped ? t('academy.plan.weekSkipped', { count: week.skipped }) : ''].filter(Boolean).join(' · ') : t('academy.plan.empty')}</p>
+        </div>
+        {week.sessions > 0 && (
+          <div className="h-3 overflow-hidden rounded-full bg-black/25" role="img" aria-label={t('academy.plan.weekSessions', { done: week.completed, total: week.sessions })}>
+            <span className="block h-full rounded-full bg-white" style={{ width: `${(week.completed / week.sessions) * 100}%` }} />
+          </div>
+        )}
+        {data.subjects.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setEditing('new')} className="flex min-h-12 items-center gap-2 rounded-xl bg-white px-4 font-bold text-[#211D2A] transition active:scale-95">
+              <Plus className="h-5 w-5" aria-hidden />
+              {t('academy.plan.new')}
+            </button>
+            <button type="button" onClick={() => setDistributing(true)} className="flex min-h-12 items-center gap-2 rounded-xl bg-black/25 px-4 font-bold transition active:scale-95">
+              <Sparkles className="h-5 w-5" aria-hidden />
+              {t('academy.plan.distribute')}
+            </button>
+          </div>
+        )}
+      </section>
 
       {data.subjects.length === 0 ? (
-        <Surface tone="flat">
-          <EmptyState title={t('academy.dash.noSubjectsTitle')} body={t('academy.dash.noSubjects')} />
-        </Surface>
+        <EmptyState title={t('academy.dash.noSubjectsTitle')} body={t('academy.dash.noSubjects')} />
       ) : (
         <>
-          <Surface className="flex flex-wrap items-center gap-4">
-            <div className="w-56">
-              <Select aria-label={t('academy.assessment.subject')} value={subjectFilter} onChange={(e) => setParams(e.target.value ? { subject: e.target.value } : {})}>
-                <option value="">{t('academy.plan.allSubjects')}</option>
-                {data.subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Badge tone="accent">{t('academy.plan.weekPlanned', { min: week.planned })}</Badge>
-              <Badge tone="success">{t('academy.plan.weekDone', { min: week.done })}</Badge>
-              <Badge>{t('academy.plan.weekSessions', { done: week.completed, total: week.sessions })}</Badge>
-              {week.skipped > 0 && <Badge tone="warning">{t('academy.plan.weekSkipped', { count: week.skipped })}</Badge>}
-            </div>
-          </Surface>
+          {sessions.length > 0 && data.subjects.length > 1 && (
+            <Select compact aria-label={t('academy.assessment.subject')} value={subjectFilter} onChange={(e) => setParams(e.target.value ? { subject: e.target.value } : {})}>
+              <option value="">{t('academy.plan.allSubjects')}</option>
+              {data.subjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
+          )}
 
           {overdue.length > 0 && (
             <Surface className="flex flex-col gap-2 ring-warning/40">
@@ -113,12 +105,7 @@ export function StudyPlanPage() {
             </Surface>
           )}
 
-          {upcoming.length === 0 ? (
-            <Surface tone="flat">
-              <EmptyState title={t('academy.plan.emptyTitle')} body={t('academy.plan.empty')} />
-            </Surface>
-          ) : (
-            [...byDay.entries()].map(([day, items]) => (
+          {[...byDay.entries()].map(([day, items]) => (
               <Surface key={day} className="flex flex-col gap-2">
                 <h2 className="text-sm font-semibold inline-block first-letter:uppercase text-fg">
                   {day === today ? t('tasks.due.today') : formatDateKey(day, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' })}
@@ -130,8 +117,7 @@ export function StudyPlanPage() {
                   ))}
                 </ul>
               </Surface>
-            ))
-          )}
+            ))}
 
           {recent.length > 0 && (
             <Surface tone="flat" className="flex flex-col gap-2">

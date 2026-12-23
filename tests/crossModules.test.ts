@@ -16,6 +16,7 @@ import { addDays, todayKey } from '@/domain/dates';
 import { bookState, readingOf } from '@/domain/books';
 import { readTo, setChapters } from '@/data/bookRepo';
 import { saveFact } from '@/data/dayTalkRepo';
+import { createSubject, createYear } from '@/data/academyRepo';
 import { createItem } from '@/data/libraryRepo';
 import { emptyGoalInput } from '@/domain/goals';
 import { deckHasVocab, hardWords, quickWord, type VocabEntry } from '@/domain/languages';
@@ -115,7 +116,7 @@ describe('livros', () => {
     expect(await state()).toMatchObject({ read: 3, log: { [T]: 3 } });
     expect((await loadRouteDay(T, T, 1)).stops.filter((x) => x.done).map((x) => x.title)).toEqual(['O Hobbit: capítulo 1']);
     expect((await loadHistory()).length).toBe(1);
-    expect(readingOf(await state(), T)).toMatchObject({ left: 7, pace: 1, need: 2, onTime: false, ends: addDays(T, 7) });
+    expect(readingOf(await state(), T)).toMatchObject({ left: 7, pace: 1, need: expect.closeTo(1.4, 1), onTime: false, ends: addDays(T, 7) });
     await undo();
     expect(await state()).toMatchObject({ read: 0, log: {} });
     // Concluir pelo Hoje também entra no diário do livro.
@@ -184,4 +185,17 @@ describe('músicas e palavras difíceis', () => {
     expect(deckHasVocab({ kind: 'words', ids: ['Tisch'] }, list[0]!)).toBe(true);
     expect(deckHasVocab({ kind: 'words', ids: ['Tisch'] }, list[1]!)).toBe(false);
   });
+});
+
+it('prova dita no "+": com a matéria na Academy, entra lá; sem ela, fica no Calendário', async () => {
+  const y = await createYear({ label: T.slice(0, 4), institution: 'Escola', grade: '' });
+  const s = await createSubject({ yearId: y.id, name: 'Química', kind: 'subject', color: '#438BEA', teacherId: null });
+  const day = addDays(T, 5);
+  const exam = (title: string) => ({ ...parseQuick('prova de química amanhã', T)!, title, date: day, endDate: day });
+  const r = await createQuick(exam('Prova de química'));
+  expect(await getDb().assessments.toArray()).toMatchObject([{ subjectId: s.id, date: day }]);
+  await r.undo();
+  expect((await getDb().assessments.toArray())[0]!.deletedAt).toBeTruthy();
+  await createQuick(exam('Prova de latim'));
+  expect(await getDb().events.toArray()).toMatchObject([{ title: 'Prova de latim', categoryId: 'exam', allDay: true }]);
 });

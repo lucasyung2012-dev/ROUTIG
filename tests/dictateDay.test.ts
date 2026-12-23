@@ -82,7 +82,7 @@ describe('o jeito de falar do dia a dia', () => {
 
   it('esperar alguém é agora; esperar as férias não', () => {
     expect(run('tô esperando minha mãe no carro').plans).toMatchObject([{ title: 'Esperar minha mãe no carro', time: '16:20', live: true }]);
-    expect(run('tô esperando as férias').plans[0]!.live).toBeFalsy();
+    expect(run('tô esperando as férias').plans.some((p) => p.live)).toBe(false);
   });
 
   it('o que achou do que já passou vai para o caderno', () => {

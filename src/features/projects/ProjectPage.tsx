@@ -1,7 +1,8 @@
+import { BackLink as BackTo } from '@/ui/BackLink';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, ImagePlus, Link2, NotebookPen, Plus, Trash2, X } from 'lucide-react';
+import { ImagePlus, Link2, NotebookPen, Plus, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { createNote, emptyNoteInput, storeNoteFile } from '@/data/notesRepo';
@@ -65,10 +66,7 @@ export function ProjectPage() {
 function BackLink() {
   const { t } = useSettings();
   return (
-    <Link to="/projects" className="inline-flex w-fit items-center gap-1 text-sm font-medium text-muted hover:text-fg">
-      <ChevronLeft className="h-4 w-4" aria-hidden />
-      {t('projects.back')}
-    </Link>
+    <BackTo to="/projects">{t('projects.back')}</BackTo>
   );
 }
 

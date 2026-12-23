@@ -1,7 +1,8 @@
+import { BackLink as BackTo } from '@/ui/BackLink';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Archive, ChevronLeft, PenLine, Pause, Play, Trash2, X } from 'lucide-react';
+import { Archive, PenLine, Pause, Play, Trash2, X } from 'lucide-react';
 import { habitFacts } from '@/domain/habitFacts';
 import { iconFor } from '@/domain/routeIcons';
 import { habitColor, lookFor, paint } from '@/features/today/routeLook';
@@ -141,10 +142,7 @@ export function HabitPage() {
 function BackLink() {
   const { t } = useSettings();
   return (
-    <Link to="/habits" className="inline-flex w-fit items-center gap-1 text-sm text-muted hover:text-fg">
-      <ChevronLeft className="h-4 w-4" aria-hidden />
-      {t('habits.back')}
-    </Link>
+    <BackTo to="/habits">{t('habits.back')}</BackTo>
   );
 }
 

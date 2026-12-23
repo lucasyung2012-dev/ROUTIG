@@ -11,6 +11,7 @@ import { readTo } from '@/data/bookRepo';
 import { createLanguage, createVocab, softDeleteVocab } from '@/data/languagesRepo';
 import { focusMinutes } from '@/data/focusRepo';
 import { loadFocusPicks } from '@/data/focusPicksRepo';
+import { Coffee, Infinity as InfinityIcon } from 'lucide-react';
 import { ICON_KIND } from '@/domain/focusFacts';
 import { addLifts, ensureGym, gymActs, loadLive, loadPlans, startWorkout } from '@/data/gymRepo';
 import { exerciseLine, isGym, nextPlan, parseLift } from '@/domain/gym';
@@ -24,7 +25,8 @@ import { createSport, saveActivity, softDeleteActivity } from '@/data/sportsRepo
 import { loadTasksConfig, toggleDone } from '@/data/tasksRepo';
 import { addDays, formatDateKey, startOfWeek, todayKey } from '@/domain/dates';
 import type { EntityRef } from '@/domain/entity';
-import type { FocusKind } from '@/domain/focus';
+import type { FocusKind, FocusMode } from '@/domain/focus';
+import { minutesSaid } from '@/domain/focusTalk';
 import { isOpenGoal } from '@/domain/goals';
 
 import { LANGUAGE_PRESETS, quickWord } from '@/domain/languages';
@@ -485,9 +487,9 @@ function FocusNow() {
   const [on, setOn] = useState<string | null>(null);
   const pick = picks?.find((p) => refKeyOf(p.ref) === on);
   // Vale o que foi escolhido por último em Personalizar; o "Em quê?" daqui manda mais.
-  const start = (minutes: number) => {
+  const start = (minutes: number, mode: FocusMode = 'custom') => {
     playSfx('start');
-    focus.start({ ...loadSetup(), ...(pick ? { ref: pick.ref, taskId: null, kind: ICON_KIND[pick.icon] ?? 'free' } : {}), mode: 'custom', customMin: minutes });
+    focus.start({ ...loadSetup(), ...(pick ? { ref: pick.ref, taskId: null, kind: ICON_KIND[pick.icon] ?? 'free' } : {}), mode, customMin: minutes });
     navigate('/focus');
   };
   if (focus.timer) return null;
@@ -515,6 +517,24 @@ function FocusNow() {
           </Act>
         ))}
       </div>
+      <div className="grid w-full max-w-md grid-cols-2 gap-2 [&>button]:justify-center [&>button]:px-2">
+        <Act soft icon={<Coffee className="h-5 w-5" aria-hidden />} onClick={() => start(focus.config.focusMin, 'pomodoro')}>
+          {t('focusMore.breaks')}
+        </Act>
+        <Act soft icon={<InfinityIcon className="h-5 w-5" aria-hidden />} onClick={() => start(25, 'continuous')}>
+          {t('focus.modes.continuous')}
+        </Act>
+      </div>
+      <QuickLine
+        label={t('focusMore.other')}
+        placeholder={t('focusMore.otherPh')}
+        run={async (text) => {
+          const n = minutesSaid(text) || Number(/^\s*(\d{1,3})\s*$/.exec(text)?.[1] ?? 0);
+          if (n < 1 || n > 480) return false;
+          start(n);
+          return true;
+        }}
+      />
     </NowCard>
   );
 }

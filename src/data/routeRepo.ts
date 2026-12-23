@@ -10,12 +10,14 @@ import { goalsOf, habitsFedBy, sameThing, chaptersOf, goalFor } from '@/domain/h
 import { defaultFrequency, emptyHabitInput, habitInputOf, scheduleAt, todayStatus, type Habit } from '@/domain/habits';
 import { completionTimes, isClosedKind, statusKind, emptyTaskInput, type Recurrence } from '@/domain/tasks';
 import { emptyEventInput } from '@/domain/events';
-import { buildDay, computeStreak, currentBook, chapterMark, dayMode, dayPart, isRouteOver, routeOf, shortName, usualPart, type DayMode, type DayPart, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
+import { usualMinutes, buildDay, computeStreak, currentBook, chapterMark, dayMode, dayPart, isRouteOver, routeOf, shortName, usualPart, type DayMode, type DayPart, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
 import { lightest, seasonLoad, SEASON_LOAD, type SeasonKind } from '@/domain/seasons';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { isExamTitle, studyFor, uniqueExams, type Exam } from '@/domain/study';
 import type { QuickItem } from '@/domain/quickParse';
-import { restoreAssessment, softDeleteAssessment } from './academyRepo';
+import { emptyAssessmentInput } from '@/domain/academy';
+import { detectAssessmentType, matchSubject } from '@/domain/academyImport';
+import { createAssessment, restoreAssessment, softDeleteAssessment } from './academyRepo';
 import { isLastNight, isLateSleep, isSleep, isWake, nightAt, wakeOf } from '@/domain/night';
 import { vacationEnd } from './quickKindsRepo';
 import { createEvent, restoreEvent, softDeleteEvent } from './eventsRepo';
@@ -233,7 +235,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   const withTime = open.filter((t) => t.dueTime && t.dueDate === date);
   const loose = open.filter((t) => !withTime.includes(t));
   for (const t of [...withTime, ...loose.filter((t) => t.dueDate === date), ...loose.filter((t) => t.dueDate !== date).slice(0, 3)])
-    fixed.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: t.minutes ?? 15, ...(t.minutes ? {} : { guess: true as const }), at: withTime.includes(t) ? nightAt(t.title, toMinutes(t.dueTime!)) : null, approx: false });
+    fixed.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: t.minutes ?? usualMinutes(iconFor(t.title, 'task')), ...(t.minutes ? {} : { guess: true as const }), at: withTime.includes(t) ? nightAt(t.title, toMinutes(t.dueTime!)) : null, approx: false });
   const byHabit = new Map<string, Map<DateKey, { value: number }>>();
   for (const l of habitLogs) byHabit.set(l.habitId, (byHabit.get(l.habitId) ?? new Map<DateKey, { value: number }>()).set(l.date, l));
   const dayHabits: DayHabit[] = [];
@@ -670,6 +672,23 @@ function categoryOf(i: QuickItem): string {
   return i.icon === 'food' || i.icon === 'party' ? 'other' : 'appointment';
 }
 
+async function examInSubject(title: string, date: DateKey, note?: string): Promise<{ id: string; path: string; undo: () => Promise<unknown> } | null> {
+  const db = getDb();
+  const years = await db.academicYears.filter((y) => !y.deletedAt).toArray();
+  const year = years.find((y) => y.current) ?? years[0];
+  if (!year) return null;
+  const subjectId = matchSubject(title, await db.subjects.where('yearId').equals(year.id).filter((s) => !s.deletedAt).toArray());
+  if (!subjectId) return null;
+  const periodId = year.periods.find((p) => p.start && p.end && date >= p.start && date <= p.end)?.id ?? year.periods[0]?.id ?? null;
+  try {
+    const a = await createAssessment({ ...emptyAssessmentInput(subjectId, periodId), name: title, type: detectAssessmentType(title) ?? 'test', date, notes: note ?? '' });
+    return { id: a.id, path: `/academy/assessments/${a.id}`, undo: () => softDeleteAssessment(a.id) };
+  } catch {
+    // Já existe uma igual, ou a data não cabe no ano: fica no Calendário.
+    return null;
+  }
+}
+
 /** Cria no módulo certo o que a frase pediu. Devolve onde ficou e como desfazer. */
 export async function createQuick(i: QuickItem): Promise<{ id: string; path: string; undo: () => Promise<unknown> }> {
   const recurrence = i.yearly ? { ...weekly([]), freq: 'yearly' as const } : i.monthly ? { ...weekly([]), freq: 'monthly' as const } : i.repeat.length ? { ...weekly(i.repeat), interval: i.every ?? 1, until: i.last ?? null } : null;
@@ -703,6 +722,11 @@ export async function createQuick(i: QuickItem): Promise<{ id: string; path: str
   }
   const span = i.kind === 'span';
   const cat = categoryOf(i);
+  // Prova de uma matéria que está na Academy entra lá, com a nota esperando.
+  if (span && cat === 'exam' && i.endDate === i.date) {
+    const test = await examInSubject(i.title, i.date, i.note);
+    if (test) return test;
+  }
   const season = span && i.endDate > i.date && cat in SEASON_LOAD ? { load: SEASON_LOAD[cat as SeasonKind], yearly: cat === 'vacation' } : {};
   const e = await createEvent(
     emptyEventInput({

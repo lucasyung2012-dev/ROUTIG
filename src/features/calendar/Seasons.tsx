@@ -7,7 +7,7 @@ import { createEvent, inputOf, restoreEvent, softDeleteEvent, updateEvent } from
 import { addDays, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { emptyEventInput, type CalendarEvent } from '@/domain/events';
 import { DAY_MODES, type DayMode } from '@/domain/route';
-import { openSeasons, SEASON_KINDS, SEASON_LOAD, seasonKind, seasonProgress, yearlySuggestions, type SeasonKind } from '@/domain/seasons';
+import { openSeasons, SEASON_COLOR, SEASON_KINDS, SEASON_LOAD, seasonKind, seasonProgress, yearlySuggestions, type SeasonKind } from '@/domain/seasons';
 import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
@@ -17,13 +17,13 @@ import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 
-export const SEASON_LOOK: Record<SeasonKind, { icon: LucideIcon; from: string; to: string }> = {
-  vacation: { icon: Sun, from: '#F08A24', to: '#D8436F' },
-  class: { icon: GraduationCap, from: '#8A5CF6', to: '#5B34C9' },
-  exam: { icon: PencilLine, from: '#DB4A86', to: '#96285A' },
-  travel: { icon: Plane, from: '#2F8FDB', to: '#2457A8' },
+export const SEASON_LOOK: Record<SeasonKind, { icon: LucideIcon }> = {
+  vacation: { icon: Sun },
+  class: { icon: GraduationCap },
+  exam: { icon: PencilLine },
+  travel: { icon: Plane },
 };
-const bg = (k: SeasonKind) => ({ backgroundColor: SEASON_LOOK[k].to });
+const bg = (k: SeasonKind) => ({ backgroundColor: SEASON_COLOR[k] });
 
 type Draft = { event?: CalendarEvent; kind: SeasonKind; title: string; start: DateKey; endDate: DateKey; load: DayMode; yearly: boolean };
 

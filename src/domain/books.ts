@@ -82,7 +82,7 @@ export interface Reading {
   pace: number | null;
   /** Dia em que acaba, nesse ritmo. */
   ends: DateKey | null;
-  /** Capítulos por dia para acabar no prazo do objetivo. */
+  /** Capítulos por dia para acabar no prazo do objetivo. Menos de 1: um a cada tantos dias. */
   need: number | null;
   deadline: DateKey | null;
   /** Dá tempo nesse ritmo? */
@@ -98,6 +98,6 @@ export function readingOf(s: BookState, today: DateKey): Reading {
   const pace = first ? total / Math.max(3, diffDays(today, first) + 1) : null;
   const ends = pace && left ? addDays(today, Math.ceil(left / pace)) : null;
   const deadline = s.goal?.deadline && s.goal.deadline >= today ? s.goal.deadline : null;
-  const need = deadline && left ? Math.ceil(left / (diffDays(deadline, today) + 1)) : null;
+  const need = deadline && left ? left / (diffDays(deadline, today) + 1) : null;
   return { left, pace, ends, need, deadline, onTime: deadline && ends ? ends <= deadline : null };
 }

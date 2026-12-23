@@ -1,8 +1,9 @@
+import { BackLink as BackTo } from '@/ui/BackLink';
 import { StartFocus } from '@/features/focus/StartFocus';
 import { useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { ArrowUp, Check, ChevronLeft, Pencil, Play, Star, X } from 'lucide-react';
+import { ArrowUp, Check, Pencil, Play, Star, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { addThought, markDay, readTo, removeThought, setChapters } from '@/data/bookRepo';
 import { getDb } from '@/data/db';
@@ -47,10 +48,7 @@ export function BookPage() {
   const over = item.readStatus === 'read' || (s.chapters > 0 && s.read >= s.chapters);
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-7 min-[1080px]:mx-0 min-[1080px]:max-w-none">
-      <Link to="/library" className="inline-flex min-h-11 w-fit items-center gap-1 text-muted hover:text-fg">
-        <ChevronLeft className="h-4 w-4" aria-hidden />
-        {t('bookPage.back')}
-      </Link>
+      <BackTo to="/library">{t('bookPage.back')}</BackTo>
       <header className="-mt-4 flex items-start gap-4">
         <span className="w-28 shrink-0">
           <Cover item={item} small />
@@ -292,7 +290,7 @@ function Pace({ item, s }: { item: LibraryItem; s: BookState }) {
       </div>
       <Surface>
         <p className="text-lg font-bold leading-snug text-fg">{r.ends ? t('bookPage.ends', { date: day(r.ends) }) : t('bookPage.noPace')}</p>
-        {r.need && r.deadline && <p className={cn('mt-1', r.onTime === false ? 'font-semibold text-warning' : 'text-muted')}>{t('bookPage.need', { ...unitWords(t, s.unit), count: r.need, date: day(r.deadline) })}</p>}
+        {r.need && r.deadline && <p className={cn('mt-1', r.onTime === false ? 'font-semibold text-warning' : 'text-muted')}>{r.need >= 1 ? t('bookPage.need', { ...unitWords(t, s.unit), count: Math.ceil(r.need), date: day(r.deadline) }) : t('bookPage.needEvery', { ...unitWords(t, s.unit), count: Math.floor(1 / r.need), date: day(r.deadline) })}</p>}
         <div className="mt-5">
           <WeekBars days={days} color={coverColor(item)} label={t('bookPage.pace')} />
         </div>

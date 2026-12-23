@@ -6,7 +6,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { loadHistory, loadWeekPlan, saveWeekPlan } from '@/data/historyRepo';
 import { saveReportPrefs } from '@/data/weeklyReportRepo';
-import { addDays, formatDateKey, startOfWeek, todayKey, weekday } from '@/domain/dates';
+import { addDays, diffDays, formatDateKey, startOfWeek, todayKey, weekday } from '@/domain/dates';
 import { isOpenGoal } from '@/domain/goals';
 import { buildFilm } from '@/domain/history';
 import { routeOf } from '@/domain/route';
@@ -45,7 +45,12 @@ export function WeekPage() {
   const goals = useLiveQuery(() => getDb().goals.filter((g) => !g.deletedAt && isOpenGoal(g) && !g.route?.off).toArray(), []);
   if (!report || !plan || !history || !goals) return <LoadingState label={t('common.loading')} lines={5} />;
   const { range, model, prefs } = report;
-  const film = buildFilm(history.filter((d) => d.date >= range.from && d.date <= range.to));
+  // A tela mostra a mesma semana do Insights. O relatório da família segue de sábado a sexta e diz isso nele.
+  const begin = startOfWeek(today, settings.weekStartsOn);
+  // Revisão atrasada, logo no começo da semana: vale a que passou.
+  const shown = diffDays(today, begin) < 2 ? addDays(begin, -7) : begin;
+  const film = buildFilm(history.filter((d) => d.date >= shown && d.date <= addDays(shown, 6)));
+  const shortDay = (d: string) => formatDateKey(d, settings.locale, { day: 'numeric', month: 'long' });
   // As escolhas valem na semana que começa depois deste fim de semana (ou na atual, se a revisão atrasou).
   const target = startOfWeek(addDays(range.to, 3), settings.weekStartsOn);
   const chosen = picks ?? (plan.week === target ? plan.goalIds : []);
@@ -95,13 +100,13 @@ export function WeekPage() {
           <>
             <div>
               <h1 className="text-3xl font-bold tracking-tight text-fg">{t('week.title')}</h1>
-              <p className="mt-1 text-muted">{model.period}</p>
+              <p className="mt-1 text-muted">{t('seasons.range', { from: shortDay(shown), to: shortDay(addDays(shown, 6)) })}</p>
             </div>
             <div className="rounded-3xl on-grid bg-[#A045D8] p-6 text-center text-white">
               <p className="animate-pop text-6xl font-bold tracking-tight">{film.total}</p>
               <p className="mt-1 text-lg font-semibold">{t('week.done', { count: film.total })}</p>
               <ul className="mt-5 grid grid-cols-7 gap-1.5">
-                {Array.from({ length: 7 }, (_, i) => addDays(range.from, i)).map((d, i) => {
+                {Array.from({ length: 7 }, (_, i) => addDays(shown, i)).map((d, i) => {
                   const n = film.perDay.get(d) ?? 0;
                   return (
                     <li key={d} className="flex flex-col items-center gap-1.5 text-xs font-medium" aria-label={`${formatDateKey(d, settings.locale, { weekday: 'long' })}: ${n}`}>

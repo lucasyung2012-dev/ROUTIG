@@ -82,6 +82,10 @@ export interface RouteGoal {
   milestones: Array<{ id: string; title: string; done: boolean }>;
 }
 
+/** Quanto cada tipo de tarefa costuma levar, para quem não disse. É um chute, e a tela trata como chute. */
+const USUAL: Partial<Record<RouteIcon, number>> = { study: 45, book: 30, language: 30, music: 30, sport: 60, game: 45, code: 60, health: 60, food: 45, party: 120, trip: 60 };
+export const usualMinutes = (icon: RouteIcon): number => USUAL[icon] ?? 20;
+
 export interface Stop {
   key: string;
   source: StopSource;

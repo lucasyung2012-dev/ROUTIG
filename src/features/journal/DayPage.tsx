@@ -84,7 +84,7 @@ export function DayPage({ sheet, habits, today, usual, onPrev, onNext }: Props) 
       )}
 
       <Label>{t('journal.things')}</Label>
-      <DayLines date={date} things={sheet.things} empty={t(date === today ? 'journal.nothingYet' : 'journal.nothing')} />
+      <DayLines date={date} things={sheet.things} habits={sheet.habits.length} empty={t(date === today ? 'journal.nothingYet' : 'journal.nothing')} />
 
       <Photo date={date} fileId={entry?.photoId ?? null} />
       <Drawing date={date} />

@@ -1,6 +1,7 @@
 import { daysInMonth, type DateKey } from './dates';
 import type { BaseEntity } from './entity';
 import { cleanFeels, upOf, type Feel } from './moods';
+import type { DoneFrom } from './history';
 import type { RouteIcon } from './routeIcons';
 
 /** O que a pessoa escreve no caderno. O resto da folha (hábitos, paradas, compromissos) vem dos módulos, sem cópia. */
@@ -90,6 +91,8 @@ export interface JournalThing {
   approx?: boolean;
   /** A linha contada pela pessoa: dá para corrigir. */
   line?: JournalLine;
+  /** De onde veio o que foi feito, para poder apagar. */
+  from?: DoneFrom;
   /** Compromisso do calendário que ainda não foi marcado como feito. */
   event?: string;
 }

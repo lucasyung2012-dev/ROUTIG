@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { addDays } from '@/domain/dates';
 import { buildFilm, type Done } from '@/domain/history';
-import { allIdeas, drawIdea, type IdeaInput } from '@/domain/ideas';
+import { allIdeas, dealOne, dealThree, drawIdea, fitIdeas, learnTaste, type IdeaInput } from '@/domain/ideas';
 import { buildMissions, type MissionInput } from '@/domain/missions';
 import { parseQuick } from '@/domain/quickParse';
 import type { RouteGoal } from '@/domain/route';
@@ -149,5 +149,30 @@ describe('no banco', () => {
     expect((await db.goals.get(stop.refId))!.route!.books[0]!.read).toBe(0);
     expect(await find()).toBeDefined();
     await goal.undo();
+  });
+});
+
+describe('as três cartas do sorteio', () => {
+  const pool = allIdeas({ today: '2026-12-23', locale: 'pt-BR', history: [{ date: '2026-12-22', title: 'Tocar violão', icon: 'music', minutes: 30, source: 'goal', refId: 'g1' }], books: [], songs: [], goals: [{ id: 'g1', name: 'Tocar violão', icon: 'music', minutes: 30 }, { id: 'g2', name: 'Ler', icon: 'book', minutes: 40, book: 'Em Chamas' }] });
+  const now = { now: 15 * 60, free: 120, low: false };
+  it('uma rápida, uma do objetivo e uma surpresa, sem repetir', () => {
+    for (let r = 0; r < 1; r += 0.09) {
+      const [q, g, s] = dealThree(fitIdeas(pool, {}, now), [], () => r);
+      expect(q!.minutes).toBeLessThanOrEqual(15);
+      expect(g!.goalId).toBeTruthy();
+      expect(s!.goalId).toBeUndefined();
+      expect(new Set([q!.id, g!.id, s!.id]).size).toBe(3);
+    }
+  });
+  it('cabe no tempo e na hora: de noite não tem barulho nem esporte', () => {
+    expect(fitIdeas(pool, {}, { ...now, free: 20 }).every((i) => i.minutes <= 20)).toBe(true);
+    expect(fitIdeas(pool, {}, { ...now, now: 22.5 * 60 }).some((i) => i.icon === 'music' || i.kind === 'walk')).toBe(false);
+  });
+  it('o que é jogado fora aparece menos, e o que é feito, mais', () => {
+    const i = pool.find((x) => x.kind === 'tidy')!;
+    const weight = (t: Record<string, number>) => fitIdeas(pool, t, now).find((x) => x.id === i.id)!.weight;
+    expect(weight(learnTaste({}, i, -1))).toBeLessThan(weight({}));
+    expect(weight(learnTaste({}, i, 1))).toBeGreaterThan(weight({}));
+    expect(dealOne('quick', [i], [i.id], [])).toBeNull();
   });
 });

@@ -3,9 +3,10 @@ import { nowIso } from '@/domain/ids';
 import { startOfWeek, addDays, toDateKey, type DateKey } from '@/domain/dates';
 import { isOpenGoal } from '@/domain/goals';
 import { buildFilm, type Done, type Film } from '@/domain/history';
-import { allIdeas, type Idea } from '@/domain/ideas';
+import { allIdeas, learnTaste, type Idea, type Taste } from '@/domain/ideas';
+import { MOOD, type MoodId } from '@/domain/moods';
 import { buildMissions, type Mission } from '@/domain/missions';
-import { routeOf } from '@/domain/route';
+import { currentBook, isRouteOver, routeOf, shortName } from '@/domain/route';
 import { iconFor } from '@/domain/routeIcons';
 import { completionTimes, isClosedKind, statusKind } from '@/domain/tasks';
 import { countedDays, loadExams } from './routeRepo';
@@ -31,17 +32,17 @@ export async function loadHistory(withEchoes = false): Promise<Done[]> {
     db.subjects.toArray(),
   ]);
   const linked = new Set(logs.filter((l) => l.session && l.source === 'goal').map((l) => l.session));
-  const out: Done[] = logs.filter((l) => !l.session || l.source === 'goal').map((l) => ({ date: l.date, title: l.title, icon: l.icon, minutes: l.minutes, source: l.source ?? 'task', refId: l.refId ?? '' }));
+  const out: Done[] = logs.filter((l) => !l.session || l.source === 'goal').map((l) => ({ date: l.date, title: l.title, icon: l.icon, minutes: l.minutes, source: l.source ?? 'task', refId: l.refId ?? '', from: { table: 'routeLogs', id: l.id } }));
   const seen = new Set(out.map((d) => `${d.source}:${d.refId}:${d.date}`));
   const push = (d: Done) => !seen.has(`${d.source}:${d.refId}:${d.date}`) && out.push(d);
   const echoes = new Set(logs.flatMap((l) => (l.fed ?? []).map((f) => `${f.id}:${l.date}`)));
   const nameOf = (l: Array<{ id: string; name: string }>, id: string) => l.find((x) => x.id === id)?.name ?? '';
-  for (const t of tasks) for (const at of completionTimes(t)) if (at) push({ date: toDateKey(new Date(at)), title: t.title, icon: iconFor(t.title, 'task'), minutes: 0, source: 'task', refId: t.id });
-  for (const h of habitLogs) if (h.value > 0) push({ date: h.date, title: nameOf(habits, h.habitId), icon: iconFor(nameOf(habits, h.habitId), 'habit'), minutes: 0, source: 'habit', refId: h.habitId, ...(echoes.has(`${h.habitId}:${h.date}`) ? { echo: true as const } : {}) });
-  for (const p of practice) if (!linked.has(p.id)) out.push({ date: p.date, title: nameOf(instruments, p.instrumentId), icon: 'music', minutes: p.durationMin, source: 'practice', refId: p.instrumentId });
-  for (const a of activities) if (!linked.has(a.id)) out.push({ date: a.date, title: nameOf(sports, a.sportId), icon: 'sport', minutes: a.durationMin ?? 0, source: 'sport', refId: a.sportId });
-  for (const s of langs) if (!linked.has(s.id)) out.push({ date: s.date, title: nameOf(languages, s.languageId), icon: 'language', minutes: s.durationMin ?? 0, source: 'language', refId: s.languageId });
-  for (const s of study) if (s.completedAt) out.push({ date: s.date, title: nameOf(subjects, s.subjectId), icon: 'study', minutes: s.actualMin ?? s.durationMin, source: 'studySession', refId: s.subjectId });
+  for (const t of tasks) for (const at of completionTimes(t)) if (at) push({ date: toDateKey(new Date(at)), title: t.title, icon: iconFor(t.title, 'task'), minutes: 0, source: 'task', refId: t.id, from: { table: 'tasks', id: t.id } });
+  for (const h of habitLogs) if (h.value > 0) push({ date: h.date, title: nameOf(habits, h.habitId), icon: iconFor(nameOf(habits, h.habitId), 'habit'), minutes: 0, source: 'habit', refId: h.habitId, from: { table: 'habitLogs', id: h.id }, ...(echoes.has(`${h.habitId}:${h.date}`) ? { echo: true as const } : {}) });
+  for (const p of practice) if (!linked.has(p.id)) out.push({ date: p.date, title: nameOf(instruments, p.instrumentId), icon: 'music', minutes: p.durationMin, source: 'practice', refId: p.instrumentId, from: { table: 'practiceSessions', id: p.id } });
+  for (const a of activities) if (!linked.has(a.id)) out.push({ date: a.date, title: nameOf(sports, a.sportId), icon: 'sport', minutes: a.durationMin ?? 0, source: 'sport', refId: a.sportId, from: { table: 'sportActivities', id: a.id } });
+  for (const s of langs) if (!linked.has(s.id)) out.push({ date: s.date, title: nameOf(languages, s.languageId), icon: 'language', minutes: s.durationMin ?? 0, source: 'language', refId: s.languageId, from: { table: 'languageSessions', id: s.id } });
+  for (const s of study) if (s.completedAt) out.push({ date: s.date, title: nameOf(subjects, s.subjectId), icon: 'study', minutes: s.actualMin ?? s.durationMin, source: 'studySession', refId: s.subjectId, from: { table: 'studySessions', id: s.id } });
   return out.filter((d) => d.title && (withEchoes || !d.echo));
 }
 
@@ -56,9 +57,27 @@ export async function loadIdeas(today: DateKey, locale: string): Promise<Array<I
     history: history.filter((d) => d.date <= today),
     books: [...goals.flatMap((g) => (g.route?.books ?? []).map((b) => ({ title: b.title, finished: b.read >= b.chapters }))), ...items.filter((i) => i.kind === 'book').map((i) => ({ title: i.title, finished: i.readStatus === 'read' }))],
     songs: songs.map((s) => s.name),
-    goals: goals.filter((g) => isOpenGoal(g) && g.status !== 'paused' && !g.route?.off && routeOf(g).kind !== 'book').map((g) => ({ id: g.id, name: g.name, icon: routeOf(g).icon, minutes: routeOf(g).minutes })),
+    goals: goals.filter((g) => isOpenGoal(g) && g.status !== 'paused' && !g.route?.off && !isRouteOver(g)).map((g) => ({ id: g.id, name: shortName(g.name), icon: routeOf(g).icon, minutes: routeOf(g).minutes, ...(currentBook(routeOf(g)) ? { book: currentBook(routeOf(g))!.title } : {}) })),
   });
 }
+
+const TASTE = 'drawTaste';
+export async function loadTaste(): Promise<Taste> {
+  const v = (await getDb().kv.get(TASTE))?.value;
+  return v && typeof v === 'object' ? (Object.fromEntries(Object.entries(v).filter(([, n]) => typeof n === 'number')) as Taste) : {};
+}
+export async function tasteIdea(i: Idea, by: 1 | -1): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', db.kv, async () => {
+    await db.kv.put({ key: TASTE, value: learnTaste(await loadTaste(), i, by), updatedAt: nowIso() });
+  });
+}
+/** O último humor que a pessoa contou hoje. */
+export async function moodToday(today: DateKey): Promise<MoodId | null> {
+  const d = await getDb().journalDays.filter((x) => !x.deletedAt && x.date === today).first();
+  return d?.feels?.at(-1)?.moods[0] ?? null;
+}
+export const isLow = (m: MoodId | null) => !!m && MOOD[m].up <= 1;
 
 /* ---------- Semana: escolhas de domingo e missões ---------- */
 

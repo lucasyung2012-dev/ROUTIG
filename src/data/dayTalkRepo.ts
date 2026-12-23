@@ -74,7 +74,7 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
 }
 
 /** O objetivo que já existe para isto, quando é coisa de hoje e sem hora: entra ele, e não uma tarefa repetida. */
-export const planGoal = (i: QuickItem, goals: readonly Goal[], today: DateKey): Goal | undefined => (i.kind === 'task' && (!i.time || (i.queue && i.approx)) && !i.repeat.length && i.date === today ? matchGoal(goals, i.title, i.icon) : undefined);
+export const planGoal = (i: QuickItem, goals: readonly Goal[], today: DateKey): Goal | undefined => (i.kind === 'task' && !i.own && (!i.time || (i.queue && i.approx)) && !i.repeat.length && i.date === today ? matchGoal(goals, i.title, i.icon) : undefined);
 
 /** Põe o plano na rota. `key` é a parada criada, para guardar a ordem em que foi dito. */
 export async function savePlan(i: QuickItem, today: DateKey): Promise<{ undo: Undo; key: string | null }> {

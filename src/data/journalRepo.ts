@@ -66,7 +66,7 @@ export async function loadJournalMonth(month: string, today: DateKey): Promise<J
       }),
     days: dates.map((date) => {
       const done = inMonth.filter((d) => d.date === date);
-      const things: JournalThing[] = done.filter((d) => d.source !== 'habit').map((d, i) => ({ key: `${d.source}:${d.refId}:${i}`, title: d.title, icon: d.icon, done: true, time: null, minutes: d.minutes }));
+      const things: JournalThing[] = done.filter((d) => d.source !== 'habit').map((d, i) => ({ key: `${d.source}:${d.refId}:${i}`, title: d.title, icon: d.icon, done: true, time: null, minutes: d.minutes, ...(d.from ? { from: d.from } : {}) }));
       for (const o of planned) {
         if (o.date !== date) continue;
         const same = things.find((x) => !x.time && /^(?:event|goal):/.test(x.key) && x.title === o.title);
@@ -78,7 +78,7 @@ export async function loadJournalMonth(month: string, today: DateKey): Promise<J
       const told: JournalThing[] = lines.map((l) => {
         const i = l.ref ? things.findIndex((x) => x.done && x.key.startsWith(`${l.ref}:`)) : -1;
         const twin = i >= 0 ? things.splice(i, 1)[0] : undefined;
-        return { key: `line:${l.id}`, title: l.text, icon: l.icon, done: true, time: l.at === null ? null : fromMinutes(l.at), minutes: l.minutes || (twin?.minutes ?? 0), approx: l.approx, line: l };
+        return { key: `line:${l.id}`, title: l.text, icon: l.icon, done: true, time: l.at === null ? null : fromMinutes(l.at), minutes: l.minutes || (twin?.minutes ?? 0), approx: l.approx, line: l, ...(twin?.from ? { from: twin.from } : {}) };
       });
       const count = things.filter((x) => x.done).length + lines.filter((l) => l.ref?.startsWith('goal:')).length;
       for (const x of things.splice(0)) {

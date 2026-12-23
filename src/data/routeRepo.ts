@@ -5,19 +5,20 @@ import { capitalizeFirst, addDays, diffDays, startOfWeek, toDateKey, todayKey, t
 import { coversDay, occurrencesInRange, toMinutes, type EventOccurrence } from '@/domain/events';
 import { isOpenGoal, emptyGoalInput, type Goal, type GoalArea } from '@/domain/goals';
 import { goalsOf, habitsFedBy, sameThing, chaptersOf, goalFor } from '@/domain/habitLink';
-import { habitInputOf, scheduleAt, todayStatus, type Habit } from '@/domain/habits';
+import { defaultFrequency, emptyHabitInput, habitInputOf, scheduleAt, todayStatus, type Habit } from '@/domain/habits';
 import { completionTimes, isClosedKind, statusKind, emptyTaskInput, type Recurrence } from '@/domain/tasks';
 import { emptyEventInput } from '@/domain/events';
 import { buildDay, computeStreak, currentBook, dayMode, dayPart, isRouteOver, routeOf, usualPart, type DayMode, type DayPart, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
-import { isSeason, lightest, seasonKind, seasonLoad, SEASON_LOAD, type SeasonKind } from '@/domain/seasons';
+import { lightest, seasonLoad, SEASON_LOAD, type SeasonKind } from '@/domain/seasons';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { isExamTitle, studyFor, uniqueExams, type Exam } from '@/domain/study';
 import type { QuickItem } from '@/domain/quickParse';
 import { restoreAssessment, softDeleteAssessment } from './academyRepo';
+import { vacationEnd } from './quickKindsRepo';
 import { createEvent, restoreEvent, softDeleteEvent } from './eventsRepo';
 import { createGoal, restoreGoal, softDeleteGoal, toggleMilestone } from './goalsRepo';
 import { linkBook } from './libraryRepo';
-import { restoreHabit, setHabitLog, softDeleteHabit, softDeleteHabitLog, updateHabit } from './habitsRepo';
+import { createHabit, restoreHabit, setHabitLog, softDeleteHabit, softDeleteHabitLog, updateHabit } from './habitsRepo';
 import { createTask, loadTasksConfig, restoreTask, softDeleteTask, toggleDone } from './tasksRepo';
 
 async function log(entry: Omit<ChangeEntry, 'at' | 'seq'>): Promise<void> {
@@ -527,18 +528,23 @@ export async function createQuick(i: QuickItem): Promise<{ id: string; path: str
   const recurrence = i.yearly ? { ...weekly([]), freq: 'yearly' as const } : i.repeat.length ? weekly(i.repeat) : null;
   if (i.kind === 'goal') {
     // "até o fim das férias": o prazo sai das férias que já estão no Calendar.
-    const vacation = i.untilSeason ? (await getDb().events.filter((e) => isSeason(e) && seasonKind(e) === 'vacation' && e.endDate >= todayKey()).sortBy('start'))[0] : undefined;
-    const weeks = vacation ? Math.max(1, (diffDays(vacation.endDate, todayKey()) + 1) / 7) : null;
+    const deadline = i.deadline ?? (i.untilSeason ? await vacationEnd() : null);
+    const weeks = deadline ? Math.max(1, (diffDays(deadline, todayKey()) + 1) / 7) : null;
     if (weeks && i.chapters && !i.perWeek) i = { ...i, perWeek: Math.min(7, Math.max(1, Math.ceil(i.chapters / weeks))) };
     const kind = i.chapters ? 'book' : i.steps ? 'steps' : 'rhythm';
-    const g: Goal = await createGoal(emptyGoalInput({ name: i.title, area: AREA[i.icon] ?? 'personal', type: kind === 'steps' ? 'stages' : 'qualitative', status: 'active', deadline: vacation?.endDate ?? null }));
+    const g: Goal = await createGoal(emptyGoalInput({ name: i.title, area: AREA[i.icon] ?? 'personal', type: kind === 'steps' ? 'stages' : 'qualitative', status: 'active', deadline, description: i.note ?? '' }));
     await setGoalRoute(g.id, { icon: i.icon, kind, minutes: Math.min(180, i.durationMin), perWeek: i.perWeek ?? (i.repeat.length || (kind === 'book' ? 5 : 3)), books: i.chapters ? [{ title: capitalizeFirst(i.title.replace(/^(?:ler|read)\s+/i, '')), chapters: i.chapters, read: 0 }] : [], ...(i.when ? { when: i.when } : {}) });
     const unlink = await linkBook(g);
     return { id: g.id, path: `/goals/${g.id}`, undo: async () => (await unlink(), softDeleteGoal(g.id)) };
   }
   if (i.kind === 'task') {
-    const t = await createTask(emptyTaskInput({ title: i.title, dueDate: i.date, dueTime: i.time, recurrence }));
+    const t = await createTask(emptyTaskInput({ title: i.title, description: i.note ?? '', dueDate: i.date, dueTime: i.time, recurrence }));
     return { id: t.id, path: '/tasks', undo: () => softDeleteTask(t.id) };
+  }
+  if (i.kind === 'habit') {
+    const days = i.repeat.length === 7 ? [] : i.repeat;
+    const h = await createHabit(emptyHabitInput(todayKey(), { name: i.title, description: i.note ?? '', time: i.time, frequency: { ...defaultFrequency(), ...(i.perWeek && i.perWeek < 7 && !days.length ? { period: 'week' as const, times: i.perWeek } : { weekdays: days }) } }));
+    return { id: h.id, path: `/habits/${h.id}`, undo: () => softDeleteHabit(h.id) };
   }
   const span = i.kind === 'span';
   const cat = categoryOf(i);
@@ -546,6 +552,7 @@ export async function createQuick(i: QuickItem): Promise<{ id: string; path: str
   const e = await createEvent(
     emptyEventInput({
       title: i.title,
+      description: i.note ?? '',
       categoryId: cat,
       allDay: span,
       start: i.date,

@@ -19,7 +19,7 @@ describe('o dia contado de uma vez', () => {
     ]);
     expect(plans(s)).toEqual([
       ['task', 'Terminar meus aplicativos'],
-      ['task', 'Começar a ler o livro'],
+      ['task', 'Ler o livro'],
       ['task', 'Tocar violão'],
       ['task', 'Fazer Kumon'],
       ['task', 'Ir na academia'],
@@ -74,7 +74,7 @@ describe('ditado sem vírgula nem ponto', () => {
       ['Continuei programando os meus aplicativos', 1050, true, 60],
     ]);
     expect(parseAll(D, T).plans.map((p) => [p.kind, p.title, p.time, p.durationMin])).toEqual([
-      ['event', 'Continuar a fazer os apps', '18:30', 30],
+      ['event', 'Fazer os apps', '18:30', 30],
       ['event', 'Jantar', '19:00', 30],
       ['event', 'Ir na academia', '19:30', 60],
       ['event', 'Tomar banho', '20:30', 30],
@@ -184,7 +184,7 @@ describe('hora por extenso, como o ditador escreve', () => {
       ['Me arrumar para ir na academia', '19:30', 10],
       ['Academia', '19:40', 60],
       ['Tomar banho', '20:40', expect.any(Number)],
-      ['Ler o livro Hunger games', '21:00', 40],
+      ['Ler Hunger games', '21:00', 40],
       ['Me arrumar para dormir', '21:40', expect.any(Number)],
     ]);
   });

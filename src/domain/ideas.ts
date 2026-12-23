@@ -48,7 +48,7 @@ const SPORTS: Array<[RegExp, Work[]]> = [
   [/corrida|correr|run|bike|bicicleta|natacao|swim|cycl/, [['Trilha', 'Hiking'], ['Natação', 'Swimming'], ['Bicicleta', 'Cycling'], ['Basquete', 'Basketball']]],
 ];
 
-export type IdeaKind = 'nextBook' | 'likeBook' | 'film' | 'nextFilm' | 'song' | 'songAgain' | 'sport' | 'speak' | 'songLang' | 'test' | 'improve' | 'resume' | 'recall' | 'walk' | 'draw' | 'friend' | 'tidy' | 'cook';
+export type IdeaKind = 'nextBook' | 'likeBook' | 'film' | 'nextFilm' | 'song' | 'songAgain' | 'sport' | 'speak' | 'songLang' | 'test' | 'improve' | 'resume' | 'bit' | 'chapter' | 'recall' | 'walk' | 'draw' | 'friend' | 'tidy' | 'cook';
 export interface Idea {
   id: string;
   kind: IdeaKind;
@@ -68,7 +68,7 @@ export interface IdeaInput {
   books: Array<{ title: string; finished: boolean }>;
   /** Músicas que a pessoa já cadastrou ou tocou. */
   songs: string[];
-  goals: Array<{ id: string; name: string; icon: RouteIcon; minutes: number }>;
+  goals: Array<{ id: string; name: string; icon: RouteIcon; minutes: number; book?: string }>;
 }
 
 const has = (text: string, w: Work) => w.some((x) => plain(text).includes(plain(x)));
@@ -170,7 +170,10 @@ export function allIdeas(o: IdeaInput): Array<Idea & { weight: number }> {
   for (const g of o.goals) {
     const last = o.history.filter((d) => d.refId === g.id).map((d) => d.date).sort().at(-1);
     const gap = last ? diffDays(o.today, last) : 0;
-    if (!last || gap >= 5) add([idea('resume', g.icon, g.name, g.minutes, last ? { kind: 'gap', name: g.name, count: gap } : { kind: 'new', name: g.name, count: 0 }, g.id)], last ? Math.min(4, 1 + gap / 7) : 1.5);
+    if (last && gap === 0) continue;
+    if (g.book) add([idea('chapter', 'book', g.book, g.minutes, last ? { kind: gap > 4 ? 'gap' : 'did', name: g.book, count: gap > 4 ? gap : 0 } : { kind: 'new', name: g.book, count: 0 }, g.id)], 1.5);
+    else if (last && gap < 5) add([idea('bit', g.icon, g.name, Math.min(15, g.minutes), { kind: 'did', name: g.name, count: o.history.filter((d) => d.refId === g.id).length }, g.id)], 1);
+    else add([idea('resume', g.icon, g.name, g.minutes, last ? { kind: 'gap', name: g.name, count: gap } : { kind: 'new', name: g.name, count: 0 }, g.id)], last ? Math.min(4, 1 + gap / 7) : 1.5);
   }
 
   // Para quem está começando (e uma surpresa de vez em quando).
@@ -185,4 +188,61 @@ export function drawIdea(ideas: Array<Idea & { weight: number }>, recent: string
   const pool = fresh.length ? fresh : ideas;
   let x = rnd() * pool.reduce((n, i) => n + i.weight, 0);
   return pool.find((i) => (x -= i.weight) <= 0) ?? pool.at(-1) ?? null;
+}
+
+/* ---------- As três cartas ---------- */
+
+export type Slot = 'quick' | 'goal' | 'surprise';
+export const SLOTS: readonly Slot[] = ['quick', 'goal', 'surprise'];
+/** O que a pessoa já jogou fora ou fez, por assunto: de -4 a 4. */
+export type Taste = Record<string, number>;
+export interface DrawNow {
+  /** Minutos do dia. */
+  now: number;
+  /** Quanto falta para o próximo compromisso (ou para dormir). */
+  free: number;
+  /** Como a pessoa disse que está. */
+  low: boolean;
+}
+type Weighed = Idea & { weight: number };
+const LIGHT: readonly IdeaKind[] = ['walk', 'draw', 'songAgain', 'songLang', 'friend', 'film', 'nextFilm', 'chapter'];
+const LOUD: readonly IdeaKind[] = ['song', 'songAgain'];
+const OUT: readonly IdeaKind[] = ['sport', 'walk'];
+
+/** O que cabe agora: na hora, no tempo livre, no humor e no gosto. Um objetivo encolhe para caber; o resto sai. */
+export function fitIdeas(ideas: readonly Weighed[], taste: Taste, o: DrawNow): Weighed[] {
+  const h = o.now / 60;
+  const night = h >= 21 || h < 6;
+  return ideas.flatMap((i) => {
+    const minutes = i.goalId && i.minutes > o.free ? Math.max(10, Math.floor(o.free / 5) * 5) : i.minutes;
+    if (minutes > Math.max(10, o.free)) return [];
+    if (night && (OUT.includes(i.kind) || i.icon === 'sport')) return [];
+    if ((h >= 22 || h < 8) && (LOUD.includes(i.kind) || i.icon === 'music')) return [];
+    let weight = i.weight * 2 ** (0.6 * ((taste[i.kind] ?? 0) + 2 * (taste[i.id] ?? 0)));
+    if (o.low) weight *= LIGHT.includes(i.kind) ? 2 : minutes > 25 ? 0.3 : 1;
+    return [{ ...i, minutes, weight }];
+  });
+}
+
+const slotFits = (s: Slot, i: Idea) => (s === 'goal' ? !!i.goalId : s === 'quick' ? !i.goalId && i.minutes <= 15 : !i.goalId);
+
+/** Sorteia uma carta para o lugar. Sem nenhuma que sirva, vale qualquer uma que ainda não esteja na mesa. */
+export function dealOne(slot: Slot, ideas: readonly Weighed[], out: readonly string[], recent: string[], rnd: () => number = Math.random): Idea | null {
+  const table = ideas.filter((i) => !out.includes(i.id));
+  const fit = table.filter((i) => slotFits(slot, i));
+  return drawIdea(fit.length ? fit : table, recent, rnd);
+}
+export function dealThree(ideas: readonly Weighed[], recent: string[], rnd: () => number = Math.random): Array<Idea | null> {
+  const out: string[] = [];
+  return SLOTS.map((s) => {
+    const i = dealOne(s, ideas, out, recent, rnd);
+    if (i) out.push(i.id);
+    return i;
+  });
+}
+
+/** Jogar fora pesa no assunto e naquela ideia; fazer pesa a favor. */
+export function learnTaste(t: Taste, i: Idea, by: 1 | -1): Taste {
+  const put = (k: string, n: number) => Math.max(-4, Math.min(4, (t[k] ?? 0) + n));
+  return Object.fromEntries(Object.entries({ ...t, [i.kind]: put(i.kind, by * 0.5), [i.id]: put(i.id, by) }).slice(-150));
 }

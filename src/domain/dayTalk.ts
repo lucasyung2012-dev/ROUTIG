@@ -454,12 +454,29 @@ function fromNow(input: string, today: DateKey, now: number): string {
 }
 
 /** Tudo o que foi escrito no "+": cada linha é um dia contado ou uma coisa só. */
+/** "Dentista amanhã 15h, redação até sexta, beber água todo dia": cada parte tem nome e o seu próprio quando. */
+function ownWhen(l: string, today: DateKey): QuickItem[] | null {
+  const parts = l.split(/\s*,\s*(?:e\s+)?/).map((x) => x.trim()).filter(Boolean);
+  if (parts.length < 2 || clauses(l).some((c) => isPast(bare(c))) || /\b(?:depois|agora|entao|then|after)\b/.test(flat(l))) return null;
+  // "Segunda, quarta e sexta" são os dias de uma coisa só.
+  if (parts.some((x) => /^(?:n?[ao]s? )?(?:segunda|terca|quarta|quinta|sexta|sabado|domingo|monday|tuesday|wednesday|thursday|friday|saturday|sunday)/.test(flat(x).trim()))) return null;
+  const q = parts.map((x) => parseQuick(x, today));
+  // Só com dias diferentes: no mesmo dia, a ordem falada já é tratada adiante.
+  const when = q.map((x) => (x && /[a-zà-ú]{3}/i.test(x.title) && (x.hasDate || x.perWeek !== null || x.deadline || x.untilSeason) ? `${x.date}${x.repeat}${x.perWeek ?? ''}${x.deadline ?? ''}` : ''));
+  return when.every(Boolean) && new Set(when).size > 1 ? (q as QuickItem[]) : null;
+}
+
 export function parseAll(input: string, today: DateKey, date: DateKey = today, now = new Date().getHours() * 60 + new Date().getMinutes()): DayTalk {
   const out: DayTalk = { facts: [], plans: [] };
   // "Capítulo 5, 6 e 7": a vírgula separa números, não coisas.
   input = input.replace(/(cap[íi]tulos? \d{1,3})(?:\s*,\s*\d{1,3}(?![\dh:]))+(?:\s*,?\s*e\s*\d{1,3}(?![\dh:]))?/gi, (all, head: string) => `${head} a ${/(\d+)$/.exec(all)![1]}`);
   input = loose(fromNow(input, today, now));
   for (const l of input.split(/\n+/).filter((x) => x.trim()).map(spokenHours)) {
+    const own = date === today ? ownWhen(l, today) : null;
+    if (own) {
+      out.plans.push(...own);
+      continue;
+    }
     // Várias datas de uma vez viram várias coisas, cada uma no seu dia.
     const many = date < today || clauses(l).some((c) => isPast(bare(c))) || (parseQuick(l, today)?.repeat.length ?? 0) > 1 ? null : splitDates(l);
     if (many) {
@@ -497,7 +514,7 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
       const dated = l2.filter((q) => q.hasDate);
       if (l2.length > 1 && dated.length === 1 && !dated[0]!.repeat.length) for (const q of l2) if (!q.hasDate) Object.assign(q, { date: dated[0]!.date, endDate: dated[0]!.date, hasDate: true, kind: q.kind === 'goal' ? 'task' : q.kind });
       // Várias coisas para fazer são paradas do dia; objetivo novo se diz sozinho ou com o ritmo.
-      out.plans.push(...l2.map((q) => (l2.length > 1 && q.kind === 'goal' && q.perWeek === null && !q.chapters && !q.untilSeason && !/objetivo|meta/i.test(l) ? { ...q, kind: 'task' as const } : q)));
+      out.plans.push(...l2.map((q) => (l2.length > 1 && q.kind === 'goal' && q.perWeek === null && !q.chapters && !q.untilSeason && !q.deadline && !/objetivo|meta/i.test(l) ? { ...q, kind: 'task' as const } : q)));
     }
   }
   return { facts: out.facts.slice(0, 40), plans: out.plans.slice(0, 30) };

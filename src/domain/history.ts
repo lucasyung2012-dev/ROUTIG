@@ -2,6 +2,12 @@ import { addDays, type DateKey } from './dates';
 import type { RouteIcon } from './routeIcons';
 
 /** Uma coisa feita, venha de onde vier. É a memória que o Sorteio, o parque e os filmes usam. */
+/** Onde a coisa feita está guardada, para poder apagar. */
+export interface DoneFrom {
+  table: 'routeLogs' | 'tasks' | 'habitLogs' | 'practiceSessions' | 'sportActivities' | 'languageSessions' | 'studySessions';
+  id: string;
+}
+
 export interface Done {
   date: DateKey;
   title: string;
@@ -11,6 +17,7 @@ export interface Done {
   refId: string;
   /** Hábito marcado por uma parada: é a mesma coisa feita, não conta de novo. */
   echo?: true;
+  from?: DoneFrom;
 }
 
 /* ---------- Filme ---------- */

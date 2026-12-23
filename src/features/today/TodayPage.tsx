@@ -229,9 +229,23 @@ export function TodayPage() {
   /** A ideia sorteada vira uma parada de verdade: do objetivo dela, ou uma tarefa de hoje. */
   const stopOf = async (i: Idea, title: string): Promise<Stop> => {
     const base = { from: '', icon: i.icon, minutes: i.minutes, at: null, approx: false, done: false, short: false };
-    if (i.goalId) return day.stops.find((s) => !s.done && s.refId === i.goalId) ?? { ...base, key: `goal:${i.goalId}`, source: 'goal', refId: i.goalId, title: i.name };
+    if (i.goalId) {
+      const s = day.stops.find((x) => !x.done && x.refId === i.goalId);
+      if (s) return { ...s, minutes: i.minutes };
+      const g = i.kind === 'chapter' ? await getDb().goals.get(i.goalId) : undefined;
+      const step = g ? nextStep(g) : null;
+      // "Um pouco de" não conclui o passo inteiro.
+      return { ...base, key: `goal:${i.goalId}`, source: 'goal', refId: i.goalId, title: step?.text ?? i.name, from: step?.from ?? '', short: !step };
+    }
     const task = await createTask(emptyTaskInput({ title, dueDate: today }));
     return { ...base, key: `task:${task.id}`, source: 'task', refId: task.id, title };
+  };
+  /** A hora e o próximo compromisso, para o sorteio caber no tempo livre. */
+  const drawNow = () => {
+    const d = new Date();
+    const now = d.getHours() * 60 + d.getMinutes();
+    const next = day.stops.filter((s) => !s.done && s.at !== null && s.at > now).sort((a, b) => a.at! - b.at!)[0];
+    return { now, until: next ? { at: next.at!, title: shortName(next.title) } : null };
   };
   const startIdea = (i: Idea, title: string) => {
     setDrawing(false);
@@ -239,7 +253,14 @@ export function TodayPage() {
   };
   const keepIdea = (i: Idea, title: string) => {
     setDrawing(false);
-    if (i.goalId) return toast.show(t('draw.kept'), 'success');
+    const id = i.goalId;
+    if (id) {
+      const there = day.stops.some((s) => !s.done && s.refId === id);
+      if (there) return toast.show(t('draw.kept'), 'success');
+      return void setExtraStop(id, today, true)
+        .then(() => toast.show(t('draw.kept'), 'success', { label: t('today.undo'), run: () => void setExtraStop(id, today, false) }))
+        .catch(() => toast.show(t('today.failed'), 'error'));
+    }
     void createTask(emptyTaskInput({ title, dueDate: today }))
       .then((task) => toast.show(t('draw.kept'), 'success', { label: t('today.undo'), run: () => void softDeleteTask(task.id) }))
       .catch(() => toast.show(t('today.failed'), 'error'));
@@ -436,7 +457,7 @@ export function TodayPage() {
           }}
         />
       )}
-      {drawing && <DrawIdea today={today} onClose={() => setDrawing(false)} onStart={startIdea} onLater={keepIdea} />}
+      {drawing && <DrawIdea today={today} {...drawNow()} onClose={() => setDrawing(false)} onStart={startIdea} onLater={keepIdea} />}
       {ended && !party && (
         <Dialog open onClose={() => setEnded(null)} closeLabel={t('common.close')} title={t('film.goalTitle')} size="sm">
           <div className="flex flex-col items-center gap-4 pb-6 text-center">

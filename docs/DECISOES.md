@@ -138,3 +138,9 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 
 - A parada "Dormir" tem um botão só, "Boa noite": guarda a hora na folha do dia em que a pessoa acorda (`domain/night.ts`). De manhã, "Acordei agora" fecha o sono no caderno. Entre 6h e 18h é cochilo e não conta.
 - Hábito apagado sai da conta do caderno. A frase do dia que fala de um capítulo novo oferece marcá-lo no objetivo.
+
+## "+" com título curto, quatro tipos, apagar feitos e sorteio em cartas
+- **Título curto** (`quickTitle.ts`): o prazo, o motivo e as voltas ("começar a", "sei lá") saem do nome. O prazo vira `deadline` do objetivo ou o dia da tarefa; "fim das férias" vem das férias marcadas no Calendar. Nomes antigos se encurtam sozinhos (`mendGoalNames`), só quando há uma data para guardar.
+- **Quatro tipos** (`KindPick`): o app sempre diz o que acha e pergunta. A escolha troca o cartão na hora e fica em `kv.quickKinds` por nome; "não, é um hábito" no fim da frase faz o mesmo.
+- **Apagar o que foi feito** (`eraseRepo.ts`): cada coisa do caderno sabe de que tabela veio (`from`). Desfazer devolve as linhas mudadas, em vez de refazer a conta de cada módulo.
+- **Sorteio**: três cartas (rápida, objetivo, surpresa) que cabem na hora, no tempo livre e no humor. Jogar fora ou começar muda o peso em `kv.drawTaste`.

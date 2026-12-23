@@ -1,13 +1,14 @@
-import { addDays, addMonths, isDateKey, parseDateKey, toDateKey, weekday, type DateKey } from './dates';
+import { addDays, addMonths, diffDays, isDateKey, parseDateKey, toDateKey, weekday, type DateKey } from './dates';
 import type { DayPart } from './route';
 import { fromMinutes } from './events';
+import { shortTitle } from './quickTitle';
 import { iconFor, plain, type RouteIcon } from './routeIcons';
 
 /**
  * Entende uma frase escrita ou ditada ("almoço de família sábado, aproximadamente meio-dia e 10 até 2")
  * e devolve o que criar. Roda no aparelho, sem internet; o resultado sempre aparece para conferir antes de salvar.
  */
-export type QuickKind = 'event' | 'span' | 'task' | 'goal';
+export type QuickKind = 'event' | 'span' | 'task' | 'goal' | 'habit';
 
 export interface QuickItem {
   kind: QuickKind;
@@ -30,6 +31,14 @@ export interface QuickItem {
   steps: boolean;
   /** "até o fim das férias": o prazo é o último dia das férias marcadas. */
   untilSeason?: boolean;
+  /** "até dia 27": o prazo do objetivo. */
+  deadline?: DateKey;
+  /** Tarefa com prazo: "até sexta", e não "na sexta". */
+  due?: boolean;
+  /** O motivo dito ("porque…"): fica nas observações, fora do nome. */
+  note?: string;
+  /** A pessoa disse que é mesmo isto, e não o objetivo parecido que já existe. */
+  own?: boolean;
   /** "de manhã", "à noite": quando o objetivo combina mais. */
   when?: DayPart;
   /** A pessoa disse quanto dura ou até que horas. */
@@ -86,6 +95,25 @@ function dayOf(day: number, month: number, today: DateKey): DateKey | null {
   return null;
 }
 
+/** "até dia 27", "até sexta", "até o fim do mês", "em duas semanas". Hora ("até 14h") não é prazo. */
+function takeDue(x: Text, today: DateKey): DateKey | null {
+  const to = '(?:^|[\\s,.;])(?:ate|until|by) (?:[oa] )?';
+  const m = x.take(new RegExp(`${to}(?:dia (\\d{1,2})(?:/(\\d{1,2}))?|(\\d{1,2})/(\\d{1,2}))(?!\\d|\\s?h|:)`));
+  if (m) return dayOf(Number(m[1] ?? m[3]), Number(m[2] ?? m[4] ?? 0), today);
+  if (x.take(new RegExp(`${to}(?:fim|final) d[oe] (?:mes|semestre)(?![a-z])`))) return addDays(addMonths(`${today.slice(0, 7)}-01`, 1), -1);
+  if (x.take(new RegExp(`${to}(?:fim|final) d[oe] ano(?![a-z])`))) return `${today.slice(0, 4)}-12-31`;
+  if (x.take(new RegExp(`${to}(?:fim|final) da semana(?![a-z])`))) return addDays(today, (7 - weekday(today)) % 7 || 7);
+  if (x.take(new RegExp(`${to}(?:amanha|tomorrow)(?![a-z])`))) return addDays(today, 1);
+  for (let i = 0; i < 12; i++) if (x.take(new RegExp(`${to}(?:fim de |final de )?(?:${MONTHS[i]})(?![a-z])`))) return addDays(addMonths(dayOf(1, i + 1, today)!, 1), -1);
+  for (let i = 0; i < 7; i++) if (x.take(new RegExp(`${to}(?:pr[oa]xim[oa] )?(?:${WEEKDAYS[i]})(?: que vem)?(?=$|[\\s,.;!?])`))) return addDays(today, (i - weekday(today) + 7) % 7 || 7);
+  const n = x.take(/(?:^|[\s,.;])(?:em|daqui a|in) (\d{1,2}|uma?|duas|dois|tres|quatro) (semanas?|mes(?:es)?|weeks?|months?)(?![a-z])/);
+  if (n) {
+    const k = Number(n[1]) || NUMBERS[n[1]!] || 1;
+    return /^(?:s|w)/.test(n[2]!) ? addDays(today, k * 7) : addMonths(today, k);
+  }
+  return null;
+}
+
 /** Minutos do dia a partir das partes de HOUR. Sem "da manhã", 1 a 6 é da tarde. */
 function minutesOf(g: Array<string | undefined>, evening: boolean): number | null {
   let h = Number(g[0]);
@@ -110,7 +138,8 @@ const PRACTICE = /^\s*(?:(?:tocar|praticar|treinar) |(?:estudar|aprender|falar) 
 export function parseQuick(input: string, today: DateKey): QuickItem | null {
   const x = new Text(` ${input.replace(/\s+/g, ' ').trim()} `);
   if (!x.s.trim()) return null;
-  const untilSeason = !!x.take(/,?\s(?:ate|antes d[oe]|until|by) (?:o |the )?(?:fim|final|end) (?:d[ae]s? |of (?:the |my )?)(?:minhas )?(?:ferias|vacation|holidays)/);
+  const seasonSaid = x.take(/,?\s(?:ate|antes d[oe]|until|by) (?:o |the )?(?:fim|final|end) (?:d[ae]s? |of (?:the |my )?)(?:minhas )?(?:ferias|vacation|holidays)/);
+  const untilSeason = !!seasonSaid;
   // "Todo dia menos domingo", "de segunda a sexta", "dia sim, dia não".
   const less = x.take(new RegExp(`${B}(?:menos|exceto|except) (?:n?[ao]s? |de )?((?:${ANY_DAY})(?:(?:,? e |, ?)(?:n?[ao]s? )?(?:${ANY_DAY}))*)${E}`));
   const weekdays = !!x.take(new RegExp(`${B}(?:de |toda )?segunda(?:-feira)? (?:a|ate) sexta(?:-feira)?${E}`)) || !!x.take(word('(?:tod[oa]s? (?:os )?)?dias? (?:de semana|uteis)|weekdays'));
@@ -118,7 +147,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   x.swap(/ (?:na |a )?(?:semana que vem|proxima semana|next week)(?![a-z])/, () => ` dia ${dm(addDays(today, (8 - weekday(today)) % 7 || 7))} `);
   x.swap(/ (?:no |o )?(?:mes que vem|proximo mes|next month)(?![a-z])/, () => ` dia ${dm(`${addMonths(`${today.slice(0, 7)}-01`, 1)}`)} `);
   x.swap(/ (?:n?[oe]ss?t?e |no |este |esse )?(?:fim de semana|final de semana|weekend)(?![a-z])/, () => ` dia ${dm(addDays(today, (6 - weekday(today) + 7) % 7))} `);
-  x.swap(/ (?:ate|antes d[oe]) (?:o )?natal(?![a-z])/, () => ' dia 24/12 ');
+  x.swap(/ (?:ate|antes d[oe]) (?:o )?natal(?![a-z])/, () => ' ate dia 24/12 ');
   if (/^\s*(?!r\$)[a-z]/.test(x.p)) x.swap(/ (?:por|ao) dia(?![a-z])/, () => ' todo dia ');
   const yearly = !!x.take(word('tod[oa]s? (?:os )?anos?|every year')) || /\b(?:aniversario|niver|birthday)\b/.test(x.p);
   const all = plain(x.s);
@@ -177,6 +206,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   /* ---------- Datas ---------- */
   let date: DateKey | null = null;
   let endDate: DateKey | null = null;
+  let due: DateKey | null = null;
   // "As férias vão até dia 28/1": o período começa hoje.
   const until = /\b(ferias|viagem|vacation|holidays|trip)\b/.test(all) && !/\d.*\b(?:ate|until)\b/.test(all) ? x.take(/(?:vao |vai |go |last )?(?:ate|until)(?: o| a)?(?: dia)? (\d{1,2})(?:\/(\d{1,2}))?(?!\d|\s?h|:)/) : null;
   const range = x.take(/(?:de |do |dia )*(\d{1,2})(?:\/(\d{1,2}))? (?:a|ate|to)(?: o)?(?: dia)? (\d{1,2})(?:\/(\d{1,2}))(?!\d)/) ?? x.take(/(?:de |do )?dia (\d{1,2})(?:\/(\d{1,2}))? (?:a|ate)(?: o)?(?: dia)? (\d{1,2})(?:\/(\d{1,2}))?(?!\d|\s?h|:)/);
@@ -191,15 +221,17 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     date = from && from <= endDate! ? from : null;
     if (!date) endDate = null;
   } else {
-    const d = x.take(new RegExp(`${B}(?:n?[oa] )?(?:dia )?(\\d{1,2})/(\\d{1,2})(?:/\\d{2,4})?${E}`)) ?? x.take(new RegExp(`${B}(?:n?[oa] )?dia (\\d{1,2})${E}`));
-    if (d) date = dayOf(Number(d[1]), Number(d[2] ?? 0), today);
+    due = takeDue(x, today);
+    const d = due ? null : x.take(new RegExp(`${B}(?:n?[oa] )?(?:dia )?(\\d{1,2})/(\\d{1,2})(?:/\\d{2,4})?${E}`)) ?? x.take(new RegExp(`${B}(?:n?[oa] )?dia (\\d{1,2})${E}`));
+    if (due) date = null;
+    else if (d) date = dayOf(Number(d[1]), Number(d[2] ?? 0), today);
     else if (x.take(word('depois de amanha|day after tomorrow'))) date = addDays(today, 2);
     else if (x.take(word('amanha(?! cedo)|tomorrow'))) date = addDays(today, 1);
     else if (x.take(word('hoje|today|tonight'))) date = today;
     else if (!repeat.length)
       for (let i = 0; i < 7 && !date; i++)
         if (x.take(new RegExp(`${B}(?:(?:n[ao]|d[eao]|on|esse|essa|nesse|nessa|neste|nesta|este|esta|pr[oa]xim[oa]) )*(?:${WEEKDAYS[i]})(?: que vem)?${E}`))) date = addDays(today, (i - weekday(today) + 7) % 7 || 7);
-    if (!date && x.take(word('natal|christmas'))) {
+    if (!date && !due && x.take(word('natal|christmas'))) {
       date = dayOf(25, 12, today);
       x.s += ' Natal';
     }
@@ -250,7 +282,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     .replace(/[,.;]+(?=[,.;])/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-  const wantsGoal = /^\s*(?:(?:meu |novo )?(?:objetivo|meta|goal)\b|(?:eu )?quero (?:aprender|terminar|comecar|ler|virar|melhorar)|aprender )/.test(all) || perWeek !== null || chapters !== null || untilSeason || (start === null && !date && (!repeat.length || repeat.length === 7 || less) && PRACTICE.test(all)) || (start === null && !date && repeat.length === 7 && /^\s*(?:quero |vou )?(?:ler|escrever|desenhar|read)\b/.test(all));
+  const wantsGoal = /^\s*(?:(?:meu |novo )?(?:objetivo|meta|goal)\b|(?:eu )?quero (?:aprender|terminar|comecar|ler|virar|melhorar|conseguir)|aprender )/.test(all) || perWeek !== null || chapters !== null || untilSeason || (!!due && start === null && diffDays(due, today) > 7 && /^\s*(?:(?:eu )?quero|terminar|acabar|finalizar|desenvolver|ler|escrever|criar|finish|build|read)\b/.test(all)) || (start === null && !date && !(due && diffDays(due, today) <= 7) && (!repeat.length || repeat.length === 7 || less) && PRACTICE.test(all.replace(/^\s*(?:quero |vou )?(?:comecar|voltar|passar) a /, ''))) || (start === null && !date && repeat.length === 7 && /^\s*(?:quero |vou )?(?:ler|escrever|desenhar|read)\b/.test(all));
   // "Tocar violão todo dia" é um objetivo de 7 vezes por semana.
   if (wantsGoal && (repeat.length === 7 || less) && start === null && perWeek === null) perWeek = repeat.length;
   for (let i = 0; i < 4; i++)
@@ -276,12 +308,17 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     .trim();
   title = title.charAt(0).toLocaleUpperCase() + title.slice(1);
   if (!title) return null;
+  const short = shortTitle(title);
+  title = short.title;
+  const isGoal = wantsGoal && start === null && !date;
+  // Fora de um objetivo, "até sexta" é o dia da tarefa.
+  if (due && !isGoal) date = due;
 
   const icon = iconFor(input);
   const vacation = /\b(ferias|vacation|holidays)\b/.test(all);
   const away = vacation || (icon === 'trip' && !/^\s*(?!viajar|ir\b)[a-z]+(?:ar|er|ir)\b/.test(all)) || /\b(feriado|natal|ano novo|ano-novo|reveillon)\b/.test(all);
   const social = !/^\s*(?:quero |vou )?(?:comprar|levar|arrumar|lavar|buscar|fazer)\b/.test(all) && (icon === 'food' || icon === 'party' || icon === 'health');
-  const kind: QuickKind = wantsGoal && start === null && !date ? 'goal' : endDate || (yearly && start === null && date) || (away && start === null && date) ? 'span' : start !== null || (social && !!date) ? 'event' : 'task';
+  const kind: QuickKind = isGoal ? 'goal' : endDate || (yearly && start === null && date) || (away && start === null && date) ? 'span' : start !== null || (social && !!date) ? 'event' : 'task';
   if (kind === 'event' && start === null) start = icon === 'health' ? 9 * 60 : evening ? 20 * 60 : /almoco|lunch/.test(all) ? 12 * 60 + 30 : 15 * 60;
   // Num objetivo, "à noite" é quando combina mais, não um horário.
   let when: DayPart | undefined;
@@ -307,6 +344,8 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     chapters,
     steps: chapters === null && /\b(terminar|finalizar|acabar|concluir|desenvolver|lancar|construir|montar|criar|finish|build)\b/.test(all),
     ...(untilSeason ? { untilSeason } : {}),
+    ...(due && isGoal ? { deadline: due } : due && kind === 'task' ? { due: true } : {}),
+    ...(short.note ? { note: short.note } : {}),
     ...(yearly && date && !endDate ? { yearly } : {}),
     ...(when ? { when } : {}),
     ...(duration !== null ? { ends: true } : {}),

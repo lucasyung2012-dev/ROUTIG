@@ -252,15 +252,14 @@ export function computeStreak(counted: ReadonlySet<DateKey>, today: DateKey, wee
       rested.add(d);
     }
   const w0 = startOfWeek(today, weekStartsOn);
-  // Folgas seguidas até ontem sem nenhum dia feito antes delas não são sequência.
-  const alive = days > 0;
+  // Folga só existe entre dias feitos: antes do primeiro dia da sequência, ninguém gastou nada.
+  const oldest = [...counted].filter((d) => d <= today).sort((a, b) => b.localeCompare(a))[days - 1];
+  const spent = oldest ? [...rested].filter((d) => d > oldest) : [];
   const week = Array.from({ length: 7 }, (_, i) => addDays(w0, i)).map((date) => ({
     date,
-    state: counted.has(date) ? ('done' as const) : date === today ? ('today' as const) : date > today ? ('future' as const) : alive && rested.has(date) ? ('rest' as const) : ('none' as const),
+    state: counted.has(date) ? ('done' as const) : date === today ? ('today' as const) : date > today ? ('future' as const) : spent.includes(date) ? ('rest' as const) : ('none' as const),
   }));
-  // Folga antes do primeiro dia da sequência não ligou nada.
-  const oldest = [...counted].filter((d) => d <= today).sort((a, b) => b.localeCompare(a))[days - 1];
-  return { days, rested: alive && oldest ? [...rested].filter((d) => d > oldest) : [], rests: Math.max(0, RESTS_PER_WEEK - (used.get(w0) ?? 0)), todayCounts: counted.has(today), week };
+  return { days, rested: spent, rests: RESTS_PER_WEEK - spent.filter((d) => d >= w0).length, todayCounts: counted.has(today), week };
 }
 
 /** Marcos da sequência. */

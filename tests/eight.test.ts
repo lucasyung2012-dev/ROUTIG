@@ -1,3 +1,4 @@
+import { computeStreak } from '@/domain/route';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getDb } from '@/data/db';
 import { saveReportCard } from '@/data/reportCardRepo';
@@ -64,4 +65,16 @@ it('todos os presentes entram no parque de uma vez, e o que não couber fica gua
   expect(p.decor.map((d) => d.kind)).toEqual(['lanterns', 'campfire', 'carousel']);
   const full = readPlan({ decor: Array.from({ length: 39 }, (_, cell) => ({ cell, kind: 'tree' })) });
   expect(freeCells(plantAll(full, ['wheel', 'balloon']))).toEqual([]);
+});
+
+describe('folga da sequência', () => {
+  it('começar na terça não gasta a segunda, mesmo com um dia solto lá atrás', () => {
+    const s = computeStreak(new Set(['2026-12-01', '2026-12-22']), '2026-12-23', 1);
+    expect(s).toMatchObject({ days: 1, rests: 2, rested: [] });
+    expect(s.week.map((d) => d.state)).toEqual(['none', 'done', 'today', 'future', 'future', 'future', 'future']);
+  });
+  it('falhar no meio continua gastando', () => {
+    const s = computeStreak(new Set(['2026-12-21', '2026-12-23']), '2026-12-23', 1);
+    expect(s).toMatchObject({ days: 2, rests: 1, rested: ['2026-12-22'] });
+  });
 });

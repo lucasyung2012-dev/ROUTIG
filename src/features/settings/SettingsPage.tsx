@@ -10,16 +10,14 @@ import { SecuritySection } from '@/features/security/securityUi';
 import { TransferSection } from '@/features/transfer/TransferSection';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Eye, EyeOff, Monitor, Moon, RotateCcw, Star, Sun } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, NotebookPen, PiggyBank, Sparkles, ChevronLeft, ChevronRight, Eye, EyeOff, Monitor, Moon, RotateCcw, Star, Sun } from 'lucide-react';
 import { MODULES, NAV_MODULE_IDS, type NavModuleId } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { APP_VERSION } from '@/app/version';
 import { DB_SCHEMA_VERSION } from '@/data/db';
 import { isMenuModule, moveModule, toggleIn, type Settings } from '@/domain/settings';
-import { RoutigMark, logoPngUrl, useVectorApproved } from '@/brand/Logo';
-import { VECTOR_APPROVED_AT } from '@/brand/mark';
+import { RoutigMark } from '@/brand/Logo';
 import { formatBytes, getStorageStatus, requestPersistence, type StorageStatus } from '@/services/storage';
-import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Field, Input, Textarea } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
@@ -507,77 +505,51 @@ function StorageSection() {
 }
 
 function AboutSection() {
-  const { settings, t, tl } = useSettings();
-  const vectorApproved = useVectorApproved();
-  const approvedIso = VECTOR_APPROVED_AT ? `${VECTOR_APPROVED_AT}T12:00:00` : settings.brand.approvedAt;
-  const approvedAt = approvedIso ? new Intl.DateTimeFormat(settings.locale, { dateStyle: 'medium' }).format(new Date(approvedIso)) : '';
+  const { t, tl } = useSettings();
   return (
-    <div className="flex flex-col gap-6">
-      <Surface className="flex flex-col gap-5 xl:flex-row xl:items-center">
-        <div className="flex shrink-0 gap-3">
-          <img src={logoPngUrl} alt="" className="h-20 w-20 rounded-2xl" />
-          <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-[#080B1C] p-2">
-            <RoutigMark className="h-full w-full" />
-          </div>
+    <div className="flex flex-col gap-8">
+      <div className="flex items-center gap-4 rounded-3xl bg-[#14121C] p-5 text-white">
+        <RoutigMark className="h-16 w-16 shrink-0" />
+        <div className="min-w-0">
+          <p className="font-display text-3xl font-bold tracking-tight">ROUTIG</p>
+          <p>{t('settings.about.what')}</p>
+          <p className="mt-1 text-sm">{t('settings.about.version')} {APP_VERSION}</p>
         </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[0.9375rem] font-semibold text-fg">{t('settings.about.logoTitle')}</h2>
-            <Badge tone={vectorApproved ? 'success' : 'warning'}>
-              {vectorApproved ? t('logo.statusApproved') : t('logo.statusPending')}
-            </Badge>
-          </div>
-          <p className="mt-1 text-sm leading-relaxed text-muted">{t('settings.about.logoBody')}</p>
-          <p className="mt-1 text-xs text-subtle">
-            {vectorApproved ? t('settings.about.logoStatusVector', { date: approvedAt }) : t('settings.about.logoStatusPng')}
-          </p>
-        </div>
-        <Link to="/settings/logo" className="inline-flex h-11 w-fit shrink-0 items-center rounded-xl bg-accent px-4 text-[0.9375rem] font-semibold text-white">
-          {t('settings.about.logoCompare')}
-        </Link>
-      </Surface>
-
-      <Surface className="flex flex-col gap-4 sm:flex-row sm:items-center">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[0.9375rem] font-semibold text-fg">{t('settings.about.designSystem')}</h2>
-          <p className="mt-1 text-sm leading-relaxed text-muted">{t('settings.about.designSystemBody')}</p>
-        </div>
-        <Link to="/design" className="inline-flex h-11 shrink-0 items-center rounded-xl bg-surface-2 px-4 text-[0.9375rem] font-medium text-fg ring-1 ring-inset ring-line hover:bg-surface-3">
-          {t('settings.about.openDesignSystem')}
-        </Link>
-      </Surface>
-
-      <Surface className="divide-y divide-line/70">
-        <div className="pb-5">
-          <div className="text-[0.9375rem] font-medium text-fg">{t('settings.about.version')}</div>
-          <p className="mt-1 text-sm leading-relaxed text-muted">
-            <span className="tabular font-medium text-fg">{APP_VERSION}</span> · {t('settings.about.build')}
-          </p>
-        </div>
-        <div className="py-5">
-          <div className="text-[0.9375rem] font-medium text-fg">{t('settings.about.upcoming')}</div>
-          <p className="mt-1 text-sm text-muted">{t('settings.about.upcomingBody')}</p>
-          <ul className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-            {tl('settings.about.upcomingItems').map((item) => (
-              <li key={item} className="flex items-center gap-2 text-sm text-muted">
-                <span className="h-1.5 w-1.5 rounded-full bg-subtle" aria-hidden />
-                {item}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="pt-5">
-          <div className="text-[0.9375rem] font-medium text-fg">{t('settings.about.limitsTitle')}</div>
-          <ul className="mt-3 flex flex-col gap-2.5">
-            {tl('settings.about.limits').map((item) => (
-              <li key={item} className="flex items-start gap-2 text-sm leading-relaxed text-muted">
-                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-warning" aria-hidden />
-                {item}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </Surface>
+      </div>
+      <section aria-labelledby="ab-news">
+        <h2 id="ab-news" className="mb-1 text-xl font-bold tracking-tight text-fg">{t('settings.about.newsTitle')}</h2>
+        <ul className="divide-y divide-line/60">
+          {ABOUT_NEWS.map(({ id, icon: Icon, color, to }) => (
+            <li key={id}>
+              <Link to={to} className="flex min-h-[4rem] items-center gap-3.5 py-2.5 transition active:opacity-70">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white" style={{ backgroundColor: color }}>
+                  <Icon className="h-5 w-5" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold text-fg">{t(`settings.about.news.${id}.title`)}</span>
+                  <span className="block text-sm leading-snug text-muted">{t(`settings.about.news.${id}.body`)}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-subtle" aria-hidden />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section aria-labelledby="ab-limits">
+        <h2 id="ab-limits" className="text-xl font-bold tracking-tight text-fg">{t('settings.about.limitsTitle')}</h2>
+        <ul className="mt-2 flex flex-col gap-2">
+          {tl('settings.about.limits').map((item) => (
+            <li key={item} className="leading-relaxed text-muted">{item}</li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }
+
+const ABOUT_NEWS = [
+  { id: 'journal', icon: NotebookPen, color: '#6542E0', to: '/journal' },
+  { id: 'plus', icon: Sparkles, color: '#C93D6E', to: '/' },
+  { id: 'notes', icon: BookOpen, color: '#8A5608', to: '/notes' },
+  { id: 'money', icon: PiggyBank, color: '#0E8F83', to: '/finance' },
+] as const;

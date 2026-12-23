@@ -135,7 +135,7 @@ function readOrder(input: string, today: DateKey): Act | null {
   if (/^(?:quais|que) tarefas\b/.test(p)) return { raw, type: 'go', to: '/tasks', name: 'Tarefas' };
   if (/^o que (?:eu )?(?:ja )?(?:fiz|foi que eu fiz)|^what did i do/.test(p)) return { raw, type: 'did', date: /\banteontem\b/.test(p) ? addDays(today, -2) : /\bontem\b|yesterday/.test(p) ? addDays(today, -1) : today };
   if (/^(?:qual (?:e |que e )?)?(?:o |a )?(?:meu |minha )?(?:proxim[oa]) (?:compromisso|coisa|evento|parada|tarefa|aula)\b|^o que (?:vem|tem) (?:agora|depois|a seguir)|^o que (?:eu )?faco agora/.test(p)) return { raw, type: 'next' };
-  if ((m = /^(?:quantos dias|quanto(?: tempo)?|how many days|how long) (?:ainda )?(?:falta[mn]?|until|to|till)\s?(?:para|pra|pro)? ?(?:acabar(?:em)? |chegar |comecar(?:em)? |o fim d[aeo]s? )?(?:[oa]s? |my |the )?(.+)$/.exec(p))) {
+  if ((m = /^(?:quantos dias|quanto(?: tempo)?|how many days|how long) (?:ainda )?(?:falta[mn]?|until|to|till)\s?(?:para|pras?|pros?)? ?(?:acabar(?:em)? |chegar |comecar(?:em)? |o fim d[aeo]s? )?(?:[oa]s? |my |the )?(.+)$/.exec(p))) {
     const name = tidy(s.slice(s.length - m[1]!.length));
     const q = /^(?:natal|christmas)/.test(m[1]!) ? parseQuick('dia 25/12 x', today) : /^(?:ano[- ]novo|reveillon|new year)/.test(m[1]!) ? parseQuick('dia 1/1 x', today) : parseQuick(`x ${name}`, today);
     return { raw, type: 'until', q: cap(name), date: q?.hasDate ? q.date : null };

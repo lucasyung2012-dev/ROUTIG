@@ -151,6 +151,7 @@ chinese-character: chines, mandarim, chinese, mandarin, ideograma
 speech: conversacao, pronuncia, falar em publico, oratoria, speaking
 #study
 graduation-cap: estudar?, estudei?, estudo?, aula?, study?, class?, faculdade, vestibular, enem, formatura, universidade, college, curso
+backpack: mochila, arrumar a mochila, arrumar minha mochila, arrumei a mochila, arrumei minha mochila, backpack
 school: escola?, colegio?, school?, volta as aulas
 file-pen: prova, simulado, redacao, exam, test, essay, quiz
 notebook-pen: licao, licao de casa, dever de casa, tarefa de casa, homework, exercicios, caderno, trabalho de escola, resumo

@@ -295,6 +295,9 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     }
   }
 
+  // "Sábado o dia inteiro na casa da vó": sem hora, ocupa o dia.
+  const whole = !!date && !repeat.length && !!x.take(word('(?:o |pelo )?dia (?:inteiro|todo)|all day'));
+
   /* ---------- Duração ---------- */
   let duration: number | null = null;
   const hrs = x.take(new RegExp(`${B}(?:por|durante|for) (\\d{1,2})\\s?h(?:oras?|ours?)?(?:\\s?(?:e )?(meia|\\d{1,2})(?:\\s?min(?:utos)?)?)?${E}`));
@@ -378,7 +381,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   const away = vacation || (icon === 'trip' && !/^\s*(?!viajar|ir\b)[a-z]+(?:ar|er|ir)\b/.test(all)) || /\b(feriado|natal|ano novo|ano-novo|reveillon)\b/.test(all);
   const appointment = /^(?:ir (?:no |na |ao |a )?)?(?:dentista|medic[oa]|consulta|exame|reuniao|cinema|show|teatro|festa|vacina|oftalmo|dermato|psicolog[oa]|fisioterapia|dentist|doctor|appointment|meeting)\b/.test(all.trim());
   const social = appointment || (!/^\s*(?:quero |vou )?(?:comprar|levar|arrumar|lavar|buscar|fazer)\b/.test(all) && (icon === 'food' || icon === 'party' || icon === 'health'));
-  const kind: QuickKind = isGoal ? 'goal' : endDate || (yearly && start === null && date) || (away && start === null && date) ? 'span' : start !== null || (social && !!date) ? 'event' : 'task';
+  const kind: QuickKind = isGoal ? 'goal' : endDate || (whole && start === null) || (yearly && start === null && date) || (away && start === null && date) ? 'span' : start !== null || (social && !!date) ? 'event' : 'task';
   const likely = icon === 'health' ? 9 * 60 : evening || /\b(?:jantar|dinner)\b/.test(all) ? 20 * 60 : /almoco|lunch/.test(all) ? 12 * 60 + 30 : 15 * 60;
   const blind = kind === 'event' && start === null;
   if (blind) {

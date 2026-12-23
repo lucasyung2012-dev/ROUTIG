@@ -63,6 +63,9 @@ function grades(input: string): string {
   return s;
 }
 
+/** Coisas de mercado de uma palavra só. */
+const FOOD = '(?:pao|paes|leite|ovos?|arroz|feijao|macarrao|carne|frango|queijo|presunto|manteiga|cafe|acucar|sal|oleo|agua|suco|refrigerante|banana|maca|uva|laranja|limao|tomate|alface|cebola|alho|batata|cenoura|iogurte|biscoito|bolacha|chocolate|sorvete|sabao|detergente|shampoo|sabonete|pizza|farinha|requeijao|cereal|granola|peixe|frutas|verduras)';
+
 function line(input: string, now: Date): string {
   const g = grades(input);
   if (g.includes('\n')) return g.split('\n').map((l) => line(l, now)).join('\n');
@@ -84,6 +87,12 @@ function line(input: string, now: Date): string {
   }
   s = swap(s, /^(urgente|importante) (?=[a-z]+[aeio]r\b)/, (_, own) => `${own.trimEnd()}: `);
   s = s.replace(/^(?:ah+|hum+|[ée]+|ent[ãa]o|tipo|bom|assim)[\s,]+(?=(?:eu|ent[ãa]o|esqueci|que|amanh[ãa]|hoje|ontem|tipo|quero|vou|tenho|fui|fiz)\b)/i, '');
+  // "Ontem eu esqueci de marcar que eu li": o que importa é que leu.
+  s = swap(s, /^((?:ontem|hoje|anteontem) )?(?:eu )?(?:me )?esqueci[, ]+de (?:marcar|colocar|anotar|por|botar|adicionar|falar|dizer) (?:aqui )?(?:que )?(?:eu )?(?=[a-z]+i\b)/, (m, own) => `${own.slice(0, m[1]?.length ?? 0)}eu `);
+  // "Eu ia na academia mas não fui": não foi.
+  s = swap(s, /^(?:hoje )?(?:eu )?(?:ia|iria|queria ir|era pra eu ir|era para eu ir) (?:ir )?((?:n[ao]|ao?|pr[ao]) .+?),? (?:mas|so que|e)(?: (?:eu|ai))? (?:nao (?:fui|deu|consegui|rolou)|acabei nao indo|desisti)(?: ir)?[.!]?$/, (m, own) => `não fui ${own.slice(flat(own).indexOf(m[1]!), flat(own).indexOf(m[1]!) + m[1]!.length)}`);
+  // "Comprar pão leite e ovo": o ditado não põe vírgula.
+  s = swap(s, new RegExp(`^((?:(?:preciso|quero|vou|tenho que) )?comprar )(${FOOD}(?: ${FOOD})+(?: e ${FOOD}))$`), (m, own) => own.slice(0, m[1]!.length) + own.slice(m[1]!.length).replace(/ (?!e )/g, ', ').replace(' e, ', ' e '));
   s = s.replace(/^(?:ah+[\s,]+)?(?:eu )?esqueci[\s,]+(?:de (?:falar|dizer|marcar|colocar)[\s,]+)?(?:que )?(?=(?:ontem|hoje|anteontem|eu)\b)/i, '');
   s = s.replace(/\b(quero|vou|preciso) [ée] (?=[a-zà-ú]+r\b)/gi, '$1 ').replace(/\btipo[\s,]+(?=(?:umas?|uns|[àa]s|l[áa] pelas)\b)/gi, '').replace(/\b(?:h[ãa]|ahn|[ée]{2,}|hmm+)\b[\s,]*/gi, '');
   const clock = `${now.getHours()}:${two(now.getMinutes())}`;
@@ -119,6 +128,24 @@ function line(input: string, now: Date): string {
     if (!m[4]) return `às ${from}`;
     const h = H[m[4]] ?? Number(m[4]);
     return `das ${from} às ${m[2] === 'dia' && h < 12 ? h + 12 : h}:${two(min(m[5]))}`;
+  });
+  // "Uma hora e quinze": é duração quando não vem depois de "às".
+  s = swap(s, new RegExp(`(?<!\\b(?:as|das|ate|umas|pelas|a|la|as \\d{1,2}) )\\b(?:por |durante )?(${HOUR}|\\d{1,2}) horas? e (${MIN}|[1-5]\\d)(?: minutos)?(?=$|[,.]| (?:hoje|amanha|ontem|e|de|depois)\\b)`), (m) => `por ${(H[m[1]!] ?? Number(m[1])) * 60 + val(m[2]!)} minutos`);
+  // "Às duas horas e quinze": 2:15.
+  s = swap(s, new RegExp(`\\bas (${HOUR}|\\d{1,2}) horas? e (${MIN}|[1-5]\\d)(?: minutos)?(?=$|[,.]| )`), (m) => `às ${H[m[1]!] ?? m[1]}:${two(/^\d/.test(m[2]!) ? Number(m[2]) : val(m[2]!))}`);
+  s = swap(s, /^antes de dormir,? (?:(?:eu )?(?:vou|quero) )?((?:me )?[a-z]{2,}r\b(?:(?! e )[^,])*?)[.!]?$/, (m, own) => `${own.slice(m[0].indexOf(m[1]!), m[0].indexOf(m[1]!) + m[1]!.length)} antes de dormir`);
+  // "Depois da academia tomar banho e jantar": a vírgula que o ditado não pôs.
+  s = swap(s, /^((?:hoje |amanha )?(?:depois|antes) d[aeo]s? [a-z]+) (?=(?:me )?[a-z]{2,}[aei]r\b)/, (_, own) => `${own.trimEnd()}, `);
+  // "Minha mãe pediu pra eu lavar a louça": é lavar a louça.
+  s = swap(s, /^(?:(?:a |o )?(?:minha|meu) )?(?:mae|pai|avo|irmao|irma|tia|tio|professora?|treinador) (?:me )?(?:pediu|mandou|falou|disse) (?:(?:pra|para) )?(?:eu |mim )?(?=[a-z]+[aei]r\b)/, () => 'preciso ');
+  s = swap(s, /^(?:eu )?(?:to|estou) de m[au][lu] humor\b/, () => 'tô irritado');
+  // "Comprei pão, gastei doze reais", "fui no cinema e gastei trinta": o nome do gasto é o que veio antes.
+  s = swap(s, new RegExp(`\\b(comprei [a-z ]{2,30}?),? (?:e )?gastei (${NUM}(?:,\\d\\d)?) reais(?=$|[.,])`), (m, own) => `${own.slice(0, m[1]!.length)} por ${/^\d/.test(m[2]!) ? m[2] : val(m[2]!)} reais`);
+  s = swap(s, new RegExp(`\\bfui (n[oa]|ao?) ([a-z]+),? (?:e )?gastei (${NUM}(?:,\\d\\d)?) reais$`), (m, own) => `${own.slice(0, `fui ${m[1]} ${m[2]}`.length)} e gastei ${/^\d/.test(m[3]!) ? m[3] : val(m[3]!)} reais ${/^a/.test(m[1]!) ? (m[1] === 'a' ? 'na' : 'no') : m[1]} ${own.slice(`fui ${m[1]} `.length, `fui ${m[1]} ${m[2]}`.length)}`);
+  // "Tô no capítulo 8": já leu até o 7. Na página, é até onde leu.
+  s = swap(s, /^(?:eu )?(?:to|estou|parei) n[oa] (capitulo|pagina) (\d+|[a-z]+) (?=d[aeo] )/, (m) => {
+    const n = /^\d/.test(m[2]!) ? Number(m[2]) : val(m[2]!);
+    return !n || (m[1] === 'capitulo' && n < 2) ? null : m[1] === 'pagina' ? `li até a página ${n} ` : `li até o capítulo ${n - 1} `;
   });
   // "Estudar alemão duas horas e meia": é quanto tempo, e não às 14:30.
   s = swap(s, new RegExp(`\\b((?:estud|treinei|treinar|trein|toqu|toc|jogu|jog|program|pratic|trabalh|corr|caminh|desenh|escrev|limp)[a-z]*(?: (?!as |das |ate |por |de |a |la |ha |faz )[a-z]+){0,2}|ler|li) (${HOUR}|\\d{1,2}) horas?(?: e (meia))?(?=$|[,.]| (?:hoje|amanha|ontem|todo|toda|e|depois|de (?:manha|tarde|noite))\\b)`), (m, own) => `${own.slice(0, m[1]!.length)} por ${(H[m[2]!] ?? Number(m[2])) * 60 + (m[3] ? 30 : 0)} minutos`);

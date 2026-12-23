@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AlertTriangle, Download, Lock, Trash2 } from 'lucide-react';
+import { ChevronRight, Download, KeyRound, Lock, LockOpen, ShieldCheck, Smartphone, Trash2, Wallet } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { eraseEverywhere, type SyncState } from '@/data/syncRepo';
 import { PinError, eraseAllData, loadSecurity, removeAppPin, setAppPin, setLockAfter } from '@/data/securityRepo';
@@ -10,7 +10,6 @@ import { ExportBackupDialog } from '@/features/backup/BackupPasswordDialogs';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select } from '@/ui/Field';
-import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { useAppLock } from './AppLock';
 
@@ -27,11 +26,27 @@ export function SecuritySection() {
   if (!cfg) return null;
   const has = !!cfg.pin;
   return (
-    <div className="flex flex-col gap-4">
-      <Surface className="flex flex-col gap-3">
-        <h2 className="font-semibold text-fg">{t('security.app.title')}</h2>
-        <p className="text-sm text-muted">{has ? t('security.app.on') : t('security.app.off')}</p>
-        {has && (
+    <div className="flex flex-col gap-6">
+      <section className="on-grid rounded-3xl p-5 text-white" style={{ backgroundColor: has ? '#0C7D63' : '#5A6385' }} aria-labelledby="sec-lock">
+        <div className="flex items-center gap-4">
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-black/20">{has ? <Lock className="h-7 w-7" aria-hidden /> : <LockOpen className="h-7 w-7" aria-hidden />}</span>
+          <div className="min-w-0">
+            <h2 id="sec-lock" className="font-display text-2xl font-bold tracking-tight">{t('security.app.title')}</h2>
+            <p className="leading-snug">{t(has ? 'security.app.on' : 'security.app.off')}</p>
+          </div>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" onClick={() => setPinOpen(true)} className="min-h-12 rounded-xl bg-white px-5 font-semibold text-[#14121C] transition active:scale-95">
+            {t(has ? 'security.app.change' : 'security.app.set')}
+          </button>
+          {has && (
+            <button type="button" onClick={lock.lockNow} className="min-h-12 rounded-xl bg-black/20 px-5 font-semibold transition active:scale-95">
+              {t('security.app.lockNow')}
+            </button>
+          )}
+        </div>
+      </section>
+      {has && (
           <Field label={t('security.app.after')}>
             {(id) => (
               <Select
@@ -53,45 +68,34 @@ export function SecuritySection() {
             )}
           </Field>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Button variant={has ? 'secondary' : 'primary'} icon={<Lock className="h-4 w-4" />} onClick={() => setPinOpen(true)}>
-            {has ? t('security.app.change') : t('security.app.set')}
-          </Button>
-          {has && (
-            <Button variant="ghost" onClick={lock.lockNow}>
-              {t('security.app.lockNow')}
-            </Button>
-          )}
-        </div>
-      </Surface>
-
-      <Surface className="flex flex-col gap-2">
-        <h2 className="font-semibold text-fg">{t('security.finance.title')}</h2>
-        <p className="text-sm text-muted">{t('security.finance.body')}</p>
-        <Link to="/finance" className="w-fit text-sm font-medium text-accent hover:underline">
-          {t('security.finance.open')}
-        </Link>
-      </Surface>
-
-      <Surface className="flex flex-col gap-3">
-        <h2 className="font-semibold text-fg">{t('security.limits.title')}</h2>
-        <ul className="flex list-disc flex-col gap-2 pl-5 text-sm text-fg">
-          {(['protects', 'notEncrypted', 'device', 'hash', 'biometrics', 'forgot'] as const).map((k) => (
-            <li key={k}>{t(`security.limits.${k}`)}</li>
+      <Link to="/finance" className="flex min-h-[4rem] items-center gap-3.5 transition active:opacity-70">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white" style={{ backgroundColor: '#0E8F83' }}>
+          <Wallet className="h-5 w-5" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-fg">{t('security.finance.open')}</span>
+          <span className="block text-sm text-muted">{t('security.finance.body')}</span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-subtle" aria-hidden />
+      </Link>
+      <section aria-labelledby="sec-know">
+        <h2 id="sec-know" className="text-xl font-bold tracking-tight text-fg">{t('security.limits.title')}</h2>
+        <ul className="mt-2 flex flex-col gap-3">
+          {([['protects', ShieldCheck], ['device', Smartphone], ['forgot', KeyRound]] as const).map(([k, Icon]) => (
+            <li key={k} className="flex gap-3 leading-snug text-fg">
+              <Icon className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden />
+              {t(`security.limits.${k}`)}
+            </li>
           ))}
         </ul>
-      </Surface>
-
-      <Surface className="flex flex-col gap-3 ring-1 ring-inset ring-danger/40">
-        <h2 className="flex items-center gap-2 font-semibold text-danger">
-          <AlertTriangle className="h-4 w-4" aria-hidden />
-          {t('security.erase.title')}
-        </h2>
-        <p className="text-sm text-muted">{t('security.erase.intro')}</p>
-        <Button variant="danger" className="w-fit" icon={<Trash2 className="h-4 w-4" />} onClick={() => setEraseOpen(true)}>
-          {t('security.erase.open')}
-        </Button>
-      </Surface>
+      </section>
+      <button type="button" onClick={() => setEraseOpen(true)} className="flex w-full items-center gap-3.5 rounded-2xl bg-danger/10 p-4 text-left transition active:scale-[0.98]">
+        <Trash2 className="h-6 w-6 shrink-0 text-danger" aria-hidden />
+        <span>
+          <span className="block font-semibold text-danger">{t('security.erase.open')}</span>
+          <span className="block text-sm text-muted">{t('security.erase.intro')}</span>
+        </span>
+      </button>
 
       {pinOpen && <AppPinDialog has={has} onClose={() => setPinOpen(false)} />}
       <Dialog open={eraseOpen} onClose={() => setEraseOpen(false)} closeLabel={t('common.close')} title={t('security.erase.title')}>

@@ -733,6 +733,10 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
       q.time = `${String(Math.floor(at / 60) + 12).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`;
     }
   }
+  // "Jantei pizza oito horas" foi de noite.
+  if (!am) for (const f of out.facts) if (f.type === 'did' && f.at !== null && f.at >= 300 && f.at < 720 && /^jantei\b/.test(plain(f.title))) f.at += 720;
+  // "Dormir às dez e acordar às seis e meia": acordar é amanhã.
+  for (const q of kept) if (date === today && q.time && q.date === today && !q.repeat.length && /^(?:acordar|levantar)\b/.test(plain(q.title)) && minutesIn(q.time) <= now) Object.assign(q, { date: addDays(today, 1), endDate: addDays(today, 1), hasDate: true });
   placeJust(out.facts, just.marks, today, now);
   return { facts: out.facts.slice(0, 40), plans: kept.slice(0, 30) };
 }

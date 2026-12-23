@@ -120,7 +120,7 @@ export function ProfileCard() {
 
 /* ---------- Tudo o que já foi feito, em quadradinhos ---------- */
 
-const SHADES = ['bg-[#CDBFFA] dark:bg-[#3F2C8C]', 'bg-[#8F74F0] dark:bg-[#6542E0]', 'bg-[#6542E0] dark:bg-[#9C84F5]', 'bg-[#3A1FA0] dark:bg-[#D3C7FF]'];
+const SHADES = ['bg-accent/30', 'bg-accent/50', 'bg-accent/80', 'bg-accent'];
 /** Cada quadradinho é um dia, uma coluna por semana. Mais contraste, mais coisas feitas. */
 function Life() {
   const { t, settings } = useSettings();

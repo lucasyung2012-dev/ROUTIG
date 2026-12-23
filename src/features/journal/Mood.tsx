@@ -86,7 +86,7 @@ export function Mood({ date, feels, shown }: { date: DateKey; feels: Feel[]; sho
     setAsk('');
     setErase('');
     setDraft({ id: f.id || null, moods: f.moods });
-    faces.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    faces.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   };
 
   return (

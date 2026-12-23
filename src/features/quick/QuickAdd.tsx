@@ -19,7 +19,7 @@ import { learnedKey, learnKinds, loadLearned, vacationEnd, type Learned } from '
 import { KindPick, PICKS } from './KindPick';
 import { AskDay, AskTime, Clash } from './Ask';
 import { hoursText } from '@/domain/journal';
-import { clashOf, twinOf, type Busy } from '@/domain/clash';
+import { clashOf, taskMinutes, twinOf, type Busy } from '@/domain/clash';
 import { iconFor } from '@/domain/routeIcons';
 import { sameThing } from '@/domain/habitLink';
 import { guessParent, shareDays } from '@/domain/goalFamily';
@@ -270,8 +270,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     ...items.flatMap((x, k) => (k < n && x.kind === 'event' && x.time ? [{ title: x.title, date: x.date, time: x.time, minutes: x.durationMin }] : [])),
   ];
   const timedTask = (i: QuickItem): i is QuickItem & { time: string } => i.kind === 'task' && !!i.time && !i.repeat.length && !i.due;
-  // A tarefa só avisa quando invade mesmo o compromisso: 5 minutos não contam, nem uma duração que ninguém disse.
-  const taskBusy = (i: QuickItem & { time: string }): Busy => ({ title: i.title, date: i.date, time: i.time, minutes: Math.max(1, (i.ends ? i.durationMin : usualMinutes(i.title, Math.min(25, i.durationMin))) - 5) });
+  const taskBusy = (i: QuickItem & { time: string }): Busy => ({ title: i.title, date: i.date, time: i.time, minutes: taskMinutes(i.title, i.durationMin, i.ends) });
   /** Hora que veio da sequência, e não da boca da pessoa. */
   const inLine = (n: number) => timedTask(items[n]!) && (!!parsed[n]!.approx || !parsed[n]!.time);
   const after = (n: number) => items.flatMap((x, k) => (k > n && inLine(k) && x.date === items[n]!.date && x.time! >= items[n]!.time! ? [k] : []));

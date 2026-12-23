@@ -1,3 +1,4 @@
+import { usualMinutes } from './shelf';
 import { fromMinutes, toMinutes } from './events';
 import type { DateKey } from './dates';
 import { plain } from './routeIcons';
@@ -21,6 +22,9 @@ export function clashOf(x: Busy, busy: readonly Busy[]): { with: Busy; free: str
   for (let b: Busy | undefined = first; b; b = day.find((y) => hits(to, x.minutes, y))) to = toMinutes(b.time) + b.minutes;
   return { with: first, free: to + x.minutes <= 23 * 60 ? fromMinutes(to) : null };
 }
+
+/** A tarefa só bate quando invade mesmo o compromisso: 5 minutos não contam, nem uma duração que ninguém disse. */
+export const taskMinutes = (title: string, minutes: number, said = false): number => Math.max(1, (said ? minutes : usualMinutes(title, Math.min(25, minutes))) - 5);
 
 /** O mesmo compromisso já marcado naquele dia. */
 export const twinOf = (x: Pick<Busy, 'title' | 'date'>, busy: readonly Busy[]): Busy | undefined => busy.find((b) => b.date === x.date && same(b.title, x.title));

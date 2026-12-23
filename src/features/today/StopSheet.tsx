@@ -1,8 +1,15 @@
-import { useRef, type PointerEvent as RPointerEvent } from 'react';
-import { CalendarOff, Pencil, Trash2, Undo2, type LucideIcon } from 'lucide-react';
+import { useState, useRef, type PointerEvent as RPointerEvent } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Check, Clock, CalendarOff, Pencil, Trash2, Undo2, type LucideIcon } from 'lucide-react';
 import { MODULES } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
+import { takesTime } from '@/data/stopTimeRepo';
+import { clashOf, taskMinutes, type Busy } from '@/domain/clash';
+import { fromMinutes } from '@/domain/events';
 import type { Stop } from '@/domain/route';
+import { Clash } from '@/features/quick/Ask';
+import { TimeBox } from '@/features/quick/DayFacts';
+import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
 import { lookFor, paint } from './routeLook';
@@ -16,13 +23,14 @@ export const HOME_OF = (s: Stop) => {
   return 'tasks' as const;
 };
 
-/** Três quadradinhos para mexer numa parada: hoje não, editar e apagar. Feita, só dá para desmarcar. */
-export function StopSheet({ stop, title, onClose, onSkip, onEdit, onRemove, onUncheck }: { stop: Stop; title: string; onClose: () => void; onSkip: () => void; onEdit: () => void; onRemove: () => void; onUncheck: () => void }) {
+/** A hora, ali mesmo, e três quadradinhos: hoje não, editar e apagar. Feita, só dá para desmarcar. */
+export function StopSheet({ stop, title, busy, onTime, onClose, onSkip, onEdit, onRemove, onUncheck }: { stop: Stop; title: string; busy: readonly Busy[]; onTime?: (time: string) => void; onClose: () => void; onSkip: () => void; onEdit: () => void; onRemove: () => void; onUncheck: () => void }) {
   const { t } = useSettings();
   const look = lookFor(stop.title, stop.icon);
   const Icon = look.icon;
   const home = HOME_OF(stop);
   const Home = MODULES[home].icon;
+  const timed = useLiveQuery(() => takesTime(stop), [stop.key]);
   return (
     <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('stop.title')} size="sm" brand>
       <div className="flex flex-col gap-5 pb-4">
@@ -41,14 +49,41 @@ export function StopSheet({ stop, title, onClose, onSkip, onEdit, onRemove, onUn
         {stop.done ? (
           <Square icon={Undo2} label={t('stop.uncheck')} hint={t('stop.uncheckHint')} onClick={onUncheck} />
         ) : (
+          <>
+            {timed && onTime && <StopTime stop={stop} title={title} busy={busy} onTime={onTime} />}
           <div className="grid grid-cols-3 gap-2.5">
             <Square icon={CalendarOff} label={t('stop.skip')} hint={t('stop.skipHint')} onClick={onSkip} />
             <Square icon={Pencil} label={t('stop.edit')} hint={t('stop.editHint')} onClick={onEdit} />
             <Square icon={Trash2} label={t('stop.remove')} hint={t(stop.source === 'study' ? 'stop.removeExam' : 'stop.removeHint')} onClick={onRemove} danger />
           </div>
+          </>
         )}
       </div>
     </Dialog>
+  );
+}
+
+/** A hora da parada. Se bater com um compromisso, avisa e oferece a próxima livre; sem tocar, fica como a pessoa pôs. */
+function StopTime({ stop, title, busy, onTime }: { stop: Stop; title: string; busy: readonly Busy[]; onTime: (time: string) => void }) {
+  const { t } = useSettings();
+  const was = stop.at === null ? '' : fromMinutes(((stop.at % 1440) + 1440) % 1440);
+  const [time, setTime] = useState(was);
+  const changed = !!time && time !== was;
+  const clash = changed && busy[0] ? clashOf({ title: stop.title, date: busy[0].date, time, minutes: stop.source === 'event' ? stop.minutes : taskMinutes(stop.title, stop.source === 'goal' ? stop.minutes : 60) }, busy) : null;
+  return (
+    <div className="flex flex-col gap-3 rounded-3xl bg-surface-2 p-3 pl-4">
+      <div className="flex min-h-11 items-center gap-3">
+        <Clock className="h-5 w-5 shrink-0 text-accent" aria-hidden />
+        <span className="flex-1 font-semibold text-fg">{t('stop.time')}</span>
+        <TimeBox label={t('stop.timeOf', { title })} value={time} empty={t('stop.noTime')} onChange={setTime} />
+      </div>
+      {clash && <Clash busy={clash.with} free={clash.free} onFree={onTime} />}
+      {changed && (
+        <Button variant="primary" size="lg" icon={<Check className="h-5 w-5" />} onClick={() => onTime(time)} className="w-full">
+          {t(clash ? 'stop.keepTime' : 'stop.saveTime', { time })}
+        </Button>
+      )}
+    </div>
   );
 }
 

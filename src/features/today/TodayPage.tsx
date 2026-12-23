@@ -10,6 +10,7 @@ import { habitStop } from '@/data/journalRepo';
 import { loadTown, type Town } from '@/data/townRepo';
 import { startWorkout } from '@/data/gymRepo';
 import { isGymStop } from '@/domain/gym';
+import { setStopTime } from '@/data/stopTimeRepo';
 import { completeStop, loadRouteDay, loadStreak, removeStop, setDayMode, setExtraStop, skipStop, uncheckStop, type DayHabit } from '@/data/routeRepo';
 import { createTask, softDeleteTask } from '@/data/tasksRepo';
 import { addDays, capitalizeFirst, diffDays, formatDateKey, todayKey, weekday, type DateKey } from '@/domain/dates';
@@ -487,6 +488,8 @@ export function TodayPage() {
         <StopSheet
           stop={picked}
           title={titleOf(picked)}
+          busy={day.stops.flatMap((s) => (s.source === 'event' && !s.done && s.key !== picked.key && s.at !== null && s.at >= 0 && s.at < 1440 ? [{ title: s.title, date: today, time: fromMinutes(s.at), minutes: s.minutes }] : []))}
+          onTime={active?.stop.key === picked.key ? undefined : (time) => change(t('stop.moved', { title: titleOf(picked), time }), () => setStopTime(picked, today, time))}
           onClose={() => setPicked(null)}
           onSkip={() => change(t('stop.skipped', { title: titleOf(picked) }), async () => (await dropActive(picked), skipStop(picked, today)))}
           onEdit={() => edit(picked)}

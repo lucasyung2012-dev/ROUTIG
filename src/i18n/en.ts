@@ -1741,6 +1741,12 @@ export const en: Messages = {
     measure: 'Measure',
   },
   stop: {
+    time: 'What time?',
+    timeOf: 'Time of {title}',
+    noTime: 'No time',
+    saveTime: 'Save {time}',
+    keepTime: 'Keep {time}',
+    moved: '{title} is now at {time}.',
     title: 'This stop',
     more: 'Options for {title}',
     home: 'Kept in {name}',

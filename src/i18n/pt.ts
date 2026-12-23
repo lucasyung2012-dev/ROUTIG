@@ -1739,6 +1739,12 @@ export const pt = {
     measure: 'Medir',
   },
   stop: {
+    time: 'Que horas?',
+    timeOf: 'Hora de {title}',
+    noTime: 'Sem hora',
+    saveTime: 'Guardar {time}',
+    keepTime: 'Deixar às {time}',
+    moved: '{title} ficou para as {time}.',
     title: 'Esta parada',
     more: 'Opções de {title}',
     home: 'Fica em {name}',

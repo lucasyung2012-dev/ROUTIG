@@ -1,24 +1,11 @@
 import { wordsToNumber } from './heard';
-import { plain } from './routeIcons';
+import { everyday } from './dictateDay';
+import { flat, swap } from './swap';
 
 /**
  * O que o ditado do celular escreve errado: ponto final no meio da ideia, número e hora por extenso, "né" e "tipo",
  * palavra parecida no lugar da certa ("fiz com mão" é Kumon). Aqui o texto é consertado antes de ser entendido.
  */
-const flat = (s: string) => [...s].map((c) => (plain(c).length === 1 ? plain(c) : c)).join('');
-function swap(s: string, re: RegExp, by: (m: RegExpExecArray, own: string) => string | null): string {
-  let from = 0;
-  for (let i = 0; i < 30; i++) {
-    const m = re.exec(flat(s).slice(from));
-    if (!m) break;
-    const at = from + m.index;
-    const v = by(m, s.slice(at, at + m[0].length));
-    if (v !== null) s = s.slice(0, at) + v + s.slice(at + m[0].length);
-    from = at + (v === null ? Math.max(1, m[0].length) : v.length);
-  }
-  return s;
-}
-
 /** Nota, frase e lista ficam como foram ditas. */
 const AS_SAID = /^\s*(?:anot|nota\b|nova nota|frase\b|ideia\b|(?:tive )?uma ideia|lista\b|take a note|note\b)/;
 const H: Record<string, number> = { uma: 1, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12 };
@@ -31,7 +18,7 @@ const two = (n: number) => String(n).padStart(2, '0');
 const DAY = '(?:hoje|amanha|depois de amanha|domingo|segunda|terca|quarta|quinta|sexta|sabado|dia \\d{1,2}(?:/\\d{1,2})?)(?:-feira)?(?: que vem)?';
 
 /** Coisas que se quer fazer: ditadas em fila, sem vírgula, cada uma começa num destes verbos. */
-const DO = 'fazer|estudar|tocar|ler|ir|jogar|lavar|arrumar|tomar|treinar|escrever|comprar|assistir|terminar|limpar|praticar|correr|almocar|jantar|dormir|desenhar|programar|ligar|organizar|revisar|passear|cozinhar|acordar|sair|escovar|ver|beber|comer|mandar|pagar|levar|buscar|pegar|guardar|dobrar|varrer|regar|descansar|meditar|caminhar|nadar|malhar|montar|gravar|editar|trocar|visitar|brincar|devolver|entregar|lanchar|escutar|ouvir|cantar|pintar|alongar|preparar';
+const DO = 'fazer|estudar|tocar|ler|ir|jogar|lavar|arrumar|tomar|treinar|escrever|comprar|assistir|terminar|limpar|praticar|correr|almocar|jantar|dormir|desenhar|programar|ligar|organizar|revisar|passear|cozinhar|acordar|sair|escovar|ver|beber|comer|mandar|pagar|levar|buscar|pegar|guardar|dobrar|varrer|regar|descansar|meditar|caminhar|nadar|malhar|montar|gravar|editar|trocar|visitar|brincar|devolver|entregar|lanchar|escutar|ouvir|cantar|pintar|alongar|preparar|dar|aprender|responder|imprimir|carregar';
 /** Antes destas palavras a ação ainda é a mesma: "para estudar", "vou ler". */
 const HOLD = /(?:^|[\s,.])(?:quero|vou|vai|ia|preciso|posso|consigo|conseguir|tentar|comecar|voltar|poder|deixar|para|pra|pro|de|a|que|e|ou|depois|sem|por|nao|me|ate|antes|ir|vamos|so|tambem|ja|agora|hoje|amanha|\d)[\s,]*$/;
 
@@ -83,9 +70,11 @@ const misheard = (text: string): string => {
 function line(input: string, now: Date): string {
   const g = grades(input);
   if (g.includes('\n')) return g.split('\n').map((l) => line(l, now)).join('\n');
-  input = g;
+  input = g.replace(/^\s*anota[çc][ãa]o[:,]? (?=\S)/i, 'anota ');
   if (!input.trim() || AS_SAID.test(flat(input))) return input;
-  let s = misheard(input.replace(/\s+/g, ' ').trim());
+  let s = everyday(input.replace(/\s+/g, ' ').trim(), now);
+  if (s.includes('\n')) return s.split('\n').map((l) => line(l, now)).join('\n');
+  s = misheard(s);
   // Ponto depois de palavra que pede continuação ("eu quero. Estudar") é pausa para respirar.
   s = swap(s, /\b(quero|vou|preciso|tenho|que|de|do|da|com|no|na|para|pra|pro|e|um|uma|as|ate|depois)[.,] +(?=[a-z])/, (m, own) => `${own.slice(0, m[1]!.length)} `);
   s = s.replace(/([.!?]) +E (?=[a-zà-ú])/g, '$1 ');
@@ -130,7 +119,7 @@ function line(input: string, now: Date): string {
   // Kumon não está no dicionário do ditado.
   s = swap(s, /\b(fazer|fiz|faco|fazendo|terminar|terminei|tenho|tem|aula de|licao de|dever de|o|do|no) (?:com mao|comum|com um|cumon|kumom|kumon|comun|cu mon|commun)(?=$|[,.!]| (?:hoje|amanha|ontem|tod[oa]s?|as|de (?:manha|tarde|noite)|e|depois|agora|ai|antes|por|as \d|\d)\b)/, (m, own) => (/com um$/.test(m[0]) && !/^(?:faz|fiz|faco)/.test(m[0]) ? null : `${own.slice(0, m[1]!.length)} Kumon`));
   // "Tenho que ir" é "vou ir": o "que" sobrava no nome.
-  s = swap(s, /\b(?:eu )?(?:tenho|tinha|temos|tem) (?:que|de) (?=(?:me |te )?[a-z]*[aeio]r\b)/, () => 'preciso ');
+  s = swap(s, /(?<!\bque |\bque eu )\b(?:eu )?(?:tenho|tinha|temos|tem) (?:que|de) (?=(?:me |te )?[a-z]*[aeio]r\b)/, () => 'preciso ');
   s = swap(s, new RegExp(`\\b(${DAY}) (?:eu|a gente) (?:vou|vai) (?=(?:n[oa]s?|ao?s?|pr[oa]s?|para)\\b)`), (m, own) => `${own.slice(0, m[1]!.length)} ir `);
   s = swap(s, new RegExp(`\\b(${DAY}) (?:eu|a gente) (?:quero|vou|vai|preciso) (?=(?:me |te )?[a-z]+[aeio]r\\b)`), (m, own) => `${own.slice(0, m[1]!.length)} `);
 

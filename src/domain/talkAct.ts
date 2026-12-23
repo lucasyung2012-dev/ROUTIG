@@ -262,6 +262,8 @@ function readOrder(input: string, today: DateKey): Act | null {
   const named = /^(?:(?:quero |vou )?(?:cri(?:ar?|e)|adicion(?:ar?|e)|coloc(?:ar?|a)|bot(?:ar?|a)|add|create) )?(?:um |o |a )?(?:novo |new )?(?:habito|habit)(?: de| of)?\s*:?\s+/.exec(p);
   if (named || SMALL.test(p)) {
     const body = named ? s.slice(named[0].length) : s;
+    // "Dormir 8 horas" é quanto, e não a que horas.
+    if (/^dormir (?:pelo menos )?\d{1,2} ?h(?:oras?)?$/.test(plain(body.trim()))) return { raw, type: 'habit', title: cap(tidy(body)), icon: iconFor(body), times: null, weekdays: [], time: null };
     const q = parseQuick(body.replace(/\s+(?:por|ao) dia\b/i, ' todo dia'), today);
     if (q) return { raw, type: 'habit', title: q.title, icon: q.icon, times: q.perWeek && q.perWeek < 7 ? q.perWeek : null, weekdays: q.repeat.length === 7 ? [] : q.repeat, time: q.time };
   }

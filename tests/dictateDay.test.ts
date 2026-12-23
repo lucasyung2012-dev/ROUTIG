@@ -1,0 +1,82 @@
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
+import { parseAll } from '@/domain/dayTalk';
+import { spokenFix } from '@/domain/quickTitle';
+import { takeActs } from '@/domain/talkAct';
+
+const T = '2026-12-23';
+const run = (s: string) => {
+  const a = takeActs(spokenFix(s).text, T);
+  const p = parseAll(a.rest, T, T, 980);
+  return { acts: a.acts, plans: p.plans, facts: p.facts };
+};
+const names = (s: string) => run(s).plans.map((p) => p.title);
+
+describe('o jeito de falar do dia a dia', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 11, 23, 16, 20)); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('separa o que falta do que já fez', () => {
+    const r = run('já fiz o Kumon hoje falta só estudar alemão');
+    expect(r.facts).toMatchObject([{ type: 'did', title: 'Fiz o Kumon' }]);
+    expect(r.plans.map((p) => p.title)).toEqual(['Estudar alemão']);
+  });
+
+  it('põe cada parte do dia na sua hora', () => {
+    const r = run('de manhã eu estudei à tarde eu joguei e à noite eu vou ler');
+    expect(r.facts).toMatchObject([{ title: 'Estudei', at: 540 }, { title: 'Joguei', at: 900 }]);
+    expect(r.plans).toMatchObject([{ title: 'Ler', time: '20:00' }]);
+    expect(run('amanhã de manhã eu quero estudar alemão e à tarde ir na academia').plans).toMatchObject([
+      { title: 'Estudar alemão', date: '2026-12-24', time: '09:00' }, { title: 'Ir na academia', date: '2026-12-24', time: '15:00' },
+    ]);
+    expect(run('amanhã à noite eu quero ver filme e jogar').plans.map((p) => [p.title, p.date])).toEqual([['Ver filme', '2026-12-24'], ['Jogar', '2026-12-24']]);
+  });
+
+  it('entende "até" como a hora que acaba', () => {
+    expect(run('vou ficar jogando até as 6').plans).toMatchObject([{ title: 'Jogar', time: '16:20', durationMin: 100 }]);
+    expect(run('estudar até as 10 da noite').plans).toMatchObject([{ title: 'Estudar', time: '16:20', durationMin: 340 }]);
+    expect(run('quinta eu tenho aula até as 5').plans).toMatchObject([{ title: 'Aula', time: '16:00', durationMin: 60 }]);
+  });
+
+  it('não deixa sobra no nome', () => {
+    expect(names('se der tempo eu vou tocar violão')).toEqual(['Tocar violão']);
+    expect(names('quando eu chegar em casa vou tomar banho')).toEqual(['Tomar banho']);
+    expect(names('assim que acabar o jogo eu vou dormir')).toEqual(['Dormir']);
+    expect(names('talvez eu vá no parque amanhã')).toEqual(['Ir no parque']);
+    expect(names('aniversário do meu pai é 3 de maio')).toEqual(['Aniversário do meu pai']);
+    expect(names('a viagem pra praia é do dia 2 ao dia 9 de janeiro')).toEqual(['Viagem pra praia']);
+    expect(names('falta comprar o presente da minha mãe')).toEqual(['Comprar o presente da minha mãe']);
+    expect(run('de manhã eu fui na escola das 7 às 12').facts).toMatchObject([{ title: 'Fui na escola', at: 420, minutes: 300 }]);
+    expect(names('vou no come ao às 7')).toEqual(['Ir no Kumon']);
+  });
+
+  it('separa duas horas e dois tempos', () => {
+    expect(run('às 5 eu vou sair e às 7 eu volto').plans).toMatchObject([{ title: 'Sair', time: '17:00' }, { title: 'Voltar', time: '19:00' }]);
+    expect(run('estudar 1 hora de alemão 30 minutos de mandarim e ler 20 páginas').plans).toMatchObject([
+      { title: 'Estudar alemão', durationMin: 60 }, { title: 'Estudar mandarim', durationMin: 30 }, { title: 'Ler 20 páginas' }]);
+    expect(run('estudei alemão por meia hora e depois mandarim por 20 minutos').facts).toMatchObject([
+      { title: 'Estudei alemão', minutes: 30 }, { title: 'Estudei mandarim', minutes: 20 }]);
+  });
+
+  it('nas férias são objetivos, um por um', () => {
+    const p = run('nas férias eu quero ler 3 livros aprender uma música nova e ir na academia').plans;
+    expect(p.map((x) => [x.kind, x.title])).toEqual([['goal', 'Ler 3 livros'], ['goal', 'Aprender uma música nova'], ['goal', 'Ir na academia']]);
+  });
+
+  it('acordar 3 vezes não é hora, nem 8 horas de sono', () => {
+    expect(run('dormi mal essa noite acordei umas 3 vezes').facts.map((f) => f.type)).toEqual(['mood']);
+    expect(run('quero dormir 8 horas por dia').acts).toMatchObject([{ type: 'habit', title: 'Dormir 8 horas', time: null }]);
+    expect(run('almocei às 13h e dormi até as 3').facts.map((f) => f.type)).toEqual(['did', 'did']);
+  });
+
+  it('não cria nada quando não é nada', () => {
+    const r = run('vou fazer nada hoje');
+    expect([r.acts.length, r.plans.length, r.facts.length]).toEqual([0, 0, 0]);
+    expect(run('não sei o que fazer').acts).toMatchObject([{ type: 'next' }]);
+  });
+
+  it('o que quer mudar em si vira hábito, e o peso de cada exercício vale', () => {
+    expect(run('quero parar de roer unha').acts).toMatchObject([{ type: 'habit' }]);
+    expect(run('fiz supino 3 de 10 com 30 kg e agachamento 4 de 8 com 40').acts).toMatchObject([{ type: 'lift', list: [{ kg: 30 }, { kg: 40 }] }]);
+    expect(run('comprei um livro de 50 reais na livraria').facts).toMatchObject([{ money: { title: 'Livro', amount: 50 } }]);
+  });
+});

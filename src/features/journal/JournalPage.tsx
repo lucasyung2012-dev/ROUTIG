@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useSettings } from '@/app/SettingsProvider';
 import { loadJournalMonth } from '@/data/journalRepo';
@@ -34,8 +34,13 @@ function coverFirst(today: DateKey): boolean {
   return !reducedMotion();
 }
 
-/** O caderno do mês. A folha vira pelas setas: arrastar brigava com o gesto de voltar do iPhone. */
+/** Tocar em Caderno de novo, ou num link com o dia, abre no dia certo. */
 export function JournalPage() {
+  return <Book key={useLocation().key} />;
+}
+
+/** O caderno do mês. A folha vira pelas setas: arrastar brigava com o gesto de voltar do iPhone. */
+function Book() {
   const { t } = useSettings();
   const [params] = useSearchParams();
   const today = todayKey();

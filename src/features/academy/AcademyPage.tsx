@@ -30,7 +30,7 @@ export function currentPeriodId(year: AcademicYear | null): string | null {
 }
 
 /** O período que abre: o de hoje; sem datas, o último que já tem nota. */
-function openPeriodId(year: AcademicYear, assessments: Assessment[]): string | null {
+export function openPeriodId(year: AcademicYear, assessments: Assessment[]): string | null {
   const today = todayKey();
   if (year.periods.some((p) => p.start && p.end && today >= p.start && today <= p.end)) return currentPeriodId(year);
   return [...year.periods].reverse().find((p) => assessments.some((a) => a.periodId === p.id && a.score !== null))?.id ?? currentPeriodId(year);

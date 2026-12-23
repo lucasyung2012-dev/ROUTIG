@@ -169,6 +169,7 @@ function Numbers({ entry, usual, done, total, onSave }: { entry: JournalDay | nu
   const [open, setOpen] = useState<'sleep' | 'screen' | null>(null);
   const slept = sleepHours(entry);
   const screen = entry?.screen ?? null;
+  // Abrir só mostra uma sugestão; ela só entra no caderno ao mudar ou tocar em Pronto.
   const bed = entry?.bed ?? usual[0];
   const wake = entry?.wake ?? usual[1];
   const min = Math.round((screen ?? 2) * 60);
@@ -181,10 +182,7 @@ function Numbers({ entry, usual, done, total, onSave }: { entry: JournalDay | nu
       <button
         type="button"
         aria-label={slept === null ? t('journal.sleepAsk') : t('journal.slept', { time: hoursText(slept) })}
-        onClick={() => {
-          if (slept === null) onSave({ bed, wake });
-          setOpen('sleep');
-        }}
+        onClick={() => setOpen('sleep')}
         className={cn(box, 'active:scale-95')}
         style={{ borderColor: '#6a7cf0' }}
       >
@@ -194,10 +192,7 @@ function Numbers({ entry, usual, done, total, onSave }: { entry: JournalDay | nu
       <button
         type="button"
         aria-label={screen === null ? t('journal.screenAsk') : t('journal.screenDone', { time: hoursText(screen) })}
-        onClick={() => {
-          if (screen === null) onSave({ screen: 2 });
-          setOpen('screen');
-        }}
+        onClick={() => setOpen('screen')}
         className={cn(box, 'active:scale-95')}
         style={{ borderColor: '#e8609a' }}
       >
@@ -229,7 +224,13 @@ function Numbers({ entry, usual, done, total, onSave }: { entry: JournalDay | nu
             >
               {t(open === 'screen' ? 'journal.clearScreen' : 'journal.clearSleep')}
             </Button>
-            <Button variant="primary" onClick={close}>
+            <Button
+              variant="primary"
+              onClick={() => {
+                if (open === 'screen' ? screen === null : slept === null) onSave(open === 'screen' ? { screen: min / 60 } : { bed, wake });
+                close();
+              }}
+            >
               {t('common.done')}
             </Button>
           </div>

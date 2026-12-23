@@ -17,7 +17,7 @@ import { TabGrid } from '@/ui/TabGrid';
 import { Surface } from '@/ui/Surface';
 import { cn } from '@/ui/cn';
 import { useToast } from '@/ui/toast';
-import { AssessmentRow, currentPeriodId } from './AcademyPage';
+import { AssessmentRow, openPeriodId } from './AcademyPage';
 import { DecimalInput, GradeBadge, GradeExplanation } from './academyUi';
 import { AssessmentDialog, SubjectDialog } from './dialogs';
 import { formatGrade, useAcademyData, type AcademyData } from './useAcademyData';
@@ -67,7 +67,7 @@ function SubjectDetail({ subject, data }: { subject: Subject; data: AcademyData 
   const [session, setSession] = useState<{ deckIds: string[]; manual: boolean } | null>(null);
   const [history, setHistory] = useState(false);
   const periods = data.year?.periods ?? [];
-  const [periodId, setPeriodId] = useState(() => currentPeriodId(data.year));
+  const [periodId, setPeriodId] = useState(() => (data.year ? openPeriodId(data.year, data.assessments) : null));
   const period = periods.find((p) => p.id === periodId) ?? periods[0] ?? null;
   const loose = data.assessmentsOf(subject.id).filter((x) => !periods.some((p) => p.id === x.periodId));
   const model = data.modelOf(subject);
@@ -123,7 +123,7 @@ function SubjectDetail({ subject, data }: { subject: Subject; data: AcademyData 
               })}
             </div>
           )}
-          {period && <PeriodCard key={period.id} subject={subject} period={period} data={data} current={period.id === currentPeriodId(data.year)} onAdd={() => setNewPeriod(period.id)} onOpen={(x) => setAssessment(x)} />}
+          {period && <PeriodCard key={period.id} subject={subject} period={period} data={data} current={!!data.year && period.id === openPeriodId(data.year, data.assessments)} onAdd={() => setNewPeriod(period.id)} onOpen={(x) => setAssessment(x)} />}
           {loose.length > 0 && (
             <Surface className="flex flex-col gap-2">
               <h2 className="font-semibold text-fg">{t('academy.assessment.noPeriod')}</h2>

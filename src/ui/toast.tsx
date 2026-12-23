@@ -29,7 +29,7 @@ export function ToastProvider({ children, closeLabel }: { children: ReactNode; c
     (message, kind = 'success', action, options) => {
       if (kind === 'success') playSuccess();
       const id = ++seq.current;
-      setItems((list) => [...list.slice(-2), { id, kind, message, action }]);
+      setItems((list) => [...list.filter((x) => x.kind === 'error' && x.message !== message).slice(-1), { id, kind, message, action }]);
       // Simples: 3,5 s. Com "Desfazer": 5 s. Erros: 8 s. Decisões (persistent): até o toque.
       if (!options?.persistent) window.setTimeout(() => dismiss(id), kind === 'error' ? 8000 : action ? 5000 : 3500);
     },
@@ -49,11 +49,10 @@ export function ToastProvider({ children, closeLabel }: { children: ReactNode; c
           <div
             key={t.id}
             role={t.kind === 'error' ? 'alert' : 'status'}
-            className="pointer-events-auto flex w-full max-w-sm animate-fade-up items-start gap-3 rounded-2xl bg-surface px-4 py-3 shadow-lift ring-1 ring-line"
+            className="pointer-events-auto flex w-full max-w-sm animate-fade-up items-center gap-3 rounded-2xl bg-surface py-1.5 pl-4 pr-1.5 shadow-lift ring-1 ring-line"
           >
             <span
               className={cn(
-                'mt-0.5',
                 t.kind === 'success' && 'text-success',
                 t.kind === 'error' && 'text-danger',
                 t.kind === 'info' && 'text-blue',
@@ -67,7 +66,7 @@ export function ToastProvider({ children, closeLabel }: { children: ReactNode; c
             {t.action && (
               <button
                 type="button"
-                className="text-sm font-semibold text-accent hover:underline"
+                className="-my-0.5 h-11 shrink-0 rounded-xl bg-accent/10 px-4 text-sm font-bold text-accent active:scale-95"
                 onClick={() => {
                   t.action?.run();
                   dismiss(t.id);
@@ -76,7 +75,7 @@ export function ToastProvider({ children, closeLabel }: { children: ReactNode; c
                 {t.action.label}
               </button>
             )}
-            <button type="button" aria-label={closeLabel} className="text-subtle hover:text-fg" onClick={() => dismiss(t.id)}>
+            <button type="button" aria-label={closeLabel} className="flex h-11 w-10 shrink-0 items-center justify-center text-subtle hover:text-fg" onClick={() => dismiss(t.id)}>
               <X className="h-4 w-4" aria-hidden />
             </button>
           </div>

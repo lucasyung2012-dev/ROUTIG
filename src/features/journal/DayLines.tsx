@@ -34,7 +34,12 @@ export function DayLines({ date, things, habits, empty }: { date: DateKey; thing
     );
   };
   const done = things.filter((x) => x.done);
-  const next = things.filter((x) => !x.done);
+  const open = things.filter((x) => !x.done);
+  // Hoje, o que já passou da hora não "ainda vem".
+  const clock = date === todayKey() ? new Date().getHours() * 60 + new Date().getMinutes() : 1440;
+  const gone = (x: JournalThing) => date < todayKey() || (!!x.time && toMinutes(x.time) + x.minutes <= clock);
+  const late = open.filter(gone);
+  const next = open.filter((x) => !gone(x));
   const list = (all: JournalThing[]) => (
     <ul className="px-4 pt-1">
       {all.map((x) => {
@@ -71,9 +76,15 @@ export function DayLines({ date, things, habits, empty }: { date: DateKey; thing
           {t('dayTalk.tell')}
         </button>
       </div>
+      {late.length > 0 && (
+        <>
+          <Label>{t('journal.wasPlanned')}</Label>
+          {list(late)}
+        </>
+      )}
       {next.length > 0 && (
         <>
-          <Label>{t(date === todayKey() ? 'journal.stillToday' : 'journal.wasPlanned')}</Label>
+          <Label>{t('journal.stillToday')}</Label>
           {list(next)}
         </>
       )}

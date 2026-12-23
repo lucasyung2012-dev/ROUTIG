@@ -24,14 +24,17 @@ import { emptyVocabInput, LANGUAGE_PRESETS } from '@/domain/languages';
 import { emptyPracticeInput, GUITAR_PRESET } from '@/domain/music';
 import { newBlock } from '@/domain/notes';
 import { emptyProjectInput, isClosedProject } from '@/domain/projects';
+import { fold } from '@/domain/academyImport';
 import { parseMoney } from '@/domain/quickMoney';
 import { parseQuick } from '@/domain/quickParse';
+import { saidDay } from '@/domain/saidDay';
 import { currentBook, routeOf } from '@/domain/route';
 import { emptyActivityInput } from '@/domain/sports';
 import { isClosedKind, statusKind } from '@/domain/tasks';
 import { ReportCardDialog } from '@/features/academy/ReportCardDialog';
 import { useFinanceLocked } from '@/features/finance/FinanceLock';
 import { useFocus } from '@/features/focus/FocusProvider';
+import { loadSetup } from '@/features/focus/setup';
 import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { playSfx } from '@/services/sfx';
 import { useToast } from '@/ui/toast';
@@ -368,8 +371,8 @@ function SportsNow() {
   }, []);
   if (!d) return null;
   const last = (id: string) => d.acts.filter((a) => a.sportId === id && a.durationMin).sort((a, b) => b.date.localeCompare(a.date))[0]?.durationMin ?? 60;
-  const log = async (sportId: string, name: string, durationMin: number) => {
-    const a = await saveActivity(null, { ...emptyActivityInput(sportId, 'training', today), durationMin }, today);
+  const log = async (sportId: string, name: string, durationMin: number, date = today, title = '') => {
+    const a = await saveActivity(null, { ...emptyActivityInput(sportId, 'training', date), durationMin, title }, today);
     saved(`${name}, ${durationMin} min`, () => softDeleteActivity(a.id), 'done');
   };
   const week = d.acts.filter((a) => a.date > addDays(today, -7)).length;
@@ -384,11 +387,14 @@ function SportsNow() {
         label={t('now.sports.add')}
         placeholder={t('now.sports.ph')}
         run={async (text) => {
-          const q = parseQuick(text, today);
+          // "Corrida 5 km ontem": o esporte é Corrida; o resto é o dia e a distância.
+          const said = saidDay(text, today);
+          const km = /\s*\b(?:de |por )?\d+(?:[.,]\d+)? ?(?:km|quil[ôo]metros?|metros?|m)\b/i.exec(said.text)?.[0] ?? '';
+          const q = parseQuick(said.text.replace(km, '').replace(/^(?:fiz|joguei|treinei|fui (?:na|no|pra)|eu)\s+/i, ''), today);
           const name = q?.title.trim();
           if (!q || !name) return false;
-          const s = d.sports.find((x) => x.name.toLowerCase() === name.toLowerCase()) ?? (await createSport({ name: name.slice(0, 80), kind: 'other', color: SPORT_COLORS[d.sports.length % SPORT_COLORS.length]!, notes: '' }));
-          await log(s.id, s.name, q.durationMin);
+          const s = d.sports.find((x) => fold(x.name) === fold(name)) ?? (await createSport({ name: name.slice(0, 80), kind: 'other', color: SPORT_COLORS[d.sports.length % SPORT_COLORS.length]!, notes: '' }));
+          await log(s.id, s.name, q.ends ? q.durationMin : last(s.id), said.date, km.trim());
           return true;
         }}
       />
@@ -399,12 +405,18 @@ function SportsNow() {
 function FocusNow() {
   const { t } = useSettings();
   const focus = useFocus();
-  const start = useStart();
+  const navigate = useNavigate();
+  // Vale o que foi escolhido por último em Personalizar.
+  const start = (minutes: number) => {
+    playSfx('start');
+    focus.start({ ...loadSetup(), mode: 'custom', customMin: minutes });
+    navigate('/focus');
+  };
   if (focus.timer) return null;
   return (
     <NowCard id="focus" title={t('now.focus.title')} sub={t('now.focus.sub')}>
       {[15, 25, 50].map((m) => (
-        <Act key={m} soft={m !== 25} icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => void start('free', m)}>
+        <Act key={m} soft={m !== 25} icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => start(m)}>
           {t('today.minutes', { count: m })}
         </Act>
       ))}
@@ -456,10 +468,11 @@ function FinanceNow() {
         label={t('now.finance.title')}
         placeholder={t('now.finance.ph')}
         run={async (text) => {
-          const m = parseMoney(text);
+          const said = saidDay(text, today);
+          const m = parseMoney(said.text);
           if (!m) return false;
           const name = t(`now.finance.cats.${m.category}`);
-          const e = await saveMoney(m, name, today, today);
+          const e = await saveMoney(m, name, said.date, today);
           const money = new Intl.NumberFormat(settings.locale, { style: 'currency', currency: 'BRL' }).format(m.amount);
           saved(`${m.kind === 'income' ? '+' : '−'}${money} · ${m.title || name}`, () => softDeleteBudgetEntry(e.id), 'done');
           return true;

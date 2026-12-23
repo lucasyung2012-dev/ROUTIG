@@ -311,7 +311,8 @@ function EventEditorForm({ target, onClose, cal }: { target: EditorTarget; onClo
                       value={endTime}
                       onChange={(e) => {
                         if (!e.target.value) return;
-                        const d = toMinutes(e.target.value) - startMin;
+                        // "23:00 às 1:00" termina no dia seguinte.
+                        const d = (toMinutes(e.target.value) - startMin + 1440) % 1440;
                         if (d < 5) setError(t('calendar.editor.invalid'));
                         else change({ durationMin: d });
                       }}

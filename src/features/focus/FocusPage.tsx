@@ -41,6 +41,7 @@ import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { dropLink, loadSetup, saveSetup } from './setup';
 import { useFocus } from './FocusProvider';
 import { ENVIRONMENT_LOOK, FOCUS_REF_TYPES, KIND_REF, parseRefKey, REF_PATH, refKeyOf, useFocusRefOptions, type FocusRefType } from './focusUi';
 import { sound } from './sound';
@@ -159,17 +160,20 @@ function TaskSelect({ value, onChange }: { value: string | null; onChange: (id: 
   );
 }
 
+/** Só números de 0 a 1440: "-30" não vira 1 minuto escondido. */
+const minutesOf = (v: string) => Math.min(1440, Math.round(Number(v.replace(/[^\d.]/g, '')) || 0));
+
 function Setup() {
   const { t } = useSettings();
   const focus = useFocus();
   const [params, setParams] = useSearchParams();
   const [mode, setMode] = useState<FocusMode>('pomodoro');
-  const [kind, setKind] = useState<FocusKind>('study');
+  const [kind, setKind] = useState<FocusKind>(() => loadSetup().kind);
   const [customMin, setCustomMin] = useState(45);
   const [taskId, setTaskId] = useState<string | null>(() => params.get('task'));
   const [ref, setRef] = useState<EntityRef | null>(null);
-  const [environment, setEnvironment] = useState<FocusEnvironment>('minimal');
-  const [snd, setSnd] = useState<FocusSound>('none');
+  const [environment, setEnvironment] = useState<FocusEnvironment>(() => loadSetup().environment);
+  const [snd, setSnd] = useState<FocusSound>(() => loadSetup().sound);
   const task = useLiveQuery(() => (taskId ? getDb().tasks.get(taskId) : undefined), [taskId]);
 
   // Vindo de uma tarefa (Parte 13.6): já liga a tarefa e o projeto ou a disciplina dela.
@@ -179,6 +183,9 @@ function Setup() {
     else if (task.projectId) setRef({ type: 'project', id: task.projectId });
     else if (task.goalId) setRef({ type: 'goal', id: task.goalId });
   }, [task, ref]);
+
+  useEffect(() => saveSetup({ kind, taskId, ref, environment, sound: snd }), [kind, taskId, ref, environment, snd]);
+  useEffect(() => dropLink, []);
 
   const start = () => {
     focus.start({ mode, kind, taskId, ref, environment, sound: snd, customMin });
@@ -547,7 +554,7 @@ function ManualDialog({ onClose }: { onClose: () => void }) {
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label={t('focus.fields.date')}>{(id) => <Input id={id} type="date" value={date} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} />}</Field>
-        <Field label={t('focus.fields.minutes')}>{(id) => <Input id={id} type="number" inputMode="numeric" min={1} max={1440} value={min} onChange={(e) => setMin(Math.max(1, Math.round(Number(e.target.value) || 1)))} />}</Field>
+        <Field label={t('focus.fields.minutes')}>{(id) => <Input id={id} type="number" inputMode="numeric" min={1} max={1440} value={min || ''} onChange={(e) => setMin(minutesOf(e.target.value))} />}</Field>
         <Field label={t('focus.fields.kind')}>
           {(id) => (
             <Select id={id} value={kind} onChange={(e) => setKind(e.target.value as FocusKind)}>
@@ -791,7 +798,7 @@ function EditSessionDialog({ session, onClose }: { session: FocusSession; onClos
             </Select>
           )}
         </Field>
-        {session.manual && <Field label={t('focus.fields.minutes')}>{(id) => <Input id={id} type="number" inputMode="numeric" min={1} max={1440} value={min} onChange={(e) => setMin(Math.max(1, Math.round(Number(e.target.value) || 1)))} />}</Field>}
+        {session.manual && <Field label={t('focus.fields.minutes')}>{(id) => <Input id={id} type="number" inputMode="numeric" min={1} max={1440} value={min || ''} onChange={(e) => setMin(minutesOf(e.target.value))} />}</Field>}
         <TaskSelect value={taskId} onChange={setTaskId} />
         <RefSelect value={ref} onChange={setRef} kind={kind} />
         <div className="sm:col-span-2">

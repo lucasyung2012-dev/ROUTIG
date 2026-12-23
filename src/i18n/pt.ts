@@ -3679,7 +3679,7 @@ export const pt = {
     prev: 'Anterior',
     next: 'Próximo',
     thisPeriod: 'Hoje',
-    yearHint: 'Calendário de consistência: cada quadrado é um dia. Toque num dia para registrar ou corrigir.',
+    yearHint: 'Calendário de consistência: cada quadrado é um dia. Para corrigir um dia, use Semana ou Mês.',
     done: 'Feito',
     markDone: 'Concluir',
     unchecked: 'Registro desfeito',

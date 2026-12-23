@@ -49,7 +49,7 @@ export function TaskRow({ task, data, onOpen, onToggle, compact = false }: TaskR
         aria-label={closed ? t('tasks.reopen', { title: task.title }) : t('tasks.markDone', { title: task.title })}
         aria-pressed={closed}
         className={cn(
-          'mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ring-2 transition',
+          'relative mt-0.5 flex h-7 w-7 shrink-0 before:absolute before:-inset-2.5 before:content-[""] items-center justify-center rounded-full ring-2 transition',
           closed ? 'bg-success text-white ring-success' : cn(PRIORITY_RING[task.priority], 'hover:ring-accent'),
         )}
       >

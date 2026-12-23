@@ -3681,7 +3681,7 @@ export const en: Messages = {
     prev: 'Previous',
     next: 'Next',
     thisPeriod: 'Today',
-    yearHint: 'Consistency calendar: each square is a day. Tap a day to log or fix it.',
+    yearHint: 'Consistency calendar: each square is a day. To fix a day, use Week or Month.',
     done: 'Done',
     markDone: 'Mark done',
     unchecked: 'Log undone',

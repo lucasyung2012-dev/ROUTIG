@@ -139,29 +139,29 @@ export function Heatmap({ habit, logs, from, to, onPick }: { habit: Habit; logs:
   return (
     <div ref={scroller} className="overflow-x-auto pb-1">
       <div className="inline-flex gap-[3px]">
-        <div className="mr-1 flex flex-col gap-[3px] text-[0.625rem] leading-[11px] text-subtle" aria-hidden>
-          <span className="h-[11px]" />
+        <div className="mr-1 flex flex-col gap-[3px] text-[0.625rem] leading-[13px] text-subtle" aria-hidden>
+          <span className="h-[13px]" />
           {Array.from({ length: 7 }, (_, i) => (
-            <span key={i} className="h-[11px]">
+            <span key={i} className="h-[13px]">
               {i % 2 === 0 ? names[(i + settings.weekStartsOn) % 7] : ''}
             </span>
           ))}
         </div>
-        {weeks.map((days) => (
+        {weeks.map((days, w) => (
           <div key={days[0]} className="flex flex-col gap-[3px]">
-            <span className="relative h-[11px] w-[11px] text-[0.625rem] leading-[11px] text-subtle" aria-hidden>
-              {days.some((d) => d.endsWith('-01') && d >= from && d <= to) && <span className="absolute left-0 whitespace-nowrap">{month.format(parseDateKey(days.find((d) => d.endsWith('-01'))!)).replace('.', '')}</span>}
+            <span className="relative h-[13px] w-[13px] text-[0.625rem] leading-[13px] text-subtle" aria-hidden>
+              {days.some((d) => d.endsWith('-01') && d >= from && d <= to) && <span className={cn('absolute whitespace-nowrap', w > weeks.length - 3 ? 'right-0' : 'left-0')}>{month.format(parseDateKey(days.find((d) => d.endsWith('-01'))!)).replace('.', '')}</span>}
             </span>
             {days.map((d) => {
-              if (d < from || d > to) return <span key={d} className="h-[11px] w-[11px]" />;
+              if (d < from || d > to) return <span key={d} className="h-[13px] w-[13px]" />;
               const log = logs.get(d);
               const state = dayState(habit, log, d, today);
               const look = dayLook(state, habitColor(habit));
               const title = `${formatDateKey(d, settings.locale)}${log ? ` · ${label(habit, log.value)}` : ''}`;
               return onPick && d <= today && d >= habit.startDate ? (
-                <button key={d} type="button" title={title} aria-label={title} className={cn('h-[11px] w-[11px] rounded-[3px] transition hover:scale-125', look.className)} style={look.style} onClick={() => onPick(d)} />
+                <button key={d} type="button" title={title} aria-label={title} className={cn('h-[13px] w-[13px] rounded-[3px] transition hover:scale-125', look.className)} style={look.style} onClick={() => onPick(d)} />
               ) : (
-                <span key={d} title={title} className={cn('h-[11px] w-[11px] rounded-[3px]', look.className)} style={look.style} />
+                <span key={d} title={title} className={cn('h-[13px] w-[13px] rounded-[3px]', look.className)} style={look.style} />
               );
             })}
           </div>

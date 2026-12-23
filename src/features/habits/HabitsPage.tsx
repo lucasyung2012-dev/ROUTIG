@@ -111,7 +111,7 @@ export function HabitsPage({ initialView }: { initialView?: HabitsView } = {}) {
           ) : view === 'month' ? (
             <MonthView data={data} onLog={open} />
           ) : (
-            <YearView data={data} onLog={open} />
+            <YearView data={data} />
           )}
         </>
       )}
@@ -295,7 +295,7 @@ function Cell({ habit, date, data, onLog, size = 'md' }: { habit: Habit; date: D
 }
 
 function WeekView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: DateKey) => void }) {
-  const { t, settings } = useSettings();
+  const { settings } = useSettings();
   const names = useWeekdayNames();
   const today = todayKey();
   const [anchor, setAnchor] = useState(() => startOfWeek(today, settings.weekStartsOn));
@@ -304,40 +304,27 @@ function WeekView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Date
   return (
     <Surface className="flex flex-col gap-4">
       <Nav label={label} onPrev={() => setAnchor(addDays(anchor, -7))} onNext={() => setAnchor(addDays(anchor, 7))} onToday={() => setAnchor(startOfWeek(today, settings.weekStartsOn))} nextDisabled={addDays(anchor, 7) > today} />
-      <div className="overflow-x-auto">
-        <table className="w-full table-fixed border-separate border-spacing-1">
-          <thead>
-            <tr>
-              <th className="w-11 lg:w-48">
-                <span className="sr-only">{t('habits.habit')}</span>
-              </th>
+      {/* No celular o nome fica em cima dos sete dias: cabe inteiro e o toque é grande. */}
+      <ul className="flex flex-col gap-5">
+        {data.habits.map((h) => (
+          <li key={h.id} className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-6">
+            <Link to={`/habits/${h.id}`} className="flex min-h-11 items-center gap-3 font-semibold text-fg hover:text-accent lg:w-56">
+              <HabitIcon name={h.name} className="h-10 w-10 rounded-xl" />
+              <span className="min-w-0 truncate">{h.name}</span>
+            </Link>
+            <div className="grid flex-1 grid-cols-7 gap-1.5">
               {days.map((d) => (
-                <th key={d} className={cn('pb-1 text-center text-xs font-medium', d === today ? 'text-accent' : 'text-subtle')}>
-                  <span className="block capitalize">{names[weekday(d)]}</span>
-                  <span className="block tabular">{d.slice(8)}</span>
-                </th>
+                <div key={d} className="flex min-w-0 flex-col gap-1">
+                  <span className={cn('text-center text-xs font-medium', d === today ? 'text-accent' : 'text-subtle')}>
+                    {capitalizeFirst(names[weekday(d)]!)} {Number(d.slice(8))}
+                  </span>
+                  <Cell habit={h} date={d} data={data} onLog={onLog} />
+                </div>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data.habits.map((h) => (
-              <tr key={h.id}>
-                <td className="pr-1 text-sm">
-                  <Link to={`/habits/${h.id}`} aria-label={h.name} className="flex items-center gap-2 font-medium text-fg hover:text-accent">
-                    <HabitIcon name={h.name} className="h-10 w-10 rounded-xl" />
-                    <span className="hidden min-w-0 truncate lg:block">{h.name}</span>
-                  </Link>
-                </td>
-                {days.map((d) => (
-                  <td key={d}>
-                    <Cell habit={h} date={d} data={data} onLog={onLog} />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </div>
+          </li>
+        ))}
+      </ul>
       <Legend />
     </Surface>
   );
@@ -393,7 +380,7 @@ function MonthView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Dat
 
 /* ---------- Ano (calendário de consistência) ---------- */
 
-function YearView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: DateKey) => void }) {
+function YearView({ data }: { data: HabitsData }) {
   const { t } = useSettings();
   const today = todayKey();
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
@@ -411,7 +398,7 @@ function YearView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Date
                 <HabitIcon name={h.name} className="h-10 w-10 rounded-xl" />
                 <span className="truncate">{h.name}</span>
               </Link>
-              <Heatmap habit={h} logs={data.logsOf(h.id)} from={from} to={to} onPick={(d) => onLog(h, d)} />
+              <Heatmap habit={h} logs={data.logsOf(h.id)} from={from} to={year === Number(today.slice(0, 4)) ? today : to} />
             </Surface>
           </li>
         ))}

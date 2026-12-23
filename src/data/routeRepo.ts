@@ -18,7 +18,7 @@ import { isLateSleep, isSleep, nightAt } from '@/domain/night';
 import { vacationEnd } from './quickKindsRepo';
 import { createEvent, restoreEvent, softDeleteEvent } from './eventsRepo';
 import { createGoal, restoreGoal, softDeleteGoal, toggleMilestone } from './goalsRepo';
-import { linkBook } from './libraryRepo';
+import { bookTitleOf, linkBook } from './libraryRepo';
 import { createHabit, restoreHabit, setHabitLog, softDeleteHabit, softDeleteHabitLog, updateHabit } from './habitsRepo';
 import { createTask, loadTasksConfig, restoreTask, softDeleteTask, toggleDone } from './tasksRepo';
 
@@ -558,7 +558,7 @@ export async function createQuick(i: QuickItem): Promise<{ id: string; path: str
     const kind = i.chapters ? 'book' : i.steps ? 'steps' : 'rhythm';
     const g: Goal = await createGoal(emptyGoalInput({ name: i.title, area: AREA[i.icon] ?? 'personal', type: kind === 'steps' ? 'stages' : 'qualitative', status: 'active', deadline, description: i.note ?? '' }));
     await setGoalRoute(g.id, { icon: i.icon, kind, minutes: Math.min(180, i.durationMin), perWeek: i.perWeek ?? (i.repeat.length || (kind === 'book' ? 5 : 3)), books: i.chapters ? [{ title: capitalizeFirst(i.title.replace(/^(?:ler|read)\s+/i, '')), chapters: i.chapters, read: 0 }] : [], ...(i.when ? { when: i.when } : {}) });
-    const unlink = await linkBook(g);
+    const unlink = await linkBook(i.chapters && !bookTitleOf(g.name) ? { id: g.id, name: `Ler ${g.name}` } : g);
     return { id: g.id, path: `/goals/${g.id}`, undo: async () => (await unlink(), softDeleteGoal(g.id)) };
   }
   if (i.kind === 'task') {

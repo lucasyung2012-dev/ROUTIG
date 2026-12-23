@@ -9,6 +9,8 @@ import { getDb } from '@/data/db';
 import { saveMoney, softDeleteBudgetEntry } from '@/data/financePlanRepo';
 import { createLanguage, createVocab, softDeleteVocab } from '@/data/languagesRepo';
 import { focusMinutes } from '@/data/focusRepo';
+import { addLifts, ensureGym, gymActs, loadLive, loadPlans, startWorkout } from '@/data/gymRepo';
+import { exerciseLine, isGym, nextPlan, parseLift } from '@/domain/gym';
 import { loadHistory } from '@/data/historyRepo';
 import { createItem, softDeleteItem } from '@/data/libraryRepo';
 import { createInstrument, savePractice, softDeletePractice } from '@/data/musicRepo';
@@ -369,13 +371,15 @@ function MusicNow() {
 const SPORT_COLORS = ['#30A46C', '#16B8A6', '#438BEA', '#F76B15', '#8E4EC6'];
 function SportsNow() {
   const { t } = useSettings();
+  const navigate = useNavigate();
   const saved = useSaved();
   const today = todayKey();
   const d = useLiveQuery(async () => {
     const db = getDb();
     const sports = (await db.sports.filter((s) => !s.deletedAt).toArray()).sort((a, b) => a.order - b.order);
     const acts = await db.sportActivities.filter((a) => !a.deletedAt && a.type === 'training').toArray();
-    return { sports, acts };
+    const plans = await loadPlans();
+    return { sports, acts, plans, plan: nextPlan(plans, await gymActs()), live: await loadLive() };
   }, []);
   if (!d) return null;
   const last = (id: string) => d.acts.filter((a) => a.sportId === id && a.durationMin).sort((a, b) => b.date.localeCompare(a.date))[0]?.durationMin ?? 60;
@@ -386,8 +390,15 @@ function SportsNow() {
   const week = d.acts.filter((a) => a.date > addDays(today, -7)).length;
   return (
     <NowCard id="sports" title={t('now.sports.title')} sub={week ? t('now.sports.week', { count: week }) : t('now.sports.sub')}>
-      {d.sports.slice(0, 4).map((s, i) => (
-        <Act key={s.id} soft={i > 0} icon={<Check className="h-5 w-5" strokeWidth={3} aria-hidden />} onClick={() => void log(s.id, s.name, last(s.id))}>
+      {d.plan || d.live ? (
+        <Act icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => (playSfx('start'), void startWorkout().then((w) => w && navigate('/sports/gym')))}>
+          {d.live ? t('gym.going') : d.plan!.name}
+        </Act>
+      ) : (
+        <Act onClick={() => void ensureGym().then((g) => navigate(`/sports/${g.id}`))}>{t('gym.build')}</Act>
+      )}
+      {d.sports.filter((s) => !d.plan || !isGym(s)).slice(0, 4).map((s) => (
+        <Act key={s.id} soft icon={<Check className="h-5 w-5" strokeWidth={3} aria-hidden />} onClick={() => void log(s.id, s.name, last(s.id))}>
           {`${s.name}, ${last(s.id)} min`}
         </Act>
       ))}
@@ -395,11 +406,18 @@ function SportsNow() {
         label={t('now.sports.add')}
         placeholder={t('now.sports.ph')}
         run={async (text) => {
+          const day = saidDay(text, today);
+          const lift = parseLift(day.text);
+          if (lift) {
+            const r = await addLifts(lift, day.date, today);
+            saved(lift.map((e) => exerciseLine(e)).join(', '), r.undo, 'done');
+            return true;
+          }
           const q = parseSport(text, today);
           if (!q) return false;
           const s = d.sports.find((x) => fold(x.name) === fold(q.name)) ?? (await createSport({ name: q.name.slice(0, 80), kind: 'other', color: SPORT_COLORS[d.sports.length % SPORT_COLORS.length]!, notes: '' }));
           const match = !!q.score || !!q.outcome;
-          const a = await saveActivity(null, { ...emptyActivityInput(s.id, match ? 'match' : 'training', q.date), durationMin: q.minutes, title: q.distance, score: q.score, outcome: q.outcome }, today);
+          const a = await saveActivity(null, { ...emptyActivityInput(s.id, match ? 'match' : 'training', q.date), durationMin: q.minutes, title: q.distance || q.title, score: q.score, outcome: q.outcome }, today);
           saved([s.name, q.score, q.distance, q.minutes ? `${q.minutes} min` : ''].filter(Boolean).join(', '), () => softDeleteActivity(a.id), 'done');
           return true;
         }}

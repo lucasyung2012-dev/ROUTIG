@@ -1,7 +1,8 @@
+import { exerciseLine } from '@/domain/gym';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowRight, BellRing, BookOpen, CalendarSearch, Hand, HelpCircle, Hourglass, Moon, NotebookText, Dices, Lightbulb, ListChecks, NotebookPen, Play, Quote, Repeat, SearchX, Shuffle, Smartphone, Sun, Trash2, Wallet, X, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BellRing, BookOpen, CalendarSearch, Dumbbell, Hand, HelpCircle, Hourglass, Moon, NotebookText, Dices, Lightbulb, ListChecks, NotebookPen, Play, Quote, Repeat, SearchX, Shuffle, Smartphone, Sun, Trash2, Wallet, X, type LucideIcon } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { booksLeft, linesOf, loadThings, movedTo, moveThing, nightsBefore, screenSince, remindThing, removeThing, renameThing, saveAct, sleptSince, spentBetween, timeOn, vacationEnd, type Thing } from '@/data/talkActRepo';
 import { loadExams, loadRouteDay } from '@/data/routeRepo';
@@ -24,6 +25,7 @@ const LOOK: Partial<Record<Act['type'], [LucideIcon, string]>> = {
   habit: [Repeat, 'bg-[linear-gradient(140deg,#16B8A6,#0B7C74)]'],
   note: [NotebookPen, 'bg-[linear-gradient(140deg,#F5A524,#C26A0A)]'],
   phrase: [Quote, 'bg-[linear-gradient(140deg,#EC6695,#A8327A)]'],
+  lift: [Dumbbell, 'bg-[linear-gradient(140deg,#D2600F,#8A2F5C)]'],
   list: [ListChecks, 'bg-[linear-gradient(140deg,#438BEA,#2456B0)]'],
   remind: [BellRing, 'bg-[linear-gradient(140deg,#FF8A3D,#D9480F)]'],
   remove: [Trash2, 'bg-[linear-gradient(140deg,#F0617A,#B3264A)]'],
@@ -71,10 +73,10 @@ export function useActs(acts: Act[], today: DateKey) {
   }, [acts, things]);
 }
 
-export const savable = (a: Act, found: Map<string, Thing[]>) => a.type === 'habit' || a.type === 'note' || a.type === 'list' || a.type === 'phrase' || ((a.type === 'move' || a.type === 'remove' || a.type === 'remind' || a.type === 'rename') && !!found.get(a.raw)?.length);
+export const savable = (a: Act, found: Map<string, Thing[]>) => a.type === 'habit' || a.type === 'note' || a.type === 'list' || a.type === 'phrase' || a.type === 'lift' || ((a.type === 'move' || a.type === 'remove' || a.type === 'remind' || a.type === 'rename') && !!found.get(a.raw)?.length);
 
 export async function runAct(a: Act, thing: Thing | undefined, today: DateKey): Promise<(() => Promise<unknown>) | null> {
-  if (a.type === 'habit' || a.type === 'note' || a.type === 'list' || a.type === 'phrase') return saveAct(a, today);
+  if (a.type === 'habit' || a.type === 'note' || a.type === 'list' || a.type === 'phrase' || a.type === 'lift') return saveAct(a, today);
   if (a.type === 'move' && thing) return moveThing(thing, a);
   if (a.type === 'rename' && thing) return renameThing(thing, a.title);
   if (a.type === 'remind' && thing) return remindThing(thing, a.before);
@@ -96,6 +98,8 @@ export function useActText(today: DateKey) {
         return { title: a.title, sub: t('acts.note') };
       case 'phrase':
         return { title: a.text, sub: t('acts.phrase') };
+      case 'lift':
+        return { title: a.list.map((e) => exerciseLine(e, settings.locale)).join(', '), sub: [t('gym.lift'), a.date !== today ? dayName(a.date) : ''].filter(Boolean).join(' · ') };
       case 'list':
         return { title: a.title, sub: a.items.join(', ') };
       case 'move':

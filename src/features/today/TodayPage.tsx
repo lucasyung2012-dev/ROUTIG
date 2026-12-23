@@ -8,6 +8,8 @@ import { setGoalStatus } from '@/data/goalsRepo';
 import { loadHistory, loadWeekPlan } from '@/data/historyRepo';
 import { habitStop } from '@/data/journalRepo';
 import { loadTown, type Town } from '@/data/townRepo';
+import { startWorkout } from '@/data/gymRepo';
+import { isGymStop } from '@/domain/gym';
 import { completeStop, loadRouteDay, loadStreak, removeStop, setDayMode, setExtraStop, skipStop, uncheckStop, type DayHabit } from '@/data/routeRepo';
 import { createTask, softDeleteTask } from '@/data/tasksRepo';
 import { addDays, capitalizeFirst, diffDays, formatDateKey, todayKey, weekday, type DateKey } from '@/domain/dates';
@@ -229,6 +231,8 @@ export function TodayPage() {
 
   const begin = async (stop: Stop) => {
     playSfx('start');
+    // Academia com ficha montada abre o treino, e não um cronômetro.
+    if (isGymStop(stop.title) && (await startWorkout(undefined, stop.source === 'event' || stop.source === 'task' ? { stop, date: today } : undefined))) return navigate('/sports/gym');
     // Já havia um foco aberto em outra coisa: guarda o tempo dele antes de começar este.
     if (focus.timer) await focus.finish('');
     focus.start({ mode: 'custom', kind: FOCUS_KIND[stop.icon] ?? 'free', taskId: stop.source === 'task' ? stop.refId : null, ref: stop.source === 'goal' ? { type: 'goal', id: stop.refId } : stop.goal ? { type: 'goal', id: stop.goal.id } : null, environment: 'nature', sound: 'none', customMin: stop.minutes });

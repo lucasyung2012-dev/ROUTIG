@@ -4,7 +4,8 @@ import { focusMinutes, saveFocusSession, softDeleteFocusSession } from '@/data/f
 import { createGoal } from '@/data/goalsRepo';
 import { loadHistory } from '@/data/historyRepo';
 import { createInstrument } from '@/data/musicRepo';
-import { completeStop, loadRouteDay, setGoalRoute, uncheckStop } from '@/data/routeRepo';
+import { parseQuick } from '@/domain/quickParse';
+import { completeStop, createQuick, loadRouteDay, setGoalRoute, uncheckStop } from '@/data/routeRepo';
 import { createSport, saveActivity } from '@/data/sportsRepo';
 import { createTask, toggleDone } from '@/data/tasksRepo';
 import { defaultGradingModel, neededGrade, periodGrade, rescale } from '@/domain/academy';
@@ -51,6 +52,12 @@ describe('um módulo conta para o outro', () => {
     expect((await getDb().tasks.get(task.id))!.completedAt).toBeNull();
     expect((await loadRouteDay(T, T, 1)).stops.map((x) => x.done)).toEqual([false]);
   });
+});
+
+it('livro com capítulos adicionado sem "ler" também vai para a estante', async () => {
+  const q = parseQuick('Mockingjay 27 capítulos', T)!;
+  await createQuick({ ...q, kind: 'goal', icon: 'book' });
+  expect((await getDb().libraryItems.toArray()).map((i) => i.title)).toEqual(['Mockingjay']);
 });
 
 describe('notas e palavras', () => {

@@ -1,6 +1,8 @@
 import { addDays, parseDateKey, type DateKey } from './dates';
 import { iconFor, plain, type RouteIcon } from './routeIcons';
 import { parseQuick } from './quickParse';
+import { parseLift, type GymExercise } from './gym';
+import { saidDay } from './saidDay';
 import { spokenHours } from './spoken';
 import { tidyHeard } from './heard';
 
@@ -14,6 +16,8 @@ export type Act = { raw: string } & (
   | { type: 'habit'; title: string; icon: RouteIcon; times: number | null; month?: number; weekdays: number[]; time: string | null }
   | { type: 'note'; title: string; text: string }
   | { type: 'phrase'; text: string }
+  /** Séries feitas na academia. */
+  | { type: 'lift'; list: GymExercise[]; date: DateKey }
   | { type: 'list'; title: string; items: string[]; date: DateKey | null }
   /** `minutes` nulo: a pessoa não disse quanto. `until`: "até 23h35", em minutos do dia. */
   | { type: 'focus'; minutes: number | null; until?: number; about: string; icon: RouteIcon }
@@ -110,6 +114,11 @@ function readAct(input: string, today: DateKey): Act | null {
   const s = spokenHours(raw).replace(/\s+/g, ' ').trim();
   const p = flat(s);
   let m: RegExpExecArray | null;
+  if (!/\b(?:amanha|tomorrow)\b/.test(p)) {
+    const day = saidDay(s, today);
+    const list = parseLift(day.text);
+    if (list) return { raw, type: 'lift', list, date: day.date };
+  }
 
   /* ---------- Perguntas ---------- */
   if (/^(?:o )?que (?:eu )?(?:preciso|tenho que|tenho pra|falta)(?= .*\b(?:semana|mes|entregar)\b)/.test(p)) return { raw, type: 'go', to: '/tasks', name: 'Tarefas' };

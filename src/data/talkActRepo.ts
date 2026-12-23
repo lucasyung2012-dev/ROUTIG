@@ -2,6 +2,7 @@ import { getDb } from './db';
 import { deleteOccurrence, inputOf, updateEvent, updateOccurrence } from './eventsRepo';
 import { createHabit, softDeleteHabit } from './habitsRepo';
 import { loadJournalDay, saveJournalDay } from './journalRepo';
+import { addLifts } from './gymRepo';
 import { createNote, emptyNoteInput, softDeleteNote } from './notesRepo';
 import { createTask, softDeleteTask, restoreTask, skipOccurrence, updateTask } from './tasksRepo';
 import { addDays, diffDays, todayKey, type DateKey } from '@/domain/dates';
@@ -106,7 +107,8 @@ export async function moveThing(x: Thing, a: Extract<Act, { type: 'move' }>): Pr
 }
 
 /** Guarda o que é novo: hábito, nota, lista e a frase do dia. */
-export async function saveAct(a: Extract<Act, { type: 'habit' | 'note' | 'list' | 'phrase' }>, today: DateKey): Promise<Undo> {
+export async function saveAct(a: Extract<Act, { type: 'habit' | 'note' | 'list' | 'phrase' | 'lift' }>, today: DateKey): Promise<Undo> {
+  if (a.type === 'lift') return (await addLifts(a.list, a.date, today)).undo;
   if (a.type === 'habit') {
     const h = await createHabit(emptyHabitInput(today, { name: a.title, time: a.time, frequency: { ...defaultFrequency(), ...(a.month ? { period: 'month' as const, times: a.month } : a.times ? { period: 'week' as const, times: a.times } : { weekdays: a.weekdays }) } }));
     return () => softDeleteHabit(h.id);

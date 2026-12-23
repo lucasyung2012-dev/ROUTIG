@@ -23,6 +23,9 @@ import { Surface } from '@/ui/Surface';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { isGym } from '@/domain/gym';
+import { GymPanel } from './gym/GymPanel';
+import { setLines } from './gym/gymUi';
 import { ActivityDialog, SportItemDialog } from './sportsUi';
 import { useSports, type SportsData } from './useSports';
 import { LibraryLinked } from '@/features/library/libraryUi';
@@ -56,7 +59,9 @@ export function SportPage() {
         </Surface>
       </div>
     );
-  const tabs = SPORT_TABS[sport.kind];
+  const gym = isGym(sport);
+  // Academia não tem partida nem torneio.
+  const tabs = SPORT_TABS[sport.kind].filter((x) => !gym || !['match', 'tournament', 'event', 'evolution'].includes(x));
   const trash = async () => {
     await softDeleteSport(sport.id);
     toast.show(t('sports.moved'), 'success', { label: t('notes.undo'), run: () => void restoreSport(sport.id) });
@@ -72,7 +77,7 @@ export function SportPage() {
         <div className="flex flex-wrap items-center gap-3 p-5 sm:p-6">
           <div className="min-w-0 flex-1 basis-56">
             <h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">{sport.name}</h1>
-            <p className="text-sm text-muted">{t(`sports.kindHints.${sport.kind}`)}</p>
+            <p className="text-sm text-muted">{gym ? t('gym.hint') : t(`sports.kindHints.${sport.kind}`)}</p>
           </div>
           <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setActivity({ type: quickType })}>
             {t('sports.quickLog')}
@@ -84,13 +89,14 @@ export function SportPage() {
 
       <GroupTabs
         label={sport.name}
-        groups={GROUPS.map((g) => ({ id: g.id, name: t(`tabGroups.${g.id}`), tabs: tabs.filter((x) => g.tabs.includes(x)) }))}
+        groups={GROUPS.map((g) => ({ id: g.id, name: gym && g.id === 'games' ? t('sports.tabs.training') : t(`tabGroups.${g.id}`), tabs: tabs.filter((x) => g.tabs.includes(x)) }))}
         value={tab}
         onChange={setTab}
         name={(id) => t(`sports.tabs.${id as TabKey}`)}
       />
 
-      {tab === 'overview' && <Overview sport={sport} data={data} onOpen={(a) => setActivity({ activity: a })} />}
+      {tab === 'overview' && gym && <GymPanel sport={sport} acts={data.activitiesOf(sport.id)} onOpen={(a) => setActivity({ activity: a })} />}
+      {tab === 'overview' && !gym && <Overview sport={sport} data={data} onOpen={(a) => setActivity({ activity: a })} />}
       {ACTIVITY_TABS[tab] && <Activities key={tab} sport={sport} data={data} type={ACTIVITY_TABS[tab]!} onOpen={(a) => setActivity({ activity: a })} onNew={() => setActivity({ type: ACTIVITY_TABS[tab] })} />}
       {(SPORT_ITEM_CATEGORIES as readonly string[]).includes(tab) && <Items key={tab} sport={sport} data={data} category={tab as SportItemCategory} />}
       {tab === 'evolution' && <Evolution sport={sport} data={data} />}
@@ -143,6 +149,7 @@ function ActivityRow({ a, sport, data, onOpen }: { a: SportActivity; sport: Spor
           {typeof a.feeling === 'number' &&<span className="text-sm text-muted">{t('sports.feelingLabel', { n: a.feeling })}</span>}
         </div>
         {(a.title || a.opponent || a.location) && <span className="text-sm text-fg">{[a.title, a.opponent && t('sports.vs', { name: a.opponent }), a.location].filter(Boolean).join(' · ')}</span>}
+        {!!a.sets?.length && <span className="text-sm text-muted">{setLines(a.sets, settings.locale).join(', ')}</span>}
         {(a.itemIds.length > 0 || a.positionId) && (
           <div className="flex flex-wrap gap-1">
             {a.positionId && <Badge tone="info">{names.get(a.positionId) ?? '—'}</Badge>}

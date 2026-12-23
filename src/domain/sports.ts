@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { DateKey } from './dates';
 import type { BaseEntity } from './entity';
+import type { GymSet } from './gym';
 
 /* ---------- Esportes (Parte 12) ---------- */
 
@@ -59,6 +60,9 @@ export interface SportActivity extends BaseEntity {
   difficulties: string;
   evolution: string;
   notes: string;
+  /** Academia: a ficha e cada série feita. */
+  planId?: string | null;
+  sets?: GymSet[];
 }
 
 export const activityInputSchema = z.object({
@@ -77,6 +81,8 @@ export const activityInputSchema = z.object({
   difficulties: z.string().max(4000),
   evolution: z.string().max(4000),
   notes: z.string().max(10_000),
+  planId: z.string().nullable().optional(),
+  sets: z.array(z.object({ ex: z.string().trim().min(1).max(60), reps: z.number().int().min(1).max(300), kg: z.number().min(0).max(999).nullable() })).max(200).optional(),
 });
 export type ActivityInput = z.infer<typeof activityInputSchema>;
 
@@ -85,8 +91,8 @@ export function emptyActivityInput(sportId: string, type: ActivityType, date: Da
 }
 
 export function activityInputOf(a: SportActivity): ActivityInput {
-  const { sportId, type, date, durationMin, title, location, itemIds, outcome, score, opponent, positionId, feeling, difficulties, evolution, notes } = a;
-  return { sportId, type, date, durationMin, title, location, itemIds, outcome, score, opponent, positionId, feeling, difficulties, evolution, notes };
+  const { sportId, type, date, durationMin, title, location, itemIds, outcome, score, opponent, positionId, feeling, difficulties, evolution, notes, planId, sets } = a;
+  return { sportId, type, date, durationMin, title, location, itemIds, outcome, score, opponent, positionId, feeling, difficulties, evolution, notes, ...(planId ? { planId } : {}), ...(sets ? { sets } : {}) };
 }
 
 /* ---------- Técnicas, fundamentos, habilidades, posições ---------- */

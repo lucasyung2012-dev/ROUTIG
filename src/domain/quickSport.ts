@@ -1,4 +1,5 @@
 import type { DateKey } from './dates';
+import { MUSCLE } from './gym';
 import { plain } from './routeIcons';
 import { saidDay } from './saidDay';
 
@@ -11,6 +12,8 @@ export interface QuickSport {
   distance: string;
   score: string;
   outcome: 'win' | 'loss' | 'draw' | null;
+  /** "Treino de peito": o que foi treinado. */
+  title: string;
   date: DateKey;
 }
 const VERB: Array<[RegExp, string]> = [
@@ -46,6 +49,8 @@ export function parseSport(input: string, today: DateKey): QuickSport | null {
     .replace(/\s+(?:de|por|no|na|com)$/i, '')
     .trim();
   if (!name || /\d/.test(name)) return null;
-  const known = VERB.find(([re]) => re.test(plain(name)))?.[1];
-  return { name: known ?? name.charAt(0).toLocaleUpperCase() + name.slice(1), minutes, distance: km?.[1]?.trim() ?? '', score: sc ? `${sc[1]} × ${sc[2]}` : '', outcome, date: said.date };
+  // "Treino de peito 1h" é academia, e não um esporte chamado Peito.
+  const muscle = MUSCLE.test(plain(name)) ? name.charAt(0).toLocaleUpperCase() + name.slice(1) : '';
+  const known = muscle ? 'Academia' : VERB.find(([re]) => re.test(plain(name)))?.[1];
+  return { name: known ?? name.charAt(0).toLocaleUpperCase() + name.slice(1), minutes, distance: km?.[1]?.trim() ?? '', score: sc ? `${sc[1]} × ${sc[2]}` : '', outcome, title: muscle, date: said.date };
 }

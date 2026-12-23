@@ -2023,6 +2023,8 @@ export const pt = {
     photoSwapped: 'Troquei a foto.',
     photoGone: 'Tirei a foto do dia.',
     wipe: 'Limpar o que eu fiz neste dia',
+    woke: 'Acordei',
+    wentToBed: 'Fui dormir',
     wipeHint: 'O sono, o humor, a frase e a foto ficam.',
     wipeCount: 'Saem {count} coisas marcadas como feitas.',
     wipeCount_one: 'Sai 1 coisa marcada como feita.',

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Eraser, PenLine, Trash2 } from 'lucide-react';
+import { Eraser, Moon, PenLine, Sun, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { addLine } from '@/data/journalRepo';
 import { eraseDay, eraseThing } from '@/data/eraseRepo';
@@ -18,7 +18,7 @@ import { useToast } from '@/ui/toast';
 import { Label } from './pages';
 
 /** A rotina do dia, em ordem de hora. O que a pessoa contou se corrige com um toque. */
-export function DayLines({ date, things, habits, empty }: { date: DateKey; things: JournalThing[]; habits: number; empty: string }) {
+export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: { date: DateKey; things: JournalThing[]; habits: number; empty: string; woke: number | null; slept: number | null; onSleep: () => void }) {
   const { t } = useSettings();
   const quick = useQuickAdd();
   const events = useEventEditor();
@@ -70,7 +70,21 @@ export function DayLines({ date, things, habits, empty }: { date: DateKey; thing
   );
   return (
     <>
-      {done.length ? list(done) : <p className="px-4 pt-1 text-lg leading-snug text-[var(--jsoft)]">{empty}</p>}
+      {woke !== null && (
+        <button type="button" onClick={onSleep} className="flex min-h-11 w-full items-start gap-2 px-4 pb-1 pt-3 text-left text-lg leading-snug">
+          <span className="w-14 shrink-0 text-base tabular-nums text-[var(--jsoft)]">{fromMinutes(woke)}</span>
+          <Sun className="mt-1 h-5 w-5 shrink-0 text-[#e79a12]" aria-hidden />
+          {t('journal.woke')}
+        </button>
+      )}
+      {done.length ? list(done) : woke !== null || slept !== null ? null : <p className="px-4 pt-1 text-lg leading-snug text-[var(--jsoft)]">{empty}</p>}
+      {slept !== null && (
+        <p className="flex items-start gap-2 px-4 py-2 text-lg leading-snug">
+          <span className="w-14 shrink-0 text-base tabular-nums text-[var(--jsoft)]">{fromMinutes(slept)}</span>
+          <Moon className="mt-1 h-5 w-5 shrink-0 text-[#7c6cf5]" aria-hidden />
+          {t('journal.wentToBed')}
+        </p>
+      )}
       <div className="mt-2 px-4">
         <button type="button" onClick={() => quick.openOn(date)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--jsoft)] px-3 text-lg text-[var(--jsoft)] transition active:scale-[0.98]">
           <PenLine className="h-5 w-5" aria-hidden />

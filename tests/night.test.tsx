@@ -54,19 +54,18 @@ describe('boa noite depois da meia-noite', () => {
 });
 
 describe('caderno', () => {
-  it('"Dormir" abre a folha quando foi a noite que passou, e fecha quando é a que vem', async () => {
+  it('a folha abre com acordar e fecha com dormir: "Dormir" da rota não aparece solto', async () => {
     const D = addDays(T, -2);
     await createTask(emptyTaskInput({ title: 'Dormir', dueDate: D }));
     await completeStop((await loadRouteDay(D, T, 1)).stops.find((s) => s.title === 'Dormir')!, D);
-    const marked = (h: number) => getDb().routeLogs.toCollection().modify({ createdAt: new Date(new Date().setHours(h, 28)).toISOString() });
-    await marked(0);
+    const sheet = async (d: string) => (await loadJournalMonth(d.slice(0, 7), T)).days.find((x) => x.date === d)!;
+    expect((await sheet(D)).things.map((x) => x.title)).toEqual(['Dormir']);
     await addLine(D, { id: 'jl_9', text: 'Falei com meu pai', icon: 'star', at: 406, approx: false, minutes: 30 });
     await saveJournalDay(D, { bed: 28, wake: 390 });
-    const rows = async () => (await loadJournalMonth(D.slice(0, 7), T)).days.find((d) => d.date === D)!.things.map((x) => [x.title, x.time]);
-    expect(await rows()).toEqual([['Dormir', '00:28'], ['Falei com meu pai', '06:46']]);
-    await marked(23);
-    await saveJournalDay(addDays(D, 1), { bed: 1390 });
-    expect(await rows()).toEqual([['Falei com meu pai', '06:46'], ['Dormir', '23:10']]);
+    // Dormiu à 0h28: é o fim da folha de antes, e a de hoje começa ao acordar.
+    expect(await sheet(D)).toMatchObject({ entry: { wake: 390 }, nextBed: null });
+    expect((await sheet(D)).things.map((x) => x.title)).toEqual(['Falei com meu pai']);
+    expect((await sheet(addDays(D, -1))).nextBed).toBe(28);
   });
   it('hábito apagado não conta: nunca "4 de 3"', async () => {
     const hs = [];

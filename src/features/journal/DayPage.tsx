@@ -44,6 +44,7 @@ export function DayPage({ sheet, habits, today, usual, onPrev, onNext }: Props) 
   const { date, entry } = sheet;
   const [fresh, setFresh] = useState('');
   const [hint, setHint] = useState(false);
+  const [open, setOpen] = useState<'sleep' | 'screen' | null>(null);
   const failed = (e: unknown) => toast.show(t(failKey(e)), 'error');
   const save = (p: JournalPatch) => void saveJournalDay(date, p).catch(failed);
   useEffect(() => {
@@ -60,7 +61,7 @@ export function DayPage({ sheet, habits, today, usual, onPrev, onNext }: Props) 
       <Phrase key={date} initial={entry?.phrase ?? ''} onSave={(phrase) => save({ phrase })} />
       <ChapterTip phrase={entry?.phrase ?? ''} date={date} />
 
-      <Numbers entry={entry} usual={usual} done={sheet.habits.length} total={habits.length} onSave={save} />
+      <Numbers entry={entry} usual={usual} done={sheet.habits.length} total={habits.length} onSave={save} open={open} setOpen={setOpen} />
 
       {habits.length > 0 && (
         <>
@@ -85,7 +86,7 @@ export function DayPage({ sheet, habits, today, usual, onPrev, onNext }: Props) 
       )}
 
       <Label>{t('journal.things')}</Label>
-      <DayLines date={date} things={sheet.things} habits={sheet.habits.length} empty={t(date === today ? 'journal.nothingYet' : 'journal.nothing')} />
+      <DayLines date={date} things={sheet.things} habits={sheet.habits.length} woke={entry?.wake ?? null} slept={sheet.nextBed ?? null} onSleep={() => setOpen('sleep')} empty={t(date === today ? 'journal.nothingYet' : 'journal.nothing')} />
 
       <Photo date={date} fileId={entry?.photoId ?? null} />
       <Drawing date={date} />
@@ -165,9 +166,8 @@ function Habit({ habit, done, fresh, onToggle, onShort }: { habit: JournalHabit;
 const dashed = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--jsoft)] px-3 text-lg text-[var(--jsoft)] transition active:scale-[0.98]';
 
 /** Sono, tela e hábitos do dia em três quadros. Tocar em um acerta o número. */
-function Numbers({ entry, usual, done, total, onSave }: { entry: JournalDay | null; usual: [number, number]; done: number; total: number; onSave: (p: JournalPatch) => void }) {
+function Numbers({ entry, usual, done, total, onSave, open, setOpen }: { open: 'sleep' | 'screen' | null; setOpen: (v: 'sleep' | 'screen' | null) => void; entry: JournalDay | null; usual: [number, number]; done: number; total: number; onSave: (p: JournalPatch) => void }) {
   const { t } = useSettings();
-  const [open, setOpen] = useState<'sleep' | 'screen' | null>(null);
   const slept = sleepHours(entry);
   const screen = entry?.screen ?? null;
   // Abrir só mostra uma sugestão; ela só entra no caderno ao mudar ou tocar em Pronto.

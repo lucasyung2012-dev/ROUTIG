@@ -102,6 +102,8 @@ export interface JournalSheet {
   /** Hábitos feitos no dia. */
   habits: string[];
   things: JournalThing[];
+  /** A hora em que foi dormir no fim deste dia. Fica guardada na folha seguinte, junto com a de acordar. */
+  nextBed?: number | null;
   /** Quantas coisas feitas, com os hábitos. */
   count: number;
 }

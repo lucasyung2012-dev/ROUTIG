@@ -2025,6 +2025,8 @@ export const en: Messages = {
     photoSwapped: 'Photo replaced.',
     photoGone: 'Photo removed.',
     wipe: 'Clear what I did on this day',
+    woke: 'Woke up',
+    wentToBed: 'Went to bed',
     wipeHint: 'Sleep, mood, phrase and photo stay.',
     wipeCount: 'Removes {count} things marked as done.',
     wipeCount_one: 'Removes 1 thing marked as done.',

@@ -42,15 +42,13 @@ export async function loadJournalMonth(month: string, today: DateKey): Promise<J
   const db = getDb();
   const dates = monthDays(month);
   const [from, to] = [dates[0]!, dates[dates.length - 1]!];
-  const [entries, history, habits, goals, events, logs] = await Promise.all([
+  const [entries, history, habits, goals, events] = await Promise.all([
     db.journalDays.filter((d) => !d.deletedAt).toArray(),
     loadHistory(true),
     db.habits.filter((h) => !h.deletedAt).sortBy('order'),
     db.goals.filter((g) => !g.deletedAt).toArray(),
     db.events.filter((e) => !e.deletedAt).toArray(),
-    db.routeLogs.where('date').between(from, to, true, true).toArray(),
   ]);
-  const markedAt = new Map(logs.map((l) => [l.id, new Date(l.createdAt).getHours()]));
   const inMonth = history.filter((d) => d.date >= from && d.date <= to);
   const used = new Set(inMonth.filter((d) => d.source === 'habit').map((d) => d.refId));
   // Hábito apagado não conta mais: senão a folha dizia "4 de 3".
@@ -89,21 +87,14 @@ export async function loadJournalMonth(month: string, today: DateKey): Promise<J
         if (i < 0) told.push(x);
         else told.splice(i, 0, x);
       }
-      // "Dormir" marcado na rota vem sem hora. A hora certa está no sono: a noite que passou abre a folha, a que vem fecha.
-      const bedOf = (d: DateKey) => entries.find((e) => e.date === d)?.bed ?? null;
-      const [dawn, night] = [bedOf(date), bedOf(addDays(date, 1))];
-      const bed = told.find((x) => x.done && !x.time && isSleep(x.title));
-      const closes = night !== null && (dawn === null || (markedAt.get(bed?.from?.id ?? '') ?? 0) >= 18);
-      const early = dawn !== null && !closes;
-      if (bed && (early || closes)) {
-        told.splice(told.indexOf(bed), 1);
-        bed.time = fromMinutes(early ? dawn : night!);
-        if (early) told.unshift(bed);
-        else told.push(bed);
-      }
+      // O dia começa ao acordar e termina ao dormir, mesmo depois da meia-noite: a folha escreve os dois pelo sono guardado.
+      const nextBed = date <= today ? (entries.find((e) => e.date === addDays(date, 1))?.bed ?? null) : null;
+      const slept = nextBed !== null || (entries.find((e) => e.date === date)?.bed ?? null) !== null;
+      const bed = slept ? told.findIndex((x) => x.done && !x.line && isSleep(x.title)) : -1;
+      if (bed >= 0) told.splice(bed, 1);
       things.push(...told);
       const mine = [...new Set(done.filter((d) => d.source === 'habit').map((d) => d.refId))];
-      return { date, entry: entries.find((e) => e.date === date) ?? null, habits: mine.filter((id) => alive.has(id)), things, count: count + mine.filter((id) => !done.some((d) => d.echo && d.refId === id)).length };
+      return { date, entry: entries.find((e) => e.date === date) ?? null, habits: mine.filter((id) => alive.has(id)), things, nextBed, count: count + mine.filter((id) => !done.some((d) => d.echo && d.refId === id)).length };
     }),
   };
 }

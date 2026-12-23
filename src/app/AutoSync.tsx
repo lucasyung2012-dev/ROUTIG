@@ -3,6 +3,7 @@ import { liveQuery } from 'dexie';
 import { getDb } from '@/data/db';
 import { mendJournal } from '@/data/journalRepo';
 import { mendGoalNames } from '@/data/quickKindsRepo';
+import { mendProjectColors } from '@/data/projectsRepo';
 import { useSettings } from '@/app/SettingsProvider';
 import { googleNeedsLogin, startGoogleLogin } from '@/services/google';
 import { useToast } from '@/ui/toast';
@@ -68,6 +69,7 @@ export function AutoSync() {
     };
 
     // O que o "+" guardou errado antes se conserta sozinho, e segue para os outros aparelhos.
+    void mendProjectColors().catch(() => undefined);
     void mendGoalNames().catch(() => undefined);
     void mendJournal()
       .then((n) => n && ui.current.toast.show(ui.current.t('dayTalk.mended', { count: n }), 'success'))

@@ -291,7 +291,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
       const f = fixedFact(h);
       const about = factText(f, sleepOf(h), { t, locale: settings.locale, today, goals });
       try {
-        const undo = await saveFact(f, { sleep: sleepOf(h), today, category: f.type === 'money' ? t(`now.finance.cats.${f.money.category}`) : '' });
+        const undo = await saveFact(f, { sleep: sleepOf(h), today, category: f.type === 'money' ? t(`now.finance.cats.${f.money.category}`) : '', gradeName: (name) => t('dayTalk.gradeName', { name }) });
         done.push({ item: null, fact: f, title: about.title, sub: about.sub, undo });
       } catch {
         left.push(about.title);

@@ -25,6 +25,7 @@ import { AssessmentDialog, SubjectDialog } from './dialogs';
 import { formatGrade, useAcademyData, type AcademyData } from './useAcademyData';
 import { ContentsTab, DoubtsTab, LessonsTab, MaterialsTab, WorkTab } from './subjectTabs';
 import { DecksPanel, ReviewSession } from './flashcards';
+import { GradeEvolution } from './GradeEvolution';
 import { useSubjectExtras } from './useSubjectExtras';
 import { LinkedGoals } from '@/features/goals/goalsUi';
 
@@ -131,6 +132,7 @@ function SubjectDetail({ subject, data }: { subject: Subject; data: AcademyData 
             </div>
           )}
           {period && <PeriodCard key={period.id} subject={subject} period={period} data={data} current={!!data.year?.current && todayKey() >= (period.start ?? '9999') && todayKey() <= (period.end ?? '0000')} onAdd={() => setNewPeriod(period.id)} onOpen={(x) => setAssessment(x)} />}
+          <GradeEvolution list={data.assessmentsOf(subject.id)} model={model} color={subject.color} onOpen={(id) => setAssessment(data.assessments.find((a) => a.id === id) ?? null)} />
           {loose.length > 0 && (
             <Surface className="flex flex-col gap-2">
               <h2 className="font-semibold text-fg">{t('academy.assessment.noPeriod')}</h2>

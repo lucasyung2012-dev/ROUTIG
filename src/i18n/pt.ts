@@ -1541,6 +1541,8 @@ export const pt = {
       quota: 'Sem espaço no aparelho para guardar este arquivo.',
     },
     draw: {
+      more: 'Mais ferramentas',
+      lassoShort: 'Selecionar e mover',
       highlighter: 'Marca-texto',
       shapeTool: 'Formas',
       shapeKinds: {
@@ -1596,6 +1598,14 @@ export const pt = {
     },
   },
   projects: {
+    tomorrow: 'amanhã',
+    stepsLeft: 'Faltam {count} passos',
+    stepsLeft_one: 'Falta 1 passo',
+    stepsAll: 'Todos os passos feitos',
+    firstStep: 'Qual é o primeiro passo?',
+    addStep: 'Pôr',
+    stepDay: 'Dia de {title}',
+    finish: 'Concluir projeto',
     school: {
       subject: 'Trabalho escolar da disciplina',
       subjectHint: 'Ligado a uma disciplina, o projeto aparece na página dela como trabalho. Enunciado é a descrição; etapas, entregas (passos), participantes e arquivos são os do projeto.',
@@ -2279,6 +2289,10 @@ export const pt = {
     },
   },
   dayTalk: {
+    gradeName: 'Nota de {name}',
+    gradeGoes: 'entra em {subject}: {score} de {max}',
+    gradeFills: 'preenche “{name}” em {subject}: {score} de {max}',
+    gradeNone: 'Essa matéria não está na Academy, então fica só no caderno.',
     marksHabit: 'marca o hábito “{name}”',
     closes: 'conclui a tarefa “{name}”',
     mended: 'Arrumei {count} linhas do seu caderno.',
@@ -2819,6 +2833,14 @@ export const pt = {
     },
   },
   academy: {
+    trend: {
+      title: 'Suas notas no ano',
+      up: 'Suas notas estão subindo',
+      down: 'Suas notas estão caindo',
+      flat: 'Suas notas estão estáveis',
+      passing: 'média {value}',
+      of: '{score} de {max}',
+    },
     empty: {
       title: 'Nenhum ano letivo ainda',
       body: 'Com o boletim colado, tudo nasce pronto. Prefere fazer à mão? Crie o ano letivo.',
@@ -4736,6 +4758,23 @@ export const pt = {
   },
   finance: {
     moreTitle: 'Mais de Finanças',
+    pace: {
+      title: 'Você pode gastar por dia',
+      over: 'Você passou do limite em',
+      until: 'até o dia {day}, faltam {days} dias',
+      lastDay: 'hoje é o último dia do mês',
+      ask: 'Quanto você quer gastar por mês?',
+      set: 'Pôr meu limite do mês',
+      month: 'Limite do mês',
+      hint: 'O app divide o que sobra pelos dias que faltam. Vazio volta a usar o que entrou no mês.',
+      from: { limit: 'Limite do mês:', categories: 'Limites das categorias:', income: 'Do que entrou no mês:' },
+      race: 'Este mês e o mês passado',
+      same: 'Igual a {month}',
+      less: 'a menos que em {month}',
+      more: 'a mais que em {month}',
+      sameDay: 'Contando até o dia {day} nos dois meses.',
+      whole: '{month} inteiro',
+    },
     month: {
       left: 'Sobrou neste mês',
       short: 'Faltou neste mês',

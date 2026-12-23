@@ -4,6 +4,7 @@ import { todayKey, type DateKey } from '@/domain/dates';
 import type { EntityRef } from '@/domain/entity';
 import { exerciseLine, parseLift } from '@/domain/gym';
 import { cleanTitle, parseDate, stripDateTime, type InboxItem } from '@/domain/inbox';
+import { dictate } from '@/domain/dictate';
 import { quickWord } from '@/domain/languages';
 import { parseMonies } from '@/domain/quickMoney';
 import { parseSport } from '@/domain/quickSport';
@@ -13,6 +14,7 @@ import { isExamTitle } from '@/domain/study';
 import { createAssessment, softDeleteAssessment } from './academyRepo';
 import { getDb } from './db';
 import { saveMoney, softDeleteBudgetEntry } from './financePlanRepo';
+import { gradeTarget, saveGrade } from './gradeRepo';
 import { addLifts, findGym } from './gymRepo';
 import { markSent, reopen } from './inboxRepo';
 import { createVocab, softDeleteVocab } from './languagesRepo';
@@ -43,7 +45,7 @@ function writtenIn(term: string): 'mandarin' | 'german' | null {
   return /[äöüß]/i.test(term) || /^(?:der|die|das|ein|eine|ich|nicht|zu)\s/i.test(term) || /^\p{Lu}\p{Ll}+$/u.test(term) ? 'german' : null;
 }
 
-export async function deliveriesOf(item: Pick<InboxItem, 'id' | 'kind' | 'text' | 'url'>, today: DateKey = todayKey()): Promise<Delivery[]> {
+export async function deliveriesOf(item: Pick<InboxItem, 'id' | 'kind' | 'text' | 'url'>, today: DateKey = todayKey(), gradeName: (subject: string) => string = (s) => s): Promise<Delivery[]> {
   if (item.kind !== 'text' || item.url || item.text.includes('\n')) return [];
   const text = cleanTitle(item.text);
   if (!text) return [];
@@ -88,6 +90,19 @@ export async function deliveriesOf(item: Pick<InboxItem, 'id' | 'kind' | 'text' 
         const r = await addLifts(lift, said.date, today);
         return finish({ type: 'sport', id: (await findGym())?.id ?? '' }, r.undo);
       },
+    }];
+
+  // "Tirei 9 em história" ou só "História 9": a nota é da matéria.
+  const short = /^(\p{L}[\p{L} ]{2,30}?) (\d{1,2}(?:[.,]\d{1,2})?(?:\/\d{1,3})?)$/u.exec(said.text.trim());
+  const grade = said.date > today ? null : await gradeTarget(dictate(short && !/^(?:tirei|nota)\b/i.test(said.text) ? `tirei ${short[2]} em ${short[1]}` : said.text), said.date, gradeName);
+  if (grade)
+    return [{
+      to: 'academy',
+      key: grade.subject.id,
+      title: `${grade.input.name}: ${String(grade.score).replace('.', ',')}/${String(grade.max).replace('.', ',')}`,
+      detail: grade.subject.name,
+      date: said.date,
+      send: async () => finish({ type: 'subject', id: grade.subject.id }, await saveGrade(grade)),
     }];
 
   if (isExamTitle(text)) {

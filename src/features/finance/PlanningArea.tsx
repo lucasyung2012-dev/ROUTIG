@@ -21,6 +21,7 @@ import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { Money } from './financeUi';
+import { DayBudgetCard, MonthRaceCard } from './MonthPace';
 
 const num = (v: string) => (v.trim() === '' ? 0 : Number(v.replace(',', '.')));
 
@@ -175,8 +176,23 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
   const spent = m.rows.filter((r) => r.category.kind === 'expense' && (r.actual > 0 || r.planned > 0)).sort((a, b) => b.actual - a.actual);
   const total = Math.max(1, m.expense.actual);
   const left = m.income.actual - m.expense.actual;
+  const today = todayKey();
   return (
     <div className="flex flex-col gap-5">
+      {month === today.slice(0, 7) && !hide && (
+        <DayBudgetCard
+          cats={cats}
+          entries={entries}
+          today={today}
+          limit={prefs.monthLimit ?? 0}
+          currency={cur}
+          onLimit={(monthLimit) => {
+            const next = { ...prefs, monthLimit };
+            setPrefs(next);
+            void savePlanPrefs(next);
+          }}
+        />
+      )}
       <Surface className="flex flex-col gap-5">
         <div className="flex items-center gap-1">
           <IconButton label={t('habits.prev')} icon={<ChevronLeft className="h-5 w-5" />} onClick={() => shift(-1)} />
@@ -233,6 +249,8 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
           </ul>
         )}
       </Surface>
+
+      <MonthRaceCard cats={cats} entries={entries} month={month} today={today} currency={cur} hide={hide} />
 
       {list.length > 0 && (
         <Surface>

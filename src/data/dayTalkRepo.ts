@@ -2,6 +2,7 @@ import { getDb } from './db';
 import { addLine, loadJournalDay, removeLine, saveJournalDay, sayDayMood } from './journalRepo';
 import { completeStop, createQuick, setExtraStop, setGoalRoute, setRouteOrder } from './routeRepo';
 import { readTo } from './bookRepo';
+import { gradeTarget, saveGrade } from './gradeRepo';
 import { saveMoney, softDeleteBudgetEntry } from './financePlanRepo';
 import type { DayFact } from '@/domain/dayTalk';
 import type { DateKey } from '@/domain/dates';
@@ -25,7 +26,7 @@ export async function usualSleep(): Promise<[number, number]> {
 }
 
 /** Guarda no caderno uma coisa que já aconteceu e marca o objetivo ou o hábito do mesmo assunto. `sleep` já vem completo. */
-export async function saveFact(f: DayFact, o: { sleep: [number, number]; category: string; today: DateKey }): Promise<Undo> {
+export async function saveFact(f: DayFact, o: { sleep: [number, number]; category: string; today: DateKey; gradeName?: (subject: string) => string }): Promise<Undo> {
   if (f.type === 'money') {
     const e = await saveMoney(f.money, o.category, f.date, o.today);
     return () => softDeleteBudgetEntry(e.id);
@@ -44,8 +45,11 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
   }
   const db = getDb();
   const undo: Undo[] = [];
-  const task = f.date === o.today ? matchTask(await openTasks(), f.title) : undefined;
-  const goal = task || f.icon === 'food' ? undefined : matchGoal(await openGoals(), f.title, f.icon, true);
+  // "Tirei 9,5 em matemática" vai para a matéria, e não conta como ter estudado.
+  const grade = await gradeTarget(f.title, f.date, o.gradeName ?? ((s) => s));
+  if (grade) undo.push(await saveGrade(grade));
+  const task = !grade && f.date === o.today ? matchTask(await openTasks(), f.title) : undefined;
+  const goal = grade || task || f.icon === 'food' ? undefined : matchGoal(await openGoals(), f.title, f.icon, true);
   let ref: string | undefined;
   if (task) {
     ref = `task:${task.id}`;
@@ -63,7 +67,7 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
       await setGoalRoute(goal.id, { ...r, books: r.books.map((b) => (b === book ? { ...b, read } : b)) }, f.date);
       undo.push(() => setGoalRoute(goal.id, r, f.date));
     }
-  } else {
+  } else if (!grade) {
     // Livro da estante, sem objetivo: "li o capítulo 5" anda nele.
     const reading = f.icon === 'book' && (f.chapters || f.upTo) ? (await db.libraryItems.filter((i) => !i.deletedAt && i.readStatus === 'reading' && !!i.chapters).toArray()).filter((i) => !i.refs.some((r) => r.type === 'goal')) : [];
     const book = reading.find((i) => sameThing(i.title, f.title, 'book')) ?? (reading.length === 1 && /\b(?:cap[ií]tulos?|livro|chapters?|book)\b/i.test(f.title) ? reading[0] : undefined);

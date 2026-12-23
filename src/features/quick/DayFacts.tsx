@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getDb } from '@/data/db';
 import { openTasks } from '@/data/dayTalkRepo';
+import { gradeTarget } from '@/data/gradeRepo';
+import { spokenGrade } from '@/domain/spokenGrade';
 import { Banknote, Minus, Moon, Plus, Smartphone, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import type { DayFact } from '@/domain/dayTalk';
@@ -101,9 +103,10 @@ export function DayFacts({ facts, fixed, onEdit, goals, today, sleepOf, onSleep,
       {facts.map((f) => {
         const { title, sub } = factText(fixed(f), sleepOf(f), { t, locale: settings.locale, today, goals });
         const did = fixed(f);
-        const task = did.type === 'did' && f.date === today ? matchTask(tasks, did.title) : undefined;
-        const own = !task && did.type === 'did' && did.icon !== 'food' ? matchGoal(goals, did.title, did.icon, true) : undefined;
-        const habit = !task && !own && did.type === 'did' ? habits.find((h) => sameThing(h.name, did.title, did.icon)) : undefined;
+        const grade = did.type === 'did' && !!spokenGrade(did.title);
+        const task = !grade && did.type === 'did' && f.date === today ? matchTask(tasks, did.title) : undefined;
+        const own = !grade && !task && did.type === 'did' && did.icon !== 'food' ? matchGoal(goals, did.title, did.icon, true) : undefined;
+        const habit = !grade && !task && !own && did.type === 'did' ? habits.find((h) => sameThing(h.name, did.title, did.icon)) : undefined;
         const day = f.date === today ? '' : f.date === addDays(today, -1) ? t('dayTalk.yesterday') : formatDateKey(f.date, settings.locale, { day: 'numeric', month: 'short' });
         return (
           <li key={factKey(f)} className="flex flex-wrap items-center gap-3 py-2 pl-3 pr-1">
@@ -129,6 +132,7 @@ export function DayFacts({ facts, fixed, onEdit, goals, today, sleepOf, onSleep,
                       </>
                     )}
                   </p>
+                  {grade && did.type === 'did' && <GradeLine title={did.title} date={did.date} />}
                   {task && <p className="mt-1 text-sm font-medium text-accent">{t('dayTalk.closes', { name: task.title })}</p>}
                   {own && <p className="mt-1 text-sm font-medium text-accent">{t('today.countsFor', { name: shortName(own.name) })}</p>}
                   {habit && <p className="mt-1 text-sm font-medium text-accent">{t('dayTalk.marksHabit', { name: habit.name })}</p>}
@@ -148,6 +152,19 @@ export function DayFacts({ facts, fixed, onEdit, goals, today, sleepOf, onSleep,
         );
       })}
     </ul>
+  );
+}
+
+/** Em que matéria a nota entra, ou por que ela só fica no caderno. */
+function GradeLine({ title, date }: { title: string; date: DateKey }) {
+  const { t, settings } = useSettings();
+  const g = useLiveQuery(() => gradeTarget(title, date, (name) => t('dayTalk.gradeName', { name })), [title, date]);
+  if (g === undefined) return null;
+  const n = (v: number) => v.toLocaleString(settings.locale);
+  return (
+    <p className={g ? 'mt-1 text-sm font-medium text-accent' : 'mt-1 text-sm text-muted'}>
+      {g ? t(g.cur ? 'dayTalk.gradeFills' : 'dayTalk.gradeGoes', { subject: g.subject.name, name: g.input.name, score: n(g.score), max: n(g.max) }) : t('dayTalk.gradeNone')}
+    </p>
   );
 }
 

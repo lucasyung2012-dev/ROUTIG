@@ -14,7 +14,7 @@ import {
   emptyNoteInput,
   restoreNote,
 } from '@/data/notesRepo';
-import { cloneBlocks, matchesNote, notePreview, type Note, type Notebook, type NoteTemplate } from '@/domain/notes';
+import { cloneBlocks, hasTag, matchesNote, notePreview, tagCounts, tagsOf, type Note, type Notebook, type NoteTemplate } from '@/domain/notes';
 import { LIST_COLORS } from '@/features/tasks/useTasksData';
 import { Button } from '@/ui/Button';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
@@ -40,6 +40,9 @@ export function NotesPage() {
   const data = useNotesData();
   const [filter, setFilter] = useState<Filter>({ kind: 'all' });
   const [query, setQuery] = useState('');
+  const [tag, setTag] = useState<string | null>(null);
+  const tags = useMemo(() => tagCounts(data.notes), [data.notes]);
+  const onTag = tag && tags.some((x) => x.tag === tag) ? tag : null;
   const [trashOpen, setTrashOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const toast = useToast();
@@ -52,9 +55,10 @@ export function NotesPage() {
         if (filter.kind === 'favorites' && !n.favorite) return false;
         if (filter.kind === 'notebook' && n.notebookId !== filter.id) return false;
         if (filter.kind === 'collection' && !n.collectionIds.includes(filter.id)) return false;
+        if (onTag && !hasTag(n, onTag)) return false;
         return matchesNote(n, query);
       }),
-    [data.notes, filter, query],
+    [data.notes, filter, query, onTag],
   );
   const current = id ? data.notes.find((n) => n.id === id) : undefined;
 
@@ -118,6 +122,15 @@ export function NotesPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" aria-hidden />
             <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('notes.searchPlaceholder')} aria-label={t('notes.searchPlaceholder')} className="pl-9" />
           </div>
+          {tags.length > 0 && (
+            <div role="group" aria-label={t('notes.tags')} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 lg:flex-wrap">
+              {tags.slice(0, 12).map((x) => (
+                <button key={x.tag} type="button" aria-pressed={onTag === x.tag} onClick={() => setTag(onTag === x.tag ? null : x.tag)} className={cn('min-h-11 shrink-0 rounded-xl px-3.5 text-sm font-semibold transition active:scale-95', onTag === x.tag ? 'bg-accent text-white' : 'bg-surface text-fg ring-1 ring-inset ring-line')}>
+                  #{x.tag} <span className={cn('tabular', onTag === x.tag ? 'text-white/80' : 'text-muted')}>{x.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
           {data.loading ? (
             <LoadingState label={t('common.loading')} lines={4} />
           ) : list.length === 0 ? (
@@ -141,6 +154,7 @@ export function NotesPage() {
                       {n.favorite && <Star className="h-3.5 w-3.5 shrink-0 fill-amber text-amber" aria-label={t('notes.favorites')} />}
                     </div>
                     {notePreview(n) && <p className="mt-1 line-clamp-3 text-sm leading-snug text-muted">{notePreview(n)}</p>}
+                    {tagsOf(n).length > 0 && <p className="mt-2 line-clamp-1 text-sm font-semibold text-accent">{tagsOf(n).map((x) => `#${x}`).join(' ')}</p>}
                     <span className="mt-auto pt-2 text-xs tabular text-subtle">{fmt.format(new Date(n.updatedAt))}</span>
                   </Link>
                 </li>

@@ -5,7 +5,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Columns3, Flag, FolderKanban, 
 import { useSettings } from '@/app/SettingsProvider';
 import { createProject, restoreProject, updateProject, projectInputOf } from '@/data/projectsRepo';
 import { addMonths, formatDateKey, monthGrid, startOfMonth, todayKey, capitalizeFirst } from '@/domain/dates';
-import { emptyProjectInput, isClosedProject, isOverdueProject, positionOf, PROJECT_CATEGORIES, PROJECT_STATUSES, timelineRange, type Project, type ProjectStatus } from '@/domain/projects';
+import { nextColor, emptyProjectInput, isClosedProject, isOverdueProject, positionOf, PROJECT_CATEGORIES, PROJECT_STATUSES, timelineRange, type Project, type ProjectStatus } from '@/domain/projects';
 import { useObjectUrl } from '@/features/files/useObjectUrl';
 import { iconFor } from '@/domain/routeIcons';
 import { lookFor } from '@/features/today/routeLook';
@@ -141,7 +141,7 @@ export function ProjectsPage() {
         <ProjectsCalendar projects={visible} />
       )}
 
-      {creating && <NewProjectDialog onClose={() => setCreating(false)} />}
+      {creating && <NewProjectDialog color={nextColor(data.projects.map((p) => p.color))} onClose={() => setCreating(false)} />}
       {trashOpen && <ProjectsTrashDialog data={data} onClose={() => setTrashOpen(false)} />}
     </div>
   );
@@ -386,11 +386,11 @@ function ProjectsCalendar({ projects }: { projects: Project[] }) {
   );
 }
 
-function NewProjectDialog({ onClose }: { onClose: () => void }) {
+function NewProjectDialog({ color, onClose }: { color: string; onClose: () => void }) {
   const { t } = useSettings();
   const toast = useToast();
   const navigate = useNavigate();
-  const [input, setInput] = useState(emptyProjectInput());
+  const [input, setInput] = useState(() => emptyProjectInput({ color }));
   const [error, setError] = useState<string | null>(null);
   const create = async () => {
     if (!input.name.trim()) return;

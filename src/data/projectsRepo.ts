@@ -2,7 +2,7 @@ import { getDb, touch } from './db';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
 import { normalizeTags } from '@/domain/tasks';
-import { projectInputSchema, type Project, type ProjectInput } from '@/domain/projects';
+import { projectInputSchema, spreadColors, type Project, type ProjectInput } from '@/domain/projects';
 
 const ENTITY = 'project';
 
@@ -122,4 +122,18 @@ export async function purgeProject(id: string): Promise<number> {
 
 export async function projectHistory(id: string): Promise<ChangeEntry[]> {
   return getDb().changelog.where('[entityType+entityId]').equals([ENTITY, id]).reverse().sortBy('seq');
+}
+
+const SPREAD_KEY = 'projectColorsSpread';
+/** Uma vez só: projetos antigos nasciam todos roxos; cada um passa a ter a sua cor. */
+export async function mendProjectColors(): Promise<void> {
+  const db = getDb();
+  if (await db.kv.get(SPREAD_KEY)) return;
+  const list = await db.projects.filter((p) => !p.deletedAt).toArray();
+  if (list.length < 2) return;
+  for (const { id, color } of spreadColors(list)) {
+    const p = await db.projects.get(id);
+    if (p) await updateProject(id, { ...projectInputOf(p), color });
+  }
+  await db.kv.put({ key: SPREAD_KEY, value: true, updatedAt: nowIso() });
 }

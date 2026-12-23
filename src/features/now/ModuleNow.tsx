@@ -31,7 +31,7 @@ import { LANGUAGE_PRESETS, quickWord } from '@/domain/languages';
 import { emptyPracticeInput, emptySongInput, GUITAR_PRESET } from '@/domain/music';
 import { parseSong } from '@/domain/songs';
 import { newBlock } from '@/domain/notes';
-import { emptyProjectInput, isClosedProject } from '@/domain/projects';
+import { nextColor, emptyProjectInput, isClosedProject } from '@/domain/projects';
 import { fold } from '@/domain/academyImport';
 import { loadHideValues } from '@/data/financeRepo';
 import { useQuickPrivacy } from '@/features/security/QuickPrivacy';
@@ -314,7 +314,7 @@ function ProjectsNow() {
           label={t('now.projects.add')}
           placeholder={t('now.projects.ph')}
           run={async (text) => {
-            const n = await createProject(emptyProjectInput({ name: text, status: 'active' }));
+            const n = await createProject(emptyProjectInput({ name: text, status: 'active', color: nextColor((await getDb().projects.filter((x) => !x.deletedAt).toArray()).map((x) => x.color)) }));
             saved(text, () => softDeleteProject(n.id));
             return true;
           }}

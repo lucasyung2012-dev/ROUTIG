@@ -61,6 +61,24 @@ export interface Project extends BaseEntity {
 
 export const PROJECT_COLORS = ['#7357F6', '#438BEA', '#16B8A6', '#F59E0B', '#EC6695', '#8B93B8'] as const;
 
+/** As cores que um projeto novo recebe sozinho: a menos usada entre os que já existem. */
+const AUTO_COLORS = ['#7357F6', '#16B8A6', '#F76B15', '#438BEA', '#EC6695', '#30A46C', '#F59E0B', '#8E4EC6'] as const;
+export function nextColor(used: readonly string[]): string {
+  const n = (c: string) => used.filter((u) => u.toUpperCase() === c).length;
+  return AUTO_COLORS.reduce((best, c) => (n(c) < n(best) ? c : best));
+}
+
+/** Quem ainda está no roxo de fábrica junto com outro ganha uma cor só dele. O mais antigo fica com a que tem. */
+export function spreadColors(projects: readonly Pick<Project, 'id' | 'color' | 'createdAt'>[]): Array<{ id: string; color: string }> {
+  const used = projects.map((p) => p.color);
+  const same = projects.filter((p) => p.color === PROJECT_COLORS[0]).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return same.slice(1).map((p) => {
+    const color = nextColor(used);
+    used.push(color);
+    return { id: p.id, color };
+  });
+}
+
 /* ---------- Validação ---------- */
 
 const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);

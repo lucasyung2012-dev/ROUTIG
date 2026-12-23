@@ -248,7 +248,7 @@ function ItemCard({ item, openItems }: { item: InboxItem; openItems: InboxItem[]
   const fileUrl = useObjectUrl(item.fileId);
   const today = todayKey();
   const s = useMemo(() => suggest(item), [item]);
-  const homes = useLiveQuery(() => (item.status === 'open' ? deliveriesOf(item, today) : Promise.resolve([])), [item, today]);
+  const homes = useLiveQuery(() => (item.status === 'open' ? deliveriesOf(item, today, (name) => t('dayTalk.gradeName', { name })) : Promise.resolve([])), [item, today]);
   const [converting, setConverting] = useState<'task' | 'event' | 'note' | null>(null);
   const fmt = new Intl.DateTimeFormat(settings.locale, { dateStyle: 'medium', timeStyle: 'short' });
 

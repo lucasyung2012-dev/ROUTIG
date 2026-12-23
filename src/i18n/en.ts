@@ -1543,6 +1543,8 @@ export const en: Messages = {
       quota: 'Not enough space on this device to store this file.',
     },
     draw: {
+      more: 'More tools',
+      lassoShort: 'Select and move',
       highlighter: 'Highlighter',
       shapeTool: 'Shapes',
       shapeKinds: {
@@ -1598,6 +1600,14 @@ export const en: Messages = {
     },
   },
   projects: {
+    tomorrow: 'tomorrow',
+    stepsLeft: '{count} steps left',
+    stepsLeft_one: '1 step left',
+    stepsAll: 'All steps done',
+    firstStep: 'What is the first step?',
+    addStep: 'Add',
+    stepDay: 'Day for {title}',
+    finish: 'Finish project',
     school: {
       subject: 'School work for subject',
       subjectHint: 'Linked to a subject, the project shows up on its page as school work. The prompt is the description; phases, deliverables (milestones), participants and files are the project ones.',
@@ -2281,6 +2291,10 @@ export const en: Messages = {
     },
   },
   dayTalk: {
+    gradeName: '{name} grade',
+    gradeGoes: 'goes to {subject}: {score} out of {max}',
+    gradeFills: 'fills “{name}” in {subject}: {score} out of {max}',
+    gradeNone: 'That subject is not in Academy, so it stays in the notebook only.',
     marksHabit: 'marks the habit “{name}”',
     closes: 'completes the task “{name}”',
     mended: 'Fixed {count} lines in your notebook.',
@@ -2821,6 +2835,14 @@ export const en: Messages = {
     },
   },
   academy: {
+    trend: {
+      title: 'Your grades this year',
+      up: 'Your grades are going up',
+      down: 'Your grades are going down',
+      flat: 'Your grades are steady',
+      passing: 'passing {value}',
+      of: '{score} out of {max}',
+    },
     empty: {
       title: 'No school year yet',
       body: 'Paste your report card and everything is created. Prefer to do it by hand? Create the school year.',
@@ -4738,6 +4760,23 @@ export const en: Messages = {
   },
   finance: {
     moreTitle: 'More in Finance',
+    pace: {
+      title: 'You can spend per day',
+      over: 'You are over the limit by',
+      until: 'until day {day}, {days} days left',
+      lastDay: 'today is the last day of the month',
+      ask: 'How much do you want to spend per month?',
+      set: 'Set my monthly limit',
+      month: 'Monthly limit',
+      hint: 'The app splits what is left across the remaining days. Leave it empty to use this month’s income.',
+      from: { limit: 'Monthly limit:', categories: 'Category limits:', income: 'From this month’s income:' },
+      race: 'This month and last month',
+      same: 'Same as {month}',
+      less: 'less than in {month}',
+      more: 'more than in {month}',
+      sameDay: 'Counting up to day {day} in both months.',
+      whole: 'all of {month}',
+    },
     month: {
       left: 'Left this month',
       short: 'Short this month',

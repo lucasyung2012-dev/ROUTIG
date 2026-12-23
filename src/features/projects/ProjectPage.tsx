@@ -29,6 +29,7 @@ import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { ColorPicker, ProjectCover, STATUS_TONE } from './ProjectsPage';
 import { AutoTextarea } from '@/features/notes/BlockEditor';
+import { Steps } from './Steps';
 import { useProjectsData, type ProjectsData } from './useProjectsData';
 import { LibraryLinked } from '@/features/library/libraryUi';
 import { LinkedGoals } from '@/features/goals/goalsUi';
@@ -197,7 +198,7 @@ function ProjectDetail({ project, data }: { project: Project; data: ProjectsData
         </>
       )}
       {tab === 'work' && <Work project={project} draft={draft} change={change} data={data} />}
-      {tab === 'milestones' && <Milestones draft={draft} change={change} />}
+      {tab === 'milestones' && <Steps draft={draft} change={change} />}
       {tab === 'timeline' && <Timeline draft={draft} data={data} projectId={project.id} />}
       {tab === 'calendar' && <ProjectCalendar data={data} projectId={project.id} />}
       {tab === 'notes' && <ProjectNotes project={project} />}
@@ -455,56 +456,6 @@ function Work({ project, draft, change, data }: { project: Project; draft: Proje
       </Surface>
       {actions.dialogs}
     </div>
-  );
-}
-
-function Milestones({ draft, change }: { draft: ProjectInput; change: (p: Partial<ProjectInput>) => void }) {
-  const { t, settings } = useSettings();
-  const [title, setTitle] = useState('');
-  const [date, setDate] = useState('');
-  const toast = useToast();
-  const sorted = [...draft.milestones].sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'));
-  return (
-    <Surface className="flex flex-col gap-3">
-      {sorted.length === 0 && <p className="text-sm text-muted">{t('projects.noMilestones')}</p>}
-      <ol className="flex flex-col gap-2">
-        {sorted.map((m) => (
-          <li key={m.id} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-surface-2/60">
-            <button
-              type="button"
-              aria-pressed={m.done}
-              aria-label={`${t('projects.milestoneDone')}: ${m.title}`}
-              onClick={() => change({ milestones: draft.milestones.map((x) => (x.id === m.id ? { ...x, done: !x.done } : x)) })}
-              className={cn('h-5 w-5 shrink-0 rotate-45 rounded-[3px] ring-2 transition', m.done ? 'bg-success ring-success' : 'ring-amber')}
-            />
-            <Input value={m.title} aria-label={t('projects.milestoneTitle')} onChange={(e) => change({ milestones: draft.milestones.map((x) => (x.id === m.id ? { ...x, title: e.target.value } : x)) })} className={cn('min-w-[10rem] flex-1', m.done && 'text-subtle line-through')} />
-            <Input type="date" aria-label={t('inbox.dateLabel')} value={m.date ?? ''} onChange={(e) => change({ milestones: draft.milestones.map((x) => (x.id === m.id ? { ...x, date: e.target.value || null } : x)) })} className="w-auto" />
-            {m.done && m.doneAt && <span className="text-xs text-success">{new Intl.DateTimeFormat(settings.locale, { dateStyle: 'medium' }).format(new Date(m.doneAt))}</span>}
-            <IconButton size="sm" label={t('projects.removeMilestone', { title: m.title })} icon={<X className="h-4 w-4" />} onClick={() => {
-                const all = draft.milestones;
-                change({ milestones: all.filter((x) => x.id !== m.id) });
-                toast.show(t('projects.milestoneRemoved', { title: m.title }), 'success', { label: t('notes.undo'), run: () => change({ milestones: all }) });
-              }} />
-          </li>
-        ))}
-      </ol>
-      <form
-        className="flex flex-wrap gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!title.trim()) return;
-          change({ milestones: [...draft.milestones, { id: newId('ms'), title: title.trim().slice(0, 200), date: date || null, done: false, doneAt: null }] });
-          setTitle('');
-          setDate('');
-        }}
-      >
-        <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('projects.addMilestone')} aria-label={t('projects.milestoneTitle')} className="min-w-[12rem] flex-1" />
-        <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label={t('inbox.dateLabel')} className="w-auto" />
-        <Button type="submit" icon={<Plus className="h-4 w-4" aria-hidden />} disabled={!title.trim()}>
-          {t('projects.addMilestone')}
-        </Button>
-      </form>
-    </Surface>
   );
 }
 

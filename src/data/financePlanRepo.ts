@@ -114,6 +114,8 @@ export interface PlanPrefs {
   budgetEnabled: boolean;
   currency: 'BRL' | 'USD' | 'EUR';
   reserve: { monthlyCost: number; months: number; saved: number };
+  /** Quanto a pessoa quer gastar por mês; 0 = sem limite. */
+  monthLimit?: number;
 }
 
 const PLAN_KEY = 'finance.plan';

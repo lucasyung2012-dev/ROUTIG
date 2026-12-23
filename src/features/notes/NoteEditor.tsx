@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { getDb } from '@/data/db';
 import { useSettings } from '@/app/SettingsProvider';
 import { noteVersions, restoreNote, restoreVersion, saveAsTemplate, saveNote, softDeleteNote, type NoteInput } from '@/data/notesRepo';
-import { blocksToText, joinSegments, newBlock, noteText, quickSegments, textToBlocks, type Block, type Note, type QuickSegment } from '@/domain/notes';
+import { blocksToText, joinSegments, newBlock, noteText, quickSegments, textToBlocks, type Block, type Note, type QuickSegment, tagsOf } from '@/domain/notes';
 import { normalizeTags } from '@/domain/tasks';
 import { useEventEditor } from '@/features/calendar/EventEditor';
 import { useCalendarData } from '@/features/calendar/useCalendarData';
@@ -35,6 +35,7 @@ export function NoteEditor({ note, data, onDeleted }: { note: Note; data: NotesD
   const [historyOpen, setHistoryOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [organizing, setOrganizing] = useState(false);
+  const shown = tagsOf({ ...note, ...draft });
   const dirty = useRef(false);
   // Conta as edições: o que mudar durante um salvamento é salvo logo depois, não se perde.
   const edits = useRef(0);
@@ -150,6 +151,12 @@ export function NoteEditor({ note, data, onDeleted }: { note: Note; data: NotesD
         onChange={(e) => change({ title: e.target.value.replace(/\n/g, ' ') })}
         className="text-2xl font-semibold tracking-tight text-fg placeholder:text-subtle sm:text-3xl"
       />
+
+      {shown.length > 0 && (
+        <button type="button" onClick={() => setOrganizing(true)} aria-label={`${t('notes.tags')}: ${shown.join(', ')}`} className="-my-2 min-h-11 w-fit text-left font-semibold text-accent">
+          {shown.map((x) => `#${x}`).join(' ')}
+        </button>
+      )}
 
       <div ref={body} className="min-h-[16rem] rounded-2xl bg-surface p-3 ring-1 ring-line/60 sm:p-5">
         {draft.mode === 'quick' ? (

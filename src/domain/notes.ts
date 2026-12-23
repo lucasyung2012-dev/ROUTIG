@@ -226,6 +226,30 @@ export function notePreview(note: Pick<Note, 'title' | 'blocks'>, max = 140): st
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
+/** As etiquetas da nota: as que a pessoa pôs e as "#escola" escritas no texto. */
+export function tagsOf(note: Note): string[] {
+  const typed = [...noteText(note).matchAll(/(?:^|\s)#([\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*)/gu)].map((m) => m[1]!.toLowerCase());
+  const seen = new Set<string>();
+  return [...note.tags, ...typed].filter((x) => {
+    const k = normalizeSearch(x);
+    return k !== '' && !seen.has(k) && !!seen.add(k);
+  });
+}
+
+/** As etiquetas em uso, da mais usada para a menos. */
+export function tagCounts(notes: readonly Note[]): Array<{ tag: string; count: number }> {
+  const all = new Map<string, { tag: string; count: number }>();
+  for (const n of notes)
+    for (const tag of tagsOf(n)) {
+      const k = normalizeSearch(tag);
+      const cur = all.get(k);
+      if (cur) cur.count++;
+      else all.set(k, { tag, count: 1 });
+    }
+  return [...all.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+}
+export const hasTag = (note: Note, tag: string) => tagsOf(note).some((x) => normalizeSearch(x) === normalizeSearch(tag));
+
 export function matchesNote(note: Note, query: string): boolean {
   const q = normalizeSearch(query.trim());
   if (!q) return true;

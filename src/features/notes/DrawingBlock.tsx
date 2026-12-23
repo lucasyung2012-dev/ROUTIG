@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Check,
   Circle,
   Download,
   Eraser,
@@ -17,6 +18,7 @@ import {
   PenLine,
   Redo2,
   Shapes,
+  SlidersHorizontal,
   Square,
   Trash2,
   Undo2,
@@ -45,13 +47,17 @@ import { useObjectUrl } from '@/features/files/useObjectUrl';
 import { saveFile } from '@/features/files/saveFile';
 import { Select } from '@/ui/Field';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
+import { Dialog } from '@/ui/Dialog';
 import { IconButton } from '@/ui/IconButton';
+import { useMedia } from '@/ui/useMedia';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 
 /** Paleta do desenho: preto, branco, cinza e tons da identidade do ROUTIG. */
 const COLORS = ['#000000', '#5B5F73', '#FFFFFF', '#E5484D', '#F76B15', '#F59E0B', '#16B8A6', '#30A46C', '#438BEA', '#7357F6', '#EC6695', '#8E4EC6', '#A0522D'] as const;
+/** No celular, uma fileira só: o resto está em "Outra cor". */
+const PHONE_COLORS: readonly string[] = ['#000000', '#E5484D', '#F59E0B', '#30A46C', '#438BEA', '#7357F6'];
 /** Cores clássicas de marca-texto. */
 const HIGHLIGHT_COLORS = ['#FFE14D', '#7CF29A', '#7FD6FF', '#FF9BD2', '#FFB86B', '#C7A6FF'] as const;
 const SIZES = [2, 4, 8, 14] as const;
@@ -128,6 +134,8 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
   const { t } = useSettings();
   const toast = useToast();
   const uid = useId().replace(/:/g, '');
+  const phone = !useMedia('(min-width: 640px)');
+  const [more, setMore] = useState(false);
   const svg = useRef<SVGSVGElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const imageUrl = useObjectUrl(imageFileId);
@@ -417,15 +425,106 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
   );
 
   const highlighting = tool === 'highlighter';
-  const palette = highlighting ? HIGHLIGHT_COLORS : COLORS;
+  const palette: readonly string[] = highlighting ? HIGHLIGHT_COLORS : phone ? PHONE_COLORS : COLORS;
   const activeColor = highlighting ? hlColor : color;
   const sizes = highlighting ? HIGHLIGHT_SIZES : SIZES;
   const activeSize = highlighting ? hlSize : size;
 
   const toolButton = (id: Tool, label: string, icon: ReactNode) => <IconButton size="sm" label={label} active={tool === id} icon={icon} onClick={() => setTool(id)} />;
 
+  const setPen = (on: boolean) => {
+    setPenOnly(on);
+    writeFlag(PEN_ONLY_KEY, on);
+  };
+  const setShapes = (on: boolean) => {
+    setAutoShapes(on);
+    writeFlag(SHAPES_KEY, on);
+  };
+  const filePick = (
+    <input
+      ref={imageInput}
+      type="file"
+      accept="image/*"
+      className="hidden"
+      onChange={(e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (f) chooseImage(f);
+      }}
+    />
+  );
+  // No celular ficam à mão só caneta, marca-texto, borracha e desfazer; a ferramenta escolhida em "Mais" aparece ao lado.
+  const EXTRA = { shape: Shapes, lasso: Lasso, hand: Hand } as const;
+  const Extra = tool in EXTRA ? EXTRA[tool as keyof typeof EXTRA] : null;
+  const big = (id: Tool, label: string, Icon: typeof PenLine) => (
+    <button key={id} type="button" aria-label={label} aria-pressed={tool === id} onClick={() => setTool(id)} className={cn('flex h-12 min-w-0 flex-1 items-center justify-center rounded-xl transition active:scale-90', tool === id ? 'bg-accent text-white' : 'text-fg')}>
+      <Icon className="h-5 w-5" aria-hidden />
+    </button>
+  );
+  const tile = (label: string, Icon: typeof PenLine, run: () => void, o: { on?: boolean; off?: boolean; stay?: boolean } = {}) => (
+    <button
+      type="button"
+      disabled={o.off}
+      aria-pressed={o.on}
+      onClick={() => {
+        if (!o.stay) setMore(false);
+        run();
+      }}
+      className={cn('flex min-h-20 flex-col items-start justify-between gap-2 rounded-2xl p-3 text-left text-sm font-semibold leading-tight transition active:scale-95 disabled:opacity-40', o.on ? 'bg-accent text-white' : 'bg-surface-2 text-fg')}
+    >
+      <Icon className="h-5 w-5" aria-hidden />
+      {label}
+    </button>
+  );
+  const phoneBar = (
+    <>
+      <div className="flex items-center gap-1 rounded-2xl bg-surface-2 p-1">
+        {big('pen', t('notes.draw.pen'), PenLine)}
+        {big('highlighter', t('notes.draw.highlighter'), Highlighter)}
+        {big('eraser', t('notes.draw.eraser'), Eraser)}
+        {Extra && big(tool, t(tool === 'shape' ? 'notes.draw.shapeTool' : tool === 'lasso' ? 'notes.draw.lasso' : 'notes.draw.hand'), Extra)}
+        <IconButton label={t('notes.draw.undo')} icon={<Undo2 className="h-5 w-5" />} disabled={past.current.length === 0} onClick={undo} />
+        <IconButton label={t('notes.draw.more')} icon={<SlidersHorizontal className="h-5 w-5" />} onClick={() => setMore(true)} />
+        <IconButton label={fullscreen ? t('notes.draw.exitFullscreen') : t('notes.draw.fullscreen')} icon={fullscreen ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />} onClick={onToggleFullscreen} />
+      </div>
+      {filePick}
+      {more && (
+        <Dialog open onClose={() => setMore(false)} closeLabel={t('common.close')} title={t('notes.draw.more')}>
+          <div className="flex flex-col gap-5">
+            <div className="grid grid-cols-3 gap-2">
+              {tile(t('notes.draw.shapeTool'), Shapes, () => setTool('shape'), { on: tool === 'shape' })}
+              {tile(t('notes.draw.lassoShort'), Lasso, () => setTool('lasso'), { on: tool === 'lasso' })}
+              {tile(t('notes.draw.hand'), Hand, () => (setTool('hand'), zoom === 1 && setZoomKeepingCenter(ZOOMS[2])), { on: tool === 'hand' })}
+              {tile(t('notes.draw.redo'), Redo2, redo, { off: future.current.length === 0, stay: true })}
+              {tile(t('notes.draw.zoomIn'), ZoomIn, () => setZoomKeepingCenter(ZOOMS[Math.min(ZOOMS.length - 1, zoomIndex + 1)]!), { off: zoomIndex >= ZOOMS.length - 1, stay: true })}
+              {tile(t('notes.draw.zoomOut'), ZoomOut, () => setZoomKeepingCenter(ZOOMS[Math.max(0, zoomIndex - 1)]!), { off: zoomIndex <= 0, stay: true })}
+              {tile(imageFileId ? t('notes.draw.replaceImage') : t('notes.draw.addImage'), ImagePlus, () => imageInput.current?.click())}
+              {imageFileId && tile(t('notes.draw.removeImage'), ImageOff, () => onPatch({ imageFileId: null }))}
+              {tile(t('notes.draw.saveImage'), Download, () => void saveImage())}
+              {tile(t('notes.draw.taller'), MoveVertical, () => onPatch({ height: Math.min(3000, height + 400) }), { off: height >= 3000 })}
+              {tile(t('notes.draw.shapes'), autoShapes ? Check : Wand2, () => setShapes(!autoShapes), { on: autoShapes, stay: true })}
+              {tile(t('notes.draw.penOnly'), penOnly ? Check : PenLine, () => setPen(!penOnly), { on: penOnly, stay: true })}
+              {tile(t('notes.draw.clear'), Trash2, () => setConfirmClear(true), { off: strokes.length === 0 })}
+            </div>
+            <div className="flex flex-col gap-2">
+              <h3 className="font-semibold text-fg">{t('notes.draw.background')}</h3>
+              <div role="group" aria-label={t('notes.draw.background')} className="grid grid-cols-2 gap-2">
+                {DRAWING_BACKGROUNDS.map((b) => (
+                  <button key={b} type="button" aria-pressed={background === b} onClick={() => onPatch({ background: b })} className={cn('min-h-12 rounded-xl px-3 text-sm font-semibold active:scale-95', background === b ? 'bg-accent text-white' : 'bg-surface-2 text-fg')}>
+                    {t(`notes.draw.backgrounds.${b}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+
   return (
     <div className={cn('flex flex-col gap-2', fullscreen && 'h-full')}>
+      {phone ? phoneBar : (
       <div className="flex flex-wrap items-center gap-1.5">
         {toolButton('pen', t('notes.draw.pen'), <PenLine className="h-4 w-4" />)}
         {toolButton('highlighter', t('notes.draw.highlighter'), <Highlighter className="h-4 w-4" />)}
@@ -455,17 +554,7 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
             </option>
           ))}
         </Select>
-        <input
-          ref={imageInput}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = '';
-            if (f) chooseImage(f);
-          }}
-        />
+        {filePick}
         <IconButton size="sm" label={imageFileId ? t('notes.draw.replaceImage') : t('notes.draw.addImage')} icon={<ImagePlus className="h-4 w-4" />} onClick={() => imageInput.current?.click()} />
         {imageFileId && <IconButton size="sm" label={t('notes.draw.removeImage')} icon={<ImageOff className="h-4 w-4" />} onClick={() => onPatch({ imageFileId: null })} />}
         <IconButton size="sm" label={t('notes.draw.saveImage')} icon={<Download className="h-4 w-4" />} onClick={() => void saveImage()} />
@@ -479,6 +568,7 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
           onClick={onToggleFullscreen}
         />
       </div>
+      )}
 
       {/* Segunda linha: opções da ferramenta escolhida. */}
       <div className="flex min-h-8 flex-wrap items-center gap-1.5">
@@ -508,7 +598,21 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
                 />
               </label>
             </div>
-            <div className="flex gap-1" role="radiogroup" aria-label={t('notes.draw.size')}>
+            {phone && (
+              <button
+                type="button"
+                aria-label={`${t('notes.draw.size')} ${activeSize}`}
+                onClick={() => {
+                  const n = sizes[(sizes.findIndex((x) => x === activeSize) + 1) % sizes.length]!;
+                  if (highlighting) setHlSize(n);
+                  else setSize(n);
+                }}
+                className="ml-auto flex h-11 w-11 items-center justify-center rounded-xl bg-surface-2 active:scale-95"
+              >
+                <span className="rounded-full bg-fg" style={{ width: 5 + sizes.findIndex((x) => x === activeSize) * 5, height: 5 + sizes.findIndex((x) => x === activeSize) * 5 }} aria-hidden />
+              </button>
+            )}
+            <div className={cn('flex gap-1', phone && 'hidden')} role="radiogroup" aria-label={t('notes.draw.size')}>
               {sizes.map((s) => (
                 <button
                   key={s}
@@ -539,16 +643,13 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
             ))}
           </div>
         )}
-        {tool === 'pen' && (
+        {tool === 'pen' && !phone && (
           <IconButton
             size="sm"
             label={t('notes.draw.shapes')}
             active={autoShapes}
             icon={<Wand2 className="h-4 w-4" />}
-            onClick={() => {
-              setAutoShapes(!autoShapes);
-              writeFlag(SHAPES_KEY, !autoShapes);
-            }}
+            onClick={() => setShapes(!autoShapes)}
           />
         )}
         {tool === 'lasso' && (
@@ -572,20 +673,17 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
           </>
         )}
         {tool === 'hand' && <span className="text-xs text-muted">{zoom > 1 ? t('notes.draw.handHint') : t('notes.draw.handNeedsZoom')}</span>}
-        <label className="ml-auto flex items-center gap-2 text-xs text-muted" title={t('notes.draw.penOnlyHint')}>
+        <label className={cn('ml-auto flex items-center gap-2 text-xs text-muted', phone && 'hidden')} title={t('notes.draw.penOnlyHint')}>
           <input
             type="checkbox"
             checked={penOnly}
-            onChange={(e) => {
-              setPenOnly(e.target.checked);
-              writeFlag(PEN_ONLY_KEY, e.target.checked);
-            }}
+            onChange={(e) => setPen(e.target.checked)}
             className="h-4 w-4 accent-[rgb(var(--accent))]"
           />
           {t('notes.draw.penOnly')}
         </label>
       </div>
-      {tool === 'pen' && autoShapes && <p className="text-[0.7rem] text-subtle">{t('notes.draw.shapesHint')}</p>}
+      {tool === 'pen' && autoShapes && !phone && <p className="text-[0.7rem] text-subtle">{t('notes.draw.shapesHint')}</p>}
 
       <div className={cn(fullscreen && 'flex min-h-0 flex-1 items-start justify-center overflow-hidden')}>
         <svg

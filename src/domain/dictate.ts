@@ -46,7 +46,28 @@ function queue(s: string, again: string): string {
   return new RegExp(`^(?:${DO}) `).test(p) && again.length > 1 ? `agora ${out}` : out;
 }
 
+const SCORE = '(?:\\d{1,3}(?:[.,]\\d{1,2})?|zero|um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez)(?: e mei[oa])?(?: de \\d{1,3}| pontos)?';
+/** "Minha nota de história foi 8", "nota 8 em história", "recebi a prova de inglês e tirei 9": tudo é "tirei". */
+function grades(input: string): string {
+  let s = input;
+  const when = '((?:hoje |ontem )?)';
+  const tail = '[.!]?$';
+  s = swap(s, new RegExp(`^${when}(?:a |minha )?nota (?:(?:de|em|na prova de|da prova de) )([a-z ]+?) (?:foi|deu|e|ficou) (${SCORE})${tail}`), (m, own) => `${m[1]}tirei ${m[3]} em ${own.slice(own.toLowerCase().indexOf(' ', own.toLowerCase().indexOf('nota') + 5) + 1).split(/ (?:foi|deu|é|ficou) /i)[0]}`);
+  s = swap(s, new RegExp(`^${when}nota (${SCORE}) (?=(?:em|n[ao]) )`), (m) => `${m[1]}tirei ${m[2]} `);
+  s = swap(s, new RegExp(`^${when}(?:recebi|chegou|peguei|saiu|veio) (?:a |o )?(prova|trabalho|nota|teste|redacao)( [a-z ]+?)?,? (?:e )?(?:eu )?(?:tirei|fiquei com|foi) (${SCORE})${tail}`), (m, own) => {
+    const at = flat(own).indexOf(m[2]!) + m[2]!.length;
+    const of = own.slice(at, at + (m[3]?.length ?? 0)).trim();
+    return m[2] === 'nota' ? (of ? `${m[1]}tirei ${m[4]} em ${of.replace(/^(?:de|da|do|em) /i, '')}` : null) : `${m[1]}tirei ${m[4]} n${/^(?:prova|redacao)$/.test(m[2]!) ? 'a' : 'o'} ${own.slice(at - m[2]!.length, at)}${of ? ` ${of}` : ''}`;
+  });
+  // "Tirei 9 em matemática e 8 em português": são duas notas.
+  if (/\btirei /.test(flat(s))) s = swap(s, new RegExp(`(?:,| e) (?=${SCORE} (?:em|n[ao]) [a-z])`), () => '\ntirei ');
+  return s;
+}
+
 function line(input: string, now: Date): string {
+  const g = grades(input);
+  if (g.includes('\n')) return g.split('\n').map((l) => line(l, now)).join('\n');
+  input = g;
   if (!input.trim() || AS_SAID.test(flat(input))) return input;
   let s = input.replace(/\s+/g, ' ').trim();
   // Ponto depois de palavra que pede continuação ("eu quero. Estudar") é pausa para respirar.
@@ -82,6 +103,8 @@ function line(input: string, now: Date): string {
   s = swap(s, new RegExp(`\\b(prova|trabalho|aula|licao) (de [a-z]+ (?:n[ao] )?${DAY}) e (?=de [a-z]+ (?:n[ao] )?${DAY})`), (m, own) => `${own}${own.slice(0, m[1]!.length)} `);
   s = swap(s, /\b(licao|dever|trabalho)( .+?)[,.]? falta (?:(?:so|ainda) )?([ao] )(?=d[eao])/, (m, own) => `${own.slice(0, m[1]!.length + m[2]!.length)}\npreciso fazer ${m[3]}${own.slice(0, m[1]!.length)} `);
   s = swap(s, new RegExp(`\\b(tirei) (${NUM})(?: (e meio|e meia))?(?= )`), (m) => `tirei ${val(m[2]!)}${m[3] ? ',5' : ''}`);
+  s = swap(s, /(?:,| e)(?: eu)? (?=fiz [a-z ]{3,30} \d{1,2} ?x ?\d{1,3}\b)/, () => '\n');
+  if (s.includes('\n')) return s.split('\n').map((l) => line(l, now)).join('\n');
   // Kumon não está no dicionário do ditado.
   s = swap(s, /\b(fazer|fiz|faco|fazendo|terminar|terminei|tenho|tem|aula de|licao de|dever de|o|do|no) (?:com mao|comum|com um|cumon|kumom|kumon|comun|cu mon|commun)(?=$|[,.!]| (?:hoje|amanha|ontem|tod[oa]s?|as|de (?:manha|tarde|noite)|e|depois|agora|ai|antes|por|as \d|\d)\b)/, (m, own) => (/com um$/.test(m[0]) && !/^(?:faz|fiz|faco)/.test(m[0]) ? null : `${own.slice(0, m[1]!.length)} Kumon`));
   // "Tenho que ir" é "vou ir": o "que" sobrava no nome.

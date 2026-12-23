@@ -1,35 +1,37 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowRight, Check, ChevronLeft, Move, PackageOpen, Sprout, X } from 'lucide-react';
-import { MODULES, type ModuleId } from '@/app/modules';
+import { Check, ChevronLeft, Clapperboard, Gift, Move, PackageOpen, Play, Shuffle, Sprout, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { loadHistory } from '@/data/historyRepo';
-import { changePlan, loadPlan } from '@/data/myParkRepo';
+import { changePlan } from '@/data/myParkRepo';
+import { loadTown } from '@/data/townRepo';
 import { formatDateKey, todayKey } from '@/domain/dates';
-import { parkOf, placeOf, type Place } from '@/domain/history';
-import { COLS, DECOR, freeCells, grown, moveCell, nearest, pickUp, plant, seedsLeft, type Decor, type ParkPlan } from '@/domain/myPark';
+import { COLS, DECOR, freeCells, grown, moveCell, pickUp, plant, settle, stored, type Decor, type Item, type ParkPlan } from '@/domain/myPark';
+import { MARKS } from '@/domain/route';
+import { isPrize, nearest, partsAt, PRIZES, THEMES, type Built, type Prize } from '@/domain/town';
 import { usePeriod } from '@/features/home/period';
 import { Confetti } from '@/features/today/Celebrate';
-import { DRAW, PlaceArt } from '@/features/today/Park';
 import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 import { LoadingState } from '@/ui/States';
 import { DECOR_DRAW, DecorArt } from './DecorArt';
+import { BuildingArt, drawBuilding, Gold, PRIZE_DRAW } from './Buildings';
 import { Growth } from './Growth';
+import { PrizeArt, PrizeTrail } from './Prizes';
 
 const W = 1180;
 const H = 600;
 /** A base de cada fileira. A rua passa entre a segunda e a terceira. */
 const BASE = [262, 348, 478, 572];
 const xy = (cell: number): [number, number] => [70 + (cell % COLS) * 115, BASE[Math.floor(cell / COLS)]!];
-const SIZE = [1.9, 1.9, 2.3, 2.7, 3.1];
+/** Tamanho das construções: a de fim de obra é a maior. */
+const SCALE = 1.75;
+/** Flores do campo: nascem do que foi feito fora dos objetivos. */
+const WILD = Array.from({ length: 36 }, (_, i) => [(i * 263 + 40) % W, [284, 366, 452, 512, 592][i % 5]! + ((i * 7) % 9), ['#EE4B7A', '#FFC24B', '#fff', '#B79BFF'][i % 4]!] as const);
 /** Mato e árvores do fundo: o parque nunca começa vazio. */
 const WOODS = Array.from({ length: 34 }, (_, i) => ({ x: i * 36 + ((i * 17) % 13), y: 207 + ((i * 29) % 12) - (i % 9 > 5 ? 6 : 0), s: 0.7 + ((i * 7) % 5) * 0.14, pine: i % 3 === 0 }));
 const TUFTS = Array.from({ length: 30 }, (_, i) => [(i * 197 + 30) % W, [292, 330, 440, 520, 588][i % 5]!] as const);
-/** Onde se faz, no app, o que ergue cada lugar. */
-const PLACE_MODULE: Record<Place, ModuleId> = { library: 'library', school: 'academy', court: 'sports', stage: 'music', flags: 'languages', lab: 'projects', cafe: 'calendar' };
 const SHIRTS = ['#FFC24B', '#EE4B7A', '#2DD4BF', '#6C8CFF', '#F9A93B'];
 const SKY = { morning: ['#6D7BF0', '#FFC9A8'], afternoon: ['#5C6BEA', '#C7A2FF'], night: ['#0B1030', '#4A2F9C'] } as const;
 
@@ -71,20 +73,21 @@ function Fireworks() {
   );
 }
 
-type Focus = { kind: 'place'; id: Place } | { kind: 'person'; n: number } | null;
+type Focus = { kind: 'place'; id: string } | { kind: 'person'; n: number } | null;
 
 /** O parque de perto: passear, tocar nos lugares, plantar a muda do dia e arrumar do seu jeito. */
 export function MyParkPage() {
   const { t, settings } = useSettings();
   const period = usePeriod();
-  const history = useLiveQuery(() => loadHistory(), []);
-  const plan = useLiveQuery(() => loadPlan(), []);
-  const park = useMemo(() => history && parkOf(history), [history]);
+  const today = todayKey();
+  const data = useLiveQuery(() => loadTown(today, settings.weekStartsOn), [today, settings.weekStartsOn]);
   const [focus, setFocus] = useState<Focus>(null);
-  const [seed, setSeed] = useState<Decor | null>(null);
-  const [mode, setMode] = useState<'walk' | 'plant' | 'arrange'>('walk');
+  const [seed, setSeed] = useState<Item | null>(null);
+  const [mode, setMode] = useState<'walk' | 'plant' | 'arrange' | 'swap'>('walk');
   const [held, setHeld] = useState<number | null>(null);
-  const [fresh, setFresh] = useState<Place[]>([]);
+  /** O que cresceu nesta visita, e quantas partes cada um tinha antes. */
+  const [fresh, setFresh] = useState<Record<string, number>>({});
+  const [prize, setPrize] = useState<Prize | null>(null);
   const [hop, setHop] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -94,40 +97,52 @@ export function MyParkPage() {
 
   // Na chegada: vai até o que cresceu desde a última visita (ou ao que está mais perto de crescer).
   useEffect(() => {
-    if (!park || !plan || opened.current) return;
+    if (!data || opened.current) return;
     opened.current = true;
-    const news = grown(park, plan);
-    const target = news[0] ?? nearest(park)?.id;
+    const { town, plan } = data;
+    const news = grown(town, plan);
+    const target = news[0] ?? nearest(town);
     const el = box.current;
-    if (target && el) el.scrollLeft = (xy(plan.places[target])[0] / W) * el.scrollWidth - el.clientWidth / 2;
-    if (!news.length) return;
-    setFresh(news);
-    setFocus({ kind: 'place', id: news[0]! });
-    playSfx('streak');
-    void changePlan((p) => ({ ...p, seen: Object.fromEntries(park.places.map((x) => [x.id, x.level])) }));
-  }, [park, plan]);
+    if (target && el) el.scrollLeft = (xy(plan.spots[target.id]!)[0] / W) * el.scrollWidth - el.clientWidth / 2;
+    const shown = news.filter((b) => b.doneAt || b.parts > partsAt(plan.built[b.id] ?? 0, b.total, b.theme));
+    if (shown.length) {
+      setFresh(Object.fromEntries(shown.map((b) => [b.id, b.doneAt ? b.parts : partsAt(plan.built[b.id] ?? 0, b.total, b.theme)])));
+      setFocus({ kind: 'place', id: shown[0]!.id });
+      playSfx('streak');
+    }
+    if (news.length || town.some((b) => plan.built[b.id] === undefined)) void changePlan((p) => ({ ...settle(p, town.map((b) => b.id)), built: Object.fromEntries(town.map((b) => [b.id, b.n])) }));
+  }, [data]);
 
-  if (!park || !plan || !history) return <LoadingState label={t('common.loading')} lines={5} />;
+  if (!data) return <LoadingState label={t('common.loading')} lines={5} />;
 
-  const md = todayKey().slice(5);
+  const { town, plan, history, seeds, gifts, best } = data;
+  const bag = stored(plan);
+  const md = today.slice(5);
   const lights = md >= '12-01' || md <= '01-06';
   const fireworks = md === '12-31' || md === '01-01';
-  const seeds = seedsLeft(park, plan);
   const free = freeCells(plan);
-  const people = Math.min(SHIRTS.length, Math.ceil(park.days / 3));
+  const people = Math.min(SHIRTS.length, Math.ceil(data.days / 3));
   const recent = [...history].sort((a, b) => b.date.localeCompare(a.date));
-  const change = (fn: (p: ParkPlan) => ParkPlan) => void changePlan(fn);
+  const change = (fn: (p: ParkPlan) => ParkPlan) => void changePlan((p) => fn(settle(p, town.map((b) => b.id))));
   const bounce = (key: string) => {
     setHop('');
     requestAnimationFrame(() => setHop(key));
   };
-  const enter = (m: typeof mode) => {
+  const enter = (m: typeof mode, kind?: Item) => {
     setMode(m);
-    setFocus(null);
+    if (m !== 'swap') setFocus(null);
     setHeld(null);
-    setSeed(m === 'plant' ? 'tree' : null);
+    setPrize(null);
+    setSeed(m === 'plant' ? (kind ?? (seeds ? 'tree' : (bag[0] ?? null))) : null);
   };
-  const touch = (cell: number, id?: Place) => {
+  const openGift = () => {
+    const kind = gifts[0]!;
+    change((p) => ({ ...p, gifts: [...new Set([...p.gifts, kind])] }));
+    playSfx('streak');
+    setFocus(null);
+    setPrize(kind);
+  };
+  const touch = (cell: number, id?: string) => {
     if (mode === 'arrange') {
       if (held !== null && held !== cell) {
         const from = held;
@@ -138,6 +153,8 @@ export function MyParkPage() {
       return;
     }
     if (mode === 'plant') return;
+    setMode('walk');
+    setPrize(null);
     bounce(`c${cell}`);
     if (id) {
       playSfx('added');
@@ -145,11 +162,11 @@ export function MyParkPage() {
     }
   };
   const putSeed = (cell: number) => {
-    if (!seed || seeds < 1) return;
+    if (!seed || (!isPrize(seed) && seeds < 1)) return;
     change((p) => plant(p, cell, seed));
     playSfx('done');
     bounce(`c${cell}`);
-    if (seeds === 1) enter('walk');
+    if (isPrize(seed) || seeds === 1) enter('walk');
   };
 
   /* Arrastar, só no modo de arrumar. */
@@ -205,35 +222,38 @@ export function MyParkPage() {
     },
   });
 
-  const things = [...park.places.map((p) => ({ cell: plan.places[p.id], place: p, decor: null })), ...plan.decor.map((d) => ({ cell: d.cell, place: null, decor: d.kind }))].sort((a, b) => a.cell - b.cell);
+  const things = [...town.map((b) => ({ cell: plan.spots[b.id]!, place: b, decor: null })), ...plan.decor.map((d) => ({ cell: d.cell, place: null, decor: d.kind }))].sort((a, b) => a.cell - b.cell);
+  function partsText(b: Built) {
+    if (b.doneAt) return t('park2d.monument', { date: formatDateKey(b.doneAt, settings.locale, { day: 'numeric', month: 'long', year: 'numeric' }) });
+    if (b.theme === 'tower' && b.total) return t('park2d.floors', { n: b.parts, total: b.full });
+    return b.parts ? t('park2d.parts', { n: b.parts, total: b.full }) : t('park2d.empty');
+  }
+  const nextText = (b: Built) => (b.next === null ? t('park2d.full') : b.parts === 0 ? t('park2d.first') : t(`park2d.next.${b.unit}`, { count: b.next }));
   const isNight = period === 'night';
   const [skyA, skyB] = SKY[period];
 
   const drawThing = ({ cell, place, decor }: (typeof things)[number]) => {
     const moving = ghost?.cell === cell;
     const [x, y] = moving ? [ghost.x, ghost.y + 30] : xy(cell);
-    const name = place ? t(`park2d.places.${place.id}`) : t(`park2d.decor.${decor}`);
-    const size = place ? SIZE[place.level]! : 2.1;
-    const isFresh = !!place && fresh.includes(place.id);
+    const name = place ? place.name : isPrize(decor) ? t(`park2d.prizes.${decor}`) : t(`park2d.decor.${decor as Decor}`);
+    const size = place ? SCALE : isPrize(decor) ? 1.7 : 2.1;
     return (
-      <g key={place ? place.id : `d${cell}`} transform={`translate(${x} ${y})`} className={cn('cursor-pointer outline-none', mode === 'arrange' && 'touch-none')} opacity={moving ? 0.75 : 1} aria-label={place ? `${name}. ${place.level ? t('park2d.size', { n: place.level }) : t(`park2d.how.${place.id}`)}` : name} aria-pressed={mode === 'arrange' ? held === cell : undefined} {...press(() => touch(cell, place?.id))} {...dragProps(cell)}>
+      <g key={place ? place.id : `d${cell}`} transform={`translate(${x} ${y})`} className={cn('cursor-pointer outline-none', mode === 'arrange' && 'touch-none')} opacity={moving ? 0.75 : 1} aria-label={place ? `${name}. ${t(`park2d.themes.${place.theme}`)}, ${partsText(place)}` : name} aria-pressed={mode === 'arrange' ? held === cell : undefined} {...press(() => touch(cell, place?.id))} {...dragProps(cell)}>
         {(held === cell || (focus?.kind === 'place' && focus.id === place?.id)) && <ellipse rx="54" ry="16" cy="2" fill="#FFC24B" opacity=".75" />}
-        <ellipse rx={20 * size} ry={4.5 * size} cy="1" fill="#0B1030" opacity=".2" />
-        <rect x="-46" y="-84" width="92" height="94" fill="transparent" />
-        <g className={hop === `c${cell}` ? 'animate-hop' : isFresh ? 'animate-pop' : undefined} style={{ transformBox: 'fill-box', transformOrigin: '50% 100%' }}>
-          {place && !place.level ? (
+        <ellipse rx={(place ? 26 : 20) * size} ry={4.5 * size} cy="1" fill="#0B1030" opacity=".2" />
+        <rect x="-50" y="-90" width="100" height="100" fill="transparent" />
+        <g className={hop === `c${cell}` ? 'animate-hop' : undefined} style={{ transformBox: 'fill-box', transformOrigin: '50% 100%' }}>
+          {place && !place.parts ? (
             <g>
-              <path d="M-34 0v-9M34 0v-9M-12 0v-9M12 0v-9M-37-7h74" stroke="#E0954F" strokeWidth="4" strokeLinecap="round" />
-              <g transform="translate(0 -14) scale(1.5)" opacity=".45">
-                {DRAW[place.id](1)}
+              <g transform="translate(0 -4) scale(1.35)" opacity=".3">
+                {drawBuilding({ ...place, parts: place.full > 8 ? 4 : 2 })}
               </g>
-              <circle cx="27" cy="-46" r="13" fill="#fff" />
-              <text x="27" y="-40.5" textAnchor="middle" fontSize="18" fontWeight="800" fill="#4A22C4">
-                ?
-              </text>
+              <path d="M-44 0v-13M44 0v-13M-15 0v-13M15 0v-13M-47-9h94" stroke="#E0954F" strokeWidth="4.5" strokeLinecap="round" />
+              <circle cx="34" cy="-52" r="13" fill="#fff" />
+              <path d="M34-59v14M27-52h14" stroke="#4A22C4" strokeWidth="3.600" strokeLinecap="round" />
             </g>
           ) : (
-            <g transform={`scale(${size})`}>{place ? DRAW[place.id](place.level) : DECOR_DRAW[decor!]}</g>
+            <g transform={`scale(${size})`}>{place ? drawBuilding(place, fresh[place.id]) : isPrize(decor) ? PRIZE_DRAW[decor] : DECOR_DRAW[decor as Decor]}</g>
           )}
         </g>
       </g>
@@ -255,9 +275,8 @@ export function MyParkPage() {
     </g>
   ));
 
-  const placeInfo = focus?.kind === 'place' ? park.places.find((p) => p.id === focus.id)! : null;
-  const memories = placeInfo ? recent.filter((d) => placeOf(d.icon) === placeInfo.id).slice(0, 3) : [];
-  const module = placeInfo && MODULES[PLACE_MODULE[placeInfo.id]];
+  const info = focus?.kind === 'place' ? town.find((b) => b.id === focus.id) : undefined;
+  const memories = info ? recent.filter((d) => d.source === 'goal' && d.refId === info.id).slice(0, 3) : [];
   const said = focus?.kind === 'person' ? recent[focus.n % Math.max(1, Math.min(recent.length, 8))] : undefined;
 
   return (
@@ -281,6 +300,7 @@ export function MyParkPage() {
                 <stop stopColor={skyA} />
                 <stop offset="1" stopColor={skyB} />
               </linearGradient>
+              <Gold />
             </defs>
             <rect width={W} height="260" fill="url(#mp-sky)" />
             {isNight && Array.from({ length: 26 }, (_, i) => <circle key={i} cx={(i * 173) % W} cy={12 + ((i * 47) % 110)} r={i % 3 ? 1.6 : 2.6} fill="#fff" className="animate-twinkle" style={{ animationDelay: `${i * 190}ms` }} />)}
@@ -310,6 +330,15 @@ export function MyParkPage() {
                 <path key={x} d={`M${x - 5} ${y}l-3-8M${x} ${y}v-10M${x + 5} ${y}l3-8`} />
               ))}
             </g>
+            <g aria-hidden>
+              {WILD.slice(0, data.wild).map(([x, y, c]) => (
+                <g key={`${x}.${y}`} transform={`translate(${x} ${y})`}>
+                  <path d="M0 0v-9" stroke="#1F8A72" strokeWidth="2" />
+                  <circle cy="-11" r="4.4" fill={c} />
+                  <circle cy="-11" r="1.600" fill="#7A3E12" />
+                </g>
+              ))}
+            </g>
             {isNight && Array.from({ length: 12 }, (_, i) => <circle key={i} cx={(i * 211 + 60) % W} cy={236 + ((i * 83) % 320)} r="3" fill="#FFE29A" className="animate-twinkle" style={{ animationDelay: `${i * 330}ms` }} />)}
             {(mode === 'plant' || (mode === 'arrange' && held !== null)) &&
               free.map((c) => {
@@ -322,27 +351,47 @@ export function MyParkPage() {
                   </g>
                 );
               })}
-            {things.filter((x) => x.cell < COLS * 2).map(drawThing)}
             {lights && <Lights />}
+            {things.filter((x) => x.cell < COLS * 2).map(drawThing)}
             {walkers}
             {things.filter((x) => x.cell >= COLS * 2).map(drawThing)}
           </svg>
         </div>
-        {fresh.length > 0 && (
-          <span className="pointer-events-none absolute left-1/2 top-1/3" aria-hidden>
+        {(Object.keys(fresh).length > 0 || prize) && (
+          <span key={prize ?? 'grow'} className="pointer-events-none absolute left-1/2 top-1/3" aria-hidden>
             <Confetti count={40} reach={220} />
           </span>
         )}
       </div>
 
-      {mode === 'plant' ? (
+      {mode === 'walk' && gifts.length > 0 && !prize && (
+        <button type="button" onClick={openGift} className="flex w-full animate-fade-up items-center gap-4 rounded-3xl bg-[linear-gradient(120deg,#FFC24B,#F0700F_60%,#EE4B7A)] p-4 text-left text-[#2B0F00] transition active:scale-[0.98]">
+          <Gift className="h-11 w-11 shrink-0 animate-hop [animation-iteration-count:infinite] [animation-duration:1.6s]" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block text-lg font-extrabold leading-tight">{t('park2d.giftTitle', { count: giftDays(gifts[0]!) })}</span>
+            <span className="block text-sm font-semibold">{t('park2d.giftHint')}</span>
+          </span>
+          <span className="flex h-11 shrink-0 items-center rounded-full bg-white px-4 font-bold">{t('park2d.giftOpen')}</span>
+        </button>
+      )}
+
+      {prize && mode === 'walk' ? (
+        <section role="status" className="flex animate-pop flex-col items-center gap-3 rounded-3xl bg-surface p-5 text-center ring-1 ring-line/70">
+          <PrizeArt kind={prize} className="h-36 w-40" />
+          <h2 className="text-2xl font-bold leading-tight text-fg">{t('park2d.giftYours', { name: t(`park2d.prizes.${prize}`) })}</h2>
+          <p className="text-sm text-muted">{t('park2d.giftKeep', { count: giftDays(prize) })}</p>
+          <Button variant="primary" size="lg" className="w-full" onClick={() => enter('plant', prize)}>
+            {t('park2d.giftPlace')}
+          </Button>
+        </section>
+      ) : mode === 'plant' ? (
         <section className="flex animate-fade-up flex-col gap-3 rounded-3xl bg-surface p-4 ring-1 ring-line/70">
           <Head title={t('park2d.plantTitle')} hint={t('park2d.plantHint')} onClose={() => enter('walk')} close={t('common.close')} />
           <div role="radiogroup" aria-label={t('park2d.plantTitle')} className="grid grid-cols-4 gap-2">
-            {DECOR.map((k) => (
+            {[...bag, ...(seeds ? DECOR : [])].map((k) => (
               <button key={k} type="button" role="radio" aria-checked={seed === k} onClick={() => setSeed(k)} className={cn('flex min-w-0 flex-col items-center rounded-2xl px-1 pb-2 pt-1 text-xs font-semibold transition active:scale-95', seed === k ? 'bg-accent text-white' : 'bg-surface-2 text-fg')}>
-                <DecorArt kind={k} />
-                {t(`park2d.decor.${k}`)}
+                {isPrize(k) ? <PrizeArt kind={k} className="h-12 w-12" /> : <DecorArt kind={k} />}
+                {isPrize(k) ? t(`park2d.prizes.${k}`) : t(`park2d.decor.${k}`)}
               </button>
             ))}
           </div>
@@ -368,19 +417,50 @@ export function MyParkPage() {
             </Button>
           </div>
         </section>
-      ) : placeInfo && module ? (
-        <section key={placeInfo.id} role="status" className="flex animate-fade-up flex-col gap-4 rounded-3xl bg-surface p-4 ring-1 ring-line/70">
+      ) : mode === 'swap' && info ? (
+        <section className="flex animate-fade-up flex-col gap-3 rounded-3xl bg-surface p-4 ring-1 ring-line/70">
+          <Head title={t('park2d.swapTitle')} hint={t('park2d.swapHint', { name: info.name })} onClose={() => setMode('walk')} close={t('common.close')} />
+          <div role="radiogroup" aria-label={t('park2d.swapTitle')} className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {THEMES.map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={info.theme === k}
+                onClick={() => {
+                  change((p) => ({ ...p, looks: { ...p.looks, [info.id]: k } }));
+                  playSfx('added');
+                  bounce(`c${plan.spots[info.id]}`);
+                  setMode('walk');
+                }}
+                className={cn('flex min-w-0 flex-col items-center rounded-2xl px-1 pb-2 pt-1 text-center text-xs font-semibold leading-tight transition active:scale-95', info.theme === k ? 'bg-accent text-white' : 'bg-surface-2 text-fg')}
+              >
+                <BuildingArt b={{ theme: k, parts: k === 'tower' ? 9 : 8, full: k === 'tower' ? 10 : 8, doneAt: null }} className="h-[4.5rem] w-full" />
+                {t(`park2d.themes.${k}`)}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : info ? (
+        <section key={info.id} role="status" className="flex animate-fade-up flex-col gap-4 rounded-3xl bg-surface p-4 ring-1 ring-line/70">
           <div className="flex items-center gap-3">
-            <PlaceArt id={placeInfo.id} level={placeInfo.level} />
+            <BuildingArt b={info} from={fresh[info.id]} className="h-24 w-24 shrink-0" />
             <div className="min-w-0 flex-1">
-              <h2 className="text-xl font-bold leading-tight text-fg">{fresh.includes(placeInfo.id) ? t(placeInfo.level === 1 ? 'park2d.opened' : 'park2d.grew', { name: t(`park2d.places.${placeInfo.id}`) }) : t(`park2d.places.${placeInfo.id}`)}</h2>
-              <p className="text-sm text-muted">{placeInfo.next === null ? t('park2d.full') : placeInfo.level ? t('park2d.next', { count: placeInfo.next - placeInfo.count }) : t(`park2d.how.${placeInfo.id}`)}</p>
+              <h2 className="text-balance text-xl font-bold leading-tight text-fg">{info.id in fresh ? t(info.doneAt ? 'park2d.golden' : fresh[info.id] ? 'park2d.grew' : 'park2d.opened', { name: info.name }) : info.name}</h2>
+              <p className="mt-0.5 text-sm font-semibold text-muted">
+                {t(`park2d.themes.${info.theme}`)} · {partsText(info)}
+              </p>
             </div>
-            <button type="button" onClick={() => setFocus(null)} aria-label={t('common.close')} className="flex h-11 w-11 shrink-0 items-center justify-center text-muted">
+            <button type="button" onClick={() => setFocus(null)} aria-label={t('common.close')} className="flex h-11 w-11 shrink-0 items-center justify-center self-start text-muted">
               <X className="h-5 w-5" aria-hidden />
             </button>
           </div>
-          <Growth count={placeInfo.count} level={placeInfo.level} next={placeInfo.next} />
+          {!info.doneAt && (
+            <div className="flex flex-col gap-1.5">
+              <Growth b={info} />
+              <p className="text-sm text-muted">{nextText(info)}</p>
+            </div>
+          )}
           {memories.length > 0 && (
             <div>
               <h3 className="text-sm font-semibold text-muted">{t('park2d.memories')}</h3>
@@ -394,10 +474,16 @@ export function MyParkPage() {
               </ul>
             </div>
           )}
-          <Link to={module.path} className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-brand font-bold text-white transition active:scale-95">
-            {t(`park2d.go.${placeInfo.id}`)}
-            <ArrowRight className="h-5 w-5" aria-hidden />
-          </Link>
+          <div className="flex gap-2">
+            <Link to={info.doneAt ? `/film/goal/${info.id}` : `/?begin=${encodeURIComponent(info.id)}`} className="flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl bg-brand font-bold text-white transition active:scale-95">
+              {info.doneAt ? <Clapperboard className="h-5 w-5" aria-hidden /> : <Play className="h-5 w-5 fill-current" aria-hidden />}
+              {t(info.doneAt ? 'film.watch' : 'park2d.begin')}
+            </Link>
+            <button type="button" onClick={() => enter('swap')} className="flex h-12 shrink-0 items-center gap-2 rounded-2xl bg-surface-2 px-4 font-bold text-fg transition active:scale-95">
+              <Shuffle className="h-5 w-5" aria-hidden />
+              {t('park2d.swap')}
+            </button>
+          </div>
         </section>
       ) : focus?.kind === 'person' && said ? (
         <section role="status" className="relative animate-pop rounded-3xl bg-surface p-5 text-lg font-semibold leading-snug text-fg ring-1 ring-line/70">
@@ -406,10 +492,23 @@ export function MyParkPage() {
       ) : null}
       {mode === 'walk' && (
         <div className="grid grid-cols-2 gap-2">
-          <Action icon={<Sprout className="h-6 w-6" aria-hidden />} label={t('park2d.plant')} hint={seeds ? t('park2d.seeds', { count: seeds }) : t('park2d.noSeeds')} disabled={!seeds || !free.length} onClick={() => enter('plant')} />
+          <Action icon={<Sprout className="h-6 w-6" aria-hidden />} label={t('park2d.plant')} hint={bag.length ? t('park2d.bag', { count: bag.length }) : seeds ? t('park2d.seeds', { count: seeds }) : t('park2d.noSeeds')} disabled={(!seeds && !bag.length) || !free.length} onClick={() => enter('plant')} />
           <Action icon={<Move className="h-6 w-6" aria-hidden />} label={t('park2d.arrange')} hint={t('park2d.arrangeSub')} onClick={() => enter('arrange')} />
         </div>
       )}
+
+      {!town.length && (
+        <Link to="/goals" className="flex animate-fade-up flex-col gap-1 rounded-3xl bg-brand p-4 text-white transition active:scale-[0.98]">
+          <span className="text-lg font-bold">{t('park2d.noneTitle')}</span>
+          <span className="text-sm">{t('park2d.noneHint')}</span>
+        </Link>
+      )}
+
+      <section className="rounded-3xl bg-surface-2 p-4">
+        <h2 className="text-lg font-bold text-fg">{t('park2d.trail')}</h2>
+        <p className="mb-3 mt-0.5 text-sm text-muted">{t('park2d.trailHint')}</p>
+        <PrizeTrail best={best} />
+      </section>
 
       <section className="rounded-3xl bg-surface p-4 ring-1 ring-line/70">
         <h2 className="text-lg font-bold text-fg">{t('park2d.howTitle')}</h2>
@@ -421,7 +520,7 @@ export function MyParkPage() {
             {t('park2d.how1')}
           </li>
           <li className="flex flex-col items-center gap-2 rounded-2xl bg-surface-2 px-2 py-3">
-            <PlaceArt id="library" level={2} />
+            <BuildingArt b={{ theme: 'stage', parts: 5, full: 8, doneAt: null }} className="h-12 w-14" />
             {t('park2d.how2')}
           </li>
           <li className="flex flex-col items-center gap-2 rounded-2xl bg-surface-2 px-2 py-3">
@@ -434,6 +533,8 @@ export function MyParkPage() {
     </div>
   );
 }
+
+const giftDays = (k: Prize) => MARKS[PRIZES.indexOf(k)]!;
 
 function Head({ title, hint, onClose, close }: { title: string; hint: string; onClose: () => void; close: string }) {
   return (

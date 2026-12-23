@@ -4,9 +4,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Clapperboard, Clock3, Flag, Pause, Play, RotateCcw, Trophy, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { loadFilm, loadHistory, type FilmKind } from '@/data/historyRepo';
+import { loadFilm, type FilmKind } from '@/data/historyRepo';
+import { loadTown } from '@/data/townRepo';
 import { addDays, diffDays, formatDateKey, todayKey } from '@/domain/dates';
-import { parkOf } from '@/domain/history';
 import { reducedMotion, usePeriod } from '@/features/home/period';
 import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { Confetti } from '@/features/today/Celebrate';
@@ -28,7 +28,7 @@ export function FilmPage() {
   const period = usePeriod();
   const today = todayKey();
   const data = useLiveQuery(() => loadFilm(kind as FilmKind, id, today), [kind, id, today]);
-  const park = useLiveQuery(async () => parkOf(await loadHistory()), []);
+  const park = useLiveQuery(() => loadTown(today, settings.weekStartsOn), [today, settings.weekStartsOn]);
   const [scene, setScene] = useState(0);
   // Com "menos movimento", as cenas só passam no toque.
   const [paused, setPaused] = useState(reducedMotion);

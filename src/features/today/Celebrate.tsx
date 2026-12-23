@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import { Flame, Moon } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { formatDateKey } from '@/domain/dates';
-import { MARKS, type Streak } from '@/domain/route';
+import { nextMark, type Streak } from '@/domain/route';
+import { AWAY, prizeAt, WELCOME } from '@/domain/town';
 import { reducedMotion } from '@/features/home/period';
 import { cn } from '@/ui/cn';
+import { PrizeArt } from '@/features/mypark/Prizes';
 import { FlameArt } from './FlameArt';
 
 const COLORS = ['#7B3FF6', '#EE4B7A', '#FFC24B', '#2DD4BF', '#438BEA', '#FFFFFF'];
@@ -61,8 +64,12 @@ export function WeekDots({ streak, light = false }: { streak: Streak; light?: bo
 }
 
 /** Primeira coisa feita no dia: a chama cresce e a semana acende. */
-export function StreakCelebration({ streak, onClose }: { streak: Streak; onClose: () => void }) {
+export function StreakCelebration({ streak, away = 0, onClose }: { streak: Streak; /** Dias fora antes de hoje. */ away?: number; onClose: () => void }) {
   const { t } = useSettings();
+  const navigate = useNavigate();
+  const won = prizeAt(streak.days);
+  const mark = nextMark(streak.days);
+  const next = prizeAt(mark);
   const button = useRef<HTMLButtonElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -90,18 +97,25 @@ export function StreakCelebration({ streak, onClose }: { streak: Streak; onClose
         <p className="animate-pop text-4xl font-bold tracking-tight" style={{ animationDelay: '160ms' }}>
           {title}
         </p>
-        {(MARKS as readonly number[]).includes(streak.days) && (
-          <p className="mx-auto mt-3 w-fit animate-pop rounded-full bg-[#FFC24B] px-5 py-2 text-lg font-extrabold text-[#3B1500]" style={{ animationDelay: '420ms' }}>
+        {won && (
+          <p className="mx-auto mt-3 flex w-fit animate-pop items-center gap-2 rounded-full bg-[#FFC24B] py-1 pl-2 pr-5 text-lg font-extrabold text-[#3B1500]" style={{ animationDelay: '420ms' }}>
+            <PrizeArt kind={won} className="h-12 w-12" />
             {t('today.streak.markOn', { n: streak.days })}
           </p>
         )}
-        <p className="mt-2 text-lg text-white/90">{t(`today.celebrate.b${(streak.days % 3) as 0 | 1 | 2}`)}</p>
+        <p className="mt-2 text-balance text-lg text-white/90">{won ? t('park2d.wonHint') : away >= AWAY ? t('park2d.welcome', { count: WELCOME }) : t(`today.celebrate.b${(streak.days % 3) as 0 | 1 | 2}`)}</p>
       </div>
       <div className="relative w-full max-w-xs">
         <WeekDots streak={streak} light />
+        {!won && next && (
+          <p className="mt-5 flex items-center justify-center gap-2 rounded-2xl bg-white/10 py-1 pl-1 pr-4 text-left text-sm font-semibold">
+            <PrizeArt kind={next} className="h-14 w-14 shrink-0" />
+            {t('park2d.toPrize', { count: mark - streak.days, name: t(`park2d.prizes.${next}`) })}
+          </p>
+        )}
       </div>
-      <button ref={button} type="button" onClick={onClose} className="relative h-14 w-full max-w-xs rounded-2xl bg-white text-lg font-bold text-[#5B2FD6] transition active:scale-95">
-        {t('today.celebrate.go')}
+      <button ref={button} type="button" onClick={() => (onClose(), won && navigate('/my-park'))} className="relative h-14 w-full max-w-xs rounded-2xl bg-white text-lg font-bold text-[#5B2FD6] transition active:scale-95">
+        {t(won ? 'park2d.giftGo' : 'today.celebrate.go')}
       </button>
     </div>,
     document.body,

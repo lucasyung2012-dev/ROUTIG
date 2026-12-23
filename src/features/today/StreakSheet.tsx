@@ -7,6 +7,7 @@ import { addDays, capitalizeFirst, formatDateKey, startOfWeek, type DateKey } fr
 import { bestStreak, computeStreak, MARKS, nextMark, type Streak } from '@/domain/route';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
+import { PrizeTrail } from '@/features/mypark/Prizes';
 import { WeekDots } from './Celebrate';
 import { FlameArt } from './FlameArt';
 
@@ -45,18 +46,8 @@ export function StreakSheet({ streak, today, onClose }: { streak: Streak; today:
           <div className="mt-2.5 h-3.5 overflow-hidden rounded-full bg-surface-3">
             <div className="h-full rounded-full bg-gradient-to-r from-[#FFC24B] to-[#EE4B7A] transition-[width] duration-700" style={{ width: `${Math.max(5, ((streak.days - from) / (mark - from)) * 100)}%` }} />
           </div>
-          <ul className="mt-4 grid grid-cols-4 gap-2" aria-label={t('today.streak.marks')}>
-            {MARKS.map((m) => {
-              const on = best >= m;
-              return (
-                <li key={m} className="flex flex-col items-center gap-1" aria-label={t(on ? 'today.streak.markOn' : 'today.streak.markOff', { n: m })}>
-                  <span aria-hidden className={cn('flex h-14 w-14 items-center justify-center rounded-full text-lg font-extrabold tabular', on ? 'bg-[linear-gradient(145deg,#FFD36B,#F0700F)] text-[#3B1500] ring-4 ring-[#FFC24B]/30' : 'border-2 border-dashed border-line bg-surface text-muted')}>
-                    {m}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+          <p className="mb-3 mt-3 text-sm text-muted">{t('park2d.trailHint')}</p>
+          <PrizeTrail best={best} />
         </section>
 
         <div className="grid grid-cols-2 gap-3">

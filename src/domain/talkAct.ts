@@ -8,7 +8,7 @@ import { spokenHours } from './spoken';
 export type Act = { raw: string } & (
   /** `all`: tudo daquele dia. `kind`: foi dito "não vou mais"; sem nada marcado, só não conta. */
   | { type: 'remove'; q: string; date: DateKey | null; soft: boolean; all?: true; not?: true; key?: string }
-  | { type: 'move'; q: string; from: DateKey | null; date: DateKey | null; time: string | null; minutes: number | null; shift?: number; soft?: true }
+  | { type: 'move'; q: string; from: DateKey | null; date: DateKey | null; time: string | null; minutes: number | null; shift?: number; soft?: true; /** O que adicionar se nada parecido existir. */ alt?: string }
   | { type: 'remind'; q: string; before: number }
   | { type: 'habit'; title: string; icon: RouteIcon; times: number | null; weekdays: number[]; time: string | null }
   | { type: 'note'; title: string; text: string }
@@ -38,6 +38,8 @@ const tidy = (s: string) => s.replace(/^[\s:,.-]+|[\s:,.;!?-]+$/g, '').trim();
 
 const REMOVE = /^(?:(?:pode|por favor|quero|preciso) )*(apag(?:ar?|ue)|desmar(?:car?|que)|cancel(?:ar?|e)|exclu(?:ir?|a)|delet(?:ar?|e)|tir(?:a|e)|remov(?:er?|a)|delete|cancel|remove) (?:[oa]s? |the |my |meu |minha )?/;
 const MOVE = /^(?:(?:pode|por favor|quero|preciso) )*(?:mud(?:ar?|e)|pass(?:ar?|e)|adi(?:ar?|e)|remar(?:car?|que)|tro(?:car?|que)|mov(?:er?|a)|antecip(?:ar?|e)|transf(?:erir|ere|ira)|move|reschedule) (?:[oa]s? |the |my |meu |minha )?(.+?) (?:para|pra|pro|to) (.+)$/;
+const FIX = /^(?:(?:pode|por favor|quero|preciso) )*(arrum(?:ar?|e)|ajust(?:ar?|e)|alter(?:ar?|e)|corrig(?:ir?|e)|corrija|coloc(?:ar?|que)|bot(?:ar?|e)|por|poe) (?:[oa]s? |meu |minha )?(.+?) (?:para|pra|pro) (.+)$/;
+const KIND = /^(?:objetivo|compromisso|tarefa|evento|h[áa]bito|parada) (?:d[aeo]s? )?/i;
 const FREQ = '(?:tod[oa]s? (?:os )?dias?|diariamente|every day|(?:por|ao|a) dia|\\d (?:x|vezes|dias) (?:por|na) semana|tod[oa]s? )';
 /** Coisas pequenas de todo dia: são hábito, não tarefa. */
 const SMALL = new RegExp(`^(?:quero |vou |preciso )?(?:beber|tomar) .*\\b(?:agua|vitamina|remedio)\\b.*${FREQ}|^(?:quero |vou |preciso )?(?:arrumar a cama|meditar|alongar|escovar os dentes|passar fio dental|dormir cedo|drink water|meditate|make my bed)\\b.*${FREQ}`);
@@ -196,6 +198,19 @@ function readAct(input: string, today: DateKey): Act | null {
     const tail = s.slice(s.length - m[4]!.length);
     const when = parseQuick(`qq ${/^\d{1,2}(?::\d\d|h)/.test(tail) ? 'às ' : ''}${tail}`, today);
     if (when && (when.time || when.hasDate) && /^qq$/i.test(when.title)) return { raw, type: 'move', q: cap(tidy(s.slice(p.indexOf(m[2]!), p.indexOf(m[2]!) + m[2]!.length))), from: null, date: when.hasDate ? when.date : null, time: when.time, minutes: when.ends ? when.durationMin : null, soft: true };
+  }
+  // "Arrumar o objetivo ler Hunger Games para o horário 22h15". "Arrumar o quarto para sexta" só vale se já existir.
+  if ((m = FIX.exec(cut(p))) && (/^(?:arrum|ajust|alter|corrij|corrig)/.test(m[1]!) || /^(?:o |as |a )?hor/.test(m[3]!))) {
+    const said = cut(s).slice(cut(p).length - m[3]!.length).replace(/^(?:[oa]s? )?hor[áa]rio (?:d[aeo]s? |[àa]s )?/i, '');
+    const when = parseQuick(`qq ${/^\d{1,2}(?::\d\d|h)/.test(said) ? 'às ' : ''}${said}`, today);
+    const start = p.indexOf(m[2]!);
+    const name = s.slice(start, start + m[2]!.length).replace(/^hor[áa]rio d[aeo]s?\s+/i, '');
+    const bare = name.replace(KIND, '');
+    const what = parseQuick(bare, today);
+    if (what && when && (when.time || when.hasDate) && /^qq$/i.test(when.title)) {
+      const sure = bare !== s.slice(start, start + m[2]!.length) || said.length !== m[3]!.length;
+      return { raw, type: 'move', q: what.title, from: what.hasDate ? what.date : null, date: when.hasDate ? when.date : null, time: when.time, minutes: when.ends ? when.durationMin : null, soft: true, ...(sure ? { alt: `${bare} ${/^\d/.test(said) ? 'às ' : ''}${said}` } : {}) };
+    }
   }
   if ((m = MOVE.exec(cut(p)))) {
     const at = cut(p).length - m[2]!.length;

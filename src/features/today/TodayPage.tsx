@@ -1,20 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BellRing, CalendarHeart, Check, Clapperboard, Flag, MoreHorizontal, Play, Plus, SlidersHorizontal, Sparkles, Sprout, X } from 'lucide-react';
+import { BellRing, CalendarHeart, Check, Clapperboard, Flag, Gift, MoreHorizontal, Play, Plus, SlidersHorizontal, Sparkles, Sprout, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { setGoalStatus } from '@/data/goalsRepo';
 import { loadHistory, loadWeekPlan } from '@/data/historyRepo';
 import { habitStop } from '@/data/journalRepo';
+import { loadTown, type Town } from '@/data/townRepo';
 import { completeStop, loadRouteDay, loadStreak, removeStop, setDayMode, setExtraStop, skipStop, uncheckStop, type DayHabit } from '@/data/routeRepo';
 import { createTask, softDeleteTask } from '@/data/tasksRepo';
 import { addDays, capitalizeFirst, diffDays, formatDateKey, todayKey, weekday, type DateKey } from '@/domain/dates';
 import { fromMinutes } from '@/domain/events';
 import type { FocusKind } from '@/domain/focus';
-import { parkOf, placeOf, type Park } from '@/domain/history';
-import { grown, nearest, seedsLeft } from '@/domain/myPark';
-import { loadPlan } from '@/data/myParkRepo';
+import { grown } from '@/domain/myPark';
+import { nearest } from '@/domain/town';
+import { BuildingArt } from '@/features/mypark/Buildings';
 import type { Idea } from '@/domain/ideas';
 import { feastOf, isRouteOver, nextStep, routeOf, longTime, shortName, type Stop, type Streak } from '@/domain/route';
 import { plain } from '@/domain/routeIcons';
@@ -43,7 +44,7 @@ import { FocusJourney } from './FocusJourney';
 import { Missions } from './Missions';
 import { ModeSheet } from './ModeSheet';
 import type { Mission } from '@/domain/missions';
-import { PlaceArt } from './Park';
+import { GrowPop, type Grew } from './GrowPop';
 import { HabitRow } from './HabitRow';
 import { HOME_OF, StopSheet, useHold } from './StopSheet';
 import { useEventEditor } from '@/features/calendar/EventEditor';
@@ -77,7 +78,8 @@ export function TodayPage() {
   const day = useLiveQuery(() => loadRouteDay(today, today, week), [today, week, period]);
   const next = useLiveQuery(() => loadRouteDay(addDays(today, 1), today, week), [today, week]);
   const streak = useLiveQuery(() => loadStreak(today, week), [today, week]);
-  const park = useLiveQuery(async () => parkOf(await loadHistory()), []);
+  const park = useLiveQuery(() => loadTown(today, week), [today, week]);
+  const [grew, setGrew] = useState<Grew | null>(null);
   const navigate = useNavigate();
   const taskEditor = useTaskEditor();
   const eventEditor = useEventEditor();
@@ -95,6 +97,15 @@ export function TodayPage() {
   const [query, setQuery] = useSearchParams();
   const go = query.get('go');
   const draw = query.get('draw');
+  // Veio do parque: começa agora o objetivo daquela construção.
+  const startGoal = useRef<(id: string) => void>(() => undefined);
+  const beginId = query.get('begin');
+  const ready = !!day && !!streak;
+  useEffect(() => {
+    if (!beginId || !ready) return;
+    setQuery({}, { replace: true });
+    startGoal.current(beginId);
+  }, [beginId, ready, setQuery]);
   useEffect(() => {
     if (!draw) return;
     setDrawing(true);
@@ -132,14 +143,6 @@ export function TodayPage() {
     }
   };
 
-  /** O que esta parada fez pelo parque: a ligação entre fazer e crescer fica dita na hora. */
-  const growth = (stop: Stop) => {
-    const p = park?.places.find((x) => x.id === placeOf(stop.icon));
-    if (!p) return '';
-    const name = t(`park2d.places.${p.id}`);
-    if (p.next === null) return '';
-    return p.count + 1 >= p.next ? t(p.level ? 'park2d.grew' : 'park2d.opened', { name }) : t('park2d.toast', { name, n: p.count + 1, total: p.next });
-  };
   const complete = async (stop: Stop, minutes?: number, date = today) => {
     if (busy.current) return;
     busy.current = true;
@@ -151,7 +154,13 @@ export function TodayPage() {
       navigator.vibrate?.(30);
       playSfx('done');
       // O hábito já mostra na própria bolinha, e segurar de novo desmarca: sem aviso por cima da tela.
-      if (stop.source !== 'habit') toast.show([t('today.done', { title: titleOf(stop) }), growth(stop)].filter(Boolean).join('. '), 'success', { label: t('today.undo'), run: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) });
+      const back = () => void undo().catch(() => toast.show(t('today.failed'), 'error'));
+      const said = t('today.done', { title: titleOf(stop) });
+      const gid = stop.source === 'goal' ? stop.refId : stop.goal?.id;
+      const now = gid ? (await loadTown(today, week)).town.find((b) => b.id === gid) : undefined;
+      const was = park?.town.find((b) => b.id === gid);
+      if (now && was && now.n > was.n) setGrew({ title: said, b: now, from: was.parts, undo: back });
+      else if (stop.source !== 'habit') toast.show(said, 'success', { label: t('today.undo'), run: back });
       const own = stop.source === 'goal' ? (stop.short ? undefined : stop.refId) : stop.goal?.id;
       if (own) {
         const g = await getDb().goals.get(own);
@@ -171,6 +180,16 @@ export function TodayPage() {
       busy.current = false;
     }
   };
+
+  startGoal.current = (id) =>
+    void (async () => {
+      const s = day.stops.find((x) => !x.done && x.source === 'goal' && x.refId === id);
+      if (s) return begin(s);
+      const g = await getDb().goals.get(id);
+      if (!g || g.deletedAt) return;
+      const { text, from } = nextStep(g);
+      await begin({ key: `goal:${id}`, source: 'goal', refId: id, title: text, from, done: false, short: false, at: null, approx: false, icon: routeOf(g).icon, minutes: routeOf(g).minutes });
+    })().catch(() => toast.show(t('today.failed'), 'error'));
 
   const toggleHabit = (h: DayHabit) => {
     const stop = habitStop(h, h.done);
@@ -423,7 +442,8 @@ export function TodayPage() {
           </div>
         </Dialog>
       )}
-      {party && <StreakCelebration streak={party} onClose={() => setParty(null)} />}
+      {grew && !party && !ended && <GrowPop key={`${grew.b.id}${grew.b.n}`} grew={grew} onClose={() => setGrew(null)} />}
+      {party && <StreakCelebration streak={party} away={park?.away ?? 0} onClose={() => setParty(null)} />}
     </div>
     {tablet && <DayPaper date={today} />}
     </div>
@@ -519,7 +539,7 @@ function Route({ onPick, lit: litTo, stops, nextIndex, burst, titleOf, activeKey
                     {s.source === 'event' ? (
                       <button type="button" onClick={() => onComplete(s)} className={mainBtn}>
                         <Check className="h-5 w-5" strokeWidth={3} aria-hidden />
-                        {t('today.went')}
+                        {t(/^(?!ir\b|sair\b)\S+(?:ar|er|ir)\b/i.test(s.title) || s.goal ? 'today.already' : 'today.went')}
                       </button>
                     ) : (
                       <>
@@ -569,28 +589,31 @@ const cardClass = 'mt-4 flex w-full animate-fade-up items-center gap-4 rounded-3
 const tileClass = 'flex min-h-[10.5rem] animate-fade-up flex-col items-start rounded-3xl p-4 text-left text-white transition active:scale-[0.97]';
 
 /** A porta do parque: mostra o lugar mais perto de crescer e as mudas esperando. */
-function ParkCard({ park }: { park: Park }) {
+function ParkCard({ park }: { park: Town }) {
   const { t } = useSettings();
-  const plan = useLiveQuery(() => loadPlan(), []);
-  if (!plan) return null;
-  const news = grown(park, plan);
-  const p = park.places.find((x) => x.id === news[0]) ?? nearest(park);
-  const seeds = seedsLeft(park, plan);
-  const name = p ? t(`park2d.places.${p.id}`) : '';
+  const news = grown(park.town, park.plan)[0];
+  const b = news ?? nearest(park.town);
+  const seeds = park.seeds;
   return (
     <Link to="/my-park" className={cn(tileClass, 'bg-[linear-gradient(140deg,#0E7F6B,#2F6FCC)]')}>
       <span className="flex w-full items-start justify-between">
-        <span className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl bg-white/20">{p && <PlaceArt id={p.id} level={Math.max(1, p.level)} />}</span>
-        {seeds > 0 && (
-          <span className="flex h-7 items-center gap-1 rounded-full bg-white px-2.5 text-sm font-bold text-[#0B5E50]" aria-label={t('park2d.seeds', { count: seeds })}>
-            <Sprout className="h-4 w-4" aria-hidden />
-            {seeds}
+        {b ? <BuildingArt b={b} className="-ml-2 -mt-3 h-20 w-20" /> : <Sprout className="h-12 w-12" aria-hidden />}
+        {park.gifts.length > 0 ? (
+          <span className="flex h-9 w-9 animate-hop items-center justify-center rounded-full bg-[#FFC24B] text-[#3B1500]" aria-label={t('park2d.giftHint')}>
+            <Gift className="h-5 w-5" aria-hidden />
           </span>
+        ) : (
+          seeds > 0 && (
+            <span className="flex h-7 items-center gap-1 rounded-full bg-white px-2.5 text-sm font-bold text-[#0B5E50]" aria-label={t('park2d.seeds', { count: seeds })}>
+              <Sprout className="h-4 w-4" aria-hidden />
+              {seeds}
+            </span>
+          )
         )}
       </span>
-      <span className="mt-auto pt-3">
+      <span className="mt-auto pt-2">
         <span className="block text-lg font-bold leading-tight">{t('park2d.title')}</span>
-        <span className="mt-0.5 line-clamp-2 text-sm leading-snug">{!p ? t('park2d.full') : news.length ? t(p.level === 1 ? 'park2d.opened' : 'park2d.grew', { name }) : p.level ? `${name}: ${p.count}/${p.next}` : t(`park2d.how.${p.id}`)}</span>
+        <span className="mt-0.5 line-clamp-2 text-sm leading-snug">{park.gifts.length ? t('park2d.giftHint') : !b ? t(park.town.length ? 'park2d.full' : 'park2d.noneTitle') : news ? t(b.doneAt ? 'park2d.golden' : 'park2d.grew', { name: b.name }) : `${b.name}: ${b.parts ? t(`park2d.next.${b.unit}`, { count: b.next! }) : t('park2d.first')}`}</span>
       </span>
     </Link>
   );

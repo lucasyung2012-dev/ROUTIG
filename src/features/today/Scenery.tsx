@@ -1,6 +1,5 @@
-import type { Park } from '@/domain/history';
 import type { Period } from '@/features/home/HomePlaza';
-import { ParkScene } from './Park';
+import { ParkScene, type Skyline } from './Park';
 
 const SKY: Record<Period, [string, string, string]> = {
   morning: ['#4A56D8', '#8E6BF2', '#FFB59A'],
@@ -10,7 +9,7 @@ const SKY: Record<Period, [string, string, string]> = {
 const STARS = [[186, 18], [222, 40], [254, 14], [204, 74], [246, 92], [8, 12], [176, 112], [282, 128], [386, 112], [12, 132], [96, 134], [366, 138]] as const;
 
 /** A paisagem do dia: céu da hora, sol ou lua, nuvens passando e a rota subindo o morro. */
-export function Scenery({ period, className, park }: { period: Period; className?: string; park?: Park }) {
+export function Scenery({ period, className, park }: { period: Period; className?: string; park?: Skyline }) {
   const [a, b, c] = SKY[period];
   const night = period === 'night';
   return (

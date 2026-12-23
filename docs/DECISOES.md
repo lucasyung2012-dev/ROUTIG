@@ -126,3 +126,10 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 - `domain/talkAct.ts` separa ordens e perguntas do que é para adicionar; `data/talkActRepo.ts` executa, sempre com desfazer.
 - Mudar e apagar mostram o que foi achado antes de fazer. Numa série, mexem só naquele dia. "Cancelar a Netflix", sem nada com esse nome, continua sendo tarefa.
 - "Não fui na academia" não conta como feito. Dinheiro, dia e "quando é" respondem na hora, sem guardar nada.
+
+## Parque: uma construção por objetivo e prêmio por voltar (23/12/2026)
+
+- Os cinco lugares genéricos saíram. Cada objetivo vira uma construção do assunto dele (`domain/town.ts`), que dá para trocar. Livro: um andar por capítulo. Objetivo concluído: monumento dourado com data e filme.
+- O que não é de objetivo vira flor no campo. Nada custa, nada murcha.
+- Voltar rende: um enfeite exclusivo nos marcos 3, 7, 14, 30, 50, 100, 200 e 365; duas mudas por dia a partir do 7º seguido; duas a mais na volta depois de 4 dias fora. Prêmio ganho não se perde.
+- "Arrumar o objetivo X para o horário Y" muda o que existe; sem nada parecido, vira compromisso.

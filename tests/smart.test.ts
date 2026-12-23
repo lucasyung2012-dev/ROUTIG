@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { addDays } from '@/domain/dates';
-import { buildFilm, parkOf, type Done } from '@/domain/history';
+import { buildFilm, type Done } from '@/domain/history';
 import { allIdeas, drawIdea, type IdeaInput } from '@/domain/ideas';
 import { buildMissions, type MissionInput } from '@/domain/missions';
 import { parseQuick } from '@/domain/quickParse';
@@ -89,13 +89,6 @@ describe('missões da semana', () => {
 });
 
 describe('parque e filme', () => {
-  it('cada assunto ergue um lugar, que cresce com as vezes', () => {
-    const p = parkOf([...Array.from({ length: 5 }, (_, i) => did('Ler', 'book', i)), did('Futebol', 'sport')]);
-    expect(p.places.find((x) => x.id === 'library')).toMatchObject({ level: 2, next: 15 });
-    expect(p.places.find((x) => x.id === 'court')).toMatchObject({ level: 1 });
-    expect(p.places.find((x) => x.id === 'stage')).toMatchObject({ level: 0, next: 1 });
-    expect(p.trees).toBe(3);
-  });
   it('junta capítulos do mesmo livro e acha o maior embalo', () => {
     const f = buildFilm([did('Um: capítulo 1', 'book', 5), did('Um: capítulo 2', 'book', 4), did('Correr', 'sport', 3), did('Correr', 'sport', 0)]);
     expect(f).toMatchObject({ total: 4, days: 4, minutes: 80, run: 3 });

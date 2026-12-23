@@ -13,6 +13,12 @@ import { useToast } from '@/ui/toast';
 import { Confetti } from './Celebrate';
 import { habitColor, lookFor } from './routeLook';
 
+/** Preto no escuro (ou branco no claro) sumiria: puxa a cor para o tom do texto. */
+const visible = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  const light = (((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255;
+  return light < 0.2 || light > 0.85 ? `color-mix(in srgb, ${hex} 30%, rgb(var(--fg)))` : hex;
+};
 const iconOf = (name: string): LucideIcon => lookFor(name, iconFor(name, 'habit')).icon;
 
 const HOLD = 550;
@@ -103,6 +109,7 @@ function Bubble({ habit: h, onDone, onShort }: { habit: DayHabit; onDone: () => 
   };
   const Icon = iconOf(h.name);
   const color = habitColor(h);
+  const ink = visible(color);
   const len = 2 * Math.PI * R;
   return (
     <li className="w-[4.75rem] shrink-0">
@@ -126,9 +133,9 @@ function Bubble({ habit: h, onDone, onShort }: { habit: DayHabit; onDone: () => 
         <span className={cn('relative flex h-[4.25rem] w-[4.25rem] items-center justify-center transition-transform duration-300', holding && 'scale-90')}>
           <svg viewBox="0 0 68 68" className="absolute inset-0 -rotate-90" aria-hidden>
             <circle cx="34" cy="34" r={R} fill="none" stroke="rgb(var(--surface-3))" strokeWidth="5" />
-            <circle cx="34" cy="34" r={R} fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" strokeDasharray={len} strokeDashoffset={h.done || holding ? 0 : len} style={{ transition: `stroke-dashoffset ${holding ? HOLD : 200}ms linear` }} />
+            <circle cx="34" cy="34" r={R} fill="none" stroke={ink} strokeWidth="5" strokeLinecap="round" strokeDasharray={len} strokeDashoffset={h.done || holding ? 0 : len} style={{ transition: `stroke-dashoffset ${holding ? HOLD : 200}ms linear` }} />
           </svg>
-          <span key={String(h.done)} className={cn('flex h-12 w-12 items-center justify-center rounded-full', h.done && 'animate-pop text-white')} style={h.done ? { backgroundColor: color } : { color, backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)` }}>
+          <span key={String(h.done)} className={cn('flex h-12 w-12 items-center justify-center rounded-full', h.done && 'animate-pop text-white')} style={h.done ? { backgroundColor: color } : { color: ink, backgroundColor: `color-mix(in srgb, ${ink} 14%, transparent)` }}>
             {h.done ? <Check className="h-6 w-6" strokeWidth={3} aria-hidden /> : <Icon className="h-6 w-6" aria-hidden />}
           </span>
         </span>

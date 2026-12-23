@@ -16,6 +16,12 @@ const act = (s: string) => takeActs(s, T).acts[0];
 beforeEach(() => setDbForTests(new RoutigDB(`t-act-${Math.random()}`)));
 
 describe('ordens e perguntas no "+"', () => {
+  it('arrumar um horário muda o que existe; sem nada parecido, vira compromisso', () => {
+    expect(act('Arrumar o objetivo ler Hunger Games para horário 10h15 da noite')).toMatchObject({ type: 'move', q: 'Ler Hunger Games', time: '22:15', soft: true, alt: 'ler Hunger Games às 10h15 da noite' });
+    expect(act('ajusta o jantar para as 21h')).toMatchObject({ type: 'move', q: 'Jantar', time: '21:00' });
+    expect(act('coloca o violão para o horário das 18h')).toMatchObject({ type: 'move', q: 'Violão', time: '18:00' });
+    for (const x of ['Me arrumar para dormir às 22:20', 'arrumar para ir na academia às 19h', 'colocar roupa para lavar', 'colocar dentista para amanhã às 15h']) expect([x, act(x)]).toEqual([x, undefined]);
+  });
   it('muda, apaga e pergunta', () => {
     expect(act('muda o dentista para quinta às 15h')).toMatchObject({ type: 'move', q: 'Dentista', date: '2026-12-24', time: '15:00' });
     expect(act('passa o jantar para as 20h')).toMatchObject({ type: 'move', q: 'Jantar', date: null, time: '20:00' });

@@ -57,7 +57,7 @@ export function useActs(acts: Act[], today: DateKey) {
       const seen = new Set<string>();
       const f = all.filter((x) => (seen.has(x.id) ? false : !!seen.add(x.id))).slice(0, 4);
       if (things && !f.length && ((a.type === 'remove' && a.soft) || (a.type === 'move' && a.soft))) {
-        back.push(a.raw);
+        back.push((a.type === 'move' && a.alt) || a.raw);
         return false;
       }
       found.set(a.raw, f);

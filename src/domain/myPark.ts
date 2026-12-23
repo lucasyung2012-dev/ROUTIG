@@ -1,4 +1,4 @@
-import { PLACES, type Park, type Place } from './history';
+import { isPrize, THEMES, type Built, type Prize, type Theme } from './town';
 
 /** O terreno do parque: um tabuleiro invisível, para nada ficar em cima de nada. */
 export const COLS = 10;
@@ -6,71 +6,92 @@ export const ROWS = 4;
 export const CELLS = COLS * ROWS;
 export const DECOR = ['tree', 'pine', 'flowers', 'bench', 'lamp', 'pond', 'fountain', 'picnic'] as const;
 export type Decor = (typeof DECOR)[number];
+export type Item = Decor | Prize;
 
 export interface ParkPlan {
-  places: Record<Place, number>;
-  decor: Array<{ cell: number; kind: Decor }>;
-  /** Tamanho de cada lugar na última visita: o que passou disso acabou de crescer. */
-  seen: Partial<Record<Place, number>>;
+  /** Onde fica a construção de cada objetivo. */
+  spots: Record<string, number>;
+  /** Construção escolhida pela pessoa no lugar da sugerida. */
+  looks: Record<string, Theme>;
+  /** Quanto de cada objetivo já foi visto aqui: o que passou disso acabou de crescer. */
+  built: Record<string, number>;
+  decor: Array<{ cell: number; kind: Item }>;
   /** Missões da semana já premiadas ("semana|missão"): cada uma vale uma muda. */
   wins: string[];
+  /** Prêmios da sequência já abertos. */
+  gifts: Prize[];
 }
 
-const START: Record<Place, number> = { library: 1, court: 3, stage: 12, school: 14, flags: 21, lab: 23, cafe: 32 };
+/** Ordem em que as construções ocupam o terreno: perto da rua e sem uma tapar a outra. */
+const START = [12, 24, 16, 20, 14, 28, 18, 22, 10, 26, 3, 7, 35, 31, 38, 1, 5, 9];
 const isCell = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < CELLS;
 const rec = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const pick = <T>(v: unknown, ok: (x: unknown) => x is T): Record<string, T> => Object.fromEntries(Object.entries(rec(v)).filter((e): e is [string, T] => ok(e[1])));
 
 /** Lê o que está guardado (ou veio de outro aparelho) e conserta o que não couber: cada espaço tem um dono só. */
 export function readPlan(raw: unknown): ParkPlan {
   const r = rec(raw);
   const used = new Set<number>();
-  const saved = rec(r.places);
-  const places = {} as Record<Place, number>;
-  for (const id of PLACES) {
-    let c = isCell(saved[id]) ? (saved[id] as number) : START[id];
-    while (used.has(c)) c = (c + 1) % CELLS;
+  const spots: ParkPlan['spots'] = {};
+  for (const [id, c] of Object.entries(pick(r.spots, isCell))) {
+    if (used.has(c)) continue;
     used.add(c);
-    places[id] = c;
+    spots[id] = c;
   }
   const decor: ParkPlan['decor'] = [];
   for (const d of Array.isArray(r.decor) ? r.decor : []) {
     const { cell, kind } = rec(d);
-    if (!isCell(cell) || used.has(cell) || !DECOR.includes(kind as Decor)) continue;
+    // Cada prêmio é um só.
+    if (!isCell(cell) || used.has(cell) || !(DECOR.includes(kind as Decor) || (isPrize(kind) && !decor.some((x) => x.kind === kind)))) continue;
     used.add(cell);
-    decor.push({ cell, kind: kind as Decor });
+    decor.push({ cell, kind: kind as Item });
   }
-  const seenRaw = rec(r.seen);
-  const seen: ParkPlan['seen'] = {};
-  for (const id of PLACES) if (typeof seenRaw[id] === 'number') seen[id] = seenRaw[id] as number;
-  const wins = [...new Set((Array.isArray(r.wins) ? r.wins : []).filter((x): x is string => typeof x === 'string'))];
-  return { places, decor, seen, wins };
+  return {
+    spots,
+    decor,
+    looks: pick(r.looks, (v): v is Theme => (THEMES as readonly unknown[]).includes(v)),
+    built: pick(r.built, (v): v is number => typeof v === 'number' && v >= 0),
+    wins: [...new Set((Array.isArray(r.wins) ? r.wins : []).filter((x): x is string => typeof x === 'string'))],
+    gifts: [...new Set((Array.isArray(r.gifts) ? r.gifts : []).filter(isPrize))],
+  };
 }
 
 export const freeCells = (p: ParkPlan): number[] => {
-  const used = new Set([...Object.values(p.places), ...p.decor.map((d) => d.cell)]);
+  const used = new Set([...Object.values(p.spots), ...p.decor.map((d) => d.cell)]);
   return Array.from({ length: CELLS }, (_, i) => i).filter((i) => !used.has(i));
 };
 
-/** Uma muda por dia em que algo foi feito e uma por missão completa. O que já foi plantado sai da conta, e guardar devolve. */
-export const seedsLeft = (park: Pick<Park, 'days'>, p: ParkPlan) => Math.max(0, park.days + p.wins.length - p.decor.length);
+/** Dá um espaço a cada construção que ainda não tem e solta o de objetivos que saíram. */
+export function settle(p: ParkPlan, ids: readonly string[]): ParkPlan {
+  const next: ParkPlan = { ...p, spots: Object.fromEntries(Object.entries(p.spots).filter(([id]) => ids.includes(id))) };
+  for (const id of ids) {
+    if (next.spots[id] !== undefined) continue;
+    const free = freeCells(next);
+    const c = START.find((x) => free.includes(x)) ?? free[0];
+    if (c !== undefined) next.spots[id] = c;
+  }
+  return next;
+}
 
-export function plant(p: ParkPlan, cell: number, kind: Decor): ParkPlan {
-  return freeCells(p).includes(cell) ? { ...p, decor: [...p.decor, { cell, kind }] } : p;
+/** As mudas que sobram: o que foi ganho menos o que está plantado. Guardar devolve, e prêmio não gasta muda. */
+export const seedsLeft = (earned: number, p: ParkPlan) => Math.max(0, earned + p.wins.length - p.decor.filter((d) => !isPrize(d.kind)).length);
+
+export function plant(p: ParkPlan, cell: number, kind: Item): ParkPlan {
+  if (!freeCells(p).includes(cell) || (isPrize(kind) && p.decor.some((d) => d.kind === kind))) return p;
+  return { ...p, decor: [...p.decor, { cell, kind }] };
 }
 
 /** Muda de lugar o que está num espaço. Em espaço ocupado, os dois trocam. */
 export function moveCell(p: ParkPlan, from: number, to: number): ParkPlan {
   if (from === to || !isCell(to)) return p;
   const swap = (c: number) => (c === from ? to : c === to ? from : c);
-  return { ...p, places: Object.fromEntries(PLACES.map((id) => [id, swap(p.places[id])])) as Record<Place, number>, decor: p.decor.map((d) => ({ ...d, cell: swap(d.cell) })) };
+  return { ...p, spots: Object.fromEntries(Object.entries(p.spots).map(([id, c]) => [id, swap(c)])), decor: p.decor.map((d) => ({ ...d, cell: swap(d.cell) })) };
 }
 
 export const pickUp = (p: ParkPlan, cell: number): ParkPlan => ({ ...p, decor: p.decor.filter((d) => d.cell !== cell) });
 
-/** O que cresceu desde a última visita. */
-export const grown = (park: Park, p: ParkPlan): Place[] => park.places.filter((x) => x.level > (p.seen[x.id] ?? 0)).map((x) => x.id);
-
-/** O lugar aberto ou por abrir que está mais perto de crescer. */
-export function nearest(park: Park): Park['places'][number] | null {
-  return [...park.places].filter((x) => x.next !== null).sort((a, b) => a.next! - a.count - (b.next! - b.count) || b.count - a.count)[0] ?? null;
-}
+/** O que cresceu desde a última visita, da maior novidade para a menor. */
+export const grown = (town: readonly Built[], p: ParkPlan): Built[] => town.filter((b) => b.n > (p.built[b.id] ?? 0) || (b.doneAt && p.built[b.id] === undefined));
+/** Prêmios já ganhos. Os abertos ficam mesmo que a conta de dias mude. */
+export const waiting = (won: readonly Prize[], p: ParkPlan): Prize[] => won.filter((x) => !p.gifts.includes(x));
+export const stored = (p: ParkPlan): Prize[] => p.gifts.filter((x) => !p.decor.some((d) => d.kind === x));

@@ -120,6 +120,14 @@ function line(input: string, now: Date): string {
     const h = H[m[4]] ?? Number(m[4]);
     return `das ${from} às ${m[2] === 'dia' && h < 12 ? h + 12 : h}:${two(min(m[5]))}`;
   });
+  // "Estudar alemão duas horas e meia": é quanto tempo, e não às 14:30.
+  s = swap(s, new RegExp(`\\b((?:estud|treinei|treinar|trein|toqu|toc|jogu|jog|program|pratic|trabalh|corr|caminh|desenh|escrev|limp)[a-z]*(?: (?!as |das |ate |por |de |a |la |ha |faz )[a-z]+){0,2}|ler|li) (${HOUR}|\\d{1,2}) horas?(?: e (meia))?(?=$|[,.]| (?:hoje|amanha|ontem|todo|toda|e|depois|de (?:manha|tarde|noite))\\b)`), (m, own) => `${own.slice(0, m[1]!.length)} por ${(H[m[2]!] ?? Number(m[2])) * 60 + (m[3] ? 30 : 0)} minutos`);
+  // "Reunião hoje dez pras oito": 7:50. "Das dez pras oito" é mudar de uma hora para a outra.
+  s = swap(s, new RegExp(`(^|[a-z,] )(?<!\\b(?:das|de|do|da|dia|e) )(?:as )?(cinco|dez|quinze|vinte e cinco|vinte|5|10|15|20|25) (?:pras|para as|pra as|pra) (${HOUR}|\\d{1,2})(?=$|[,.]| (?:hoje|amanha|da|e|depois|com|n[oa])\\b)`), (m, own) => `${own.slice(0, m[1]!.length)}às ${((H[m[3]!] ?? Number(m[3])) + 23) % 24 || 12}:${two(60 - (wordsToNumber(m[2]!) ?? Number(m[2])))}`);
+  // "Treino hoje seis e meia até sete e meia": começo e fim, sem o "das".
+  s = swap(s, new RegExp(`(^|[a-z,] )(?<!\\b(?:as|das|umas|pelas|a|la|por|durante|entre|e|de|dia|capitulo|capitulos|pagina|paginas|nivel|fase|do|da|o) )(${HOUR})(?: e (meia))? ate (?:as )?(${HOUR})(?: e (meia))?(?=$|[,.]| (?:hoje|amanha|da|e|depois|com|n[oa])\\b)`), (m, own) => `${own.slice(0, m[1]!.length)}das ${H[m[2]!]}:${m[3] ? '30' : '00'} às ${H[m[4]!]}:${m[5] ? '30' : '00'}`);
+  // "Filme hoje nove": depois do dia, um número sozinho no fim é a hora.
+  s = swap(s, new RegExp(`\\b(${DAY}) (${HOUR}|1\\d|2[0-3]|[1-9])$`), (m, own) => (/^(?:ler|li|comprar|fazer|beber|tomar)\b/.test(flat(s)) ? null : `${own.slice(0, m[1]!.length)} às ${H[m[2]!] ?? m[2]}h`));
   // "Dentista três e meia da tarde", "aula quatro da tarde": hora sem o "às".
   s = swap(s, new RegExp(`(^|[a-z,] )(?<!\\b(?:as|das|ate|umas|pelas|a|la|por|durante|entre|e|de|dia) )(${HOUR})(?: e (meia|${MIN}))? da (${PART})(?![a-z])`), (m, own) => `${own.slice(0, m[1]!.length)}às ${H[m[2]!]}${m[3] ? `:${two(m[3] === 'meia' ? 30 : val(m[3]))}` : 'h'} da ${m[4] === 'manha' ? 'manhã' : m[4]}`);
   s = swap(s, new RegExp(`(^|[a-z,] )(?<!\\b(?:as|das|ate|umas|pelas|a|la|por|durante|entre|e|de|dia|mais|menos) )(${HOUR}) e meia(?=$|[,.]| (?:e|depois|ai|com|n[oa]|amanha|hoje)\\b)`), (m, own) => (/ei $/.test(m[1]!) && !/(?:acordei|almocei|jantei|cheguei)\s*$/.test(flat(s).slice(0, m.index + m[1]!.length)) ? null : `${own.slice(0, m[1]!.length)}às ${H[m[2]!]}:30`));

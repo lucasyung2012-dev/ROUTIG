@@ -9,7 +9,7 @@ import { PrivacySection } from './PrivacySection';
 import { SecuritySection } from '@/features/security/securityUi';
 import { TransferSection } from '@/features/transfer/TransferSection';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, NavLink, Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Eye, EyeOff, Monitor, Moon, RotateCcw, Star, Sun } from 'lucide-react';
 import { MODULES, NAV_MODULE_IDS, type NavModuleId } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
@@ -35,7 +35,9 @@ import { cn } from '@/ui/cn';
 import { DevicesSection, HelpSection, ModulesSection } from './moreSections';
 import { BackupSection } from '@/features/backup/BackupSection';
 import { LibraryStorage } from '@/features/library/LibraryStorage';
-import { SETTINGS_GROUPS, iconOf, isSettingsSection, type SettingsSectionId } from './sections';
+import { loadSyncState } from '@/data/syncRepo';
+import { useObjectUrl } from '@/features/files/useObjectUrl';
+import { MERGED, SETTINGS_GROUPS, iconOf, isSettingsSection, partsOf, type SettingsSectionId } from './sections';
 
 /** Grava uma mudança e avisa se falhar. */
 function useSave() {
@@ -49,27 +51,43 @@ function useSave() {
 }
 
 export function SettingsIndexPage() {
-  const { t } = useSettings();
+  const { settings, t } = useSettings();
+  const save = useSave();
+  const [sync] = useState(loadSyncState);
+  const photo = useObjectUrl(settings.profile.avatarFileId);
+  const name = settings.profile.displayName.trim();
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex max-w-5xl flex-col gap-7">
       <PageHeader title={t('settings.title')} description={t('settings.subtitle')} />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <Link to="/settings/account" className="on-grid flex items-center gap-4 rounded-3xl p-5 text-white transition active:scale-[0.98]" style={{ backgroundColor: '#6542E0' }}>
+        {photo ? <img src={photo} alt="" className="h-16 w-16 shrink-0 rounded-2xl object-cover" /> : <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-black/20 font-display text-3xl font-bold" aria-hidden>{(name[0] ?? 'R').toUpperCase()}</span>}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-display text-2xl font-bold tracking-tight">{name || t('settings.sections.account')}</span>
+          <span className="block leading-snug">{t(sync.email ? (sync.key ? 'settings.syncOn' : 'profile.almost') : 'settings.syncOff')}</span>
+        </span>
+        <ChevronRight className="h-5 w-5 shrink-0" aria-hidden />
+      </Link>
+      <section aria-labelledby="sg-theme">
+        <h2 id="sg-theme" className="mb-2 text-xl font-bold tracking-tight text-fg">{t('settings.appearance.theme')}</h2>
+        <ThemePicker value={settings.theme} onChange={(theme) => save((s) => ({ ...s, theme }))} />
+      </section>
+      <div className="grid items-start gap-7 lg:grid-cols-2">
         {SETTINGS_GROUPS.map(({ id, color, items }) => (
           <section key={id} aria-labelledby={`sg-${id}`}>
-            <h2 id={`sg-${id}`} className="mb-2 px-1 text-lg font-bold tracking-tight text-fg">
+            <h2 id={`sg-${id}`} className="mb-1 text-xl font-bold tracking-tight text-fg">
               {t(`settings.groups.${id}`)}
             </h2>
-            <ul className="overflow-hidden rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
+            <ul className="divide-y divide-line/60">
               {items.map((x) => {
                 const Icon = iconOf(x);
                 return (
-                  <li key={x} className="border-b border-line/60 last:border-0">
-                    <Link to={`/settings/${x}`} className="group flex min-h-[4rem] items-center gap-3.5 px-4 py-2.5 transition hover:bg-surface-2/70 active:bg-surface-2">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white transition-transform group-active:scale-90" style={{ backgroundColor: color }}>
+                  <li key={x}>
+                    <Link to={`/settings/${x}`} className="group flex min-h-[4rem] items-center gap-3.5 py-2.5 transition active:opacity-70">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white transition-transform group-active:scale-90" style={{ backgroundColor: color }}>
                         <Icon className="h-5 w-5" aria-hidden />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block font-semibold text-fg">{t(`settings.sections.${x}`)}</span>
+                        <span className="block font-semibold text-fg">{t(`settings.pages.${x}`)}</span>
                         <span className="block text-sm leading-snug text-muted">{t(`settings.hints.${x}`)}</span>
                       </span>
                       <ChevronRight className="h-4 w-4 shrink-0 text-subtle transition group-hover:translate-x-0.5" aria-hidden />
@@ -80,9 +98,11 @@ export function SettingsIndexPage() {
             </ul>
           </section>
         ))}
+        <div className="flex flex-col gap-3">
+          <ReplayIntro />
+          <StartOver />
+        </div>
       </div>
-      <ReplayIntro />
-      <StartOver />
     </div>
   );
 }
@@ -90,39 +110,31 @@ export function SettingsIndexPage() {
 export function SettingsSectionPage() {
   const { section } = useParams();
   const { t } = useSettings();
+  const known = isSettingsSection(section);
+  // "Privacidade" abre a tela de Segurança já na parte dela.
+  useEffect(() => {
+    if (known && MERGED[section]) document.getElementById(`part-${section}`)?.scrollIntoView?.({ block: 'start' });
+  }, [known, section]);
   // Perfil e conta são uma tela só.
   if (section === 'profile') return <Navigate to="/settings/account" replace />;
-  if (!isSettingsSection(section)) return <Navigate to="/settings" replace />;
-
+  if (!known) return <Navigate to="/settings" replace />;
+  const page = MERGED[section] ?? section;
+  const parts = partsOf(page);
 
   return (
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[220px_1fr]">
-      <nav aria-label={t('settings.title')} className="hidden lg:block">
-        <div className="sticky top-6 flex flex-col gap-0.5">
-          <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-[0.14em] text-subtle">{t('settings.title')}</div>
-          {SETTINGS_GROUPS.map((g) => (
-            <div key={g.id} className="flex flex-col gap-0.5">
-              <div className="px-3 pb-1 pt-3 text-xs font-semibold text-subtle">{t(`settings.groups.${g.id}`)}</div>
-              {g.items.map((id) => {
-                const Icon = iconOf(id);
-                return (
-                  <NavLink key={id} to={`/settings/${id}`} className={({ isActive }) => cn('flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition', isActive ? 'bg-accent/10 text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg')}>
-                    <Icon className="h-4 w-4" aria-hidden />
-                    {t(`settings.sections.${id}`)}
-                  </NavLink>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-      </nav>
-      <div className="min-w-0">
-        <Link to="/settings" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-fg lg:hidden">
-          <ChevronLeft className="h-4 w-4" aria-hidden />
-          {t('settings.title')}
-        </Link>
-        <PageHeader eyebrow={t('settings.title')} title={t(`settings.sections.${section}`)} className="mb-6" />
-        <SectionBody id={section} />
+    <div className="max-w-3xl">
+      <Link to="/settings" className="mb-4 inline-flex min-h-11 items-center gap-1 rounded-xl bg-surface-2 px-3.5 text-sm font-semibold text-fg">
+        <ChevronLeft className="h-4 w-4" aria-hidden />
+        {t('settings.title')}
+      </Link>
+      <PageHeader title={t(`settings.pages.${page as Exclude<typeof page, keyof typeof MERGED>}`)} className="mb-6" />
+      <div className="flex flex-col gap-9">
+        {parts.map((id, i) => (
+          <section key={id} id={`part-${id}`} aria-label={t(`settings.sections.${id}`)} className="scroll-mt-4">
+            {i > 0 && <h2 className="mb-3 text-xl font-bold tracking-tight text-fg">{t(`settings.sections.${id}`)}</h2>}
+            <SectionBody id={id} />
+          </section>
+        ))}
       </div>
     </div>
   );
@@ -520,7 +532,7 @@ function AboutSection() {
             {vectorApproved ? t('settings.about.logoStatusVector', { date: approvedAt }) : t('settings.about.logoStatusPng')}
           </p>
         </div>
-        <Link to="/settings/logo" className="inline-flex h-11 w-fit shrink-0 items-center rounded-xl bg-brand px-4 text-[0.9375rem] font-medium text-white shadow-glow hover:brightness-110">
+        <Link to="/settings/logo" className="inline-flex h-11 w-fit shrink-0 items-center rounded-xl bg-accent px-4 text-[0.9375rem] font-semibold text-white">
           {t('settings.about.logoCompare')}
         </Link>
       </Surface>

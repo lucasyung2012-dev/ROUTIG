@@ -31,12 +31,13 @@ export function isSettingsSection(id: string | undefined): id is SettingsSection
 
 export const iconOf = (id: SettingsSectionId): LucideIcon => SETTINGS_SECTIONS.find((s) => s.id === id)!.icon;
 
-/** Como as seções aparecem: poucos grupos, o mais usado primeiro e o Campus 3D por último. */
+/** Telas que mostram duas seções juntas: a segunda abre a tela da primeira. */
+export const MERGED: Partial<Record<SettingsSectionId, SettingsSectionId>> = { accessibility: 'appearance', region: 'language', transfer: 'backup', storage: 'devices', modules: 'navigation', privacy: 'security' };
+export const partsOf = (page: SettingsSectionId): SettingsSectionId[] => [page, ...SETTINGS_SECTIONS.map((s) => s.id).filter((id) => MERGED[id] === page)];
+
+/** Como as telas aparecem: poucos grupos, o mais usado primeiro. O perfil fica no cartão do topo. */
 export const SETTINGS_GROUPS = [
-  { id: 'look', color: '#A045D8', items: ['appearance', 'sounds', 'accessibility'] },
-  { id: 'you', color: '#5B3FE0', items: ['account', 'language', 'region'] },
-  { id: 'modules', color: '#D34247', items: ['notifications', 'navigation', 'modules'] },
-  { id: 'data', color: '#2F6FCC', items: ['trash', 'backup', 'transfer', 'devices', 'storage'] },
-  { id: 'safety', color: '#0C8479', items: ['security', 'privacy'] },
+  { id: 'look', color: '#7340F5', items: ['appearance', 'sounds', 'notifications', 'navigation', 'language'] },
+  { id: 'data', color: '#2F6FCC', items: ['trash', 'backup', 'devices', 'security'] },
   { id: 'more', color: '#5A6385', items: ['help', 'about', 'park'] },
 ] as const satisfies ReadonlyArray<{ id: string; color: string; items: readonly SettingsSectionId[] }>;

@@ -22,7 +22,7 @@ export function Avatar() {
       {url ? (
         <img src={url} alt={t('profile.avatar.alt')} className="h-20 w-20 rounded-3xl object-cover shadow-soft" />
       ) : (
-        <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-brand text-3xl font-semibold text-white shadow-glow" aria-hidden>
+        <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-black/20 font-display text-3xl font-bold text-white" aria-hidden>
           {initial}
         </div>
       )}

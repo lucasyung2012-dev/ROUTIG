@@ -31,7 +31,7 @@ export function spokenHours(s: string): string {
   swap(new RegExp(`(^|[\\s,])(${H}) e (${M})(?![a-z]| (?:e |capitulo|pagina|minuto|livro|vez))`), (m) => `${HOURS[m[2]!]}:${two(minutes(m[3]!))}`);
   swap(new RegExp(`(^|[\\s,])(${H}) ([0-5]\\d)(?!\\d|:|/|h| (?:capitulo|pagina|minuto|livro|vez))`), (m) => `${HOURS[m[2]!]}:${m[3]}`);
   // Sem minutos, precisa da preposição antes e de um fim de hora depois.
-  swap(new RegExp(`((?:^|[\\s,])(?:as|das|ate as|ate|umas|pelas|desde as|entre as|e as) )(${H})(?![a-z])${AFTER}`), (m) => `${HOURS[m[2]!]}${/^\s*(?:horas?\b|h\b)/.test(flat(out).slice(flat(out).indexOf(m[0]) + m[0].length)) ? '' : 'h'}`);
+  swap(new RegExp(`((?<!(?:capitulos?|paginas?|partes?) [a-z\\d]+)(?:^|[\\s,])(?:as|das|ate as|ate|umas|pelas|desde as|entre as|e as) )(${H})(?![a-z])${AFTER}`), (m) => `${HOURS[m[2]!]}${/^\s*(?:horas?\b|h\b)/.test(flat(out).slice(flat(out).indexOf(m[0]) + m[0].length)) ? '' : 'h'}`);
   return out;
 }
 

@@ -69,7 +69,7 @@ export function ProfilePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader eyebrow={t('modules.profile')} title={t('profile.title')} description={t('moduleSummary.profile')} />
+      <PageHeader title={t('profile.title')} description={t('moduleSummary.profile')} />
       <ProfileCard />
       <Life />
       <Segmented fill value={tab} onChange={choose} label={t('profile.title')} options={TABS.map((v) => ({ value: v, label: t(`profile.tabs.${v}`) }))} className="w-full sm:w-fit" />
@@ -90,31 +90,31 @@ export function ProfileCard() {
   const setAvatar = (avatarFileId: string | null) => update((s) => ({ ...s, profile: { ...s.profile, avatarFileId } }));
 
   return (
-    <Surface className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+    <div className="on-grid flex flex-col items-start gap-5 rounded-3xl p-5 text-white sm:flex-row sm:items-center" style={{ backgroundColor: '#6542E0' }}>
       <Avatar />
       <div className="min-w-0 flex-1">
-        <div className="text-xl font-semibold tracking-tight text-fg">{name || t('profile.noName')}</div>
-        {settings.profile.bio && <p className="mt-1 max-w-prose text-[0.9375rem] leading-relaxed text-muted">{settings.profile.bio}</p>}
-        <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-muted">
-          {sync.email ? <Cloud className="h-4 w-4 shrink-0 text-success" aria-hidden /> : <CloudOff className="h-4 w-4 shrink-0" aria-hidden />}
+        <div className="font-display text-3xl font-bold tracking-tight">{name || t('profile.noName')}</div>
+        {settings.profile.bio && <p className="mt-1 max-w-prose text-[0.9375rem] leading-relaxed">{settings.profile.bio}</p>}
+        <p className="mt-2 inline-flex items-center gap-1.5 text-sm">
+          {sync.email ? <Cloud className="h-4 w-4 shrink-0" aria-hidden /> : <CloudOff className="h-4 w-4 shrink-0" aria-hidden />}
           <span className="min-w-0 break-words">{sync.email ? (sync.key ? t('profile.synced', { email: sync.email }) : t('profile.almost')) : t('profile.offline')}</span>
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
         {url && (
-          <Button variant="ghost" size="sm" onClick={() => void setAvatar(null)}>
+          <button type="button" onClick={() => void setAvatar(null)} className="min-h-11 rounded-xl px-3 text-sm font-semibold">
             {t('profile.avatar.remove')}
-          </Button>
+          </button>
         )}
         <Link
           to="/settings/account"
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-surface-2 px-3 text-sm font-medium text-fg ring-1 ring-inset ring-line transition hover:bg-surface-3"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-black/20 px-4 text-sm font-semibold transition active:scale-95"
         >
           <PenLine className="h-4 w-4" aria-hidden />
           {t('profile.editInSettings')}
         </Link>
       </div>
-    </Surface>
+    </div>
   );
 }
 
@@ -237,17 +237,13 @@ export function InterestsTab() {
       </div>
 
       {active.length === 0 ? (
-        <Surface tone="flat">
-          <EmptyState
-            title={t('profile.interests.emptyTitle')}
-            body={t('profile.interests.empty')}
-            action={
-              <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setCreating(true)}>
-                {t('profile.interests.new')}
-              </Button>
-            }
-          />
-        </Surface>
+        <div className="flex flex-col items-start gap-3">
+          <h2 className="text-xl font-bold text-fg">{t('profile.interests.emptyTitle')}</h2>
+          <p className="text-muted">{t('profile.interests.empty')}</p>
+          <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setCreating(true)}>
+            {t('profile.interests.new')}
+          </Button>
+        </div>
       ) : shown.length === 0 ? (
         <p className="text-sm text-muted">{t('profile.interests.noneWithStatus')}</p>
       ) : (

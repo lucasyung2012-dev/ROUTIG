@@ -195,6 +195,8 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   const yearly = !!x.take(word('tod[oa]s? (?:os )?anos?|every year')) || /\b(?:aniversario|niver|birthday)\b/.test(x.p);
   const all = plain(x.s);
   const evening = /\b(jantar|noite|dinner|tonight)/.test(all);
+  // "Filme amanhã 9" é de noite.
+  const late = evening || /\b(?:filme|cinema|balada)\b/.test(all);
 
   // Números falados antes de "vezes", "horas", "minutos" e "capítulos".
   x.swap(new RegExp(`${B}(${Object.keys(NUMBERS).join('|')}) (?=vez|hora|min|capitulo|dias por)`), (m) => ` ${NUMBERS[m[1]!]} `);
@@ -311,9 +313,9 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     const b = between.slice(6, 11);
     // "das 9 às 11 da manhã": o período dito no fim vale para os dois.
     if (!a[4] && !a[2] && b[4] && Number(a[0]) < 12 && Number(a[0]) <= Number(b[0])) a[4] = b[4];
-    start = minutesOf(a, evening);
+    start = minutesOf(a, late);
     const raw = Number(b[0]) * 60 + (b[1] ? Number(b[1]) : b[3] === 'meia' ? 30 : Number(b[3] ?? 0));
-    let end = b[4] || b[2] ? minutesOf(b, evening) : raw;
+    let end = b[4] || b[2] ? minutesOf(b, late) : raw;
     if (start !== null && end !== null) {
       while (end <= start) end += 12 * 60;
       if (end - start <= 24 * 60) duration = end - start;
@@ -321,7 +323,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   } else {
     // Precisa de um sinal de hora ("às", "h", ":" ou "da tarde"): "ler 2 livros" não é horário.
     const one = x.take(new RegExp(`${B}(?:as|at|pelas) ${HOUR}${E}`)) ?? x.take(new RegExp(`${B}(?=\\d{1,2}(?::\\d|\\s?h(?:oras?)?(?![a-z])|\\s?[ap]m(?![a-z])|(?: e \\w+)? da (?:manha|tarde|noite)))${HOUR}${E}`));
-    if (one) start = minutesOf(one.slice(1, 6), evening);
+    if (one) start = minutesOf(one.slice(1, 6), late);
   }
 
   // "De tarde estudar alemão": o período dito antes.

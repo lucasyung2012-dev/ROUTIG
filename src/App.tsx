@@ -140,12 +140,6 @@ function Gate() {
             <Route element={<PageSuspense />}>
               <Route path="world" element={<HomePage />} />
               <Route path="district" element={<DistrictPage />} />
-              <Route path="help" element={<HelpPage />} />
-              <Route path="profile" element={<ProfilePage />} />
-              <Route path="profile/interests/:id" element={<InterestPage />} />
-              <Route path="settings" element={<SettingsIndexPage />} />
-              <Route path="settings/logo" element={<LogoComparePage />} />
-              <Route path="settings/:section" element={<SettingsSectionPage />} />
             </Route>
           </Route>
           {/* ROUTIG Campus: o parque 3D em tela cheia; o 3D só é carregado aqui. */}
@@ -165,6 +159,12 @@ function Gate() {
             <Route element={<PageSuspense />}>
               <Route index element={<TodayPage />} />
               <Route path="modules" element={<ModulesPage />} />
+              <Route path="help" element={<HelpPage />} />
+              <Route path="profile" element={<ProfilePage />} />
+              <Route path="profile/interests/:id" element={<InterestPage />} />
+              <Route path="settings" element={<SettingsIndexPage />} />
+              <Route path="settings/logo" element={<LogoComparePage />} />
+              <Route path="settings/:section" element={<SettingsSectionPage />} />
               <Route path="dashboard" element={<Navigate to="/insights?tab=panel" replace />} />
               <Route path="tasks" element={<TasksPage />} />
               <Route path="calendar" element={<CalendarPage />} />

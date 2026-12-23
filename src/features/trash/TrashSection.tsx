@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { RotateCcw, Trash2 } from 'lucide-react';
+import { MODULE_COLORS } from '@/app/moduleColors';
 import { MODULES } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { loadTrash, purgeForever, restoreFromTrash, type TrashEntry } from '@/data/trashRepo';
 import { HoldButton } from '@/features/settings/StartOver';
+import { formatDateKey } from '@/domain/dates';
 import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
@@ -12,6 +14,12 @@ import { cn } from '@/ui/cn';
 import { LoadingState } from '@/ui/States';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
+
+/** O que é cada registro que não tem nome próprio. */
+const KIND: Record<string, 'log' | 'study' | 'practice' | 'workout' | 'focus' | 'money' | 'grade' | 'lesson' | 'card'> = {
+  habitLogs: 'log', goalCheckins: 'log', historyEntries: 'log', studySessions: 'study', languageSessions: 'study', practiceSessions: 'practice', sportActivities: 'workout', focusSessions: 'focus',
+  finTransactions: 'money', finQuotes: 'money', budgetEntries: 'money', assessments: 'grade', periodResults: 'grade', lessons: 'lesson', cards: 'card',
+};
 
 const keyOf = (e: TrashEntry) => `${e.table}:${e.id}`;
 
@@ -24,6 +32,13 @@ export function TrashSection() {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!list) return <LoadingState label={t('common.loading')} lines={4} />;
+  const nameOf = (e: TrashEntry) => {
+    if (e.label) return e.label;
+    if (e.locked) return t('trash.locked');
+    const kind = t(`trash.kinds.${e.table in KIND ? KIND[e.table]! : 'other'}`);
+    const day = e.day && formatDateKey(e.day, settings.locale, { day: 'numeric', month: 'short' });
+    return [e.owner ? `${kind}: ${e.owner}` : kind, day].filter(Boolean).join(', ');
+  };
   const chosen = list.filter((e) => picked.includes(keyOf(e)));
 
   const run = async (what: () => Promise<unknown>, done: string) => {
@@ -62,11 +77,11 @@ export function TrashSection() {
           return (
             <li key={keyOf(e)}>
               <button type="button" aria-pressed={on} disabled={busy} onClick={() => setPicked((p) => (on ? p.filter((x) => x !== keyOf(e)) : [...p, keyOf(e)]))} className={cn('flex w-full items-center gap-3 rounded-2xl p-3 text-left ring-2 ring-inset transition active:scale-[0.98]', on ? 'bg-accent/10 ring-accent' : 'bg-surface ring-line/70')}>
-                <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl', on ? 'animate-pop bg-accent text-white' : 'bg-surface-3 text-muted')}>
+                <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl', on ? 'animate-pop bg-accent text-white' : 'text-white')} style={on ? undefined : { backgroundColor: e.module in MODULE_COLORS ? MODULE_COLORS[e.module as keyof typeof MODULE_COLORS][1] : '#5A6385' }}>
                   <Icon className="h-5 w-5" aria-hidden />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 font-semibold leading-snug text-fg">{e.label || t(e.locked ? 'trash.locked' : 'trash.noName')}</span>
+                  <span className="line-clamp-2 font-semibold leading-snug text-fg">{nameOf(e)}</span>
                   <span className="block text-sm text-muted">
                     {t(`modules.${e.module}`)} · {new Intl.DateTimeFormat(settings.locale, { day: 'numeric', month: 'short' }).format(new Date(e.deletedAt))}
                   </span>

@@ -32,9 +32,6 @@ export function ModulesSection() {
     <div className="flex flex-col gap-6">
       <Surface>
         <p className="text-sm leading-relaxed text-muted">{t('settings.modules.intro')}</p>
-        <Link to="/settings/navigation" className="mt-2 inline-block text-sm font-medium text-accent hover:underline">
-          {t('settings.modules.toNavigation')}
-        </Link>
       </Surface>
       <Surface className="divide-y divide-line/70">
         {NAV_MODULE_IDS.filter(isMenuModule).map((id) => {
@@ -48,7 +45,6 @@ export function ModulesSection() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium text-fg">{t(`modules.${id}`)}</span>
-                  <Badge tone={ready ? 'success' : 'neutral'}>{ready ? t('dashboard.readyLabel') : t('dashboard.stageLabel', { stage: def.stage })}</Badge>
                   {hidden && <Badge>{t('settings.modules.hidden')}</Badge>}
                 </div>
                 <p className="mt-1 text-sm leading-relaxed text-muted">{t(`settings.modules.options.${id}`)}</p>

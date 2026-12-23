@@ -254,19 +254,19 @@ describe('Mundo 3D: secundário, fora da tela inicial', () => {
     expect(await screen.findByRole('navigation', { name: 'Menu principal' })).toBeInTheDocument();
   });
 
-  it('Perfil, Configurações e Ajuda têm moldura própria; o District mostra o projeto sem fingir que há jogo', async () => {
+  it('Perfil, Configurações e Ajuda ficam no menu de sempre; o District mostra o projeto sem fingir que há jogo', async () => {
     await finishOnboarding();
     window.location.hash = '#/help';
     render(<App />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Ajuda' })).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Navegação do ROUTIG' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Navegação do ROUTIG' })).not.toBeInTheDocument();
     window.location.hash = '#/district';
     expect(await screen.findByRole('heading', { level: 1, name: 'District' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Jogar/ })).not.toBeInTheDocument();
     window.location.hash = '#/profile';
     await waitFor(() => expect(window.location.hash).toBe('#/profile'));
-    expect(await screen.findByRole('navigation', { name: 'Navegação do ROUTIG' })).toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Menu principal' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Perfil' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Navegação do ROUTIG' })).not.toBeInTheDocument();
   });
 });
 

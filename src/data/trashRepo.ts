@@ -21,6 +21,9 @@ export interface TrashEntry {
   module: ModuleId;
   /** Vazio quando não tem nome ou quando Finanças está com PIN. */
   label: string;
+  /** Sem nome próprio: de quem é ("Tocar violão") e de que dia. */
+  owner: string;
+  day: string;
   locked: boolean;
   deletedAt: string;
 }
@@ -35,7 +38,17 @@ export async function loadTrash(): Promise<TrashEntry[]> {
     Object.entries(TRASH_HOME).map(async ([table, module]) => {
       const rows = (await db.table(table).filter((r: Row) => !!r.deletedAt).toArray()) as Row[];
       const locked = pin && module === 'finance';
-      return rows.map((r): TrashEntry => ({ table, id: r.id, module, label: locked ? '' : trashLabel(r), locked, deletedAt: String(r.deletedAt) }));
+      return rows.map((r): TrashEntry => ({ table, id: r.id, module, label: locked ? '' : trashLabel(r), owner: '', day: '', locked, deletedAt: String(r.deletedAt) }));
+    }),
+  );
+  // Um registro não tem nome: vale o do hábito, da matéria ou do ativo dele.
+  await Promise.all(
+    lists.flat().filter((e) => !e.label && !e.locked).map(async (e) => {
+      const r = (await db.table(e.table).get(e.id)) as Row | undefined;
+      for (const [parent, kids] of Object.entries(FAMILY))
+        for (const [child, field] of kids)
+          if (r && child === e.table && field !== 'id' && typeof r[field] === 'string' && !e.owner) e.owner = trashLabel(((await db.table(parent).get(r[field] as string)) as Row | undefined) ?? {});
+      if (r && typeof r.date === 'string') e.day = r.date.slice(0, 10);
     }),
   );
   return lists.flat().sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));

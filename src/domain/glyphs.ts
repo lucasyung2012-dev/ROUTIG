@@ -187,7 +187,7 @@ watch: relogio, watch
 pillow: travesseiro, pillow
 bucket: balde, lavar o carro, bucket
 toolbox-2: ferramenta, caixa de ferramentas, toolbox, tools
-shirt: me arrumar, me arrumei, me vestir, roupa, uniforme, camisa, camiseta, clothes, uniform, guarda-roupa, vestir
+shirt: me trocar, me troquei, trocar de roupa, me arrumar, me arrumei, me vestir, roupa, uniforme, camisa, camiseta, clothes, uniform, guarda-roupa, vestir
 iron: passar roupa, ferro de passar, ironing
 dishwasher: louca, lavar a louca, lavar louca, prato, dish*
 brush-cleaning: limpar, limpei, limpeza, faxina, varrer, varri, aspirar, passar pano, clean*, sweep, vacuum

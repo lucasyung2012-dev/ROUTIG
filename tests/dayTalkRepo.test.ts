@@ -35,11 +35,11 @@ describe('o "+" liga tudo', () => {
     for (const f of facts) undo.push(await saveFact(f, o));
     const d = (await loadJournalDay(T))!;
     expect([d.bed, d.wake]).toEqual([180, 660]);
-    expect(d.lines!.map((l) => l.text)).toEqual(['Almoço', 'Li 3 capítulos de Hunger Games']);
+    expect(d.lines!.map((l) => l.text)).toEqual(['Almocei', 'Li 3 capítulos de Hunger Games']);
     expect(routeOf((await openGoals())[0]!).books[0]!.read).toBe(3);
     expect(await getDb().budgetEntries.count()).toBe(1);
     const sheet = (await loadJournalMonth(T.slice(0, 7), T)).days.find((s) => s.date === T)!;
-    expect(sheet.things.filter((x) => x.done).map((x) => [x.time, x.title])).toEqual([['14:00', 'Almoço'], ['16:00', 'Li 3 capítulos de Hunger Games']]);
+    expect(sheet.things.filter((x) => x.done).map((x) => [x.time, x.title])).toEqual([['14:00', 'Almocei'], ['16:00', 'Li 3 capítulos de Hunger Games']]);
     for (const u of undo.reverse()) await u();
     expect((await loadJournalDay(T))!.lines).toEqual([]);
     expect((await loadJournalDay(T))!.wake).toBeNull();

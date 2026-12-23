@@ -1,16 +1,17 @@
 // =============================================================
 // Robô do ROUTIG (Cloudflare Worker, plano gratuito).
 //
-// Faz duas coisas que o app, sozinho no aparelho, não consegue:
+// Faz três coisas que o app, sozinho no aparelho, não consegue:
 //   1. LOGIN DO GOOGLE QUE DURA: troca e renova o acesso ao Drive. A chave secreta do Google fica
 //      só aqui (GOOGLE_CLIENT_SECRET). Os dados do ROUTIG não passam por aqui: o app fala direto
 //      com o Drive. A renovação de cada pessoa fica no aparelho dela, não é guardada aqui.
 //   2. AVISOS COM O APP FECHADO: guarda o endereço de entrega de cada aparelho e a HORA de cada
 //      aviso. O texto não vem para cá: vai só um código sem significado, e o próprio aparelho
 //      procura a frase guardada nele.
+//   3. DITADO: transforma a fala em texto com a Workers AI. O áudio não é guardado.
 //
 // Precisa de: banco D1 ligado com o nome DB, variável GOOGLE_CLIENT_ID, secret GOOGLE_CLIENT_SECRET
-// e um gatilho (Cron) a cada minuto. Passo a passo: worker/LEIA-ME.md
+// e um gatilho (Cron) a cada minuto. Para o ditado: Workers AI ligada com o nome AI. Passo a passo: worker/LEIA-ME.md
 // =============================================================
 
 const ORIGENS = ['https://lucasyung2012-dev.github.io', 'http://localhost:5173', 'http://localhost:4179'];
@@ -18,6 +19,10 @@ const APP = 'https://lucasyung2012-dev.github.io/ROUTIG/';
 const MAX_APARELHOS = 50;
 const MAX_AVISOS = 100;
 const DIA = 86_400_000;
+/** Ditados por dia: segura o uso dentro da cota gratuita da Cloudflare. */
+const MAX_DITADOS = 100;
+/** Uns 2 minutos de fala. */
+const MAX_AUDIO = 4_000_000;
 /** Aviso atrasado mais que isto não serve mais (ex.: o robô ficou fora do ar). */
 const ATRASO_MAX = 30 * 60_000;
 /** Envios por minuto (o plano gratuito limita os pedidos de cada execução). */
@@ -191,6 +196,29 @@ async function google(env, campos) {
   throw new Recusa(502, 'google');
 }
 
+/** Fala em texto. O áudio passa pela memória e some; no banco fica só a conta de ditados do dia. */
+async function ditado(env, c) {
+  if (!env.AI) throw new Recusa(503, 'sem-ditado');
+  const audio = texto(c.audio, MAX_AUDIO);
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) throw new Recusa(400, 'pedido');
+  const db = await banco(env);
+  const hoje = `ditados:${new Date().toISOString().slice(0, 10)}`;
+  await db.prepare("DELETE FROM config WHERE chave LIKE 'ditados:%' AND chave <> ?1").bind(hoje).run();
+  await db.prepare("INSERT INTO config (chave, valor) VALUES (?1, '1') ON CONFLICT (chave) DO UPDATE SET valor = CAST(CAST(valor AS INTEGER) + 1 AS TEXT)").bind(hoje).run();
+  const usados = Number((await db.prepare('SELECT valor FROM config WHERE chave = ?1').bind(hoje).first())?.valor);
+  if (usados > MAX_DITADOS) throw new Recusa(429, 'cheio');
+  const nomes = typeof c.palavras === 'string' ? c.palavras.slice(0, 400) : '';
+  const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
+    audio,
+    task: 'transcribe',
+    language: c.lingua === 'en' ? 'en' : 'pt',
+    vad_filter: true,
+    condition_on_previous_text: false,
+    ...(nomes ? { initial_prompt: `${nomes}.` } : {}),
+  });
+  return { texto: String(r?.text ?? '').trim().slice(0, 5000) };
+}
+
 const texto = (v, max = 2048) => {
   if (typeof v !== 'string' || !v || v.length > max) throw new Recusa(400, 'pedido');
   return v;
@@ -207,6 +235,7 @@ const ROTAS = {
     if (status < 200 || status >= 300) throw new Recusa(502, `aviso-${status}`);
     return { ok: true };
   },
+  '/ditado': ditado,
   '/google/entrar': (env, c) => {
     const volta = texto(c.volta);
     if (!ORIGENS.includes(new URL(volta).origin)) throw new Recusa(400, 'pedido');
@@ -227,13 +256,13 @@ export default {
       // Abrir o endereço no navegador mostra se está tudo ligado (sem mostrar nenhum segredo).
       if (pedido.method === 'GET' && pathname === '/') {
         const chave = env.DB ? await chaves(await banco(env)) : null;
-        return responder({ robo: 'routig', banco: !!chave, google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), chaveDosAvisos: chave?.publica ?? '' });
+        return responder({ robo: 'routig', banco: !!chave, google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), ditado: !!env.AI, chaveDosAvisos: chave?.publica ?? '' });
       }
       const rota = Object.hasOwn(ROTAS, pathname) ? ROTAS[pathname] : null;
       if (!rota || pedido.method !== 'POST') throw new Recusa(404, 'nao-existe');
       if (!permitido) throw new Recusa(403, 'origem');
       const cru = await pedido.text();
-      if (cru.length > 20_000) throw new Recusa(413, 'grande');
+      if (cru.length > (pathname === '/ditado' ? MAX_AUDIO + 1000 : 20_000)) throw new Recusa(413, 'grande');
       let corpo;
       try {
         corpo = JSON.parse(cru);

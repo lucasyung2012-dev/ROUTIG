@@ -99,11 +99,11 @@ it('no "+", o que já aconteceu deixa corrigir o nome e a hora', async () => {
   const box = within(await screen.findByRole('dialog'));
   fireEvent.change(box.getAllByRole('textbox')[0]!, { target: { value: 'acordei meio-dia, almocei às 14h, toquei violão' } });
   const name = await box.findByLabelText('Nome de Toquei violão');
-  fireEvent.change(box.getByLabelText('Começo de Almoço'), { target: { value: '13:20' } });
+  fireEvent.change(box.getByLabelText('Começo de Almocei'), { target: { value: '13:20' } });
   fireEvent.change(name, { target: { value: 'Toquei teclado' } });
   fireEvent.blur(name);
   fireEvent.change(await box.findByLabelText('Começo de Toquei teclado'), { target: { value: '16:10' } });
   fireEvent.click(box.getByRole('button', { name: 'Guardar no caderno' }));
   await screen.findByText('Está no caderno!');
-  expect((await loadJournalDay(T))!.lines!.map((l) => [l.text, l.at])).toEqual([['Almoço', 800], ['Toquei teclado', 970]]);
+  expect((await loadJournalDay(T))!.lines!.map((l) => [l.text, l.at])).toEqual([['Almocei', 800], ['Toquei teclado', 970]]);
 }, 15000);

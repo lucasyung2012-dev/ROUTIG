@@ -8,7 +8,7 @@ import { captureFile, captureText, InboxRuleError, softDeleteItem } from '@/data
 import { GoalRuleError } from '@/data/goalsRepo';
 import { HabitRuleError } from '@/data/habitsRepo';
 import { createNote, emptyNoteInput } from '@/data/notesRepo';
-import { openGoals, planGoal, saveFact, saveOrder, savePlan, usualSleep } from '@/data/dayTalkRepo';
+import { inRoute, loadKnown, openGoals, planGoal, saveFact, saveOrder, savePlan, usualSleep } from '@/data/dayTalkRepo';
 import { addDays, capitalizeFirst, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { fromMinutes, toMinutes } from '@/domain/events';
 import { fillSleep, parseAll, type DayFact } from '@/domain/dayTalk';
@@ -17,6 +17,7 @@ import { spokenFix } from '@/domain/quickTitle';
 import { learnedKey, learnKinds, loadLearned, vacationEnd, type Learned } from '@/data/quickKindsRepo';
 import { KindPick, PICKS } from './KindPick';
 import { AskDay, AskTime, Clash } from './Ask';
+import { hoursText } from '@/domain/journal';
 import { clashOf, twinOf, type Busy } from '@/domain/clash';
 import { iconFor } from '@/domain/routeIcons';
 import { goalFor } from '@/domain/habitLink';
@@ -25,6 +26,7 @@ import { isExamTitle, studyDays } from '@/domain/study';
 import { useEventEditor } from '@/features/calendar/EventEditor';
 import { GoalDialog } from '@/features/goals/goalsUi';
 import { HabitDialog } from '@/features/habits/HabitForm';
+import { Dictate } from './Dictate';
 import { useAudioRecorder } from '@/features/inbox/useAudioRecorder';
 import { ImportDialog } from '@/features/library/libraryUi';
 import { bookTitleOf } from '@/data/libraryRepo';
@@ -221,7 +223,8 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const thingOf = (a: Act) => found.get(a.raw)?.find((x) => x.key === chosen[a.raw]) ?? found.get(a.raw)?.[0];
   const toRun = acts.filter((a) => savable(a, found));
   const rest = back.length ? [said.rest, ...back].filter(Boolean).join('\n') : said.rest;
-  const all = useMemo(() => parseAll(rest, today, over ? day! : today), [rest, today, over, day]);
+  const known = useLiveQuery(() => loadKnown(over ? [day!] : [today, addDays(today, -1)], today), [today, over, day]);
+  const all = useMemo(() => parseAll(rest, today, over ? day! : today, undefined, known ?? []), [rest, today, over, day, known]);
   const parsed = useMemo(() => [...said.habits, ...all.plans].filter((i) => !gone.includes(keyOf(i))).map((i) => (asGoal && i.kind === 'task' && !i.hasDate ? withKind(i, 'goal') : day && !over && !i.hasDate && i.kind !== 'goal' ? { ...i, date: day, endDate: day, hasDate: true } : i)), [said, all, asGoal, day, over, gone]);
   const guess = (i: QuickItem, n: number): QuickKind => (fix.kind && n === parsed.length - 1 && i.kind !== 'span' ? fix.kind : asGoal ? i.kind : learnedKind(i, learned));
   const items = parsed.map((i, n) => edited({ ...withKind(i, kinds[keyOf(i)] ?? guess(i, n)), ...(kinds[keyOf(i)] === 'task' ? { own: true, noDay: false } : {}) }, edits[keyOf(i)])).map((i) => (i.kind === 'goal' && !i.chapters && chapters[i.title] ? { ...i, chapters: chapters[i.title]! } : i));
@@ -303,9 +306,11 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     for (const i of items) {
       try {
         const goal = planGoal(i, goals, today);
-        const r = await savePlan(i, today);
-        if (r.key && i.queue) order.push(r.key);
-        done.push({ item: i, ...(goal ? { sub: t('dayTalk.fromGoal', { name: goal.name }) } : until(i) ? { sub: `${t('modules.goals')} · ${until(i)}` } : {}), undo: r.undo });
+        const there = goal ? undefined : inRoute(i, known ?? [], today);
+        const r = there ? { key: there.key, undo: async () => undefined } : await savePlan(i, today);
+        if (i.after && r.key && !order.includes(i.after.key)) order.push(i.after.key);
+        if (r.key && (i.queue || i.after)) order.push(r.key);
+        done.push({ item: i, ...(there ? { sub: t('dayTalk.inRoute') } : goal ? { sub: t('dayTalk.fromGoal', { name: goal.name }) } : until(i) ? { sub: `${t('modules.goals')} · ${until(i)}` } : {}), undo: r.undo });
         const from = parsed[items.indexOf(i)]!;
         if (kinds[keyOf(from)] || fix.kind) taught[learnedKey(i.title)] = i.kind;
         const parts = i.kind !== 'goal' && i.kind !== 'habit' && i.kind !== 'span' && !i.repeat.length && isExamTitle(i.title) ? studyDays({ date: i.date, since: today }).length : 0;
@@ -395,6 +400,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
           placeholder={t(over ? 'dayTalk.phPast' : asGoal ? 'quickAdd.placeholder' : 'dayTalk.ph')}
           className="w-full resize-none rounded-2xl bg-surface-2 px-4 py-3 text-lg leading-snug text-fg outline-none ring-2 ring-inset ring-line transition placeholder:text-muted focus:ring-accent"
         />
+        <Dictate onText={(said) => setText((x) => (x.trim() ? `${x.trim()}\n${said}` : said))} />
         <ActCards acts={acts} found={found} chosen={chosen} onChoose={(raw, key) => setChosen((x) => ({ ...x, [raw]: key }))} onRemove={(raw) => setGone((x) => [...x, raw])} onClose={onClose} today={today} busy={busyOf(0)} />
         {items.length + heard.length + toRun.length > 0 ? (
           <>
@@ -410,6 +416,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                 const look = lookFor(i.title, i.icon);
                 const Icon = look.icon;
                 const goal = planGoal(i, goals, today);
+                const there = goal ? undefined : inRoute(i, known ?? [], today);
                 const counts = goal || i.kind !== 'event' ? undefined : goalFor(goals, i.title, i.icon);
                 const key = keyOf(parsed[n]!);
                 const edit = (e: CardEdit) => setEdits((x) => ({ ...x, [key]: { ...x[key], ...e } }));
@@ -447,7 +454,8 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                       ) : (
                         <>
                         {until(i) && <p className="text-sm font-semibold text-accent">{until(i)}</p>}
-                        <p className="text-sm text-muted">{goal ? t('dayTalk.fromGoal', { name: goal.name }) : describe(i)}</p>
+                        <p className="text-sm text-muted">{there ? t('dayTalk.inRoute') : [goal ? t('dayTalk.fromGoal', { name: goal.name }) : describe(i), i.ends && i.kind === 'task' && hoursText(i.durationMin / 60)].filter(Boolean).join(' · ')}</p>
+                        {i.after && <p className="text-sm font-medium text-accent">{t('dayTalk.afterThat', { name: i.after.title })}</p>}
                         {i.kind === 'goal' && i.untilSeason && !holidays && <p className="mt-0.5 text-sm text-muted">{t('quickAdd.noSeason')}</p>}
                         </>
                       )}
@@ -466,7 +474,13 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                     {ask === 'time' && <AskTime title={i.title} guess={i.guess!} onPick={(time) => edit({ time })} />}
                     {twin && <Clash twin={twin} onDrop={() => setGone((x) => [...x, key])} />}
                     {clash && <Clash busy={clash.with} free={i.repeat.length ? null : clash.free} onFree={(time) => edit({ time, end: undefined })} />}
-                    {i.kind !== 'span' &&
+                    {there ? (
+                      <div className="w-full pl-[3.75rem]">
+                        <button type="button" onClick={() => setKinds((x) => ({ ...x, [key]: 'task' }))} className="min-h-11 font-semibold text-accent">
+                          {t('dayTalk.oneMore')}
+                        </button>
+                      </div>
+                    ) : i.kind !== 'span' &&
                       ((items.length <= 2 && !ask && !twin && !clash) || picking === keyOf(parsed[n]!) ? (
                         <KindPick
                           title={i.title}

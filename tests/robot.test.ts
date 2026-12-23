@@ -266,3 +266,29 @@ describe('app: agenda os próximos dias no robô', () => {
     Reflect.deleteProperty(navigator, 'serviceWorker');
   });
 });
+
+describe('robô: ditado', () => {
+  const ai = (text: string) => ({ run: vi.fn(async (_m: string, _i: Record<string, unknown>) => ({ text })) });
+  const on = (AI: unknown) => Object.assign(env, { AI });
+
+  it('só aparece ligado quando a IA foi ligada', async () => {
+    expect((await call('/')).json.ditado).toBe(false);
+    expect((await call('/ditado', { audio: 'AAAA' })).status).toBe(503);
+    on(ai(''));
+    expect((await call('/')).json.ditado).toBe(true);
+  });
+  it('manda o áudio e devolve o texto, em português', async () => {
+    const a = ai(' Toquei violão ');
+    on(a);
+    const { json } = await call('/ditado', { audio: 'AAAA', lingua: 'pt', palavras: 'Kumon, Violão' });
+    expect(json).toEqual({ texto: 'Toquei violão' });
+    expect(a.run.mock.calls[0]![1]).toMatchObject({ audio: 'AAAA', language: 'pt', initial_prompt: 'Kumon, Violão.' });
+  });
+  it('recusa outro site, lixo e mais de 100 por dia', async () => {
+    on(ai('x'));
+    expect((await call('/ditado', { audio: 'AAAA' }, 'https://outro.site')).status).toBe(403);
+    expect((await call('/ditado', { audio: '<html>' })).status).toBe(400);
+    for (let i = 0; i < 100; i++) await call('/ditado', { audio: 'AAAA' });
+    expect((await call('/ditado', { audio: 'AAAA' })).status).toBe(429);
+  });
+});

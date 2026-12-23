@@ -1,6 +1,6 @@
 # Robô do ROUTIG: como colocar no ar
 
-O robô é um programa pequeno na Cloudflare. Ele faz duas coisas: **renova o acesso do Google Drive** sozinho e **manda os avisos na hora certa com o ROUTIG fechado**.
+O robô é um programa pequeno na Cloudflare. Ele faz três coisas: **renova o acesso do Google Drive** sozinho, **manda os avisos na hora certa com o ROUTIG fechado** e **transforma a sua fala em texto** (ditado).
 
 - É gratuito e não precisa de cartão. Se o site pedir cartão, pare.
 - Os seus dados não passam por ele. Ele guarda só a hora de cada aviso e um código. O texto fica no aparelho.
@@ -40,6 +40,13 @@ Toque em **Deploy**.
 ## 4. Ligar o relógio
 
 **Settings → Triggers → Add → Cron Triggers**. Escreva `* * * * *` (a cada minuto) e salve.
+
+## Ditado (opcional)
+
+1. **Settings → Bindings → Add → Workers AI**. Em *Variable name*, escreva `AI`. **Deploy**.
+2. Se o robô já existia, toque em **Edit code**, apague tudo, cole o [`robo.js`](robo.js) novo e toque em **Deploy**.
+
+No endereço do robô tem que aparecer `"ditado":true`. O áudio não é guardado.
 
 ## 5. Conferir
 

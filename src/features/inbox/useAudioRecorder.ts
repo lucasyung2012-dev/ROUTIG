@@ -1,19 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
 
 /** Gravação de áudio com MediaRecorder, quando o navegador permite. */
-export function useAudioRecorder(onDone: (blob: Blob, name: string) => Promise<void>) {
+export function useAudioRecorder(onDone: (blob: Blob, name: string) => Promise<void>, o: { bits?: number; max?: number } = {}) {
   const supported = typeof window !== 'undefined' && typeof window.MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const rec = useRef<MediaRecorder | null>(null);
   const timer = useRef<number>();
 
-  useEffect(() => () => window.clearInterval(timer.current), []);
+  // Fechou a tela gravando: o microfone desliga e o áudio pela metade não vai a lugar nenhum.
+  useEffect(
+    () => () => {
+      window.clearInterval(timer.current);
+      const r = rec.current;
+      if (r && r.state !== 'inactive') {
+        r.onstop = null;
+        r.stop();
+        r.stream.getTracks().forEach((tr) => tr.stop());
+      }
+    },
+    [],
+  );
 
   const start = async () => {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const chunks: Blob[] = [];
-    const r = new MediaRecorder(stream);
+    const r = new MediaRecorder(stream, o.bits ? { audioBitsPerSecond: o.bits } : undefined);
     r.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     r.onstop = () => {
       stream.getTracks().forEach((tr) => tr.stop());
@@ -28,7 +40,12 @@ export function useAudioRecorder(onDone: (blob: Blob, name: string) => Promise<v
     rec.current = r;
     setSeconds(0);
     setRecording(true);
-    timer.current = window.setInterval(() => setSeconds((s) => s + 1), 1000);
+    const since = Date.now();
+    timer.current = window.setInterval(() => {
+      const s = Math.floor((Date.now() - since) / 1000);
+      setSeconds(s);
+      if (o.max && s >= o.max && r.state === 'recording') r.stop();
+    }, 1000);
   };
 
   return { supported, recording, seconds, start, stop: () => rec.current?.stop() };

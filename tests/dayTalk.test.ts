@@ -14,7 +14,7 @@ describe('o dia contado de uma vez', () => {
       ['sono', null, 720, null],
       // Do acordar até o almoço.
       ['Fiquei fazendo com o Claude os jogos e os aplicativos', 720, true, 150],
-      ['Almoço', 870, true, 0],
+      ['Almocei', 870, true, 0],
       ['Continuei trabalhando no jogo', null, false, 0],
     ]);
     expect(plans(s)).toEqual([
@@ -44,8 +44,8 @@ describe('o dia contado de uma vez', () => {
   it('quanto tempo não é que horas; ontem e domingo são os que passaram', () => {
     expect(facts('toquei violão 1 hora')).toEqual([['Toquei violão', null, false, 60]]);
     expect(facts('fui na academia às 18h por 1h')).toEqual([['Fui na academia', 1080, false, 60]]);
-    expect(facts('almocei, umas 2 horas')).toEqual([['Almoço', 840, true, 0]]);
-    expect(parseTalk('ontem joguei futebol e jantei às 8', T)!.facts).toMatchObject([{ date: '2026-12-21', title: 'Joguei futebol' }, { date: '2026-12-21', title: 'Jantar', at: 1200 }]);
+    expect(facts('almocei, umas 2 horas')).toEqual([['Almocei', 840, true, 0]]);
+    expect(parseTalk('ontem joguei futebol e jantei às 8', T)!.facts).toMatchObject([{ date: '2026-12-21', title: 'Joguei futebol' }, { date: '2026-12-21', title: 'Jantei', at: 1200 }]);
     expect(parseTalk('no domingo fui ao cinema', T)!.facts).toMatchObject([{ date: '2026-12-20', title: 'Fui ao cinema' }]);
   });
   it('refeição ganha o desenho de comida', () => expect(parseTalk('almocei às 14h', T)!.facts[0]).toMatchObject({ icon: 'food' }));
@@ -68,7 +68,7 @@ describe('ditado sem vírgula nem ponto', () => {
     expect(facts(D)).toEqual([
       ['sono', 150, 720, null],
       ['Fiquei programando no ROUTIG', 720, true, 120],
-      ['Almoço', 840, false, 0],
+      ['Almocei', 840, false, 0],
       ['Fiquei programando', 870, true, 90],
       ['Toquei violão', 960, true, 90],
       ['Continuei programando os meus aplicativos', 1050, true, 60],
@@ -85,20 +85,20 @@ describe('ditado sem vírgula nem ponto', () => {
   it('a hora fica com o verbo certo', () => {
     expect(facts('acordei às 7 tomei café às 8 fui para a escola às 9 voltei meio-dia')).toEqual([
       ['sono', null, 420, null],
-      ['Café da manhã', 480, false, 0],
+      ['Tomei café', 480, false, 0],
       ['Fui para a escola', 540, false, 0],
       ['Voltei', 720, false, 0],
     ]);
     expect(facts('acordei às 7 eu fiz Kumon às 9 eu almocei meio-dia e meia')).toEqual([
       ['sono', null, 420, null],
       ['Fiz Kumon', 540, false, 0],
-      ['Almoço', 750, false, 0],
+      ['Almocei', 750, false, 0],
     ]);
     expect(facts('fiz Kumon às 19h eu vou jantar')[0]).toEqual(['Fiz Kumon', null, false, 0]);
     expect(facts('acordei 10h eu joguei videogame por 2 horas eu almocei 1h da tarde')).toEqual([
       ['sono', null, 600, null],
       ['Joguei videogame', 600, true, 120],
-      ['Almoço', 780, false, 0],
+      ['Almocei', 780, false, 0],
     ]);
     expect(parseAll('às 15h eu vou ao dentista às 17h eu vou tocar violão às 20h eu vou jantar', T).plans.map((p) => [p.title, p.time])).toEqual([
       ['Ao dentista', '15:00'],
@@ -158,7 +158,7 @@ it('a sequência do print: "até mais ou menos 5h30" é a hora do fim, não a du
   expect(facts('Eu dormi às 2h30 da manhã até Meio-dia depois eu Programei o ROUTIG de 12:00 até mais ou menos 2h00 da tarde depois almocei das 2h00 às 2h30 depois continuei programando até as 4h00 da tarde depois toquei violão Até mais ou menos 5h30 da tarde')).toEqual([
     ['sono', 150, 720, null],
     ['Programei o ROUTIG', 720, true, 120],
-    ['Almoço', 840, false, 30],
+    ['Almocei', 840, false, 30],
     ['Continuei programando', 870, true, 90],
     ['Toquei violão', 960, true, 90],
   ]);

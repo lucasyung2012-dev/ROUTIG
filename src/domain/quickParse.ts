@@ -59,6 +59,8 @@ export interface QuickItem {
   priority?: 'urgent' | 'high';
   /** Dito em sequência ("depois…, depois…"): entra na rota nessa ordem. */
   queue?: boolean;
+  /** Vem logo depois disto, que já está no dia. */
+  after?: { key: string; title: string };
 }
 
 const WEEKDAYS = ['domingos?|sunday', 'segundas?(?:-feiras?| feiras?)?|monday', 'tercas?(?:-feiras?| feiras?)?|tuesday', 'quartas?(?:-feiras?| feiras?)?|wednesday', 'quintas?(?:-feiras?| feiras?)?|thursday', 'sextas?(?:-feiras?| feiras?)?|friday', 'sabados?|saturday'];

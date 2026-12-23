@@ -45,10 +45,10 @@ export function ModuleTip({ pathname }: { pathname: string }) {
       </aside>
     );
   return (
-    <aside aria-label={t('tips.label')} className="mb-6 animate-pop rounded-[2rem] bg-surface p-4 shadow-lift ring-2 ring-accent/40 sm:max-w-xl">
-      <ModuleGuide id={id} />
-      <div className="mt-4 flex gap-2">
-        <Button variant="primary" size="lg" className="flex-1" onClick={() => setOpen(false)}>
+    <aside aria-label={t('tips.label')} className="mb-6 animate-pop rounded-[2rem] bg-surface p-4 shadow-lift ring-2 ring-accent/40">
+      <ModuleGuide id={id} wide />
+      <div className="mt-4 flex gap-2 md:mt-3 md:justify-end">
+        <Button variant="primary" size="lg" className="flex-1 md:order-last md:flex-none md:px-10" onClick={() => setOpen(false)}>
           {t('tips.gotIt')}
         </Button>
         <Button variant="ghost" size="lg" onClick={hide}>

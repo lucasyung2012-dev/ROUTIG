@@ -39,3 +39,16 @@ describe('ditado em fila, sem vírgula', () => {
   ])('%s', (said, out) => expect(names(said)).toEqual(out));
   it('coisa curta ocupa pouco tempo', () => expect([usualMinutes('Escovar dente', 60), usualMinutes('Almoçar', 60), usualMinutes('Estudar', 60)]).toEqual([5, 40, 60]));
 });
+
+describe('"agora eu vou" já começa agora', () => {
+  const row = (s: string) => parseAll(spokenFix(s).text, T, T, 860).plans.map((p) => [p.title, p.time, !!p.approx]);
+  it('a primeira entra com a hora de agora e o resto segue', () => expect(row('Agora eu vou escovar dente tocar violão depois eu vou ler Secret Wars')).toEqual([['Escovar dente', '14:20', false], ['Tocar violão', '14:25', true], ['Ler Secret Wars', expect.any(String), true]]));
+  it('sozinha também', () => expect(row('vou agora tomar banho')).toEqual([['Tomar banho', '14:20', false]]));
+  it('depois do que acabou de fazer', () => expect(row('acabei de almoçar agora vou estudar matemática')).toEqual([['Estudar matemática', '14:20', false]]));
+  it('hora, dia ou costume ditos valem mais', () => {
+    expect(row('agora eu vou jantar às 19h')[0]![1]).toBe('19:00');
+    expect(row('agora eu vou ler todo dia')[0]![1]).toBeNull();
+    expect(row('a partir de agora eu vou estudar mais')[0]![1]).toBeNull();
+    expect(row('agora eu vou viajar amanhã')[0]![1]).toBeNull();
+  });
+});

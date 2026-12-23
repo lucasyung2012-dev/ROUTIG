@@ -1,3 +1,4 @@
+import { usualMinutes } from './shelf';
 import { addDays, weekday, type DateKey } from './dates';
 import { iconFor, plain, type RouteIcon } from './routeIcons';
 import { endOf, findAfter, toldAlready, type Known } from './known';
@@ -548,6 +549,18 @@ function flowPast(facts: DayFact[], now: number | null, today: DateKey): void {
   });
 }
 
+/** Depois do que começa agora, cada coisa dita em seguida entra na sequência, com o tempo que costuma levar. */
+function inRow(plans: QuickItem[], today: DateKey): void {
+  let end: number | null = null;
+  for (const q of plans) {
+    if (q.live) end = minutesIn(q.time!);
+    else if (end === null || q.kind === 'habit' || q.kind === 'goal' || q.date !== today || q.repeat.length || q.due || q.noDay) continue;
+    else if (q.time) end = minutesIn(q.time);
+    else if (end < 1440) Object.assign(q, { time: `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`, approx: true, queue: false });
+    end += q.ends ? q.durationMin : usualMinutes(q.title, q.durationMin);
+  }
+}
+
 /** O plano sem fim dito acaba quando começa o próximo; o que vem depois do último horário começa ali. */
 function flowNext(plans: QuickItem[]): void {
   let end: number | null = null;
@@ -710,6 +723,9 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
   const begun: string[] = [];
   if (date === today) input = swapPlain(input, /(?<=^|[\n,.;] ?)(?:(?:agora|eu|ja) )*comecei a (?=([a-z]+[aei])r\b[^,.;\n]* agora\b)/, 'vou ', (v) => begun.push(`${v}r`));
   if (begun.length) input = input.replace(/ agora(?![a-zà-ú])/i, '');
+  // "Agora eu vou escovar o dente": começa já, e o que foi dito em seguida vem logo depois.
+  if (date === today) input = input.replace(/(?<![a-zà-ú])((?:eu )?(?:vou|irei)) agora(?= )/gi, 'agora $1');
+  const going = date === today ? /(?:^|[^a-z])(?<!\b(?:de|ate|so|para|pra) )agora (?:eu )?(?:vou|irei) (?:me )?(?!aprender|comecar)([a-z]+[aei]r)\b/.exec(flat(input)) : null;
   const just = date === today ? justNow(input, now) : { text: input, marks: [] };
   const live = date === today ? ongoing(just.text) : { text: just.text, now: [] };
   input = live.text;
@@ -765,11 +781,12 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
   }
   const kept = out.plans.filter((q) => !EMPTY.test(plain(q.title).trim()));
   // O que está acontecendo começa agora; o que vem depois segue dali.
-  for (const v of [...begun, ...live.now]) {
+  for (const v of [...begun, ...live.now, ...(going ? [going[1]!] : [])]) {
     const q = kept.find((x) => !x.time && x.date === today && !x.repeat.length && new RegExp(`^(?:me )?${v}\\b`).test(plain(x.title)));
     if (q) Object.assign(q, { kind: 'task', time: clockSaid('', now).match(/\d+:\d+/)![0].padStart(5, '0'), noDay: false, approx: false, live: true });
   }
-  if (begun.length + live.now.length) flowNext(kept);
+  if (going) inRow(kept, today);
+  else if (begun.length + live.now.length) flowNext(kept);
   // Dito às 16h: "fiz academia das 6 às 7" foi de manhã, e "ligar às 7" é hoje à noite.
   const p = flat(input);
   const am = SAID_AM.test(p) || /\b0\d(?::|h)/.test(p);

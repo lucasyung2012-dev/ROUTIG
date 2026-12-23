@@ -103,4 +103,16 @@ describe('o jeito de falar do dia a dia', () => {
     const two = run('se chover eu não vou na academia vou estudar em casa');
     expect([two.acts.length, two.plans.map((p) => p.title)]).toEqual([1, ['Estudar em casa']]);
   });
+
+  it('foco: o assunto e o tempo, em qualquer ordem', () => {
+    const f = (x: string) => run(x).acts.map((a) => (a.type === 'focus' ? [a.about, a.minutes] : a.type));
+    for (const x of ['Foco, violão 1 h e 30', 'foco violão 1h30', 'foco violão 1 hora e 30 minutos', 'foco no violão por 1 hora e meia', 'foco de 1h e meia no violão', 'foco 90 minutos violão', 'violão foco uma hora e meia']) expect(f(x), x).toEqual([['Violão', 90]]);
+    expect(f('foco. violão. 40 minutos')).toEqual([['Violão', 40]]);
+    expect(f('foco duas horas e meia programar')).toEqual([['Programar', 150]]);
+    expect(f('foco alemão meia hora')).toEqual([['Alemão', 30]]);
+    expect(f('foco violão')).toEqual([['Violão', null]]);
+    expect(f('foco livre 25 minutos')).toEqual([['', 25]]);
+    expect(f('foco 50')).toEqual([['', 50]]);
+    expect(run('foco violão até as 5 e meia').acts).toMatchObject([{ about: 'Violão', until: 330 }]);
+  });
 });

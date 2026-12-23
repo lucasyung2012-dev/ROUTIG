@@ -48,6 +48,12 @@ export function everyday(input: string, now: Date): string {
   // "Dormi mal, acordei umas 3 vezes": não é hora de acordar.
   s = swap(s, /,?(?: e)?(?: eu)? acordei (?:umas )?(?:\d{1,2}|uma|duas|tres|quatro|cinco|varias|muitas) vez(?:es)?/, () => '');
 
+  // "Foco. Violão. 40 minutos", "modo foco violão", "violão foco 1 hora": é um pedido só.
+  s = swap(s, /^(?:modo |sessao de )(?=foco\b)/, () => '');
+  if (/^foco[.,:;]? /.test(flat(s)) && s.length < 80) s = s.replace(/^(foco)[.,:;]+ /i, '$1 ').replace(/[.,;] (?=(?:\d|uma?\b|duas\b|meia hora))/gi, ' ');
+  if (/^(?:[a-z]+ ){0,3}(?:foco|focar)\b/.test(flat(s))) s = swap(s, /\b(uma|duas|tres|\d) horas? e meia\b/, (m) => `${(HOURS[m[1]!] ?? Number(m[1])) * 60 + 30} minutos`);
+  s = swap(s, /^((?:[a-z]+ ){1,2})foco (?=(?:de |por )?(?:\d|uma? hora|duas horas|meia hora))/, (m, own) => (/\b(?:em|de|do|no|com|e|o|um|quero|vou|fiz|comecar|iniciar|ligar|colocar|botar|bota|coloca|liga|comeca|inicia|bora|vamos|pode)\b/.test(m[1]!) ? null : `foco ${own.slice(0, m[1]!.length)}`));
+
   /* ---------- Duas coisas ditas de uma vez ---------- */
   s = swap(s, /(?<=[a-z\d]),?(?: e)? (?:so falta|falta so|falta)(?: eu)? (?=(?:me )?[a-z]+[aei]r\b)/, () => '\npreciso ');
   s = swap(s, /^(?:hoje )?(?:so falta|falta so|falta)(?: eu)? (?=(?:me )?[a-z]+[aei]r\b)/, () => 'preciso ');

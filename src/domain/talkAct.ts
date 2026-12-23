@@ -110,6 +110,23 @@ function calc(p: string, show: (n: number) => string): string | null {
   return Number.isFinite(r) ? show(r) : null;
 }
 
+/** "Foco, violão 1 h e 30": o tempo pode vir antes ou depois, e o resto é o assunto. */
+function focusSaid(said: string): { minutes: number | null; about: string } {
+  const p = flat(said);
+  const n = (x: string | undefined) => (!x ? 0 : ((({ um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, meia: 30, quinze: 15, trinta: 30 }) as Record<string, number>)[x] ?? Number(x)));
+  const long =
+    /(?:\b(?:de|por|durante) )?\b(\d{1,2}|uma?|duas|dois|tres|quatro) ?(?:h(?:oras?)?)(?![a-z])(?:(?: e | )?(\d{1,2}|meia|quinze|trinta)(?: ?min(?:utos?)?)?(?![a-z\d]))?/.exec(p) ??
+    /(?:\b(?:de|por|durante) )?\b(\d{1,2})h(\d{2})(?!\d)/.exec(p);
+  const half = long ? null : /(?:\b(?:de|por|durante) )?\bmeia hora\b/.exec(p);
+  const min = long || half ? null : (/(?:\b(?:de|por|durante) )?\b(\d{1,3}) ?min(?:utos?|utes)?\b/.exec(p) ?? /(?:\b(?:de|por) )?\b(5|\d0|\d5|1[0-2]0)$/.exec(p));
+  const hit = long ?? half ?? min;
+  const total = long ? n(long[1]) * 60 + n(long[2]) : half ? 30 : min ? Number(min[1]) : null;
+  const rest = hit ? `${said.slice(0, hit.index)} ${said.slice(hit.index + hit[0].length)}` : said;
+  const at = /\b(?:foco|focar|timer|pomodoro|cronometro|focus)\b[\s,.:]*/.exec(flat(rest));
+  const name = (at ? rest.slice(at.index + at[0].length) : '').replace(/^(?:(?:n[oa]s?|em|de|d[oa]|para|pra|on|livre|agora|por|e)(?=\s|$)[\s,]*)+/i, '').replace(/[\s,]+(?:agora|de|por|em|n[oa])$/i, '').replace(KIND, '');
+  return { minutes: total ? Math.min(240, Math.max(1, total)) : null, about: /^\d|^$/.test(name.trim()) ? '' : cap(tidy(name)) };
+}
+
 /** "Muda o Kumon de toda quarta pra 5", "…pra 5 sempre". */
 const EVER = /,? (?:para |pra )?sempre\b|,? (?:daqui|de agora) (?:pra|para a|em) (?:frente|diante)|,? a partir de agora|,? em tod[oa]s(?: (?:os|as) (?:dias|semanas))?$|,? de tod[oa]s? (?:[oa]s? )?(?:dias?|semanas?|segundas?|tercas?|quartas?|quintas?|sextas?|sabados?|domingos?)(?:-feiras?)?\b/;
 function readAct(input: string, today: DateKey): Act | null {
@@ -253,11 +270,8 @@ function readOrder(input: string, today: DateKey): Act | null {
       const inner = readAct(bare, today);
       if (inner?.type === 'focus') return { ...inner, raw, until: (Number(end[1]) % 24) * 60 + (end[3] ? 30 : Number(end[2] ?? 0)) };
     }
-    const min = /(\d{1,3}) ?min/.exec(p);
-    const h = /(\d{1,2}) ?h(?:ora)?/.exec(p);
-    const about = /\b(?:foco|focar|focus)(?: (?:de |por )?\d{1,3} ?(?:min(?:utos?)?|h(?:oras?)?))? (?:no|na|em|de|para|pra|on) (.+?)(?: (?:por|de) \d.*)?$/.exec(p);
-    const name = about ? cap(tidy(s.slice(p.lastIndexOf(about[1]!), p.lastIndexOf(about[1]!) + about[1]!.length).replace(KIND, ''))) : '';
-    return { raw, type: 'focus', minutes: min || h ? Math.min(240, Math.max(1, min ? Number(min[1]) : Number(h![1]) * 60)) : null, about: /^\d/.test(name) ? '' : name, icon: iconFor(name, 'star') };
+    const f = focusSaid(s);
+    return { raw, type: 'focus', minutes: f.minutes, about: f.about, icon: iconFor(f.about, 'star') };
   }
 
   // "Bora estudar alemão 30 minutos", "começar o violão agora".

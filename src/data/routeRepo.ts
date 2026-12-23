@@ -14,6 +14,7 @@ import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { isExamTitle, studyFor, uniqueExams, type Exam } from '@/domain/study';
 import type { QuickItem } from '@/domain/quickParse';
 import { restoreAssessment, softDeleteAssessment } from './academyRepo';
+import { isSleep, nightAt } from '@/domain/night';
 import { vacationEnd } from './quickKindsRepo';
 import { createEvent, restoreEvent, softDeleteEvent } from './eventsRepo';
 import { createGoal, restoreGoal, softDeleteGoal, toggleMilestone } from './goalsRepo';
@@ -138,6 +139,13 @@ export async function setExtraStop(goalId: string, date: DateKey, on: boolean): 
   });
 }
 
+/** Objetivo de ritmo conta uma vez por dia, por mais que se repita. Capítulos e passos contam todos. */
+export function oncePerDay<L extends { kind: string; source: string | null; refId: string | null; date: DateKey }>(logs: readonly L[], goals: ReadonlyArray<Pick<Goal, 'id' | 'name' | 'type' | 'milestones' | 'route'>>): L[] {
+  const rhythm = new Set(goals.filter((g) => routeOf(g).kind === 'rhythm').map((g) => g.id));
+  const seen = new Set<string>();
+  return logs.filter((l) => l.kind === 'done' && l.source === 'goal' && !!l.refId && (!rhythm.has(l.refId) || (!seen.has(`${l.refId}|${l.date}`) && !!seen.add(`${l.refId}|${l.date}`))));
+}
+
 const allDayOf = (os: EventOccurrence[]) => os.filter((o) => o.allDay);
 
 export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 0 | 1, force?: DayMode, now = new Date().getHours()): Promise<RouteDay> {
@@ -160,14 +168,23 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   const base = { from: '', done: false, short: false };
   const timed = occ.filter((o) => !o.allDay && o.startTime);
   const fixed: Stop[] = timed
-    .map((o): Stop => ({ ...base, key: `event:${o.event.id}:${o.seriesDate}`, source: 'event', refId: `${o.event.id}:${o.seriesDate}`, title: o.title, icon: iconFor(o.title, 'star'), minutes: o.durationMin, at: toMinutes(o.startTime!), approx: !!o.event.approx }))
+    .map((o): Stop => ({ ...base, key: `event:${o.event.id}:${o.seriesDate}`, source: 'event', refId: `${o.event.id}:${o.seriesDate}`, title: o.title, icon: iconFor(o.title, 'star'), minutes: o.durationMin, at: nightAt(o.title, toMinutes(o.startTime!)), approx: !!o.event.approx }))
     .filter((s) => !doneRefs.has(`event:${s.refId}`));
+  // Depois da meia-noite, o "Dormir" de ontem ainda está valendo.
+  if (date === today && now < 5) {
+    const eve = addDays(date, -1);
+    const slept = new Set((await db.routeLogs.where('date').equals(eve).filter((l) => l.kind === 'done' && !l.deletedAt).toArray()).map((l) => l.of ?? `${l.source}:${l.refId}`));
+    for (const o of events.flatMap((e) => occurrencesInRange(e, eve, eve))) {
+      const id = `event:${o.event.id}:${o.seriesDate}`;
+      if (!o.allDay && o.startTime && isSleep(o.title) && !slept.has(id) && !doneRefs.has(id)) fixed.push({ ...base, key: id, source: 'event', refId: id.slice(6), title: o.title, icon: 'habit', minutes: o.durationMin, at: nightAt(o.title, toMinutes(o.startTime)) - 1440, approx: !!o.event.approx });
+    }
+  }
   // Tarefas: todas as do dia e, só em hoje, até 3 atrasadas, para não virar uma lista sem fim.
   const open = tasks.filter((t) => !isClosedKind(statusKind(cfg, t.statusId)) && (t.dueDate === date || date === today)).sort((a, b) => b.dueDate!.localeCompare(a.dueDate!));
   const withTime = open.filter((t) => t.dueTime && t.dueDate === date);
   const loose = open.filter((t) => !withTime.includes(t));
   for (const t of [...withTime, ...loose.filter((t) => t.dueDate === date), ...loose.filter((t) => t.dueDate !== date).slice(0, 3)])
-    fixed.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: 15, at: withTime.includes(t) ? toMinutes(t.dueTime!) : null, approx: false });
+    fixed.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: 15, at: withTime.includes(t) ? nightAt(t.title, toMinutes(t.dueTime!)) : null, approx: false });
   const byHabit = new Map<string, Map<DateKey, { value: number }>>();
   for (const l of habitLogs) byHabit.set(l.habitId, (byHabit.get(l.habitId) ?? new Map<DateKey, { value: number }>()).set(l.date, l));
   const dayHabits: DayHabit[] = [];
@@ -203,7 +220,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     }
   }
   const weekCount = new Map<string, number>();
-  for (const l of logs) if (l.kind === 'done' && l.source === 'goal' && l.refId) weekCount.set(l.refId, (weekCount.get(l.refId) ?? 0) + 1);
+  for (const l of oncePerDay(logs, goals)) weekCount.set(l.refId!, (weekCount.get(l.refId!) ?? 0) + 1);
   const routed = goals.filter((g) => g.status === 'active' || g.status === 'planned');
   // "Hoje não": sai deste dia, sem apagar de onde veio e sem outra entrar no lugar.
   const skipped = new Set(logs.filter((l) => l.kind === 'skip' && l.date === date).map((l) => `${l.source}:${l.refId}`));

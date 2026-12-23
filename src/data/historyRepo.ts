@@ -9,7 +9,7 @@ import { buildMissions, type Mission } from '@/domain/missions';
 import { currentBook, isRouteOver, routeOf, shortName } from '@/domain/route';
 import { iconFor } from '@/domain/routeIcons';
 import { completionTimes, isClosedKind, statusKind } from '@/domain/tasks';
-import { countedDays, loadExams } from './routeRepo';
+import { countedDays, loadExams, oncePerDay } from './routeRepo';
 import { loadTasksConfig } from './tasksRepo';
 
 const live = <T extends { deletedAt: string | null }>(l: T[]) => l.filter((x) => !x.deletedAt);
@@ -113,13 +113,14 @@ export async function loadMissions(today: DateKey, weekStartsOn: 0 | 1): Promise
     countedDays(today),
   ]);
   const weekCount = new Map<string, number>();
-  for (const l of logs) if (l.source === 'goal' && l.refId && l.date >= week && l.date <= end) weekCount.set(l.refId, (weekCount.get(l.refId) ?? 0) + 1);
+  for (const l of oncePerDay(logs, goals)) if (l.date >= week && l.date <= end) weekCount.set(l.refId!, (weekCount.get(l.refId!) ?? 0) + 1);
   const inWeek = (from: DateKey) => [...days].filter((d) => d >= from && d <= addDays(from, 6)).length;
   return buildMissions({
     week,
     goals,
     picks: plan.week === week ? plan.goalIds : [],
     weekCount,
+    doneToday: new Set(logs.filter((l) => l.source === 'goal' && l.date === today).map((l) => l.refId ?? '')),
     exams: exams.map((exam) => ({ exam, done: logs.filter((l) => l.source === 'study' && l.refId === exam.key).map((l) => l.date) })),
     tasks: { total: tasks.length, done: tasks.filter((t) => isClosedKind(statusKind(cfg, t.statusId))).length },
     days: inWeek(week),

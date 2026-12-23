@@ -1306,8 +1306,10 @@ export const pt = {
       purged: 'Evento excluído de vez',
     },
     config: {
+      edit: 'Editar {name}',
+      new: 'Nova categoria',
       title: 'Categorias do Calendar',
-      hint: 'As categorias de fábrica podem ser renomeadas e mudar de cor. As que você criar podem ser removidas.',
+      hint: 'Toque numa categoria para mudar o nome ou a cor.',
       name: 'Nome da nova categoria',
       add: 'Adicionar categoria',
       color: 'Cor',
@@ -1780,6 +1782,8 @@ export const pt = {
     now: { event: 'Virou compromisso. Está no Calendar.', goal: 'Virou objetivo. Está em Goals.' },
   },
   missions: {
+    today: 'Feito hoje',
+    tomorrow: 'amanhã conta de novo',
     swap: 'Trocar',
     swapLabel: 'Trocar a missão: {name}',
     noSwap: 'Não há outro objetivo para trocar. Conte mais um no "+".',
@@ -2009,6 +2013,10 @@ export const pt = {
     slept: 'Você dormiu {time}. Está no caderno.',
   },
   journal: {
+    photoEdit: 'Mexer na foto',
+    photoSwap: 'Trocar por outra',
+    photoSwapped: 'Troquei a foto.',
+    photoGone: 'Tirei a foto do dia.',
     wipe: 'Limpar o que eu fiz neste dia',
     wipeHint: 'O sono, o humor, a frase e a foto ficam.',
     wipeCount: 'Saem {count} coisas marcadas como feitas.',
@@ -2277,6 +2285,10 @@ export const pt = {
     phPast: 'almocei às 13h, joguei bola à tarde, dormi às 23h',
   },
   acts: {
+    focusFree: 'Foco livre',
+    focusEnds: 'até {time}',
+    focusHow: 'Quanto tempo',
+    focusLate: '{time} está longe ou já passou. Escolha quanto tempo.',
     yearly: 'todo ano',
     open: 'Abrir',
     rename: 'Era {from}',

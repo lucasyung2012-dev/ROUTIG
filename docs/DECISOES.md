@@ -144,3 +144,10 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 - **Quatro tipos** (`KindPick`): o app sempre diz o que acha e pergunta. A escolha troca o cartão na hora e fica em `kv.quickKinds` por nome; "não, é um hábito" no fim da frase faz o mesmo.
 - **Apagar o que foi feito** (`eraseRepo.ts`): cada coisa do caderno sabe de que tabela veio (`from`). Desfazer devolve as linhas mudadas, em vez de refazer a conta de cada módulo.
 - **Sorteio**: três cartas (rápida, objetivo, surpresa) que cabem na hora, no tempo livre e no humor. Jogar fora ou começar muda o peso em `kv.drawTaste`.
+
+## Consertos do uso à noite
+- **Uma vez por dia:** objetivo de ritmo conta uma vez por dia nas missões, na meta da semana e no parque. Capítulos e passos contam todos.
+- **Meia-noite:** "Dormir" entre 0h e 5h pertence ao fim do dia escolhido, e não ao começo; o aviso toca na virada.
+- **Foco por frase:** "até 23h35" é a hora de acabar. Se o assunto é um objetivo, o foco é a parada dele, para já ficar feita no fim.
+- **Foto do dia:** o X virou um lápis com Trocar e Tirar, e tirar dá para desfazer.
+- **Cores das categorias:** uma lista limpa; tocar abre só aquela, com uma paleta só (os tons do tema repetiam cores da paleta).

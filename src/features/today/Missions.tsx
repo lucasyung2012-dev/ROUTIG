@@ -69,12 +69,12 @@ export function Missions({ today, onStart }: { today: DateKey; onStart: (m: Miss
   const all = doneCount === list.length;
   const days = diffDays(addDays(week, 6), today) + 1;
   // A próxima: a que está mais perto do fim entre as que dá para fazer agora.
-  const next = list.filter((m) => m.done < m.target && m.kind !== 'days').sort((a, b) => b.done / b.target - a.done / a.target)[0];
+  const next = list.filter((m) => m.done < m.target && !m.today && m.kind !== 'days').sort((a, b) => b.done / b.target - a.done / a.target)[0];
   const rows = next ? [next, ...list.filter((m) => m !== next)] : list;
   const pace = (m: Mission) => {
     const left = m.target - m.done;
     const per = Math.ceil(left / days);
-    return m.kind === 'days' ? '' : per > 1 || left === days ? t('missions.perDay', { count: per }) : t('missions.easy');
+    return m.today ? t('missions.tomorrow') : m.kind === 'days' ? '' : per > 1 || left === days ? t('missions.perDay', { count: per }) : t('missions.easy');
   };
   const swap = async (m: Mission) => {
     playSfx('tap');
@@ -108,7 +108,7 @@ export function Missions({ today, onStart }: { today: DateKey; onStart: (m: Miss
       <ul className="flex flex-col divide-y divide-line/60 rounded-b-[2rem] bg-surface px-4 shadow-soft ring-1 ring-line/70">
         {rows.map((m) => {
           const ok = m.done >= m.target;
-          const canGo = !ok && m.kind !== 'days';
+          const canGo = !ok && !m.today && m.kind !== 'days';
           return (
             <li key={m.id} className={cn('flex flex-wrap items-center gap-x-3.5 gap-y-3 py-3.5', m === next && '-mx-4 bg-accent/10 px-4 py-5', fresh.includes(m.id) && 'animate-pop')}>
               {m === next && <span className="-mb-1 w-full text-sm font-bold text-accent">{t('missions.next')}</span>}
@@ -124,6 +124,11 @@ export function Missions({ today, onStart }: { today: DateKey; onStart: (m: Miss
                   <Play className="h-4 w-4 fill-current" aria-hidden />
                   {t('missions.go')}
                 </button>
+              ) : m.today && !ok ? (
+                <span className="flex h-11 shrink-0 items-center gap-1.5 rounded-2xl bg-success/15 px-3.5 text-sm font-bold text-success">
+                  <Check className="h-4 w-4" strokeWidth={3} aria-hidden />
+                  {t('missions.today')}
+                </span>
               ) : (
                 <span className={cn('flex h-10 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-bold', ok ? 'bg-success/15 text-success' : 'bg-surface-2 text-muted')} aria-hidden>
                   +1

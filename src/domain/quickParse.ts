@@ -304,6 +304,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     .replace(/^me acord(?:a|e|ar)\b/i, 'Acordar')
     .replace(/^vou (?=(?:para|pra|na|no|ao|à|a) )/i, 'Ir ')
     .replace(/\s+(?:para|pra|de|em|que tem)\s+(?=(?:com|no|na|em|para|pra)\s|$)/gi, ' ')
+    .replace(/(?<=\S{3})[,]?\s+(?:agora(?: mesmo)?|right now)$/i, '')
     .replace(/\s+que (?:tem|é|vai ser|será|começa)$/i, '')
     .trim();
   title = title.charAt(0).toLocaleUpperCase() + title.slice(1);

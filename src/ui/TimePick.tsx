@@ -1,7 +1,8 @@
 import { useSettings } from '@/app/SettingsProvider';
 import { cn } from './cn';
 
-const HOURS = Array.from({ length: 18 }, (_, i) => i + 6);
+/** O dia começa às 6h, e a madrugada fica no fim, depois das 23h. */
+const HOURS = Array.from({ length: 24 }, (_, i) => (i + 6) % 24);
 const MINUTES = ['00', '15', '30', '45'];
 const pad = (n: number) => String(n).padStart(2, '0');
 

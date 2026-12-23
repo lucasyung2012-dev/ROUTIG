@@ -14,7 +14,8 @@ export type Act = { raw: string } & (
   | { type: 'note'; title: string; text: string }
   | { type: 'phrase'; text: string }
   | { type: 'list'; title: string; items: string[]; date: DateKey | null }
-  | { type: 'focus'; minutes: number; about: string; icon: RouteIcon }
+  /** `minutes` nulo: a pessoa não disse quanto. `until`: "até 23h35", em minutos do dia. */
+  | { type: 'focus'; minutes: number | null; until?: number; about: string; icon: RouteIcon }
   | { type: 'day'; date: DateKey }
   | { type: 'when'; q: string }
   | { type: 'spent'; from: DateKey; to: DateKey; span: 'today' | 'week' | 'month'; q: string }
@@ -158,17 +159,25 @@ function readAct(input: string, today: DateKey): Act | null {
 
   /* ---------- Foco agora ---------- */
   if (/^(?:(?:quero|vou|pode) )?(?:(?:comecar?|inici(?:ar?|e)|lig(?:ar?|ue)|coloc(?:ar?|a)|botar?|start) )?(?:um |uma |o |a )?(?:\d{1,3} ?(?:min(?:utos?)?|minutes) (?:de |of )?)?(?:foco|focar|timer|pomodoro|cronometro|focus)\b/.test(p) && !/\b(?:amanha|as \d|segunda|terca|quarta|quinta|sexta|sabado|domingo|todo)\b/.test(p)) {
+    // "Foco até 23h35 no objetivo de ler Hunger Games": a hora de acabar sai antes, para não virar duração.
+    const end = /\s(?:ate|until) (?:as |a )?(\d{1,2})(?:(?:h|:| horas?(?: e)? ?)(\d{2})?)?(?: e (meia))?(?![\d])/.exec(p);
+    if (end && Number(end[1]) < 25) {
+      const cut = (x: string) => `${x.slice(0, end.index)}${x.slice(end.index + end[0].length)}`.trim();
+      const bare = cut(s).replace(/\s+/g, ' ');
+      const inner = readAct(bare, today);
+      if (inner?.type === 'focus') return { ...inner, raw, until: (Number(end[1]) % 24) * 60 + (end[3] ? 30 : Number(end[2] ?? 0)) };
+    }
     const min = /(\d{1,3}) ?min/.exec(p);
-    const h = /(\d) ?h(?:ora)?/.exec(p);
+    const h = /(\d{1,2}) ?h(?:ora)?/.exec(p);
     const about = /\b(?:foco|focar|focus)(?: (?:de |por )?\d{1,3} ?(?:min(?:utos?)?|h(?:oras?)?))? (?:no|na|em|de|para|pra|on) (.+?)(?: (?:por|de) \d.*)?$/.exec(p);
-    const name = about ? cap(tidy(s.slice(p.lastIndexOf(about[1]!), p.lastIndexOf(about[1]!) + about[1]!.length))) : '';
-    return { raw, type: 'focus', minutes: Math.min(240, Math.max(1, min ? Number(min[1]) : h ? Number(h[1]) * 60 : 25)), about: /^\d/.test(name) ? '' : name, icon: iconFor(name, 'star') };
+    const name = about ? cap(tidy(s.slice(p.lastIndexOf(about[1]!), p.lastIndexOf(about[1]!) + about[1]!.length).replace(KIND, ''))) : '';
+    return { raw, type: 'focus', minutes: min || h ? Math.min(240, Math.max(1, min ? Number(min[1]) : Number(h![1]) * 60)) : null, about: /^\d/.test(name) ? '' : name, icon: iconFor(name, 'star') };
   }
 
   // "Bora estudar alemão 30 minutos", "começar o violão agora".
   if ((m = /^(?:(?:bora|vamos|partiu) |(?=(?:quero )?(?:comecar?|inici(?:ar?|e)) .*\bagora$))(?:quero )?(?:(?:comecar?|inici(?:ar?|e)) )?(?:a )?(?:[oa] )?(.+)$/.exec(p)) && !/\b(?:amanha|as \d|sabado|domingo|segunda|terca|quarta|quinta|sexta)\b/.test(p)) {
     const q = parseQuick(s.slice(s.length - m[1]!.length).replace(/\s+agora\b/i, ''), today);
-    if (q && !q.time) return { raw, type: 'focus', minutes: q.ends ? Math.min(240, q.durationMin) : 25, about: q.title, icon: q.icon };
+    if (q && !q.time) return { raw, type: 'focus', minutes: q.ends ? Math.min(240, q.durationMin) : null, about: q.title, icon: q.icon };
   }
   // "Me avisa 1 hora antes do dentista".
   if ((m = /^(?:me )?(?:avis(?:ar?|e)|lembr(?:ar?|e)|remind me)(?: me)? (?:(\d{1,3}|uma?|meia|duas|dois) ?(min(?:utos?)?|h(?:oras?)?|dias?) )?antes d[aeo]s? (?:minha |meu )?(.+)$/.exec(p))) {
@@ -198,6 +207,12 @@ function readAct(input: string, today: DateKey): Act | null {
     const tail = s.slice(s.length - m[4]!.length);
     const when = parseQuick(`qq ${/^\d{1,2}(?::\d\d|h)/.test(tail) ? 'às ' : ''}${tail}`, today);
     if (when && (when.time || when.hasDate) && /^qq$/i.test(when.title)) return { raw, type: 'move', q: cap(tidy(s.slice(p.indexOf(m[2]!), p.indexOf(m[2]!) + m[2]!.length))), from: null, date: when.hasDate ? when.date : null, time: when.time, minutes: when.ends ? when.durationMin : null, soft: true };
+  }
+  // "Arrumar horário do objetivo ler Hunger Games 23h05 até 23h35": sem "para", a hora vem depois do nome.
+  if ((m = /^(?:(?:pode|por favor|quero|preciso) )*(?:arrum|ajust|alter|corrij|corrig|mud|troc|atualiz|remarc)[a-z]* (?:o |a |os |as )?(?:hor[a-z]+|hora) (?:d[aeo]s? )(?!.* (?:para|pra|pro) (?:[ao]s? )?(?:hor|\d))(.+)$/.exec(cut(p)))) {
+    const said = cut(s).slice(cut(p).length - m[1]!.length).replace(KIND, '');
+    const what = parseQuick(said, today);
+    if (what && (what.time || what.hasDate)) return { raw, type: 'move', q: what.title, from: null, date: what.hasDate ? what.date : null, time: what.time, minutes: what.ends ? what.durationMin : null, soft: true, alt: said };
   }
   // "Arrumar o objetivo ler Hunger Games para o horário 22h15". "Arrumar o quarto para sexta" só vale se já existir.
   if ((m = FIX.exec(cut(p))) && (/^(?:arrum|ajust|alter|corrij|corrig)/.test(m[1]!) || /^(?:o |as |a )?hor/.test(m[3]!))) {

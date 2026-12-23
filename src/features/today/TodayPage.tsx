@@ -102,14 +102,15 @@ export function TodayPage() {
   const go = query.get('go');
   const draw = query.get('draw');
   // Veio do parque: começa agora o objetivo daquela construção.
-  const startGoal = useRef<(id: string) => void>(() => undefined);
+  const startGoal = useRef<(id: string, minutes: number) => void>(() => undefined);
   const beginId = query.get('begin');
+  const beginMin = Math.min(240, Math.max(0, Math.round(Number(query.get('min') ?? 0)) || 0));
   const ready = !!day && !!streak;
   useEffect(() => {
     if (!beginId || !ready) return;
     setQuery({}, { replace: true });
-    startGoal.current(beginId);
-  }, [beginId, ready, setQuery]);
+    startGoal.current(beginId, beginMin);
+  }, [beginId, beginMin, ready, setQuery]);
   useEffect(() => {
     if (!draw) return;
     setDrawing(true);
@@ -193,14 +194,14 @@ export function TodayPage() {
     }
   };
 
-  startGoal.current = (id) =>
+  startGoal.current = (id, min) =>
     void (async () => {
-      const s = day.stops.find((x) => !x.done && x.source === 'goal' && x.refId === id);
-      if (s) return begin(s);
+      const s = day.stops.find((x) => !x.done && ((x.source === 'goal' && x.refId === id) || x.goal?.id === id));
+      if (s) return begin(min ? { ...s, minutes: min } : s);
       const g = await getDb().goals.get(id);
       if (!g || g.deletedAt) return;
       const { text, from } = nextStep(g);
-      await begin({ key: `goal:${id}`, source: 'goal', refId: id, title: text, from, done: false, short: false, at: null, approx: false, icon: routeOf(g).icon, minutes: routeOf(g).minutes });
+      await begin({ key: `goal:${id}`, source: 'goal', refId: id, title: text, from, done: false, short: false, at: null, approx: false, icon: routeOf(g).icon, minutes: min || routeOf(g).minutes });
     })().catch(() => toast.show(t('today.failed'), 'error'));
 
   const toggleHabit = (h: DayHabit) => {

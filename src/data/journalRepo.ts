@@ -186,11 +186,17 @@ export const saveMotto = async (month: string, text: string): Promise<void> => {
 };
 
 /** Troca (ou tira) a foto do dia. A antiga só sai do aparelho se nada mais usa ela. */
-export async function setDayPhoto(date: DateKey, photo: Blob | null): Promise<void> {
+/** Troca ou tira a foto do dia. Devolve como trazer a anterior de volta. */
+export async function setDayPhoto(date: DateKey, photo: Blob | null): Promise<() => Promise<void>> {
   const before = (await loadJournalDay(date))?.photoId ?? null;
+  const kept = before ? await getDb().files.get(before) : undefined;
   const file = photo ? await storeNoteFile(photo, `caderno-${date}.jpg`) : null;
   await saveJournalDay(date, { photoId: file?.id ?? null });
   if (before && before !== file?.id && !(await isFileUsed(before))) await getDb().files.delete(before);
+  return async () => {
+    if (kept) await getDb().files.put(kept);
+    await saveJournalDay(date, { photoId: before });
+  };
 }
 
 /** O hábito como parada, para marcar pelo mesmo caminho do Hoje. */

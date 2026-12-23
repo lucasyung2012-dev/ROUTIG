@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BookOpen, Camera, Minus, PenLine, Plus, X } from 'lucide-react';
+import { BookOpen, Camera, Minus, Pencil, PenLine, Plus, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import type { JournalHabit } from '@/data/journalRepo';
 import { saveJournalDay, setDayPhoto, toggleHabitOn } from '@/data/journalRepo';
@@ -326,10 +326,14 @@ function Photo({ date, fileId }: { date: DateKey; fileId: string | null }) {
   const url = useObjectUrl(fileId);
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   const put = async (f: File | null) => {
     setBusy(true);
     try {
-      await setDayPhoto(date, f && (await shrinkPhoto(f)));
+      const had = !!fileId;
+      const undo = await setDayPhoto(date, f && (await shrinkPhoto(f)));
+      setAsking(false);
+      if (had) toast.show(t(f ? 'journal.photoSwapped' : 'journal.photoGone'), 'success', { label: t('today.undo'), run: () => void undo().catch(() => toast.show(t('journal.photoFailed'), 'error')) });
       if (f) playSfx('added');
     } catch {
       toast.show(t('journal.photoFailed'), 'error');
@@ -357,8 +361,8 @@ function Photo({ date, fileId }: { date: DateKey; fileId: string | null }) {
           {/* A fita que prende a foto na folha. */}
           <span className="absolute -top-3 left-1/2 h-6 w-20 -translate-x-1/2 rotate-3 bg-[#ffd24a]/80" aria-hidden />
           {url ? <img src={url} alt={t('journal.photoAlt')} draggable={false} className="block max-h-[24rem] w-full object-cover" /> : <div className="h-48 bg-[#eee]" />}
-          <button type="button" disabled={busy} onClick={() => void put(null)} aria-label={t('journal.photoRemove')} className="absolute -right-3 -top-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#23233a] text-white shadow">
-            <X className="h-5 w-5" aria-hidden />
+          <button type="button" disabled={busy} onClick={() => setAsking(true)} aria-label={t('journal.photoEdit')} className="absolute -bottom-3 right-2 flex h-11 w-11 items-center justify-center rounded-full bg-[#23233a] text-white shadow transition active:scale-90">
+            <Pencil className="h-5 w-5" aria-hidden />
           </button>
         </figure>
       ) : (
@@ -366,6 +370,19 @@ function Photo({ date, fileId }: { date: DateKey; fileId: string | null }) {
           <Camera className="h-5 w-5" aria-hidden />
           {busy ? t('common.loading') : t('journal.photoAsk')}
         </button>
+      )}
+      {asking && (
+        <Dialog open onClose={() => setAsking(false)} closeLabel={t('common.close')} title={t('journal.photoEdit')} size="sm">
+          <div className="flex flex-col gap-2 pb-4">
+            {url && <img src={url} alt="" className="mb-2 max-h-56 w-full rounded-2xl object-contain" />}
+            <Button variant="primary" size="lg" loading={busy} icon={<Camera className="h-5 w-5" aria-hidden />} onClick={() => input.current?.click()}>
+              {t('journal.photoSwap')}
+            </Button>
+            <Button variant="danger" size="lg" disabled={busy} icon={<Trash2 className="h-5 w-5" aria-hidden />} onClick={() => void put(null)}>
+              {t('journal.photoRemove')}
+            </Button>
+          </div>
+        </Dialog>
       )}
     </div>
   );

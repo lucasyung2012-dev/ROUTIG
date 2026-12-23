@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Pause, Play } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { formatClock, phaseElapsed, phaseRemaining } from '@/domain/focus';
+import { fromMinutes } from '@/domain/events';
 import type { Stop } from '@/domain/route';
 import { useFocus } from '@/features/focus/FocusProvider';
 import { playSfx } from '@/services/sfx';
@@ -31,6 +32,7 @@ export function FocusJourney({ stop, onFinish, onMinimize, onLeave }: { stop: St
   const now = paused ? Date.now() : focus.now;
   const total = (timer.plannedMin ?? stop.minutes) * 60_000;
   const left = focus.ended ? 0 : (phaseRemaining(timer, now) ?? 0);
+  const ends = new Date(now + left);
   const done = Math.min(1, 1 - left / total);
   const elapsed = focus.ended ? total : phaseElapsed(timer, now);
   const label = focus.ended ? t('today.focus.ended') : paused ? t('today.focus.paused') : done > 0.8 ? t('today.focus.cheer') : t('today.focus.running');
@@ -61,6 +63,7 @@ export function FocusJourney({ stop, onFinish, onMinimize, onLeave }: { stop: St
           </p>
           <p key={label} aria-live="polite" className="mt-1 animate-pop text-base text-white/85">
             {label}
+            {!paused && !focus.ended && ` · ${t('acts.focusEnds', { time: fromMinutes(ends.getHours() * 60 + ends.getMinutes()) })}`}
           </p>
           {focus.ended && (
             <span className="relative mx-auto block w-0">

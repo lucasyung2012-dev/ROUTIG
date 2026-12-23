@@ -1308,8 +1308,10 @@ export const en: Messages = {
       purged: 'Event deleted for good',
     },
     config: {
+      edit: 'Edit {name}',
+      new: 'New category',
       title: 'Calendar categories',
-      hint: 'Built-in categories can be renamed and recolored. The ones you create can be removed.',
+      hint: 'Tap a category to change its name or colour.',
       name: 'New category name',
       add: 'Add category',
       color: 'Color',
@@ -1782,6 +1784,8 @@ export const en: Messages = {
     now: { event: 'Now an event, in Calendar.', goal: 'Now a goal, in Goals.' },
   },
   missions: {
+    today: 'Done today',
+    tomorrow: 'counts again tomorrow',
     swap: 'Swap',
     swapLabel: 'Swap mission: {name}',
     noSwap: 'There is no other goal to swap in. Add one with "+".',
@@ -2011,6 +2015,10 @@ export const en: Messages = {
     slept: 'You slept {time}. It is in the notebook.',
   },
   journal: {
+    photoEdit: 'Edit the photo',
+    photoSwap: 'Replace it',
+    photoSwapped: 'Photo replaced.',
+    photoGone: 'Photo removed.',
     wipe: 'Clear what I did on this day',
     wipeHint: 'Sleep, mood, phrase and photo stay.',
     wipeCount: 'Removes {count} things marked as done.',
@@ -2279,6 +2287,10 @@ export const en: Messages = {
     phPast: 'went to the gym at 18h, watched a movie',
   },
   acts: {
+    focusFree: 'Free focus',
+    focusEnds: 'until {time}',
+    focusHow: 'How long',
+    focusLate: '{time} is far away or has passed. Pick how long.',
     yearly: 'every year',
     open: 'Open',
     rename: 'It was {from}',

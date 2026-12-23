@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowRight, BellRing, BookOpen, CalendarSearch, Hand, HelpCircle, Hourglass, Moon, NotebookText, Dices, Lightbulb, ListChecks, NotebookPen, Play, Quote, Repeat, SearchX, Shuffle, Sun, Trash2, Wallet, X, type LucideIcon } from 'lucide-react';
@@ -8,7 +8,9 @@ import { loadRouteDay } from '@/data/routeRepo';
 import { addDays, capitalizeFirst, diffDays, formatDateKey, type DateKey } from '@/domain/dates';
 import { formatMoney } from '@/domain/finance';
 import { fromMinutes } from '@/domain/events';
-import { shortName } from '@/domain/route';
+import { currentBook, routeOf, shortName } from '@/domain/route';
+import { goalFor } from '@/domain/habitLink';
+import { openGoals } from '@/data/dayTalkRepo';
 import { hoursText } from '@/domain/journal';
 import { findThings, type Act } from '@/domain/talkAct';
 import { useFocus } from '@/features/focus/FocusProvider';
@@ -113,7 +115,6 @@ export function useActText(today: DateKey) {
 export function ActCards({ acts, found, chosen, onChoose, onRemove, onClose, today }: { acts: Act[]; found: Map<string, Thing[]>; chosen: Record<string, string>; onChoose: (raw: string, key: string) => void; onRemove: (raw: string) => void; onClose: () => void; today: DateKey }) {
   const { t } = useSettings();
   const { text, when } = useActText(today);
-  const focus = useFocus();
   const navigate = useNavigate();
   if (!acts.length) return null;
   const x = (a: Act, name: string) => (
@@ -161,27 +162,7 @@ export function ActCards({ acts, found, chosen, onChoose, onRemove, onClose, tod
             </li>
           );
         if (a.type === 'focus') {
-          const look = lookFor(a.about, a.icon);
-          const Icon = a.about ? look.icon : Play;
-          return (
-            <li key={a.raw} style={paint(look)} className="flex items-center gap-3 rounded-3xl p-4 text-white">
-              <Icon className="h-9 w-9 shrink-0" aria-hidden />
-              <span className="min-w-0 flex-1 text-lg font-bold leading-tight">
-                {t('acts.focus', { count: a.minutes })}
-                {a.about && <span className="block truncate text-sm font-medium">{a.about}</span>}
-              </span>
-              <Button
-                icon={<Play className="h-4 w-4 fill-current" aria-hidden />}
-                onClick={() => {
-                  focus.start({ mode: 'custom', kind: a.icon === 'book' ? 'reading' : a.icon === 'music' ? 'music' : a.icon === 'language' ? 'languages' : a.icon === 'study' ? 'study' : 'free', taskId: null, ref: null, environment: 'nature', sound: 'none', customMin: a.minutes });
-                  onClose();
-                  navigate('/focus');
-                }}
-              >
-                {t('acts.start')}
-              </Button>
-            </li>
-          );
+          return <FocusCard key={a.raw} act={a} onClose={onClose} />;
         }
         const thing = list.find((l) => l.key === chosen[a.raw]) ?? list[0];
         const about = text(a, thing);
@@ -210,6 +191,61 @@ export function ActCards({ acts, found, chosen, onChoose, onRemove, onClose, tod
         );
       })}
     </ul>
+  );
+}
+
+const MINUTES = [15, 25, 45, 60];
+/** O foco pedido por frase: diz quanto tempo, para qual objetivo, e deixa trocar os minutos antes de começar. */
+function FocusCard({ act: a, onClose }: { act: Extract<Act, { type: 'focus' }>; onClose: () => void }) {
+  const { t } = useSettings();
+  const focus = useFocus();
+  const navigate = useNavigate();
+  const goals = useLiveQuery(openGoals, []);
+  const goal = a.about && goals ? goalFor(goals, a.about, a.icon) : undefined;
+  const [picked, setPicked] = useState<number | null>(null);
+  const d = new Date();
+  const now = d.getHours() * 60 + d.getMinutes();
+  // Até a hora dita; passada a hora, é a de amanhã, mas nunca mais que 4 horas.
+  // "Até as 11 e meia" dito à noite é 23:30.
+  const wait = (x: number) => (x - now + 1440) % 1440;
+  const end = a.until !== undefined && a.until < 720 && wait(a.until) > 240 && wait(a.until + 720) <= 240 ? a.until + 720 : a.until;
+  const left = end === undefined ? null : wait(end);
+  const late = left !== null && (left === 0 || left > 240);
+  const minutes = picked ?? (late ? null : left) ?? a.minutes ?? (goal ? routeOf(goal).minutes : 25);
+  const look = lookFor(a.about, a.icon);
+  const Icon = a.about ? look.icon : Play;
+  const book = goal && routeOf(goal).kind === 'book' ? currentBook(routeOf(goal)) : undefined;
+  return (
+    <li style={paint(look)} className="flex flex-col gap-3 rounded-3xl p-4 text-white">
+      <span className="flex items-center gap-3">
+        <Icon className="h-9 w-9 shrink-0" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block text-lg font-bold leading-tight">{goal ? shortName(goal.name) : a.about || t('acts.focusFree')}</span>
+          <span className="block text-sm font-medium">{[t('acts.focus', { count: minutes }), t('acts.focusEnds', { time: fromMinutes(now + minutes) }), book ? t('today.chapterOnly', { n: book.read + 1 }) : ''].filter(Boolean).join(' · ')}</span>
+        </span>
+      </span>
+      {late && <p className="text-sm font-medium">{t('acts.focusLate', { time: fromMinutes(end!) })}</p>}
+      <span role="radiogroup" aria-label={t('acts.focusHow')} className="grid grid-cols-4 gap-2">
+        {[...new Set([...MINUTES.filter((x) => x !== minutes).slice(0, 3), minutes])].sort((x, y) => x - y).map((x) => (
+          <button key={x} type="button" role="radio" aria-checked={x === minutes} onClick={() => setPicked(x)} className={cn('min-h-11 rounded-xl text-sm font-bold transition active:scale-95', x === minutes ? 'bg-white text-[#23233a]' : 'bg-black/25 text-white')}>
+            {t('quickAdd.minutes', { count: x })}
+          </button>
+        ))}
+      </span>
+      <Button
+        size="lg"
+        icon={<Play className="h-5 w-5 fill-current" aria-hidden />}
+        onClick={() => {
+          onClose();
+          // Com objetivo, o foco é a parada dele: no fim, já fica feita.
+          if (goal) return navigate(`/?begin=${goal.id}&min=${minutes}`);
+          focus.start({ mode: 'custom', kind: a.icon === 'book' ? 'reading' : a.icon === 'music' ? 'music' : a.icon === 'language' ? 'languages' : a.icon === 'study' ? 'study' : 'free', taskId: null, ref: null, environment: 'nature', sound: 'none', customMin: minutes });
+          navigate('/focus');
+        }}
+      >
+        {t('acts.start')}
+      </Button>
+    </li>
   );
 }
 

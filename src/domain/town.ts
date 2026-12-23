@@ -61,7 +61,9 @@ export function partsAt(n: number, total: number | null, theme: Theme): number {
 type G = Pick<Goal, 'id' | 'name' | 'route' | 'milestones' | 'status' | 'doneAt' | 'createdAt' | 'deletedAt'>;
 export function townOf(goals: readonly G[], done: readonly Done[], looks: Readonly<Record<string, Theme>> = {}): Built[] {
   const times = new Map<string, number>();
-  for (const d of done) if (d.source === 'goal') times.set(d.refId, (times.get(d.refId) ?? 0) + 1);
+  // Uma vez por dia: repetir no mesmo dia não faz a construção crescer duas vezes.
+  const seen = new Set<string>();
+  for (const d of done) if (d.source === 'goal' && !seen.has(`${d.refId}|${d.date}`)) (seen.add(`${d.refId}|${d.date}`), times.set(d.refId, (times.get(d.refId) ?? 0) + 1));
   return goals
     .filter((g) => !g.deletedAt && (isOpenGoal(g) || g.status === 'done'))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))

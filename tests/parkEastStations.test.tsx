@@ -87,8 +87,8 @@ describe('Observatório Temporal (Calendar)', () => {
     const aula = await createEvent(emptyEventInput({ title: 'Aula', start: today, endDate: today, startTime: '09:00', durationMin: 60 }));
     show(<CalendarPanel id="daily" />);
     expect(await screen.findByRole('button', { name: 'Aula' })).toBeInTheDocument();
-    await user.type(screen.getByRole('textbox', { name: 'Nome do evento' }), 'Dentista');
-    await user.click(screen.getByRole('button', { name: 'Criar evento' }));
+    await user.type(screen.getByRole('textbox', { name: 'Nome do compromisso' }), 'Dentista');
+    await user.click(screen.getByRole('button', { name: 'Criar compromisso' }));
     await waitFor(async () => expect(await getDb().events.count()).toBe(2));
     const created = (await getDb().events.toArray()).find((e) => e.title === 'Dentista');
     expect(created).toMatchObject({ start: today, startTime: '09:00', durationMin: 60 });

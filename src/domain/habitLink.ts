@@ -23,7 +23,7 @@ const AVOID = /\b(menos|sem|nao|parar|evitar|less|no|stop|avoid|without)\b/;
 
 const tokens = (s: string) => plain(s).split(/[^a-z0-9]+/).filter((w) => w && !/^\d+$/.test(w));
 const topic = (s: string) => [...new Set(tokens(s).filter((w) => !EMPTY.has(w)))];
-const UNIT = /^(pagina|paginas|capitulo|capitulos|page|pages|chapter|chapters|min|minutos|minutes|dia|dias|day|todo|every|de|um|uma|a|the|por|hoje|hora|horas|fazer|do|hour|hours)$/;
+const UNIT = /^(pagina|paginas|edicao|edicoes|capitulo|capitulos|page|pages|chapter|chapters|min|minutos|minutes|dia|dias|day|todo|every|de|um|uma|a|the|por|hoje|hora|horas|fazer|do|hour|hours)$/;
 
 /** O hábito e isto são a mesma coisa? `strict`: em tarefa e compromisso o assunto tem que ser só esse. */
 export function sameThing(habit: string, title: string, icon: RouteIcon, strict = false): boolean {
@@ -44,7 +44,7 @@ type G = Pick<Goal, 'id' | 'name' | 'refs' | 'status' | 'parentId' | 'unlinked'>
 const linkedByHand = (habitId: string, goals: readonly G[]) => goals.filter((g) => g.refs.some((r) => r.type === 'habit' && r.id === habitId));
 
 const ACT = /^(?:comecar|continuar|continuei|comecei|terminar|terminei|ler|li|tocar|toquei|estudar|estudei|praticar|pratiquei|treinar|treinei|fazer|fiz|ir|fui|jogar|joguei|desenvolver|trabalhar|trabalhei|revisar|revisei|read|play|played|study|studied|practice|do|go|went)$/;
-const BOOKISH = new Set(['livro', 'capitulo', 'capitulos', 'continuar', 'comecei', 'continuei', 'li', 'pouco', 'eu', 'book', 'chapter', 'chapters']);
+const BOOKISH = new Set(['livro', 'capitulo', 'capitulos', 'pagina', 'paginas', 'edicao', 'edicoes', 'parte', 'partes', 'mais', 'ate', 'continuar', 'comecei', 'continuei', 'li', 'pouco', 'eu', 'book', 'chapter', 'chapters']);
 /** Com o maior e o de dentro no mesmo assunto, vale o maior: o de dentro só quando a frase diz o que ele tem de próprio. */
 const top = <T extends G>(list: T[]): T[] => list.filter((g) => !g.parentId || !list.some((p) => p.id === g.parentId));
 const SOFT = new Set('saber aprender conseguir melhorar tecnica tecnicas final ate novo nova novos novas mais bem'.split(' '));
@@ -69,7 +69,7 @@ export function matchGoal<T extends G>(goals: readonly T[], title: string, icon:
   if (own) return own;
   const same = top(open.filter((g) => sameThing(topicOf(g), title, icon)));
   if (same.length) return same.length === 1 ? same[0] : undefined;
-  if (icon !== 'book' && !w.some((x) => /^(li|livro|capitulos?)$/.test(x))) return undefined;
+  if (icon !== 'book' && !w.some((x) => /^(li|livro|capitulos?|paginas?|edicao|edicoes)$/.test(x))) return undefined;
   if (w.some((x) => !EMPTY.has(x) && !BOOKISH.has(x))) return undefined;
   const books = open.filter((g) => routeOf(g).icon === 'book');
   return books.length === 1 ? books[0] : undefined;
@@ -104,8 +104,11 @@ export function chaptersOf(g: G, title: string): { title: string; count: number 
   const book = routeOf(g).kind === 'book' ? currentBook(routeOf(g)) : undefined;
   if (!book) return null;
   const p = plain(title);
-  const upTo = /\b(?:capitulo|chapter) (\d{1,3})\b/.exec(p);
-  const many = /\b(\d{1,3}) (?:capitulos?|chapters?)\b/.exec(p);
+  // "Ler 20 páginas" não diz quantos capítulos andaram.
+  const part = '(?:capitulos?|chapters?|edicao|edicoes|issues?|partes?|parts?)';
+  const upTo = new RegExp(`\\b${part} (\\d{1,4})\\b`).exec(p);
+  const many = new RegExp(`\\b(\\d{1,4}) ${part}\\b`).exec(p);
+  if (!upTo && !many && /\b(?:paginas?|pages?)\b/.test(p)) return null;
   const count = Math.min(book.chapters - book.read, upTo ? Number(upTo[1]) - book.read : many ? Number(many[1]) : 1);
   return count > 0 ? { title: book.title, count } : null;
 }

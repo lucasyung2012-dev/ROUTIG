@@ -28,13 +28,13 @@ import { cn } from '@/ui/cn';
 import { useHidden } from './useFinance';
 
 /** Valor em dinheiro que respeita "ocultar valores". */
-export function Money({ value, currency, signed = false, className }: { value: number | null; currency: Currency; signed?: boolean; className?: string }) {
+export function Money({ value, currency, signed = false, plain = false, className }: { value: number | null; currency: Currency; signed?: boolean; /** Em cima de cor: sem verde nem vermelho. */ plain?: boolean; className?: string }) {
   const { settings, t } = useSettings();
   const hidden = useHidden();
-  if (value === null) return <span className={cn('text-muted', className)}>—</span>;
-  if (hidden) return <span className={cn('tracking-widest text-muted', className)} aria-label={t('finance.hiddenValue')}>•••••</span>;
+  if (value === null) return <span className={cn(!plain && 'text-muted', className)}>—</span>;
+  if (hidden) return <span className={cn('tracking-widest', !plain && 'text-muted', className)} aria-label={t('finance.hiddenValue')}>•••••</span>;
   const text = formatMoney(Math.abs(value), currency, settings.locale);
-  return <span className={cn('tabular', signed && value > 0 && 'text-success', signed && value < 0 && 'text-danger', className)}>{signed ? `${value > 0 ? '+' : value < 0 ? '−' : ''}${text}` : value < 0 ? `−${text}` : text}</span>;
+  return <span className={cn('tabular', !plain && signed && value > 0 && 'text-success', !plain && signed && value < 0 && 'text-danger', className)}>{signed ? `${value > 0 ? '+' : value < 0 ? '−' : ''}${text}` : value < 0 ? `−${text}` : text}</span>;
 }
 
 /** Quantidade, também escondida com "ocultar valores". */

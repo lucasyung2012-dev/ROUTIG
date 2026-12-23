@@ -25,7 +25,7 @@ export async function saveWake(today: DateKey, min: number): Promise<{ bed: numb
 export async function chapterIn(phrase: string, date: DateKey) {
   if (!/cap[íi]tulo/i.test(phrase)) return null;
   for (const f of parseAll(phrase, date, date).facts) {
-    if (f.type !== 'did' || !f.upTo) continue;
+    if (f.type !== 'did' || !f.upTo || f.pages) continue;
     const goal = matchGoal(await openGoals(), f.title, f.icon, true);
     const book = goal && routeOf(goal).kind === 'book' ? currentBook(routeOf(goal)) : undefined;
     if (goal && book && f.upTo > book.read && f.upTo <= book.chapters) return { fact: f, name: goal.name, n: f.upTo, save: () => saveFact(f, { sleep: [0, 0], category: '', today: date }) };

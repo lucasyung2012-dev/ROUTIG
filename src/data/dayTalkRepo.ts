@@ -34,6 +34,9 @@ export async function usualSleep(): Promise<[number, number]> {
   return d ? [d.bed!, d.wake!] : [23 * 60, 7 * 60];
 }
 
+/** "Li 20 páginas de Duna" é de um livro com nome: não anda em outro. */
+const namesOther = (title: string) => /(?:p[áa]ginas?|cap[ií]tulos?|edi[çc](?:[ãa]o|[õo]es)|partes?)(?: \d+)? d[eoa]s? (?!(?:hoje|ontem|(?:meu |um )?livro)\b)/i.test(title);
+
 /** Guarda no caderno uma coisa que já aconteceu e marca o objetivo ou o hábito do mesmo assunto. `sleep` já vem completo. */
 export async function saveFact(f: DayFact, o: { sleep: [number, number]; category: string; today: DateKey; gradeName?: (subject: string) => string }): Promise<Undo> {
   if (f.type === 'money') {
@@ -67,6 +70,14 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
   const task = !grade && f.date === o.today ? matchTask(await openTasks(), f.title) : undefined;
   const goal = grade || task || f.icon === 'food' ? undefined : matchGoal(await openGoals(), f.title, f.icon, true);
   let ref: string | undefined;
+  /** O livro da estante: "li o capítulo 5" anda nele. Com objetivo, só o contado em páginas; os outros andam pelo objetivo. */
+  const onShelf = async () => {
+    if (f.icon !== 'book' || (!f.chapters && !f.upTo)) return;
+    const all = await db.libraryItems.filter((i) => !i.deletedAt && i.readStatus === 'reading' && !!i.chapters && !!f.pages === (i.unit === 'pages')).toArray();
+    const reading = all.filter((i) => i.refs.every((r) => r.type !== 'goal' || (!!f.pages && r.id === goal?.id)));
+    const book = reading.find((i) => sameThing(i.title, f.title, 'book')) ?? (reading.length === 1 && /(?:cap[ií]tulo|p[áa]gina|edi[çc][ãõ]|livro|chapter|page|book)/i.test(f.title) && !namesOther(f.title) ? reading[0] : undefined);
+    if (book) undo.push(await readTo(book.id, f.upTo ? Math.max(book.read ?? 0, f.upTo) : (book.read ?? 0) + f.chapters!, (b) => b, f.date));
+  };
   if (task) {
     ref = `task:${task.id}`;
     undo.push(await completeStop({ key: ref, source: 'task', refId: task.id, title: task.title, from: '', icon: f.icon, minutes: f.minutes, at: null, approx: false, done: false, short: false }, f.date));
@@ -78,16 +89,15 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
     if (!done) undo.push(await completeStop({ key: ref, source: 'goal', refId: goal.id, title: goal.name, from: '', icon: r.icon, minutes: f.minutes, at: null, approx: false, done: false, short: true }, f.date));
     const book = r.kind === 'book' ? currentBook(r) : undefined;
     const ended = /^(?:terminei|acabei|finished)\b/i.test(f.title) && /\b(?:livro|book)\b/i.test(f.title + (sameThing(book?.title ?? '', f.title, f.icon) ? ' livro' : ''));
-    if (book && (f.chapters || f.upTo || ended)) {
-      const read = Math.min(book.chapters, ended && !f.upTo && !f.chapters ? book.chapters : f.upTo ? Math.max(book.read, f.upTo) : book.read + f.chapters!);
+    // "Li 20 páginas" de um livro contado em capítulos marca a leitura, sem inventar capítulo.
+    if (book && (((f.chapters || f.upTo) && !f.pages) || ended)) {
+      const read = Math.min(book.chapters, ended && (f.pages || (!f.upTo && !f.chapters)) ? book.chapters : f.upTo ? Math.max(book.read, f.upTo) : book.read + f.chapters!);
       await setGoalRoute(goal.id, { ...r, books: r.books.map((b) => (b === book ? { ...b, read } : b)) }, f.date);
       undo.push(() => setGoalRoute(goal.id, r, f.date));
     }
+    if (f.pages) await onShelf();
   } else if (!grade) {
-    // Livro da estante, sem objetivo: "li o capítulo 5" anda nele.
-    const reading = f.icon === 'book' && (f.chapters || f.upTo) ? (await db.libraryItems.filter((i) => !i.deletedAt && i.readStatus === 'reading' && !!i.chapters && i.unit !== 'pages').toArray()).filter((i) => !i.refs.some((r) => r.type === 'goal')) : [];
-    const book = reading.find((i) => sameThing(i.title, f.title, 'book')) ?? (reading.length === 1 && /\b(?:cap[ií]tulos?|livro|chapters?|book)\b/i.test(f.title) ? reading[0] : undefined);
-    if (book) undo.push(await readTo(book.id, f.upTo ? Math.max(book.read ?? 0, f.upTo) : (book.read ?? 0) + f.chapters!, (b) => b, f.date));
+    await onShelf();
     for (const h of await db.habits.filter((x) => !x.deletedAt && !x.archived).toArray()) {
       if (!sameThing(h.name, f.title, f.icon)) continue;
       ref ??= `habit:${h.id}`;

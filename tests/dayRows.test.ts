@@ -54,8 +54,18 @@ describe('a lista do dia', () => {
     expect(timed).toHaveLength(8);
   });
   it('sem hora fica separado', () => {
-    const { timed, loose } = dayRows([told('Kumon', null, 7), told('Almocei', '14:00', 30)]);
+    const { timed, loose } = dayRows([thing('Kumon', null, 7), told('Almocei', '14:00', 30)]);
     expect([timed.length, loose.map((x) => x.title)]).toEqual([1, ['Kumon']]);
+  });
+  it('quem se arrumou para uma coisa se arrumou antes dela', () => {
+    const { timed, loose } = dayRows([thing('Arrumar para ir na academia', null, 15, { stamp: 1300 }), told('Academia', '20:10', 60), thing('Me arrumar para dormir', null, 10), thing('Levar o cachorro para passear', null, 9, { stamp: 1100 })], { wake: 720, bed: 44 });
+    expect(loose).toEqual([]);
+    expect(timed.map((x) => [x.time, x.title, !!x.approx])).toEqual([['18:11', 'Levei o cachorro para passear', true], ['19:55', 'Me arrumei para ir na academia', true], ['20:10', 'Academia', false], ['00:34', 'Me arrumei para dormir', true]]);
+  });
+  it('contado sem hora vem depois do que foi contado antes; muitas marcadas juntas ficam sem hora', () => {
+    const { timed, loose } = dayRows([told('Almocei', '14:00', 30), told('Vi um filme', null, 60), told('Fui jantar', '19:00', 30), ...['Kumon', 'Alemão', 'Chinês'].map((x) => thing(x, null, 20, { stamp: 1350 }))]);
+    expect(timed.map((x) => [x.time, x.title])).toEqual([['14:00', 'Almocei'], ['14:30', 'Vi um filme'], ['19:00', 'Fui jantar']]);
+    expect(loose).toHaveLength(3);
   });
 });
 
@@ -70,7 +80,7 @@ describe('ajustar qualquer linha', () => {
     const g = await createQuick(parseQuick('tocar violão', today)!);
     await completeStop(stop({ key: `goal:${g.id}`, refId: g.id, title: 'Tocar violão' }), past);
     const before = (await day()).count;
-    await fixThing(past, dayRows((await day()).things).loose[0]!, { text: 'Toquei violão com a banda', at: 960, minutes: 45, approx: false });
+    await fixThing(past, [...dayRows((await day()).things).timed, ...dayRows((await day()).things).loose][0]!, { text: 'Toquei violão com a banda', at: 960, minutes: 45, approx: false });
     const d = await day();
     expect(d.count).toBe(before);
     expect(d.things).toMatchObject([{ title: 'Toquei violão com a banda', time: '16:00', minutes: 45 }]);

@@ -1,7 +1,7 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { purgeForever } from '@/data/trashRepo';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { BookOpen, ChevronLeft, FolderClosed, Layers, LayoutTemplate, NotebookPen, Pencil, Plus, RotateCcw, Search, Star, Trash2, X } from 'lucide-react';
+import { ChevronLeft, Layers, LayoutTemplate, NotebookPen, Pencil, Plus, RotateCcw, Search, Star, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import {
   createCollection,
@@ -14,14 +14,17 @@ import {
   emptyNoteInput,
   restoreNote,
 } from '@/data/notesRepo';
-import { cloneBlocks, hasTag, matchesNote, notePreview, tagCounts, tagsOf, type Note, type Notebook, type NoteTemplate } from '@/domain/notes';
+import { byWhen, cloneBlocks, hasTag, matchesNote, notePreview, strokePath, strokeWidth, tagCounts, tagsOf, type Note, type Notebook, type NoteTemplate, type Stroke } from '@/domain/notes';
 import { LIST_COLORS } from '@/features/tasks/useTasksData';
 import { Button } from '@/ui/Button';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Dialog } from '@/ui/Dialog';
 import { Input } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
-import { useMedia } from '@/ui/useMedia';
+import { Segmented } from '@/ui/Segmented';
+import { playSfx } from '@/services/sfx';
+import { useObjectUrl } from '@/features/files/useObjectUrl';
+import { forWhite } from '@/features/today/routeLook';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { failKey } from '@/ui/failKey';
@@ -46,8 +49,6 @@ export function NotesPage() {
   const [trashOpen, setTrashOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const toast = useToast();
-  // Deitado e no computador, os cadernos ficam ao lado; no celular, guardados: as notas vêm primeiro.
-  const wide = useMedia('(min-width: 1024px)');
 
   const list = useMemo(
     () =>
@@ -60,6 +61,7 @@ export function NotesPage() {
       }),
     [data.notes, filter, query, onTag],
   );
+  const hasFavorites = data.notes.some((n) => n.favorite);
   const current = id ? data.notes.find((n) => n.id === id) : undefined;
 
   const create = async (tpl?: NoteTemplate) => {
@@ -104,26 +106,21 @@ export function NotesPage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[13rem_18rem_1fr]">
-        {/* Filtros: no iPad em pé e no celular somem quando uma nota está aberta. */}
-        <aside className={cn('order-last flex flex-col gap-5 lg:order-none', current && 'hidden lg:flex')}>
-          {wide ? (
-            <Sidebar data={data} filter={filter} onFilter={setFilter} />
-          ) : (
-            <section className="flex flex-col gap-4">
-              <h2 className="text-lg font-bold tracking-tight text-fg">{t('notes.organize')}</h2>
-              <Sidebar data={data} filter={filter} onFilter={setFilter} />
-            </section>
-          )}
-        </aside>
+      <Shelf data={data} filter={filter} onFilter={setFilter} className={cn(current && 'hidden lg:flex')} />
 
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[20rem_1fr]">
         <section aria-label={t('modules.notes')} className={cn('flex min-w-0 flex-col gap-3', current && 'hidden lg:flex')}>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" aria-hidden />
             <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('notes.searchPlaceholder')} aria-label={t('notes.searchPlaceholder')} className="pl-9" />
           </div>
-          {tags.length > 0 && (
+          {(tags.length > 0 || hasFavorites) && (
             <div role="group" aria-label={t('notes.tags')} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 lg:flex-wrap">
+              {hasFavorites && (
+                <button type="button" aria-pressed={filter.kind === 'favorites'} aria-label={t('notes.favorites')} onClick={() => setFilter({ kind: filter.kind === 'favorites' ? 'all' : 'favorites' })} className={cn('flex min-h-11 w-12 shrink-0 items-center justify-center rounded-xl transition active:scale-95', filter.kind === 'favorites' ? 'bg-accent text-white' : 'bg-surface text-fg ring-1 ring-inset ring-line')}>
+                  <Star className={cn('h-5 w-5', filter.kind !== 'favorites' && 'fill-amber text-amber')} aria-hidden />
+                </button>
+              )}
               {tags.slice(0, 12).map((x) => (
                 <button key={x.tag} type="button" aria-pressed={onTag === x.tag} onClick={() => setTag(onTag === x.tag ? null : x.tag)} className={cn('min-h-11 shrink-0 rounded-xl px-3.5 text-sm font-semibold transition active:scale-95', onTag === x.tag ? 'bg-accent text-white' : 'bg-surface text-fg ring-1 ring-inset ring-line')}>
                   #{x.tag} <span className={cn('tabular', onTag === x.tag ? 'text-white/80' : 'text-muted')}>{x.count}</span>
@@ -140,26 +137,16 @@ export function NotesPage() {
               body={data.notes.length === 0 ? t('notes.emptyBody') : undefined}
             />
           ) : (
-            <ul className="grid grid-cols-2 gap-2.5 lg:flex lg:flex-col lg:gap-1.5">
-              {list.map((n) => (
-                <li key={n.id} className="min-w-0">
-                  <Link
-                    to={`/notes/${n.id}`}
-                    aria-current={n.id === id ? 'page' : undefined}
-                    className={cn('flex h-full flex-col rounded-2xl border-t-4 p-3.5 shadow-soft ring-1 transition active:scale-[0.98] max-lg:min-h-28', n.id === id ? 'bg-accent/10 ring-accent/40' : 'bg-surface ring-line/60 hover:bg-surface-2')}
-                    style={{ borderTopColor: data.notebooks.find((b) => b.id === n.notebookId)?.color ?? 'rgb(var(--amber))' }}
-                  >
-                    <div className="flex items-start gap-2">
-                      <span className="line-clamp-2 min-w-0 flex-1 font-semibold leading-snug text-fg">{n.title || t('notes.untitled')}</span>
-                      {n.favorite && <Star className="h-3.5 w-3.5 shrink-0 fill-amber text-amber" aria-label={t('notes.favorites')} />}
-                    </div>
-                    {notePreview(n) && <p className="mt-1 line-clamp-3 text-sm leading-snug text-muted">{notePreview(n)}</p>}
-                    {tagsOf(n).length > 0 && <p className="mt-2 line-clamp-1 text-sm font-semibold text-accent">{tagsOf(n).map((x) => `#${x}`).join(' ')}</p>}
-                    <span className="mt-auto pt-2 text-xs tabular text-subtle">{fmt.format(new Date(n.updatedAt))}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            byWhen(list, new Date()).map((g) => (
+              <section key={g.when} className="flex flex-col gap-2.5">
+                <h2 className="mt-2 text-lg font-bold tracking-tight text-fg">{t(`notes.when.${g.when}`)}</h2>
+                <ul className="grid grid-cols-2 gap-2.5 lg:grid-cols-1">
+                  {g.notes.map((n) => (
+                    <NoteCard key={n.id} note={n} notebook={data.notebooks.find((b) => b.id === n.notebookId)} active={n.id === id} date={fmt.format(new Date(n.updatedAt))} />
+                  ))}
+                </ul>
+              </section>
+            ))
           )}
         </section>
 
@@ -186,105 +173,122 @@ export function NotesPage() {
   );
 }
 
-function Sidebar({ data, filter, onFilter }: { data: NotesData; filter: Filter; onFilter: (f: Filter) => void }) {
+/** Uma nota na mesa: o começo do que ela tem (foto, desenho ou texto) e de que caderno é. */
+function NoteCard({ note: n, notebook, active, date }: { note: Note; notebook?: Notebook; active: boolean; date: string }) {
+  const { t } = useSettings();
+  const image = n.blocks.find((b) => b.type === 'image' && b.fileId);
+  const url = useObjectUrl(image?.type === 'image' ? image.fileId : null);
+  const art = n.blocks.find((b) => b.type === 'drawing' && b.strokes.length > 0);
+  const todos = n.blocks.filter((b) => b.type === 'todo' && b.text.trim());
+  const ready = todos.filter((b) => b.type === 'todo' && b.checked).length;
+  return (
+    <li className="min-w-0">
+      <Link to={`/notes/${n.id}`} aria-current={active ? 'page' : undefined} className={cn('flex h-full flex-col overflow-hidden rounded-2xl shadow-soft ring-1 transition active:scale-[0.98] max-lg:min-h-32', active ? 'bg-accent/10 ring-accent/50' : 'bg-surface ring-line/60')}>
+        {url ? <img src={url} alt="" className="h-24 w-full object-cover" /> : art?.type === 'drawing' ? <Sketch strokes={art.strokes} height={art.height} /> : null}
+        <span className="flex flex-1 flex-col p-3.5">
+          <span className="flex items-start gap-2">
+            <span className="line-clamp-2 min-w-0 flex-1 font-semibold leading-snug text-fg">{n.title || t('notes.untitled')}</span>
+            {n.favorite && <Star className="mt-0.5 h-4 w-4 shrink-0 fill-amber text-amber" aria-label={t('notes.favorites')} />}
+          </span>
+          {notePreview(n) && <span className={cn('mt-1 text-sm leading-snug text-muted', url || art ? 'line-clamp-2' : 'line-clamp-4')}>{notePreview(n)}</span>}
+          {tagsOf(n).length > 0 && <span className="mt-2 line-clamp-1 text-sm font-semibold text-accent">{tagsOf(n).map((x) => `#${x}`).join(' ')}</span>}
+          <span className="mt-auto flex items-center gap-1.5 pt-2.5 text-xs text-muted">
+            {notebook && <span className="h-3.5 w-2.5 shrink-0 rounded-[2px_4px_4px_2px]" style={{ backgroundColor: notebook.color }} aria-hidden />}
+            <span className="min-w-0 flex-1 truncate">{notebook ? notebook.name : date}</span>
+            {todos.length > 0 ? <span className="shrink-0 tabular">{t('journal.ofTotal', { done: ready, total: todos.length })}</span> : notebook && <span className="shrink-0">{date}</span>}
+          </span>
+        </span>
+      </Link>
+    </li>
+  );
+}
+const Sketch = ({ strokes, height }: { strokes: Stroke[]; height: number }) => {
+  const xs = strokes.flatMap((s) => s.points.map((p) => p[0]));
+  const ys = strokes.flatMap((s) => s.points.map((p) => p[1]));
+  const [x, y] = [Math.max(0, Math.min(...xs) - 20), Math.max(0, Math.min(...ys) - 20)];
+  return (
+    <svg viewBox={`${x} ${y} ${Math.min(1000, Math.max(...xs) + 20) - x} ${Math.min(height, Math.max(...ys) + 20) - y}`} className="h-24 w-full bg-white" aria-hidden>
+      {strokes.map((s, i) => (
+        <path key={i} d={strokePath(s.points)} fill="none" strokeLinecap="round" strokeLinejoin="round" stroke={s.color} strokeWidth={strokeWidth(s)} opacity={s.highlight ? 0.35 : 1} />
+      ))}
+    </svg>
+  );
+};
+
+/** A estante: cada caderno é um caderno de capa colorida. Tocar abre só as notas dele. */
+function Shelf({ data, filter, onFilter, className }: { data: NotesData; filter: Filter; onFilter: (f: Filter) => void; className?: string }) {
   const { t } = useSettings();
   const toast = useToast();
-  const [newNotebook, setNewNotebook] = useState('');
-  const [newCollection, setNewCollection] = useState('');
+  const [creating, setCreating] = useState(false);
   const [deletingNb, setDeletingNb] = useState<Notebook | null>(null);
   const [editingNb, setEditingNb] = useState<Notebook | null>(null);
+  const fail = (e: unknown) => toast.show(t(failKey(e)), 'error');
   const count = (pred: (n: Note) => boolean) => data.notes.filter(pred).length;
-  const item = (active: boolean, label: string, n: number, onClick: () => void, icon: ReactNode, extra?: ReactNode) => (
-    <li className="group flex items-center gap-1">
+  const loose = count((n) => !n.notebookId);
+  const chosen = filter.kind === 'notebook' ? data.notebooks.find((b) => b.id === filter.id) : undefined;
+  const group = filter.kind === 'collection' ? data.collections.find((c) => c.id === filter.id) : undefined;
+  const cover = (key: string, name: string, n: number, color: string | null, active: boolean, onClick: () => void) => (
+    <li key={key} className="shrink-0">
       <button
         type="button"
         aria-pressed={active}
         onClick={onClick}
-        className={cn('flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium transition', active ? 'bg-accent/10 text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg')}
+        className={cn('relative flex h-32 w-[6.5rem] flex-col justify-between overflow-hidden rounded-[6px_16px_16px_6px] p-3 pl-5 text-left transition active:scale-95', color ? 'on-grid text-white' : 'bg-surface-2 text-fg ring-1 ring-inset ring-line', active && 'outline outline-[3px] outline-offset-2 outline-accent')}
+        style={color ? { backgroundColor: forWhite(color) } : undefined}
       >
-        {icon}
-        <span className="min-w-0 flex-1 truncate">{label}</span>
-        <span className="text-xs tabular text-subtle">{n}</span>
+        <span className="absolute inset-y-0 left-0 w-2.5 bg-black/20" aria-hidden />
+        <span className="line-clamp-3 w-full break-words font-display font-bold leading-tight">{name}</span>
+        <span className="text-2xl font-bold tabular">{n}</span>
       </button>
-      {extra}
     </li>
   );
-  const fail = (e: unknown) => toast.show(t(failKey(e)), 'error');
-
   return (
-    <>
-      <ul className="flex flex-col gap-0.5">
-        {item(filter.kind === 'all', t('notes.all'), data.notes.length, () => onFilter({ kind: 'all' }), <BookOpen className="h-4 w-4" aria-hidden />)}
-        {item(filter.kind === 'favorites', t('notes.favorites'), count((n) => n.favorite), () => onFilter({ kind: 'favorites' }), <Star className="h-4 w-4" aria-hidden />)}
+    <div className={cn('flex flex-col gap-3', className)}>
+      <ul aria-label={t('notes.notebooks')} className="-mx-4 flex gap-3 overflow-x-auto px-4 py-1.5 sm:-mx-1.5 sm:px-1.5">
+        {cover('all', t('notes.all'), data.notes.length, null, filter.kind === 'all', () => onFilter({ kind: 'all' }))}
+        {data.notebooks.map((nb) => {
+          const on = filter.kind === 'notebook' && filter.id === nb.id;
+          return cover(nb.id, nb.name, count((n) => n.notebookId === nb.id), nb.color, on, () => onFilter(on ? { kind: 'all' } : { kind: 'notebook', id: nb.id }));
+        })}
+        {data.notebooks.length > 0 && loose > 0 && cover('none', t('notes.noNotebook'), loose, null, filter.kind === 'notebook' && filter.id === null, () => onFilter({ kind: 'notebook', id: null }))}
+        <li className="shrink-0">
+          <button type="button" onClick={() => setCreating(true)} className="flex h-32 w-[6.5rem] flex-col items-center justify-center gap-2 rounded-[6px_16px_16px_6px] border-2 border-dashed border-line p-2 text-center text-sm font-semibold text-muted transition active:scale-95">
+            <Plus className="h-6 w-6" aria-hidden />
+            {t('notes.addNotebook')}
+          </button>
+        </li>
       </ul>
-
-      <div>
-        <h2 className="px-3 pb-1 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-subtle">{t('notes.notebooks')}</h2>
-        <ul className="flex flex-col gap-0.5">
-          {data.notebooks.map((nb) =>
-            item(
-              filter.kind === 'notebook' && filter.id === nb.id,
-              nb.name,
-              count((n) => n.notebookId === nb.id),
-              () => onFilter({ kind: 'notebook', id: nb.id }),
-              <FolderClosed className="h-4 w-4" style={{ color: nb.color }} aria-hidden />,
-              <IconButton
-                size="sm"
-                label={t('notes.editNotebook', { name: nb.name })}
-                icon={<Pencil className="h-3.5 w-3.5" />}
-                // Com mouse aparece ao passar por cima; no iPad (sem "hover") fica sempre visível.
-                className="[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100"
-                onClick={() => setEditingNb(nb)}
-              />,
-            ),
+      {data.collections.length > 0 && (
+        <div role="group" aria-label={t('notes.collections')} className="-mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+          {data.collections.map((c) => {
+            const on = filter.kind === 'collection' && filter.id === c.id;
+            return (
+              <button key={c.id} type="button" aria-pressed={on} onClick={() => onFilter(on ? { kind: 'all' } : { kind: 'collection', id: c.id })} className={cn('flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition active:scale-95', on ? 'bg-accent text-white' : 'bg-surface text-fg ring-1 ring-inset ring-line')}>
+                <Layers className="h-4 w-4" aria-hidden />
+                {c.name}
+                <span className={cn('tabular', on ? 'text-white/80' : 'text-muted')}>{count((n) => n.collectionIds.includes(c.id))}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {(chosen || group) && (
+        <div className="flex items-center gap-2">
+          <h2 className="min-w-0 flex-1 truncate text-xl font-bold tracking-tight text-fg">{(chosen ?? group)!.name}</h2>
+          {chosen && <IconButton label={t('notes.editNotebook', { name: chosen.name })} icon={<Pencil className="h-5 w-5" />} onClick={() => setEditingNb(chosen)} />}
+          {group && (
+            <IconButton
+              label={t('notes.deleteCollection', { name: group.name })}
+              icon={<Trash2 className="h-5 w-5" />}
+              onClick={() => {
+                void deleteCollection(group.id).catch(fail);
+                onFilter({ kind: 'all' });
+              }}
+            />
           )}
-          {item(filter.kind === 'notebook' && filter.id === null, t('notes.noNotebook'), count((n) => !n.notebookId), () => onFilter({ kind: 'notebook', id: null }), <FolderClosed className="h-4 w-4" aria-hidden />)}
-        </ul>
-        <form
-          className="mt-1 flex gap-1 px-1"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (newNotebook.trim()) void createNotebook(newNotebook, LIST_COLORS[data.notebooks.length % LIST_COLORS.length]!).then(() => setNewNotebook(''), fail);
-          }}
-        >
-          <Input value={newNotebook} onChange={(e) => setNewNotebook(e.target.value)} placeholder={t('notes.addNotebook')} aria-label={t('notes.notebookName')} className="h-9 text-sm" />
-        </form>
-      </div>
-
-      <div>
-        <h2 className="px-3 pb-1 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-subtle">{t('notes.collections')}</h2>
-        <ul className="flex flex-col gap-0.5">
-          {data.collections.map((c) =>
-            item(
-              filter.kind === 'collection' && filter.id === c.id,
-              c.name,
-              count((n) => n.collectionIds.includes(c.id)),
-              () => onFilter({ kind: 'collection', id: c.id }),
-              <Layers className="h-4 w-4" aria-hidden />,
-              <IconButton
-                size="sm"
-                label={t('notes.deleteCollection', { name: c.name })}
-                icon={<X className="h-3.5 w-3.5" />}
-                className="[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100"
-                onClick={() => {
-                  void deleteCollection(c.id).catch(fail);
-                  if (filter.kind === 'collection' && filter.id === c.id) onFilter({ kind: 'all' });
-                }}
-              />,
-            ),
-          )}
-        </ul>
-        <form
-          className="mt-1 flex gap-1 px-1"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (newCollection.trim()) void createCollection(newCollection).then(() => setNewCollection(''), fail);
-          }}
-        >
-          <Input value={newCollection} onChange={(e) => setNewCollection(e.target.value)} placeholder={t('notes.addCollection')} aria-label={t('notes.collectionName')} className="h-9 text-sm" />
-        </form>
-      </div>
-
+        </div>
+      )}
+      {creating && <NewShelfDialog data={data} onClose={() => setCreating(false)} />}
       {editingNb && (
         <NotebookDialog
           notebook={editingNb}
@@ -312,11 +316,41 @@ function Sidebar({ data, filter, onFilter }: { data: NotesData; filter: Filter; 
           }
         }}
       />
-    </>
+    </div>
   );
 }
 
-/** Nome e cor do caderno; excluir fica aqui também (com confirmação). */
+/** Caderno (uma nota fica em um só) ou coleção (junta notas de vários cadernos). */
+function NewShelfDialog({ data, onClose }: { data: NotesData; onClose: () => void }) {
+  const { t } = useSettings();
+  const toast = useToast();
+  const [kind, setKind] = useState<'notebook' | 'collection'>('notebook');
+  const [name, setName] = useState('');
+  const [color, setColor] = useState<string>(LIST_COLORS[data.notebooks.length % LIST_COLORS.length]!);
+  const save = () => void (kind === 'notebook' ? createNotebook(name, color) : createCollection(name)).then(() => (playSfx('added'), onClose()), (e: unknown) => toast.show(t(failKey(e)), 'error'));
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      closeLabel={t('common.close')}
+      title={t(kind === 'notebook' ? 'notes.addNotebook' : 'notes.addCollection')}
+      footer={
+        <Button variant="primary" disabled={!name.trim()} onClick={save}>
+          {t('common.save')}
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <Segmented label={t('notes.organize')} value={kind} onChange={setKind} options={[{ value: 'notebook', label: t('notes.notebook') }, { value: 'collection', label: t('notes.collection') }]} />
+        <p className="text-sm text-muted">{t(kind === 'notebook' ? 'notes.notebookHint' : 'notes.collectionHint')}</p>
+        <Input autoFocus aria-label={t(kind === 'notebook' ? 'notes.notebookName' : 'notes.collectionName')} placeholder={t(kind === 'notebook' ? 'notes.notebookName' : 'notes.collectionName')} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && save()} />
+        {kind === 'notebook' && <ColorPicker value={color} onChange={setColor} label={t('projects.fields.color')} showLabel />}
+      </div>
+    </Dialog>
+  );
+}
+
+/** Nome e cor do caderno; apagar fica aqui também (com confirmação). */
 function NotebookDialog({ notebook, onClose, onDelete }: { notebook: Notebook; onClose: () => void; onDelete: () => void }) {
   const { t } = useSettings();
   const toast = useToast();

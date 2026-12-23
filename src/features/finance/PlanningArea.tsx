@@ -1,5 +1,5 @@
 import { iconFor } from '@/domain/routeIcons';
-import { lookFor, paint } from '@/features/today/routeLook';
+import { lookFor, paint, visible } from '@/features/today/routeLook';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -8,7 +8,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { financeHistory, loadPlanPrefs, restoreBudgetCategory, restoreBudgetEntry, saveBudgetCategory, saveBudgetEntry, savePlanPrefs, softDeleteBudgetCategory, softDeleteBudgetEntry, type PlanPrefs } from '@/data/financePlanRepo';
 import { FinanceRuleError } from '@/data/financeRepo';
-import { capitalizeFirst, formatDateKey, todayKey } from '@/domain/dates';
+import { capitalizeFirst, formatDateKey, toDateKey, todayKey } from '@/domain/dates';
 import { budgetMonth, reserveTarget, type BudgetCategory, type BudgetEntry } from '@/domain/finance';
 import { GoalDialog, GoalProgressView, StatusBadge } from '@/features/goals/goalsUi';
 import { useGoals } from '@/features/goals/useGoals';
@@ -21,6 +21,7 @@ import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { Money } from './financeUi';
+import { useHidden } from './useFinance';
 import { DayBudgetCard, MonthRaceCard } from './MonthPace';
 
 const num = (v: string) => (v.trim() === '' ? 0 : Number(v.replace(',', '.')));
@@ -66,9 +67,8 @@ function FinancialGoals() {
           {t('finance.plan.newGoal')}
         </Button>
       </div>
-      <p className="text-xs text-muted">{t('finance.plan.goalsHint')}</p>
       {goals.length === 0 ? (
-        <p className="text-sm text-muted">{t('finance.plan.noGoals')}</p>
+        <p className="py-4 text-center text-muted">{t('finance.plan.noGoals')}</p>
       ) : (
         <ul className="flex flex-col gap-3">
           {goals.map((g) => (
@@ -92,22 +92,34 @@ function FinancialGoals() {
 /* ---------- Reserva de emergência (educação) ---------- */
 
 function Reserve({ prefs, onChange }: { prefs: PlanPrefs; onChange: (p: PlanPrefs) => void }) {
-  const { t } = useSettings();
+  const { t, settings } = useSettings();
+  const hidden = useHidden();
   const r = prefs.reserve;
   const [cost, setCost] = useState(r.monthlyCost ? String(r.monthlyCost) : '');
   const [saved, setSaved] = useState(r.saved ? String(r.saved) : '');
   const calc = reserveTarget(num(cost), r.months, num(saved));
+  const covered = num(cost) > 0 ? num(saved) / num(cost) : 0;
   const commit = (p: Partial<PlanPrefs['reserve']>) => onChange({ ...prefs, reserve: { ...r, monthlyCost: num(cost), saved: num(saved), ...p } });
   return (
     <Surface className="flex flex-col gap-3">
-      <h3 className="flex items-center gap-2 font-semibold text-fg">
-        <ShieldCheck className="h-4 w-4 text-accent" aria-hidden />
-        {t('finance.plan.reserve')}
-      </h3>
-      <div className="flex flex-col gap-2 rounded-2xl bg-surface-2/60 p-4 text-sm text-fg">
-        <p>{t('finance.plan.reserveWhat')}</p>
-        <p>{t('finance.plan.reserveHow')}</p>
-        <p className="text-muted">{t('finance.plan.reserveWhere')}</p>
+      <div className="on-grid -mx-1 rounded-3xl p-5 text-white" style={{ backgroundColor: '#0E8F83' }}>
+        {calc.target > 0 && !hidden ? (
+          <>
+            <p className="font-medium">{t('finance.plan.covers')}</p>
+            <p className="font-display text-4xl font-bold tracking-tight">{t('finance.plan.coversOf', { n: (Math.floor(covered * 10) / 10).toLocaleString(settings.locale), total: r.months })}</p>
+            {/* Cada quadro é um mês de contas pagas. */}
+            <div className="mt-4 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.min(r.months, 6)}, 1fr)` }} aria-hidden>
+              {Array.from({ length: r.months }, (_, i) => (
+                <span key={i} className="h-9 overflow-hidden rounded-lg bg-black/20">
+                  <span className="block h-full bg-white transition-[width] duration-700" style={{ width: `${Math.min(1, Math.max(0, covered - i)) * 100}%` }} />
+                </span>
+              ))}
+            </div>
+          </>
+        ) : (
+          <p className="font-display text-2xl font-bold tracking-tight">{t('finance.plan.reserve')}</p>
+        )}
+        <p className="mt-4 font-medium leading-snug">{t('finance.plan.reserveWhat')}</p>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label={t('finance.plan.monthlyCost', { currency: prefs.currency })}>
@@ -136,14 +148,12 @@ function Reserve({ prefs, onChange }: { prefs: PlanPrefs; onChange: (p: PlanPref
               {t('finance.plan.missing')}: <Money value={calc.missing} currency={prefs.currency} />
             </span>
           </div>
-          <span className="block h-2 overflow-hidden rounded-full bg-surface-3">
-            <span className="block h-full rounded-full bg-brand" style={{ width: `${calc.percent ?? 0}%` }} />
-          </span>
-          <span className="text-xs text-muted">{t('finance.plan.reservePercent', { pct: calc.percent ?? 0 })}</span>
         </div>
       ) : (
-        <p className="text-xs text-muted">{t('finance.plan.reserveFill')}</p>
+        <p className="text-sm text-muted">{t('finance.plan.reserveFill')}</p>
       )}
+      <p className="text-sm text-muted">{t('finance.plan.reserveHow')}</p>
+      <p className="text-sm text-muted">{t('finance.plan.reserveWhere')}</p>
     </Surface>
   );
 }
@@ -234,13 +244,16 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
               return (
                 <li key={category.id}>
                   <button type="button" className="block w-full text-left" onClick={() => setCatDialog({ cat: category })}>
-                    <span className="flex items-baseline gap-2 text-sm">
-                      <span className="min-w-0 flex-1 truncate font-medium text-fg">{category.name}</span>
-                      {planned > 0 && <span className={cn('text-xs', over ? 'font-semibold text-danger' : 'text-muted')}>{t(over ? 'finance.month.over' : 'finance.month.limit')}: <Money value={planned} currency={cur} /></span>}
-                      <Money value={actual} currency={cur} className="font-semibold text-fg" />
+                    <span className="flex items-center gap-2.5 text-sm">
+                      <SpendIcon name={category.name} income={false} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-base font-semibold text-fg">{category.name}</span>
+                        {planned > 0 && <span className={cn('block text-xs', over ? 'font-semibold text-danger' : 'text-muted')}>{t(over ? 'finance.month.over' : 'finance.month.limit')}: <Money value={planned} currency={cur} /></span>}
+                      </span>
+                      <Money value={actual} currency={cur} className="text-base font-semibold text-fg" />
                     </span>
                     <span className="mt-1.5 block h-2.5 overflow-hidden rounded-r bg-surface-3">
-                      <span className={cn('block h-full rounded-r transition-[width] duration-700', over ? 'bg-danger' : 'bg-accent')} style={{ width: `${Math.min(100, (actual / (planned || total)) * 100)}%` }} />
+                      <span className={cn('block h-full rounded-r transition-[width] duration-700', over && 'bg-danger')} style={{ width: `${Math.min(100, (actual / (planned || total)) * 100)}%`, ...(over ? {} : { backgroundColor: visible(lookFor(category.name, iconFor(category.name, 'task')).to) }) }} />
                     </span>
                   </button>
                 </li>
@@ -477,19 +490,38 @@ function EntryDialog({ cats, entry, onClose }: { cats: BudgetCategory[]; entry: 
 function History() {
   const { t, settings } = useSettings();
   const changes = useLiveQuery(() => financeHistory(60), []) ?? [];
+  const byDay = new Map<string, Map<string, number>>();
+  for (const c of changes) {
+    const day = toDateKey(new Date(c.at));
+    const rows = byDay.get(day) ?? new Map<string, number>();
+    const k = `${c.entityType}|${['create', 'delete', 'restore'].includes(c.action) ? c.action : 'update'}`;
+    rows.set(k, (rows.get(k) ?? 0) + 1);
+    byDay.set(day, rows);
+  }
+  const days = [...byDay];
   return (
     <Surface className="flex flex-col gap-2">
       <h3 className="font-semibold text-fg">{t('finance.plan.history')}</h3>
       {changes.length === 0 ? (
         <p className="text-sm text-muted">{t('finance.plan.noHistory')}</p>
       ) : (
-        <ul className="flex flex-col gap-1.5">
-          {changes.map((c) => (
-            <li key={c.seq ?? c.at} className="flex gap-3 text-sm">
-              <span className="w-20 shrink-0 whitespace-nowrap text-muted">{new Intl.DateTimeFormat(settings.locale, { day: 'numeric', month: 'short' }).format(new Date(c.at))}</span>
-              <span className="text-fg">
-                {t(`finance.plan.entities.${c.entityType as 'finAsset'}`)} · {t(`finance.plan.actions.${(['create', 'delete', 'restore'].includes(c.action) ? c.action : 'update') as 'create'}`)}
-              </span>
+        <ul className="flex flex-col divide-y divide-line/60">
+          {days.map(([day, rows]) => (
+            <li key={day} className="flex gap-3 py-2.5">
+              <span className="w-20 shrink-0 text-sm font-semibold text-muted">{new Intl.DateTimeFormat(settings.locale, { day: 'numeric', month: 'short' }).format(new Date(`${day}T12:00`))}</span>
+              <ul className="flex min-w-0 flex-1 flex-col gap-1 text-fg">
+                {[...rows].map(([k, n]) => {
+                  const [entity, action] = k.split('|') as ['finAsset', 'create'];
+                  return (
+                    <li key={k} className="flex gap-2">
+                      <span className="min-w-0 flex-1">
+                        {t(`finance.plan.entities.${entity}`)} · {t(`finance.plan.actions.${action}`)}
+                      </span>
+                      {n > 1 && <span className="tabular text-muted">{t('finance.plan.times', { n })}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
             </li>
           ))}
         </ul>

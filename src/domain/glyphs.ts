@@ -232,7 +232,7 @@ sun-medium: protetor solar, tomar sol, tomei sol, sunscreen, sol, sun
 plane: viagem, viajar, viajei, voo, aeroporto, aviao, trip, flight, travel, airport
 luggage: mala, fazer a mala, arrumar a mala, bagagem, pack*, luggage, hotel, pousada
 car: carro, dirigir, dirigi, estrada, uber, taxi, carona, car, drive
-bus: onibus, busao, excursao, bus
+bus: transporte, passagem, onibus, busao, excursao, bus
 train-front: trem, metro, train, subway
 ship: navio, cruzeiro, barco, balsa, ship, boat
 fuel: gasolina, posto, abastecer, gas station

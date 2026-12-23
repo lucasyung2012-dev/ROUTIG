@@ -226,6 +226,21 @@ export function notePreview(note: Pick<Note, 'title' | 'blocks'>, max = 140): st
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
+/** Os endereços colados no texto, para abrir com um toque. */
+export function urlsIn(note: Pick<Note, 'title' | 'blocks'>): string[] {
+  const text = note.blocks.filter(isTextBlock).map((b) => b.text).join('\n');
+  const all = [...text.matchAll(/\bhttps?:\/\/[^\s<>"']+/gi)].map((m) => m[0].replace(/[.,;:!?)\]]+$/, ''));
+  return [...new Set(all)].filter((u) => URL.canParse(u)).slice(0, 8);
+}
+
+/** Hoje, nesta semana ou antes: a nota se acha mais por quando do que pelo nome. */
+export function byWhen<T extends { updatedAt: string }>(notes: readonly T[], now: Date): Array<{ when: 'today' | 'week' | 'before'; notes: T[] }> {
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const gap = (n: T) => (day(now) - day(new Date(n.updatedAt))) / 864e5;
+  const of = (n: T) => (gap(n) < 0.5 ? 'today' : gap(n) < 6.5 ? 'week' : 'before');
+  return (['today', 'week', 'before'] as const).map((when) => ({ when, notes: notes.filter((n) => of(n) === when) })).filter((g) => g.notes.length > 0);
+}
+
 /** As etiquetas da nota: as que a pessoa pôs e as "#escola" escritas no texto. */
 export function tagsOf(note: Note): string[] {
   const typed = [...noteText(note).matchAll(/(?:^|\s)#([\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*)/gu)].map((m) => m[1]!.toLowerCase());

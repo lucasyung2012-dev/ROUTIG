@@ -1,3 +1,4 @@
+import { parseAll } from '@/domain/dayTalk';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getDb, RoutigDB, setDbForTests } from '@/data/db';
 import { focusMinutes, saveFocusSession, softDeleteFocusSession } from '@/data/focusRepo';
@@ -128,6 +129,23 @@ describe('livros', () => {
     const id = await put('O Hobbit', 19);
     await saveFact({ type: 'did', date: T, title: 'Li até o capítulo 5 de O Hobbit', icon: 'book', at: null, approx: false, minutes: 0, chapters: null, upTo: 5 }, { sleep: [0, 0], category: 'other', today: T });
     expect((await item(id)).read).toBe(5);
+  });
+  it('páginas andam só em livro contado em páginas, e edições nos quadrinhos', async () => {
+    const say = async (text: string) => {
+      for (const f of parseAll(text, T, T).facts) await saveFact(f, { sleep: [0, 0], category: 'other', today: T });
+    };
+    const hobbit = await put('O Hobbit', 19);
+    await setChapters(hobbit, 300, 'pages');
+    const wars = await put('Secret Wars', 9);
+    await setChapters(wars, 9, 'issues');
+    await say('li 20 páginas do Hobbit');
+    await say('li da página 21 até a 50 de O Hobbit');
+    await say('li duas edições de Secret Wars');
+    await say('li 15 páginas de Duna');
+    await say('li 3 capítulos de O Hobbit');
+    expect([(await item(hobbit)).read, (await item(wars)).read]).toEqual([50, 2]);
+    await say('li a edição 4 de Secret Wars');
+    expect((await item(wars)).read).toBe(4);
   });
 });
 

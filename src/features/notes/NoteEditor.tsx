@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarDays, FolderKanban, GraduationCap, Guitar, History, Languages, ImagePlus, LayoutTemplate, ListTodo, Paperclip, PenTool, Star, Target, Trash2, Trophy, X } from 'lucide-react';
+import { CalendarDays, FolderKanban, GraduationCap, Guitar, History, Languages, ImagePlus, LayoutTemplate, ListTodo, Paperclip, PenTool, Star, Target, Trash2, Trophy, X, ExternalLink } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getDb } from '@/data/db';
 import { useSettings } from '@/app/SettingsProvider';
 import { noteVersions, restoreNote, restoreVersion, saveAsTemplate, saveNote, softDeleteNote, type NoteInput } from '@/data/notesRepo';
-import { blocksToText, joinSegments, newBlock, noteText, quickSegments, textToBlocks, type Block, type Note, type QuickSegment, tagsOf } from '@/domain/notes';
+import { blocksToText, joinSegments, newBlock, noteText, urlsIn, quickSegments, textToBlocks, type Block, type Note, type QuickSegment, tagsOf } from '@/domain/notes';
 import { normalizeTags } from '@/domain/tasks';
 import { useEventEditor } from '@/features/calendar/EventEditor';
 import { useCalendarData } from '@/features/calendar/useCalendarData';
@@ -193,6 +193,19 @@ export function NoteEditor({ note, data, onDeleted }: { note: Note; data: NotesD
         )}
       </div>
 
+      {urlsIn(draft).length > 0 && (
+        <ul className="flex flex-wrap gap-2" aria-label={t('notes.sites')}>
+          {urlsIn(draft).map((u) => (
+            <li key={u} className="min-w-0">
+              <a href={u} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center gap-2 rounded-xl bg-accent/10 px-3.5 font-semibold text-accent transition active:scale-95">
+                <ExternalLink className="h-4 w-4 shrink-0" aria-hidden />
+                <span className="truncate">{new URL(u).hostname.replace(/^www\./, '')}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+
       {/* Caderno, tags e ligações: numa folha só para isso, para a nota ficar limpa. */}
       <Button className="w-fit" icon={<FolderKanban className="h-4 w-4" aria-hidden />} onClick={() => setOrganizing(true)}>
         {t('notes.organize')}
@@ -283,7 +296,7 @@ function MetaRow({ draft, data, onChange }: { draft: NoteInput; data: NotesData;
         <Field label={t('notes.tags')} hint="#escola, #alemão">
           {(id, d) => <Input id={id} aria-describedby={d} value={tags} onChange={(e) => setTags(e.target.value)} onBlur={() => onChange({ tags: normalizeTags(tags.split(',')) })} />}
         </Field>
-        <div className="flex flex-col gap-1.5">
+        {data.collections.length > 0 && <div className="flex flex-col gap-1.5">
           <span className="text-sm font-medium text-fg">{t('notes.collectionsField')}</span>
           <div className="flex flex-wrap gap-1.5">
             {data.collections.map((c) => {
@@ -301,7 +314,7 @@ function MetaRow({ draft, data, onChange }: { draft: NoteInput; data: NotesData;
               );
             })}
           </div>
-        </div>
+        </div>}
         <div className="flex flex-col gap-1.5 sm:col-span-2">
           <span className="text-sm font-medium text-fg">{t('notes.links')}</span>
           <div className="flex flex-wrap gap-1.5">

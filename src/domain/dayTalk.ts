@@ -18,7 +18,7 @@ export type DayFact =
   | { type: 'screen'; date: DateKey; hours: number }
   | { type: 'mood'; date: DateKey; moods: MoodId[]; text: string }
   | { type: 'money'; date: DateKey; money: QuickMoney }
-  | { type: 'did'; date: DateKey; title: string; icon: RouteIcon; at: number | null; approx: boolean; minutes: number; chapters: number | null; upTo: number | null; until?: number; /** Já está no caderno: não entra de novo. */ known?: Known; after?: string };
+  | { type: 'did'; date: DateKey; title: string; icon: RouteIcon; at: number | null; approx: boolean; minutes: number; chapters: number | null; upTo: number | null; /** Os números são de páginas. */ pages?: true; until?: number; /** Já está no caderno: não entra de novo. */ known?: Known; after?: string };
 
 export interface DayTalk {
   facts: DayFact[];
@@ -296,7 +296,12 @@ const TAIL = / (?:logo )?depois d[ao]s? ([a-z ]{3,30}?)[.!]?$/;
 const LATER = /^(?:(?:eu|ai|e|depois|entao|dai) )*(?:(?:vou|quero|preciso) )?(?:ver|vejo|decidir|decido|pensar|penso|descobrir|descubro) (?:depois )?(?:o )?que (?:(?:eu|que|e|mais|vou|ainda) )*(?:faco|fazer|farei)\b(?: (?:depois|agora|hoje|mais tarde|a tarde|a noite))*[.!]?$/;
 const DAYS = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
 
+const PART = '(?:capitulos?|edic(?:ao|oes)|partes?|paginas?)';
+/** "3 capítulos", "da edição 2 até a 4", "até a página 50". */
+const READ = new RegExp(`\\b(?:\\d{1,4} ${PART}|${PART} \\d{1,4}(?:(?:, | e | a(?:o|te)? (?:[ao] )?)\\d{1,4})*)\\b(?!\\s?(?:h\\b|horas?|da (?:tarde|noite|manha)))`);
 function pastFact(raw: string, date: DateKey, today: DateKey): DayFact | null {
+  const reads = /\b(?:li|lendo|leitura|terminei|acabei|read)\b/.test(flat(raw)) || /\bcapitulos?\b/.test(flat(raw));
+  if (reads) raw = raw.replace(/(?<![a-zà-ú])(uma|um|duas|dois)(?= (?:p[áa]ginas?|edi[çc][ãa]o|edi[çc][õo]es|partes?|cap[íi]tulos?)(?![a-zà-ú]))/gi, (w) => (/^u/i.test(w) ? '1' : '2'));
   const p = digits(raw);
   const moods = /\b(?:o |meu )?(?:dia|hoje) (?:foi|ta|esta|esteve|was)\b/.test(p) ? readMoods(raw) : saysMood(raw);
   if (moods.length) return { type: 'mood', date, moods, text: capital(raw.trim()) };
@@ -313,7 +318,8 @@ function pastFact(raw: string, date: DateKey, today: DateKey): DayFact | null {
     return { type: 'sleep', date, bed: bedAt(p), wake: null, hours: null };
   }
   // "Fiquei programando até as 4": o começo sai do que veio antes.
-  const til = new RegExp(`\\bate ${T_PRE}(${T_ONE})(?=$|\\s)`).exec(flat(raw));
+  const pagesTo = reads ? READ.exec(flat(raw)) : null;
+  const til = pagesTo && /\d ate /.test(pagesTo[0]) ? null : new RegExp(`\\bate ${T_PRE}(${T_ONE})(?=$|\\s)`).exec(flat(raw));
   const end = til && !new RegExp(`(?:das?|do|as|de|desde|partir d[aeo]s?) ${T_ONE} ate`).test(flat(raw)) ? parseQuick(`x às ${til[1]}`, today)?.time : null;
   if (til && end) raw = `${raw.slice(0, til.index)}${raw.slice(til.index + til[0].length)}`;
   if (/\b(?:gastei|paguei|ganhei|recebi|comprei)\b/.test(p) || (/^(?:comi|bebi|tomei|almocei|lanchei|jantei)\b/.test(p.trim()) && /\d (?:reais|conto)\b|r\$/.test(p))) {
@@ -322,8 +328,10 @@ function pastFact(raw: string, date: DateKey, today: DateKey): DayFact | null {
   }
 
   let text = raw;
-  const upTo = /\b(?:ate )?(?:os? )?capitulos? (?:\d{1,3}(?:, | e | ao? | ate o? ?))*(\d{1,3})\b/.exec(flat(raw));
-  const count = /\b(\d{1,3}) capitulos?\b/.exec(flat(raw));
+  const read = reads ? READ.exec(flat(raw)) : null;
+  const pages = !!read && read[0].includes('pagina');
+  const amount = read && /^\d/.test(read[0]) ? Number(/^\d+/.exec(read[0])![0]) : null;
+  const upTo = read && amount === null ? Number(/(\d+)$/.exec(read[0])![1]) : null;
   let said = '';
   const meal = MEALS.find(([re]) => re.test(flat(text)));
   if (meal) {
@@ -334,11 +342,11 @@ function pastFact(raw: string, date: DateKey, today: DateKey): DayFact | null {
     // "Toquei 1 hora" é quanto tempo, não a que horas.
     text = text.replace(/(^|\s)(às|as|das|até|ate|pelas|umas|uns|por|durante|e)?(\s?)(\d)(\s?h(?:oras?)?)(?![a-z])/gi, (all, a: string, before: string | undefined, _s: string, n: string, h: string) => (before ? all : `${a}por ${n}${h}`));
   // "3 capítulos" e "capítulo 5" ficam no texto, fora da leitura de números.
-  const cap = /\b(?:\d{1,3} capitulos?|capitulos? \d{1,3}(?:(?:, | e | ao? )\d{1,3})*)\b/.exec(flat(text));
+  const cap = reads ? READ.exec(flat(text)) : null;
   const kept = cap ? text.slice(cap.index, cap.index + cap[0].length) : '';
   const q = parseQuick(cap ? `${text.slice(0, cap.index)}qqcap${text.slice(cap.index + cap[0].length)}` : text, today);
   if (!q) return null;
-  return { type: 'did', date, title: capital((meal ? q.title.replace(new RegExp(meal[1], 'i'), said) : q.title).replace(/qqcap/i, kept).replace(/^j[áa]\s+/i, '')), icon: iconFor(text), at: q.time ? +q.time.slice(0, 2) * 60 + +q.time.slice(3) : null, approx: q.approx, minutes: q.ends ? q.durationMin : 0, chapters: count ? Number(count[1]) : null, upTo: upTo ? Number(upTo[1]) : null, ...(end ? { until: +end.slice(0, 2) * 60 + +end.slice(3) } : {}) };
+  return { type: 'did', date, title: capital((meal ? q.title.replace(new RegExp(meal[1], 'i'), said) : q.title).replace(/qqcap/i, kept).replace(/^j[áa]\s+/i, '')), icon: read && ['star', 'task', 'habit'].includes(iconFor(text)) ? 'book' : iconFor(text), at: q.time ? +q.time.slice(0, 2) * 60 + +q.time.slice(3) : null, approx: q.approx, minutes: q.ends ? q.durationMin : 0, chapters: amount, upTo, ...(pages ? { pages: true as const } : {}), ...(end ? { until: +end.slice(0, 2) * 60 + +end.slice(3) } : {}) };
 }
 const capital = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
 

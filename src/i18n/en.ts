@@ -1433,6 +1433,11 @@ export const en: Messages = {
     actions: 'Actions for {title}',
   },
   notes: {
+    sites: 'Links in this note',
+    collection: 'Collection',
+    notebookHint: 'Each note lives in one notebook, like at school.',
+    collectionHint: 'Brings together notes from different notebooks. A note can be in several.',
+    when: { today: 'Today', week: 'This week', before: 'Earlier' },
     organize: 'Notebooks and collections',
     organizeHint: 'Favorites, notebooks and collections',
     newNote: 'New note',
@@ -4868,6 +4873,9 @@ export const en: Messages = {
       setupHint: 'Categories are created when you write an expense. Tap one to rename it or set a monthly limit.',
     },
     plan: {
+      covers: 'Your reserve covers',
+      coversOf: '{n} of {total} months',
+      times: '{n} times',
       goals: 'Financial goals',
       tabGoals: 'Goals',
       tabReserve: 'Reserve',

@@ -44,7 +44,7 @@ export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: 
   const gone = (x: JournalThing) => date < todayKey() || (!!x.time && toMinutes(x.time) + x.minutes <= clock);
   const late = open.filter(gone);
   const next = open.filter((x) => !gone(x));
-  const rows = dayRows(done);
+  const rows = dayRows(done, { wake: woke, bed: slept });
   const list = (all: Array<JournalThing | DayRow>) => (
     <ul className="px-4 pt-1">
       {all.map((x) => {

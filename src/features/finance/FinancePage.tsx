@@ -18,6 +18,7 @@ import { MarketArea } from './MarketArea';
 import { MonthArea, PlanningArea, SetupArea } from './PlanningArea';
 import { JournalArea } from './JournalArea';
 import { FinanceLock, PinDialog } from './FinanceLock';
+import { visible } from '@/features/today/routeLook';
 import { useQuickPrivacy } from '@/features/security/QuickPrivacy';
 
 /** As áreas internas (Parte 16.1). */
@@ -32,6 +33,9 @@ const MORE: Record<Exclude<Area, 'month'>, { icon: LucideIcon; color: string }> 
   academy: { icon: GraduationCap, color: '#D2600F' },
   setup: { icon: SlidersHorizontal, color: '#5B6478' },
 };
+
+/** Uma cor para cada tipo de investimento, a mesma na lista e na divisão. */
+const SLICE: Record<AssetCategory, string> = { fixedIncome: '#2F6FCC', treasury: '#0E8F83', savings: '#13805B', stocks: '#7340F5', reits: '#C93D6E', etfs: '#D2600F', funds: '#A85B1E', crypto: '#4B45D6', international: '#B4233C', other: '#5B6478' };
 
 /** Liga e desliga "ocultar valores" (padrão: escondidos). Guardado no aparelho. */
 export function useHideToggle() {
@@ -112,7 +116,6 @@ export function FinancePage() {
             </>
           }
         />
-        {area !== 'month' && area !== 'planning' && area !== 'setup' && <Disclaimer />}
         {area === 'month' ? (
           <>
             <MonthArea hide={hide} onToggleHide={toggle} />
@@ -166,6 +169,7 @@ export function FinancePage() {
             ))}
           </Surface>
         )}
+        {area !== 'month' && area !== 'planning' && area !== 'setup' && <Disclaimer />}
         {creating && <AssetDialog onClose={() => setCreating(false)} />}
         {importing && <ImportDialog onClose={() => setImporting(false)} />}
         {pinOpen && <PinDialog onClose={() => setPinOpen(false)} onLocked={() => setLockKey((k) => k + 1)} />}
@@ -226,8 +230,11 @@ function AssetRow({ a, data }: { a: FinAsset; data: FinanceData }) {
   const p = data.positionOf(a.id);
   return (
     <li>
-      <Link to={`/finance/assets/${a.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 transition hover:bg-surface-2/40">
-        <div className="min-w-0 flex-1 basis-40">
+      <Link to={`/finance/assets/${a.id}`} className="flex items-center gap-3 py-3 transition hover:bg-surface-2/40">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-lg font-bold text-white" style={{ backgroundColor: SLICE[a.category] }} aria-hidden>
+          {(a.ticker || a.name).charAt(0).toUpperCase()}
+        </span>
+        <div className="min-w-0 flex-1">
           <span className="block truncate font-medium text-fg">{a.name}</span>
           <span className="block truncate text-xs text-muted">{[a.ticker, t(`finance.categories.${a.category}`), a.custody].filter(Boolean).join(' · ')}</span>
         </div>
@@ -239,9 +246,9 @@ function AssetRow({ a, data }: { a: FinAsset; data: FinanceData }) {
           <Money value={p.invested} currency={a.currency} />
           <span className="block text-xs text-muted">{t('finance.invested')}</span>
         </div>
-        <div className="w-32 text-right text-sm">
-          <Money value={p.currentValue} currency={a.currency} />
-          <span className="block text-xs text-muted">{p.lastQuote ? t('finance.currentOn', { date: p.lastQuote.date.split('-').reverse().join('/') }) : t('finance.noQuote')}</span>
+        <div className={cn('shrink-0 text-right', p.currentValue === null && 'sm:hidden')}>
+          <Money value={p.currentValue ?? p.invested} currency={a.currency} className="font-semibold" />
+          <span className="block text-xs text-muted">{p.currentValue === null ? t('finance.invested') : p.lastQuote ? t('finance.currentOn', { date: p.lastQuote.date.split('-').reverse().join('/') }) : t('finance.noQuote')}</span>
         </div>
       </Link>
     </li>
@@ -258,28 +265,28 @@ function Summary({ currency, assets, data }: { currency: Currency; assets: FinAs
   const investedQuoted = withQuote.reduce((s, p) => s + p.invested, 0);
   const income = pos.reduce((s, p) => s + p.income, 0);
   const realized = pos.reduce((s, p) => s + p.realized, 0);
+  const gain = withQuote.length ? value - investedQuoted : null;
+  const partial = held.length > 0 && withQuote.length < held.length;
+  const shown = withQuote.length ? value : invested;
   return (
-    <Surface className="flex flex-col gap-3">
-      <h3 className="text-sm font-semibold uppercase tracking-wide text-subtle">{t('finance.summaryIn', { currency })}</h3>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div>
-          <Money value={invested} currency={currency} className="text-xl font-semibold" />
-          <span className="block text-xs text-muted">{t('finance.invested')}</span>
-        </div>
-        <div>
-          <Money value={withQuote.length ? value : null} currency={currency} className="text-xl font-semibold" />
-          <span className="block text-xs text-muted">{held.length && withQuote.length < held.length ? t('finance.partialValue', { n: withQuote.length, total: held.length }) : t('finance.currentValue')}</span>
-        </div>
-        <div>
-          <Money value={withQuote.length ? value - investedQuoted : null} currency={currency} signed className="text-xl font-semibold" />
-          <span className="block text-xs text-muted">{t('finance.unrealized')}</span>
-        </div>
-        <div>
-          <Money value={income + realized} currency={currency} signed className="text-xl font-semibold" />
-          <span className="block text-xs text-muted">{t('finance.incomeAndRealized')}</span>
-        </div>
-      </div>
-    </Surface>
+    <section className="on-grid rounded-3xl p-5 text-white" style={{ backgroundColor: '#2F6FCC' }} aria-label={t('finance.summaryIn', { currency })}>
+      <p className="font-medium">{withQuote.length ? (partial ? t('finance.partialValue', { n: withQuote.length, total: held.length }) : t('finance.currentValue')) : t('finance.invested')}</p>
+      <p className="font-display text-4xl font-bold tracking-tight">
+        <Money value={shown} currency={currency} plain />
+      </p>
+      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+        {([
+          [t('finance.invested'), <Money key="i" value={invested} currency={currency} plain />, withQuote.length > 0],
+          [t('finance.unrealized'), <Money key="g" value={gain} currency={currency} signed plain />, gain !== null],
+          [t('finance.incomeAndRealized'), <Money key="r" value={income + realized} currency={currency} signed plain />, true],
+        ] as const).map(([label, money, show]) => show && (
+          <div key={label}>
+            <dt className="text-sm text-white/90">{label}</dt>
+            <dd className="text-lg font-bold">{money}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -298,7 +305,7 @@ function Diversification({ data }: { data: FinanceData }) {
         <h3 className="min-w-0 flex-1 font-semibold text-fg">{t('finance.diversification')}</h3>
         <div className="flex gap-1">
           {(['category', 'custody'] as const).map((k) => (
-            <button key={k} type="button" aria-pressed={by === k} onClick={() => setBy(k)} className={cn('rounded-full px-3 py-1.5 text-sm ring-1 ring-inset', by === k ? 'bg-accent/15 text-accent ring-accent/40' : 'bg-surface-2 text-muted ring-line')}>
+            <button key={k} type="button" aria-pressed={by === k} onClick={() => setBy(k)} className={cn('min-h-11 rounded-xl px-3.5 text-sm font-semibold', by === k ? 'bg-accent text-white' : 'bg-surface-2 text-fg')}>
               {t(`finance.by.${k}`)}
             </button>
           ))}
@@ -311,8 +318,8 @@ function Diversification({ data }: { data: FinanceData }) {
           {list.map((r) => (
             <div key={r.key} className="flex items-center gap-2 text-sm">
               <span className="w-36 truncate text-fg">{by === 'category' ? t(`finance.categories.${r.key as AssetCategory}`) : r.key}</span>
-              <span className="h-2 flex-1 overflow-hidden rounded-full bg-surface-3">
-                <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.round(r.share * 100)}%` }} />
+              <span className="h-3 flex-1 overflow-hidden rounded-r bg-surface-3">
+                <span className="block h-full rounded-r" style={{ width: `${Math.round(r.share * 100)}%`, backgroundColor: by === 'category' ? visible(SLICE[r.key as AssetCategory]) : '#2F6FCC' }} />
               </span>
               <span className="w-12 text-right text-xs tabular text-muted">{hidden ? '••' : `${Math.round(r.share * 100)}%`}</span>
             </div>

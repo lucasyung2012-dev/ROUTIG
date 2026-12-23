@@ -3,7 +3,7 @@ import { getDb, RoutigDB, setDbForTests } from '@/data/db';
 import { createGoal } from '@/data/goalsRepo';
 import { createHabit, softDeleteHabit } from '@/data/habitsRepo';
 import { addLine, loadJournalDay, loadJournalMonth, saveJournalDay, toggleHabitOn } from '@/data/journalRepo';
-import { chapterIn, saveBed } from '@/data/nightRepo';
+import { chapterIn, saveBed, saveWake } from '@/data/nightRepo';
 import { completeStop, countedDays, loadRouteDay, setGoalRoute } from '@/data/routeRepo';
 import { createTask } from '@/data/tasksRepo';
 import { emptyTaskInput } from '@/domain/tasks';
@@ -11,7 +11,7 @@ import { addDays, todayKey } from '@/domain/dates';
 import { parseAll } from '@/domain/dayTalk';
 import { emptyGoalInput } from '@/domain/goals';
 import { emptyHabitInput } from '@/domain/habits';
-import { isBedtime, isSleep, justWoke, nightOf } from '@/domain/night';
+import { isBedtime, isSleep, isWake, nightOf, wakeOf } from '@/domain/night';
 import { visible } from '@/features/today/routeLook';
 
 const T = todayKey();
@@ -22,7 +22,10 @@ describe('dormir e acordar', () => {
     expect(['Dormir', 'Ir dormir', 'dormir cedo', 'Me arrumar para dormir', 'Dormir na casa do João'].map(isSleep)).toEqual([true, true, true, false, false]);
     expect([14 * 60, 23 * 60, 40].map(isBedtime)).toEqual([false, true, true]);
     expect([nightOf('2026-12-22', 1385), nightOf('2026-12-23', 40)]).toEqual(['2026-12-23', '2026-12-23']);
-    expect([justWoke({ bed: 1380, wake: null }, 480), justWoke({ bed: 1380, wake: 470 }, 480), justWoke({ bed: 1380, wake: null }, 1200), justWoke(null, 480)]).toEqual([true, false, false, false]);
+const h = 60;
+    // Falta marcar; já marcou; tarde demais para perguntar; não acompanha o sono; acabou de deitar.
+    expect([wakeOf({ bed: 28, wake: null }, true, 8 * h), wakeOf({ bed: 28, wake: 470 }, true, 20 * h), wakeOf({ bed: 28, wake: null }, true, 20 * h), wakeOf(null, false, 8 * h), wakeOf({ bed: 270, wake: null }, true, 5 * h)]).toEqual([null, 470, undefined, undefined, undefined]);
+    expect(['Acordar', 'acordar cedo', 'Acordar às 6h', 'Acordar o João'].map(isWake)).toEqual([true, true, true, false]);
   });
   it('boa noite guarda a hora e desfazer tira', async () => {
     const undo = await saveBed(T, 1385);
@@ -50,6 +53,33 @@ describe('boa noite depois da meia-noite', () => {
     expect((await countedDays(T)).has(T)).toBe(false);
     await completeStop(first!, T, 0);
     expect((await countedDays(T)).has(T)).toBe(true);
+  });
+});
+
+describe('o dia começa em acordar', () => {
+  it('"Dormir" marcado de madrugada sai de hoje, e entra "Acordar" com a hora', async () => {
+    await createTask(emptyTaskInput({ title: 'Dormir', dueDate: addDays(T, -1) }));
+    const at = new Date();
+    at.setHours(0, 28, 0, 0);
+    await completeStop((await loadRouteDay(T, T, 1)).stops.find((s) => s.title === 'Dormir')!, T, 0);
+    await getDb().routeLogs.toCollection().modify({ createdAt: at.toISOString() });
+    await getDb().tasks.toCollection().modify({ completedAt: at.toISOString() });
+    await saveBed(T, 28);
+    const day = (h: number) => loadRouteDay(T, T, 1, undefined, h);
+    expect(await day(8)).toMatchObject({ stops: [], wake: null, bed: 28 });
+    const { undo } = await saveWake(T, 526);
+    expect((await day(20)).wake).toBe(526);
+    await undo();
+    expect((await day(8)).wake).toBeNull();
+  });
+  it('"Dormir" feito à noite continua no fim, e quem não marca sono não vê nada', async () => {
+    expect((await loadRouteDay(T, T, 1, undefined, 8)).wake).toBeUndefined();
+    await createTask(emptyTaskInput({ title: 'Dormir', dueDate: T }));
+    await completeStop((await loadRouteDay(T, T, 1, undefined, 8)).stops[0]!, T, 0);
+    const at = new Date();
+    at.setHours(22, 40, 0, 0);
+    await getDb().routeLogs.toCollection().modify({ createdAt: at.toISOString() });
+    expect((await loadRouteDay(T, T, 1, undefined, 23)).stops.map((s) => [s.title, s.done])).toEqual([['Dormir', true]]);
   });
 });
 

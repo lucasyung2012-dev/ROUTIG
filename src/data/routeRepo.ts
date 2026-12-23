@@ -14,7 +14,7 @@ import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { isExamTitle, studyFor, uniqueExams, type Exam } from '@/domain/study';
 import type { QuickItem } from '@/domain/quickParse';
 import { restoreAssessment, softDeleteAssessment } from './academyRepo';
-import { isLateSleep, isSleep, nightAt } from '@/domain/night';
+import { isLastNight, isLateSleep, isSleep, isWake, nightAt, wakeOf } from '@/domain/night';
 import { vacationEnd } from './quickKindsRepo';
 import { createEvent, restoreEvent, softDeleteEvent } from './eventsRepo';
 import { createGoal, restoreGoal, softDeleteGoal, toggleMilestone } from './goalsRepo';
@@ -90,6 +90,10 @@ export interface RouteDay {
   habits: DayHabit[];
   /** Em que parte do dia cada objetivo combina mais. */
   parts: ReadonlyMap<string, DayPart>;
+  /** O dia abre em "Acordar": a hora, null se falta marcar, undefined se não aparece. */
+  wake?: number | null;
+  /** A que horas foi dormir. */
+  bed: number | null;
 }
 
 export interface DayHabit {
@@ -244,9 +248,19 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   for (const t of tasks)
     if (t.completedAt && isClosedKind(statusKind(cfg, t.statusId)) && toDateKey(new Date(t.completedAt)) === date && !doneRefs.has(`task:${t.id}`) && !shown.has(`task:${t.id}`) && !skipped.has(`task:${t.id}`))
       stops.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: 0, at: null, approx: false, done: true });
+  // O "Dormir" marcado de madrugada ou de manhã é a noite que passou: hoje começa em "Acordar".
+  const gone = new Set([
+    ...logs.filter((l) => l.kind === 'done' && l.date === date && isLastNight(l.title, new Date(l.createdAt))).map((l) => l.id),
+    ...tasks.filter((t) => t.completedAt && isLastNight(t.title, new Date(t.completedAt))).map((t) => `task:${t.id}`),
+  ]);
+  const seen = stops.filter((s) => !(s.done && isSleep(s.title) && gone.has(s.key)));
+  const sheet = date === today ? await db.journalDays.where('date').equals(today).filter((x) => !x.deletedAt).first() : undefined;
+  const tracks = seen.length < stops.length || (sheet?.bed ?? null) !== null || (!bedtime && seen.some((s) => !s.done && s.source !== 'goal' && isSleep(s.title)));
+  // Quem já tem o próprio "Acordar" na rota não ganha outro.
+  const wake = date === today && !seen.some((s) => isWake(s.title)) ? wakeOf(sheet, tracks, now * 60 + 59) : undefined;
   const on = new Set(stops.filter((s) => !s.done && (s.source === 'goal' || s.goal)).map((s) => s.goal?.id ?? s.refId));
   const spare = routed.filter((g) => !on.has(g.id) && !isRouteOver(g)).map((g) => ({ id: g.id, name: g.name, icon: routeOf(g).icon, minutes: routeOf(g).minutes, doneToday: doneRefs.has(`goal:${g.id}`) }));
-  return { date, mode, chosen: !!dayRow?.mode && !dayRow.deletedAt, stops, tags, hasGoals: goals.length > 0, spare, habits: dayHabits, parts };
+  return { date, mode, chosen: !!dayRow?.mode && !dayRow.deletedAt, stops: seen, wake, bed: sheet?.bed ?? null, tags, hasGoals: goals.length > 0, spare, habits: dayHabits, parts };
 }
 
 /** Troca o tipo do dia (null volta ao automático). */

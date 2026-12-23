@@ -1,20 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Sun } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { usualSleep } from '@/data/dayTalkRepo';
-import { getDb } from '@/data/db';
-import { saveJournalDay } from '@/data/journalRepo';
-import type { DateKey } from '@/domain/dates';
 import { clock, hoursText, sleepHours } from '@/domain/journal';
-import { justWoke } from '@/domain/night';
-import { playSfx } from '@/services/sfx';
-import { useNavigate } from 'react-router-dom';
-import { useToast } from '@/ui/toast';
 
 const STARS = Array.from({ length: 26 }, (_, i) => [(i * 61 + 17) % 100, (i * i * 13 + i * 7 + 4) % 38, 2 + (i % 3)] as const);
-const nowMin = () => new Date().getHours() * 60 + new Date().getMinutes();
 
 /** O fim do dia: a hora ficou guardada, e dá para ver quanto vai dormir. */
 export function GoodNight({ bed, tomorrow, onClose, onUndo }: { bed: number; tomorrow: string; onClose: () => void; onUndo: () => void }) {
@@ -57,43 +48,5 @@ export function GoodNight({ bed, tomorrow, onClose, onUndo }: { bed: number; tom
       </div>
     </div>,
     document.body,
-  );
-}
-
-/** De manhã: um toque fecha a noite e o sono entra no caderno. */
-export function GoodMorning({ today }: { today: DateKey }) {
-  const { t } = useSettings();
-  const toast = useToast();
-  const navigate = useNavigate();
-  const d = useLiveQuery(async () => (await getDb().journalDays.where('date').equals(today).filter((x) => !x.deletedAt).first()) ?? null, [today]);
-  if (!d || !justWoke(d, nowMin())) return null;
-  const wake = (then?: () => void) => {
-    const now = nowMin();
-    void saveJournalDay(today, { bed: d.bed, wake: now })
-      .then(() => {
-        playSfx('done');
-        if (then) then();
-        else toast.show(t('night.slept', { time: hoursText(sleepHours({ bed: d.bed, wake: now })!) }), 'success', { label: t('today.undo'), run: () => void saveJournalDay(today, { bed: d.bed, wake: null }) });
-      })
-      .catch(() => toast.show(t('today.failed'), 'error'));
-  };
-  return (
-    <section className="mt-6 animate-fade-up rounded-3xl bg-[linear-gradient(130deg,#FFC24B,#F97B4F_65%,#EE4B7A)] p-4 text-[#2B0F00]">
-      <div className="flex items-center gap-3">
-        <Sun className="h-12 w-12 shrink-0" aria-hidden />
-        <div className="min-w-0">
-          <h2 className="text-xl font-extrabold leading-tight">{t('night.morning')}</h2>
-          <p className="text-sm font-semibold">{t('night.sleptAt', { bed: clock(d.bed!) })}</p>
-        </div>
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => wake()} className="h-12 rounded-2xl bg-white font-bold transition active:scale-95">
-          {t('night.now')}
-        </button>
-        <button type="button" onClick={() => wake(() => navigate('/journal'))} className="h-12 rounded-2xl bg-white/40 font-bold transition active:scale-95">
-          {t('night.before')}
-        </button>
-      </div>
-    </section>
   );
 }

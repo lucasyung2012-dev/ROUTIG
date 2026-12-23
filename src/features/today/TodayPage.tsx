@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BellRing, CalendarHeart, Check, Clapperboard, Flag, Gift, Moon, MoreHorizontal, Play, Plus, SlidersHorizontal, Sparkles, Sprout, X } from 'lucide-react';
+import { BellRing, CalendarHeart, Check, Clapperboard, Flag, Gift, Moon, MoreHorizontal, Play, Plus, SlidersHorizontal, Sparkles, Sprout, Sun, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { setGoalStatus } from '@/data/goalsRepo';
@@ -46,10 +46,11 @@ import { FocusJourney } from './FocusJourney';
 import { Missions } from './Missions';
 import { ModeSheet } from './ModeSheet';
 import type { Mission } from '@/domain/missions';
-import { isBedtime, isSleep, nightOf } from '@/domain/night';
+import { clock as clockText, hoursText, sleepHours } from '@/domain/journal';
+import { isBedtime, isSleep, isWake, nightOf } from '@/domain/night';
 import { loadJournalDay } from '@/data/journalRepo';
-import { saveBed } from '@/data/nightRepo';
-import { GoodMorning, GoodNight } from './Night';
+import { saveBed, saveWake } from '@/data/nightRepo';
+import { GoodNight } from './Night';
 import { GrowPop, type Grew } from './GrowPop';
 import { HabitRow } from './HabitRow';
 import { HOME_OF, StopSheet, useHold } from './StopSheet';
@@ -63,6 +64,9 @@ const ACTIVE_KEY = 'routig.route.active';
 const NOTIFY_KEY = 'routig.route.notifyLater';
 const PARTY_KEY = 'routig.route.party';
 const FOCUS_KIND: Partial<Record<RouteIcon, FocusKind>> = { book: 'reading', music: 'music', language: 'languages', study: 'study', game: 'project', code: 'project', task: 'work' };
+
+/** O começo do dia: não é tarefa nem objetivo, a hora mora no caderno. */
+const WAKE = 'wake';
 
 /** A parada do foco em andamento fica guardada: fechar e abrir o app não perde a ligação. */
 function readActive(): { stop: Stop; date: DateKey } | null {
@@ -174,7 +178,9 @@ export function TodayPage() {
       // Depois da meia-noite, dormir fecha o dia que passou: o "Dormir" de hoje continua esperando a noite que vem.
       const late = sleep && clockNow < 5 * 60 && stop.source === 'task' && (await getDb().tasks.get(stop.refId))?.dueDate === today;
       const unstop = late ? async () => undefined : await completeStop({ ...stop, title: titleOf(stop) }, date, isSleep(stop.title) ? 0 : minutes);
-      const unbed = sleep ? await saveBed(today, clockNow) : null;
+      // O "Acordar" que a própria pessoa criou também guarda a hora.
+      const up = isWake(stop.title) && date === today && clockNow >= 4 * 60 && clockNow < 15 * 60 && (await loadJournalDay(today))?.wake == null;
+      const unbed = sleep ? await saveBed(today, clockNow) : up ? (await saveWake(today, clockNow)).undo : null;
       const undo = async () => {
         await unstop();
         await unbed?.();
@@ -326,9 +332,21 @@ export function TodayPage() {
 
   const doneCount = day.stops.filter((s) => s.done).length;
   const total = day.stops.length;
-  const firstOpen = day.stops.findIndex((s) => !s.done);
+  const woke = day.wake;
+  const list: Stop[] = woke === undefined ? day.stops : [{ key: WAKE, source: 'task', refId: '', title: t('night.wake'), from: '', icon: 'habit', minutes: 0, at: woke, approx: false, done: woke !== null, short: false }, ...day.stops];
+  const rested = day.bed !== null && woke != null ? t('night.hours', { time: hoursText(sleepHours({ bed: day.bed, wake: woke })!) }) : day.bed !== null ? t('night.sleptAt', { bed: clockText(day.bed) }) : '';
+  const wakeUp = (then?: () => void) =>
+    void saveWake(today, new Date().getHours() * 60 + new Date().getMinutes())
+      .then(({ bed, undo }) => {
+        playSfx('done');
+        if (then) return then();
+        const min = new Date().getHours() * 60 + new Date().getMinutes();
+        toast.show(bed === null ? t('night.morning') : t('night.slept', { time: hoursText(sleepHours({ bed, wake: min })!) }), 'success', { label: t('today.undo'), run: () => void undo() });
+      })
+      .catch(() => toast.show(t('today.failed'), 'error'));
+  const firstOpen = list.findIndex((s) => !s.done);
   // A pessoa pode puxar qualquer parada para agora; sem isso, vale a sugestão da hora.
-  const at = day.stops.findIndex((s) => !s.done && s.key === (running ? active!.stop.key : chosen));
+  const at = list.findIndex((s) => !s.done && s.key === (running ? active!.stop.key : chosen));
   const nextIndex = at < 0 ? firstOpen : at;
   const clock = new Date().getHours() * 60 + new Date().getMinutes();
   // Um compromisso que já passou não conta mais no tempo que falta.
@@ -386,10 +404,9 @@ export function TodayPage() {
         </div>
       </section>
 
-      <GoodMorning today={today} />
       <HabitRow habits={day.habits} onToggle={toggleHabit} />
 
-      {total === 0 ? (
+      {total === 0 && woke !== null ? (
         <div className="flex animate-fade-up flex-col items-center px-4 py-12 text-center">
           <span className="flex h-24 w-24 animate-float items-center justify-center rounded-full bg-brand text-white">
             <Sparkles className="h-11 w-11" aria-hidden />
@@ -412,7 +429,7 @@ export function TodayPage() {
             {t('today.addStop')}
           </button>
         </div>
-        <Route onPick={(s) => setChosen(s.key)} lit={firstOpen} stops={day.stops} nextIndex={nextIndex} burst={burst} titleOf={titleOf} onMore={setPicked} activeKey={running ? active!.stop.key : null} onComplete={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void complete(s))} onStart={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void begin(s))} tomorrow={tomorrow ? titleOf(tomorrow) : ''} />
+        <Route onPick={(s) => setChosen(s.key)} lit={firstOpen} stops={list} wakeMeta={rested} onWake={wakeUp} nextIndex={nextIndex} burst={burst} titleOf={titleOf} onMore={(s) => (s.key === WAKE ? navigate('/journal') : setPicked(s))} activeKey={running ? active!.stop.key : null} onComplete={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void complete(s))} onStart={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void begin(s))} tomorrow={tomorrow ? titleOf(tomorrow) : ''} />
         </>
       )}
 
@@ -539,8 +556,9 @@ const NEXT_ROW = 156;
 const END_ROW = 96;
 
 /** A rota desenhada: o caminho aceso avança até a próxima parada. */
-function Route({ onPick, lit: litTo, stops, nextIndex, burst, titleOf, activeKey, onComplete, onStart, onMore, tomorrow }: { onPick: (s: Stop) => void; lit: number; onMore: (s: Stop) => void; stops: Stop[]; nextIndex: number; burst: string | null; titleOf: (s: Stop) => string; activeKey: string | null; onComplete: (s: Stop) => void; onStart: (s: Stop) => void; tomorrow: string }) {
+function Route({ wakeMeta, onWake, onPick, lit: litTo, stops, nextIndex, burst, titleOf, activeKey, onComplete, onStart, onMore, tomorrow }: { /** Quanto dormiu, ou a que horas foi dormir. */ wakeMeta: string; onWake: (then?: () => void) => void; onPick: (s: Stop) => void; lit: number; onMore: (s: Stop) => void; stops: Stop[]; nextIndex: number; burst: string | null; titleOf: (s: Stop) => string; activeKey: string | null; onComplete: (s: Stop) => void; onStart: (s: Stop) => void; tomorrow: string }) {
   const { t } = useSettings();
+  const navigate = useNavigate();
   const arrived = nextIndex < 0;
   const hold = useHold((key) => {
     const s = stops.find((x) => x.key === key);
@@ -590,7 +608,7 @@ function Route({ onPick, lit: litTo, stops, nextIndex, burst, titleOf, activeKey
           const own = !s.done && s.goal && plain(s.goal.name) !== plain(s.title) ? shortName(s.goal.name) : '';
           // "Ler" às 21h: mostra logo qual livro é.
           const title = own && chapter ? own : titleOf(s);
-          const meta = [chapter && !own ? t('today.chapterOnly', { n: chapter }) : '', s.done ? t('today.doneLabel') : s.at !== null ? `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', !s.done && !isSleep(s.title) ? (own && (chapter ? t('today.chapterOnly', { n: chapter }) : own)) || t('today.minutes', { count: s.minutes }) : ''].filter(Boolean).join(' · ');
+          const meta = s.key === WAKE ? [s.done ? t('today.at', { time: clockText(s.at!) }) : '', wakeMeta].filter(Boolean).join(' · ') : [chapter && !own ? t('today.chapterOnly', { n: chapter }) : '', s.done ? t('today.doneLabel') : s.at !== null ? `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', !s.done && !isSleep(s.title) ? (own && (chapter ? t('today.chapterOnly', { n: chapter }) : own)) || t('today.minutes', { count: s.minutes }) : ''].filter(Boolean).join(' · ');
           return (
             <li key={s.key} data-stop={s.key} {...hold(s.key)} className="relative animate-fade-up pl-[104px] pr-12 [-webkit-touch-callout:none] [touch-action:pan-y] select-none" style={{ height: isNext ? NEXT_ROW : ROW, animationDelay: `${Math.min(i, 7) * 55}ms` }}>
               <button
@@ -614,7 +632,17 @@ function Route({ onPick, lit: litTo, stops, nextIndex, burst, titleOf, activeKey
                 <p className="truncate text-sm text-muted">{meta}</p>
                 {isNext && (
                   <div className="-mr-12 mt-2.5 flex animate-fade-up items-center gap-2">
-                    {isSleep(s.title) ? (
+                    {s.key === WAKE ? (
+                      <>
+                        <button type="button" onClick={() => onWake()} className={mainBtn}>
+                          <Sun className="h-5 w-5" aria-hidden />
+                          {t('night.now')}
+                        </button>
+                        <button type="button" onClick={() => onWake(() => navigate('/journal'))} className="flex h-12 min-w-0 items-center rounded-2xl bg-surface-2 px-4 max-[379px]:px-2.5 font-semibold text-fg transition active:scale-95">
+                          <span className="truncate">{t('night.earlier')}</span>
+                        </button>
+                      </>
+                    ) : isSleep(s.title) ? (
                       <button type="button" onClick={() => onComplete(s)} className={mainBtn}>
                         <Moon className="h-5 w-5 fill-current" aria-hidden />
                         {t('night.title')}

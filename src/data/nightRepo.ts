@@ -14,6 +14,13 @@ export async function saveBed(today: DateKey, min: number): Promise<() => Promis
   return () => saveJournalDay(date, { bed: old?.bed ?? null, wake: old?.wake ?? null });
 }
 
+/** Acordou: a hora entra na folha de hoje. Devolve como desfazer. */
+export async function saveWake(today: DateKey, min: number): Promise<{ bed: number | null; undo: () => Promise<void> }> {
+  const old = await loadJournalDay(today);
+  await saveJournalDay(today, { wake: min });
+  return { bed: old?.bed ?? null, undo: () => saveJournalDay(today, { wake: old?.wake ?? null }) };
+}
+
 /** A frase do dia fala de um capítulo que o objetivo ainda não tem? */
 export async function chapterIn(phrase: string, date: DateKey) {
   if (!/cap[íi]tulo/i.test(phrase)) return null;

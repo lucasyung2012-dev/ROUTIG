@@ -35,6 +35,7 @@ const open = async (name: string) => fireEvent.click((await screen.findAllByRole
 
 it('regras: o que é com outra pessoa fica, e nada passa da meia-noite', async () => {
   expect([stays('Kumon'), stays('Dentista'), stays('Dormir'), stays('Tocar violão'), stays('Ler Secret Wars')]).toEqual([true, true, true, false, false]);
+  expect([stays('Jantar na vó'), stays('Ver filme com meu pai'), stays('Jantar')]).toEqual([true, true, false]);
   expect([shifted(900, 50), shifted(1420, 30), shifted(5, -10)]).toEqual(['15:50', null, null]);
   const all = await route();
   expect(laterThan(all.find((s) => /Secret/.test(s.title))!, all).map((s) => s.title)).toEqual(['Kumon', 'Programar']);

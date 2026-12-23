@@ -104,7 +104,7 @@ function StopTime({ stop, title, busy, later, onTime }: { stop: Stop; title: str
       <div className="flex min-h-11 items-center gap-3">
         <Clock className="h-5 w-5 shrink-0 text-accent" aria-hidden />
         <span className="min-w-0 flex-1 leading-tight">
-          <span className="block font-semibold text-fg">{t('stop.time')}</span>
+          <span className="block font-semibold text-fg">{t(was ? 'stop.nudge' : 'stop.time')}</span>
           {!!by && <span className="block text-sm text-muted">{t(by > 0 ? 'stop.laterBy' : 'stop.soonerBy', { time: long(Math.abs(by)) })}</span>}
         </span>
         <TimeBox label={t('stop.timeOf', { title })} value={time} empty={t('stop.noTime')} onChange={setTime} />

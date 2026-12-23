@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
-import { ArrowUp, Check, Pencil, X } from 'lucide-react';
+import { ArrowUp, Check, Pencil } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { learnMood, removeFeel, putDayMood, sayDayMood } from '@/data/journalRepo';
+import { learnMood, removeFeel, putDayMood, saveFeel, sayDayMood } from '@/data/journalRepo';
 import { todayKey, type DateKey } from '@/domain/dates';
 import { clock } from '@/domain/journal';
 import { currentFeel, FEEL_MAX, MOODS, readMoods, type Feel, type MoodId } from '@/domain/moods';
@@ -9,6 +9,7 @@ import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
+import { FeelEditor } from './FeelEditor';
 import { Face, Ring } from './ink';
 import { Label } from './pages';
 
@@ -26,8 +27,7 @@ export function Mood({ date, feels, shown }: { date: DateKey; feels: Feel[]; sho
   const [fresh, setFresh] = useState('');
   /** As carinhas escolhidas que ainda esperam o Confirmar. `id`: o humor que está sendo corrigido. */
   const [draft, setDraft] = useState<{ id: string | null; moods: MoodId[] } | null>(null);
-  const [erase, setErase] = useState('');
-  const faces = useRef<HTMLDivElement>(null);
+  const [editing, setEditing] = useState<Feel | null>(null);
   const box = useRef<HTMLInputElement>(null);
   const fail = (e: unknown) => toast.show(t(failKey(e)), 'error');
   const cur = currentFeel(feels, now());
@@ -60,7 +60,6 @@ export function Mood({ date, feels, shown }: { date: DateKey; feels: Feel[]; sho
   const tap = (m: MoodId) => {
     playSfx('tap');
     setFresh(m);
-    setErase('');
     const d = draft ?? { id: cur?.id ?? null, moods: saved };
     const moods = d.moods.includes(m) ? d.moods.filter((x) => x !== m) : [...d.moods, m];
     // Voltou ao que já estava guardado: não há o que confirmar.
@@ -83,10 +82,8 @@ export function Mood({ date, feels, shown }: { date: DateKey; feels: Feel[]; sho
   };
   const edit = (f: Feel) => {
     playSfx('tap');
-    setAsk('');
-    setErase('');
-    setDraft({ id: f.id || null, moods: f.moods });
-    faces.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    cancel();
+    setEditing(f);
   };
 
   return (
@@ -122,7 +119,7 @@ export function Mood({ date, feels, shown }: { date: DateKey; feels: Feel[]; sho
       <p aria-live="polite" className={cn('px-4 pt-2 text-base leading-snug', ask ? 'animate-pop text-[#c22a50] dark:text-[#ff8fa8]' : 'text-[var(--jsoft)]')}>
         {ask ? t('journal.feelTeach', { words: ask }) : t('journal.feelTap')}
       </p>
-      <div ref={faces} role="group" aria-label={t('journal.faces')} className="grid grid-cols-5 gap-y-1 px-2 pt-1">
+      <div role="group" aria-label={t('journal.faces')} className="grid grid-cols-5 gap-y-1 px-2 pt-1">
         {MOODS.map((m) => (
           <button key={m} type="button" aria-pressed={on.includes(m)} onClick={() => tap(m)} className="flex flex-col items-center pb-1 text-[0.95rem] leading-tight transition active:scale-90">
             <span className="relative flex h-12 w-12 items-center justify-center">
@@ -154,26 +151,6 @@ export function Mood({ date, feels, shown }: { date: DateKey; feels: Feel[]; sho
         <ul className="mt-2 px-4">
           {rows.map((f) => {
             const words = f.text || names(f.moods);
-            if (f.id && erase === f.id)
-              return (
-                <li key={f.id} className="flex min-h-14 animate-pop flex-wrap items-center gap-2 text-lg leading-snug">
-                  <span className="min-w-0 flex-1">{t('journal.feelGone', { words })}</span>
-                  <button type="button" onClick={() => setErase('')} className="min-h-11 rounded-xl border-2 border-[var(--jline)] px-4 transition active:scale-95">
-                    {t('common.cancel')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setErase('');
-                      setDraft(null);
-                      void removeFeel(date, f.id).catch(fail);
-                    }}
-                    className="min-h-11 rounded-xl bg-[#c22a50] px-4 text-white transition active:scale-95"
-                  >
-                    {t('journal.feelDrop')}
-                  </button>
-                </li>
-              );
             return (
               <li key={f.id || 'old'} className="flex min-h-12 items-center text-lg leading-snug">
                 <button type="button" onClick={() => edit(f)} aria-label={t('journal.feelEdit', { words })} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left transition active:opacity-60">
@@ -184,15 +161,31 @@ export function Mood({ date, feels, shown }: { date: DateKey; feels: Feel[]; sho
                   </span>
                   <Pencil className="h-5 w-5 shrink-0 text-[var(--jpen)]" aria-hidden />
                 </button>
-                {f.id && (
-                  <button type="button" onClick={() => (setDraft(null), setErase(f.id))} aria-label={t('journal.feelRemove', { words })} className="-mr-3 flex h-12 w-12 shrink-0 items-center justify-center text-[var(--jsoft)]">
-                    <X className="h-5 w-5" aria-hidden />
-                  </button>
-                )}
               </li>
             );
           })}
         </ul>
+      )}
+      {editing && (
+        <FeelEditor
+          date={date}
+          feel={editing}
+          onClose={() => setEditing(null)}
+          onSave={(f) => {
+            playSfx('added');
+            setEditing(null);
+            if (f.text && f.text !== editing.text && f.moods.length === 1 && !readMoods(f.text).length) void learnMood(f.text, f.moods[0]!);
+            void saveFeel(date, f).catch(fail);
+          }}
+          onRemove={
+            editing.id
+              ? () => {
+                  setEditing(null);
+                  void removeFeel(date, editing.id).catch(fail);
+                }
+              : undefined
+          }
+        />
       )}
     </>
   );

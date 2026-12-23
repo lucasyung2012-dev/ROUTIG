@@ -12,7 +12,7 @@ import type { ChangeEntry } from '@/domain/entity';
 import type { DateKey } from '@/domain/dates';
 import { fromMinutes, occurrencesInRange } from '@/domain/events';
 import { cleanPatch, monthDays, placeLine, type JournalDay, type JournalLine, type JournalPatch, type JournalSheet, type JournalThing } from '@/domain/journal';
-import { learnKey, putMood, sayFeel, type Feel, type MoodId } from '@/domain/moods';
+import { editFeel, learnKey, putMood, sayFeel, type Feel, type MoodId } from '@/domain/moods';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { goalsOf } from '@/domain/habitLink';
 import { routeOf, type RouteLog, type Stop } from '@/domain/route';
@@ -194,6 +194,7 @@ async function setFeels(date: DateKey, change: (l: Feel[]) => Feel[]): Promise<v
 /** `now`: minutos do dia, ou null numa folha de outro dia. */
 export const putDayMood = (date: DateKey, edit: string | null, moods: MoodId[], now: number | null) => setFeels(date, (l) => putMood(l, edit, moods, now, newId('jf')));
 export const sayDayMood = (date: DateKey, text: string, moods: MoodId[], now: number | null) => setFeels(date, (l) => sayFeel(l, text, moods, now, newId('jf')));
+export const saveFeel = (date: DateKey, x: Feel) => setFeels(date, (l) => editFeel(l, x, newId('jf')));
 export const removeFeel = (date: DateKey, id: string) => setFeels(date, (l) => l.filter((f) => f.id !== id));
 
 export const MOOD_WORDS_KEY = 'journalMoodWords';

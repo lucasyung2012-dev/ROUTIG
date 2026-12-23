@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '@/App';
 import { getDb, RoutigDB, setDbForTests } from '@/data/db';
@@ -133,9 +133,18 @@ describe('caderno: telas', () => {
     await waitFor(() => expect(readMoods('blé')).toEqual(['ok']));
     // Corrigir depois: três carinhas no humor que já estava guardado.
     await user.click(await screen.findByRole('button', { name: 'Mudar "cansado, mas feliz"' }));
-    await user.click(screen.getByRole('button', { name: 'Calmo' }));
-    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
-    await waitFor(async () => expect((await loadJournalDay(T))?.feels?.map((f) => f.moods)).toEqual([['tired', 'happy', 'calm'], ['ok']]));
+    // Muda também as palavras, sem mexer na hora em que foi dito.
+    const at = (await loadJournalDay(T))!.feels!.map((f) => f.at);
+    const sheet = within(await screen.findByRole('dialog'));
+    expect(sheet.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+    await user.click(sheet.getByRole('button', { name: 'Calmo' }));
+    const words = sheet.getByRole('textbox', { name: 'O que você escreveu' });
+    await user.clear(words);
+    await user.type(words, 'cansado do treino');
+    await user.click(sheet.getByRole('button', { name: 'Guardar' }));
+    await waitFor(async () => expect((await loadJournalDay(T))?.feels?.map((f) => [f.text, f.moods])).toEqual([['cansado do treino', ['tired', 'happy', 'calm']], ['tô meio blé', ['ok']]]));
+    expect((await loadJournalDay(T))!.feels!.map((f) => f.at)).toEqual(at);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     // Encostar não marca o hábito.
     await user.click(screen.getByRole('button', { name: 'Beber água' }));
     expect(await screen.findByText('Segure para marcar')).toBeInTheDocument();

@@ -62,6 +62,16 @@ export function sayFeel(feels: readonly Feel[], text: string, moods: MoodId[], n
   return cur && !cur.text ? feels.map((f) => (f === cur ? { ...f, text, moods: moods.length ? moods : f.moods } : f)) : [...feels, { id, at: now, moods, text }];
 }
 
+/** Corrige as carinhas e as palavras de um humor. A hora só muda se a pessoa mudar; o dia, nunca. */
+export function editFeel(feels: readonly Feel[], x: Feel, id: string): Feel[] {
+  if (!x.moods.length) return [...feels];
+  // Folha antiga: o humor dela ganha um lugar, sem inventar hora.
+  if (!x.id) return [{ ...x, id }, ...feels];
+  const old = feels.find((f) => f.id === x.id);
+  const next = feels.map((f) => (f.id === x.id ? x : f));
+  return old && old.at !== x.at && next.every((f) => f.at !== null) ? next.sort((a, b) => a.at! - b.at!) : next;
+}
+
 /* ---------- Entender as palavras ---------- */
 
 const WORDS: Array<[RegExp, MoodId]> = [

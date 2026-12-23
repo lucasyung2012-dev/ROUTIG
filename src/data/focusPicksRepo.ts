@@ -1,3 +1,4 @@
+import { familyLogs } from '@/domain/goalFamily';
 import { getDb } from './db';
 import { oncePerDay } from './routeRepo';
 import { addDays, startOfWeek, todayKey } from '@/domain/dates';
@@ -33,7 +34,7 @@ export async function focusResult(s: FocusSession, weekStartsOn: 0 | 1): Promise
   const goalId = logs.find((l) => l.session === s.id && l.source === 'goal')?.refId ?? (s.ref?.type === 'goal' ? s.ref.id : null);
   const g = goals.find((x) => x.id === goalId);
   const week = startOfWeek(s.date, weekStartsOn);
-  const done = g ? oncePerDay(logs, goals).filter((l) => l.refId === g.id && l.date >= week && l.date <= addDays(week, 6)).length : 0;
+  const done = g ? new Set(familyLogs(g, goals, oncePerDay(logs, goals)).filter((l) => l.date >= week && l.date <= addDays(week, 6)).map((l) => l.date)).size : 0;
   const task = !picks && s.taskId ? (await db.tasks.get(s.taskId))?.title : undefined;
   return { name: picks ?? task ?? '', min: s.actualMin, today: day.reduce((n, x) => n + x.actualMin, 0), goal: g && routeOf(g).kind === 'rhythm' && s.date <= todayKey() ? { name: shortName(g.name), done, per: routeOf(g).perWeek } : null, date: s.date };
 }

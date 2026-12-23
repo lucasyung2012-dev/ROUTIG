@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { CalendarClock, Check, ChevronLeft, Clapperboard, Link2, ListChecks, NotebookPen, Pause, PenLine, Play, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
-import { addCheckin, addMilestone, goalHistory, GoalRuleError, linkGoal, removeMilestone, restoreCheckin, restoreGoal, setGoalStatus, softDeleteCheckin, softDeleteGoal, toggleMilestone, unlinkGoal } from '@/data/goalsRepo';
+import { addCheckin, addMilestone, goalHistory, GoalRuleError, linkGoal, refuseHabit, removeMilestone, restoreCheckin, restoreGoal, setGoalParent, setGoalStatus, softDeleteCheckin, softDeleteGoal, toggleMilestone, unlinkGoal } from '@/data/goalsRepo';
 import { linkItem, unlinkItem } from '@/data/libraryRepo';
 import { createNote, emptyNoteInput, linkNote, unlinkNote } from '@/data/notesRepo';
 import { updateTask } from '@/data/tasksRepo';
@@ -13,7 +13,9 @@ import { goalsOf } from '@/domain/habitLink';
 import { goalPace } from '@/domain/goalPace';
 import { wayOf } from '@/domain/goalWay';
 import { GOAL_STATUSES, goalProgress, isGoalOverdue, isOpenGoal, looksReached, type Goal, type GoalRefType, type GoalStatus } from '@/domain/goals';
-import { routeOf } from '@/domain/route';
+import { routeOf, shortName } from '@/domain/route';
+import { childrenOf, parentOf } from '@/domain/goalFamily';
+import { Inside } from './Inside';
 import { plain } from '@/domain/routeIcons';
 import { isClosedKind, statusKind } from '@/domain/tasks';
 import { TaskRow } from '@/features/tasks/TaskRow';
@@ -33,7 +35,7 @@ import { unitWords } from '@/features/library/units';
 import { cn } from '@/ui/cn';
 import { GoalDialog, GoalProgressView, StatusBadge } from './goalsUi';
 import { StartFocus } from '@/features/focus/StartFocus';
-import { GoalRhythm, PaceBar, useGoalLogs, usePaceText, WeekDots } from './GoalPace';
+import { GoalRhythm, PaceBar, countLogs, useGoalLogs, usePaceText, WeekDots } from './GoalPace';
 import { GoalRouteCard } from './GoalRouteCard';
 import { useGoals, type GoalsData } from './useGoals';
 
@@ -61,7 +63,8 @@ export function GoalPage() {
       <Hero goal={goal} data={data} />
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
         <div className="flex flex-col gap-5">
-          <GoalRhythm goal={goal} logs={logs.filter((l) => l.refId === goal.id)} checkins={data.checkinsOf(goal.id)} />
+          <GoalRhythm goal={goal} logs={countLogs(goal, data.goals, logs)} checkins={data.checkinsOf(goal.id)} />
+          {!goal.parentId && (isOpenGoal(goal) || childrenOf(goal.id, data.goals).length > 0) && <Inside goal={goal} data={data} logs={logs} />}
           {stages && <Stages goal={goal} />}
           <HowItGoes goal={goal} data={data} />
           <Linked goal={goal} data={data} />
@@ -96,7 +99,8 @@ function Hero({ goal, data }: { goal: Goal; data: GoalsData }) {
   const toast = useToast();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
-  const logs = useLiveQuery(() => getDb().routeLogs.filter((l) => !l.deletedAt && l.kind === 'done' && l.source === 'goal' && l.refId === goal.id).toArray(), [goal.id]) ?? [];
+  const logs = countLogs(goal, data.goals, useGoalLogs() ?? []);
+  const up = parentOf(goal, data.goals);
   const r = routeOf(goal);
   const look = lookFor(goal.name, r.icon);
   const Icon = look.icon;
@@ -120,6 +124,11 @@ function Hero({ goal, data }: { goal: Goal; data: GoalsData }) {
           <div className="min-w-0 flex-1">
             <Icon className="mb-3 h-11 w-11" aria-hidden />
             <h1 className="text-balance text-3xl font-bold leading-tight tracking-tight">{goal.name}</h1>
+            {up && (
+              <Link to={`/goals/${up.id}`} className="-mb-1 flex min-h-11 w-fit items-center gap-1 font-semibold underline decoration-white/50 underline-offset-4">
+                {t('goals.family.of', { name: shortName(up.name) })}
+              </Link>
+            )}
             {goal.deadline && (
               <p className="mt-1.5 inline-flex items-center gap-1.5 font-medium">
                 <CalendarClock className="h-4 w-4" aria-hidden />
@@ -327,7 +336,7 @@ const Chip = ({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 
 /* ---------- Ligado a ---------- */
 
-type LinkKind = GoalRefType | 'task' | 'library' | 'note';
+type LinkKind = GoalRefType | 'goal' | 'task' | 'library' | 'note';
 interface LinkRow {
   kind: LinkKind;
   id: string;
@@ -351,6 +360,7 @@ function useLinkRows(goal: Goal, data: GoalsData): LinkRow[] | undefined {
       ...ref('habit', '/habits/', habits).map((h) => (h.linked ? h : { ...h, auto: goalsOf(h, data.goals).some((g) => g.id === goal.id) })),
       ...items.map((i): LinkRow => ({ kind: 'library', id: i.id, name: i.title, to: `/library/${i.id}`, linked: i.refs.some((r) => r.type === 'goal' && r.id === goal.id) })),
       ...notes.map((n): LinkRow => ({ kind: 'note', id: n.id, name: n.title || t('notes.untitled'), to: `/notes/${n.id}`, linked: n.links.some((l) => l.type === 'goal' && l.id === goal.id) })),
+      ...(goal.parentId ? [] : data.goals.filter((g) => isOpenGoal(g) && g.id !== goal.id && !g.parentId && !childrenOf(g.id, data.goals).length).map((g): LinkRow => ({ kind: 'goal', id: g.id, name: g.name, linked: false }))),
       ...ref('project', '/projects/', projects),
       ...ref('subject', '/academy/subjects/', subjects),
       ...ref('language', '/languages/', languages),
@@ -373,7 +383,7 @@ function Linked({ goal, data }: { goal: Goal; data: GoalsData }) {
   const mine = tasks.active.filter((x) => x.goalId === goal.id);
   const closed = (id: string) => isClosedKind(statusKind(tasks.config, id));
   const linked = (rows ?? []).filter((r) => r.linked || r.auto);
-  const unlink = (r: LinkRow) => (r.kind === 'library' ? unlinkItem(r.id, { type: 'goal', id: goal.id }) : r.kind === 'note' ? unlinkNote(r.id, { type: 'goal', id: goal.id }) : unlinkGoal(goal.id, { type: r.kind, id: r.id }));
+  const unlink = (r: LinkRow) => (r.kind === 'library' ? unlinkItem(r.id, { type: 'goal', id: goal.id }) : r.kind === 'note' ? unlinkNote(r.id, { type: 'goal', id: goal.id }) : r.auto ? refuseHabit(goal.id, r.id) : unlinkGoal(goal.id, { type: r.kind, id: r.id }));
   const newNote = () =>
     createNote(emptyNoteInput({ title: goal.name, links: [{ type: 'goal', id: goal.id }] })).then(
       (n) => navigate(`/notes/${n.id}`),
@@ -392,7 +402,7 @@ function Linked({ goal, data }: { goal: Goal; data: GoalsData }) {
                 {r.name}
               </Link>
               <span className="text-sm text-muted">{r.auto ? t('goals.auto') : t(`goals.refTypes.${r.kind}`)}</span>
-              {!r.auto && <IconButton label={t('goals.unlinkOne', { name: r.name })} icon={<X className="h-4 w-4" />} onClick={() => void unlink(r)} />}
+              <IconButton label={t('goals.unlinkOne', { name: r.name })} icon={<X className="h-4 w-4" />} onClick={() => void unlink(r)} />
             </li>
           ))}
         </ul>
@@ -433,7 +443,7 @@ function LinkPicker({ goal, rows, onClose }: { goal: Goal; rows: LinkRow[]; onCl
   const found = useMemo(() => rows.filter((r) => plain(r.name).includes(plain(q.trim()))).slice(0, 60), [rows, q]);
   const link = async (r: LinkRow) => {
     const ref = { type: 'goal', id: goal.id } as const;
-    await (r.kind === 'library' ? linkItem(r.id, ref) : r.kind === 'note' ? linkNote(r.id, ref) : r.kind === 'task' ? updateTask(r.id, { goalId: goal.id }) : linkGoal(goal.id, { type: r.kind, id: r.id }));
+    await (r.kind === 'library' ? linkItem(r.id, ref) : r.kind === 'note' ? linkNote(r.id, ref) : r.kind === 'task' ? updateTask(r.id, { goalId: goal.id }) : r.kind === 'goal' ? setGoalParent(r.id, goal.id) : linkGoal(goal.id, { type: r.kind, id: r.id }));
     toast.show(t('goals.linked'));
     onClose();
   };

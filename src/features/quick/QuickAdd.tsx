@@ -21,8 +21,10 @@ import { AskDay, AskTime, Clash } from './Ask';
 import { hoursText } from '@/domain/journal';
 import { clashOf, twinOf, type Busy } from '@/domain/clash';
 import { iconFor } from '@/domain/routeIcons';
-import { goalFor } from '@/domain/habitLink';
-import { shortName } from '@/domain/route';
+import { goalFor, sameThing } from '@/domain/habitLink';
+import { guessParent, shareDays } from '@/domain/goalFamily';
+import { GoalBits, goalDays } from './GoalBits';
+import { routeOf, shortName } from '@/domain/route';
 import { isExamTitle, studyDays } from '@/domain/study';
 import { useEventEditor } from '@/features/calendar/EventEditor';
 import { GoalDialog } from '@/features/goals/goalsUi';
@@ -106,7 +108,8 @@ function edited(i: QuickItem, e: CardEdit | undefined): QuickItem {
   const title = e.title?.trim() || i.title;
   // Mudar só o começo leva o fim junto.
   const durationMin = e.end && time ? (toMinutes(e.end) - toMinutes(time) + 1440) % 1440 || i.durationMin : i.durationMin;
-  return { ...i, title, time, durationMin, ...(e.title?.trim() ? { icon: iconFor(title, i.icon) } : {}), approx: i.approx && !e.time, ...(e.time ? { guess: undefined } : {}) };
+  const goal = i.kind === 'goal' ? { ...(e.perWeek ? { perWeek: e.perWeek } : {}), ...(e.parentId !== undefined ? { parentId: e.parentId } : {}), ...(e.habitIds ? { habitIds: e.habitIds } : {}), ...(e.noHabits ? { noHabits: e.noHabits } : {}) } : {};
+  return { ...i, ...goal, title, time, durationMin: (i.kind === 'goal' && e.minutes) || durationMin, ...(e.title?.trim() ? { icon: iconFor(title, i.icon) } : {}), approx: i.approx && !e.time, ...(e.time ? { guess: undefined } : {}) };
 }
 
 interface Saved {
@@ -228,8 +231,14 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const all = useMemo(() => parseAll(rest, today, over ? day! : today, undefined, known ?? []), [rest, today, over, day, known]);
   const parsed = useMemo(() => [...said.habits, ...all.plans].filter((i) => !gone.includes(keyOf(i))).map((i) => (asGoal && i.kind === 'task' && !i.hasDate ? withKind(i, 'goal') : day && !over && !i.hasDate && i.kind !== 'goal' ? { ...i, date: day, endDate: day, hasDate: true } : i)), [said, all, asGoal, day, over, gone]);
   const guess = (i: QuickItem, n: number): QuickKind => (fix.kind && n === parsed.length - 1 && i.kind !== 'span' ? fix.kind : asGoal ? i.kind : learnedKind(i, learned));
-  const items = parsed.map((i, n) => edited({ ...withKind(i, kinds[keyOf(i)] ?? guess(i, n)), ...(kinds[keyOf(i)] === 'task' ? { own: true, noDay: false } : {}) }, edits[keyOf(i)])).map((i) => (i.kind === 'goal' && !i.chapters && chapters[i.title] ? { ...i, chapters: chapters[i.title]! } : i));
   const goals = useLiveQuery(openGoals, []) ?? [];
+  const habits = useLiveQuery(() => getDb().habits.filter((h) => !h.deletedAt && !h.archived).toArray(), []) ?? [];
+  /** Objetivo novo que parece uma peça de outro já entra dentro dele, com uma parte dos dias. */
+  const placed = (i: QuickItem): QuickItem => {
+    const up = i.kind === 'goal' && i.parentId === undefined ? guessParent(i.title, i.icon, goals) : goals.find((g) => g.id === i.parentId);
+    return up && i.kind === 'goal' ? { ...i, parentId: up.id, perWeek: i.perWeek ?? (i.repeat.length || i.chapters ? i.perWeek : shareDays(routeOf(up).perWeek)) } : i;
+  };
+  const items = parsed.map((i, n) => edited({ ...withKind(i, kinds[keyOf(i)] ?? guess(i, n)), ...(kinds[keyOf(i)] === 'task' ? { own: true, noDay: false } : {}) }, edits[keyOf(i)])).map((i) => (i.kind === 'goal' && !i.chapters && chapters[i.title] ? { ...i, chapters: chapters[i.title]! } : i)).map(placed);
   const usual = useLiveQuery(usualSleep, []) ?? ([23 * 60, 7 * 60] as [number, number]);
   const busyOf = (n: number): Busy[] => [
     ...things.flatMap((x) => (x.kind === 'event' && x.time && x.date ? [{ title: x.title, date: x.date, time: x.time, minutes: x.minutes }] : [])),
@@ -249,7 +258,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     if (i.monthly) return [`${dayName(i.date)}${i.time ? `, ${i.time}` : ''}`, t('acts.monthly')].join(' · ');
     if (i.yearly) return [`${dayName(i.date)}${i.time ? `, ${i.time}` : ''}`, t('acts.yearly')].join(' · ');
     if (i.kind === 'span') return i.endDate > i.date ? t('quickAdd.until', { from: short(i.date), to: short(i.endDate) }) : dayName(i.date);
-    if (i.kind === 'goal') return [t('quickAdd.perWeek', { count: i.perWeek ?? (i.repeat.length || (i.chapters ? 5 : 3)) }), t('quickAdd.minutes', { count: i.durationMin }), i.chapters ? t('quickAdd.chapters', { count: i.chapters }) : i.steps ? t('quickAdd.steps') : ''].filter(Boolean).join(' · ');
+    if (i.kind === 'goal') return [t('quickAdd.perWeek', { count: goalDays(i) }), t('quickAdd.minutes', { count: i.durationMin }), i.chapters ? t('quickAdd.chapters', { count: i.chapters }) : i.steps ? t('quickAdd.steps') : ''].filter(Boolean).join(' · ');
     const names = i.repeat.map((d) => new Intl.DateTimeFormat(settings.locale, { weekday: 'short' }).format(new Date(2026, 0, 4 + d, 12)));
     const each = i.every ? ` · ${t('acts.biweekly')}` : '';
     const when = i.repeat.length === 7 ? t('quickAdd.daily') : names.length ? `${t('quickAdd.every', { days: names.join(', ') })}${each}` : i.kind === 'habit' ? (i.perWeek && i.perWeek < 7 ? t('quickAdd.perWeek', { count: i.perWeek }) : t('quickAdd.daily')) : i.due ? t('quickAdd.byDay', { day: dayName(i.date) }) : dayName(i.date);
@@ -428,6 +437,8 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                 const ask = i.noDay || past ? 'day' : i.guess && i.kind === 'event' && !i.repeat.length ? 'time' : null;
                 const twin = busy && !ask ? twinOf(busy, busyOf(n)) : undefined;
                 const clash = busy && !ask && !twin ? clashOf(busy, busyOf(n)) : null;
+                const bits = i.kind === 'goal' && !goal && ((items.length <= 2 && !ask) || picking === key);
+                const auto = new Set(bits ? habits.filter((h) => sameThing(h.name, shortName(i.title), i.icon)).map((h) => h.id) : []);
                 const book = i.kind === 'goal' && !parsed[n]!.chapters ? bookTitleOf(i.title) : '';
                 return (
                   <li key={keyOf(parsed[n]!)} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 pl-3 pr-1">
@@ -449,7 +460,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                       ) : (
                         <>
                         {until(i) && <p className="text-sm font-semibold text-accent">{until(i)}</p>}
-                        <p className="text-sm text-muted">{there ? t('dayTalk.inRoute') : [goal ? t('dayTalk.fromGoal', { name: goal.name }) : describe(i), i.ends && i.kind === 'task' && hoursText(i.durationMin / 60)].filter(Boolean).join(' · ')}</p>
+                        {!(bits && !i.chapters && !i.steps) && <p className="text-sm text-muted">{there ? t('dayTalk.inRoute') : [goal ? t('dayTalk.fromGoal', { name: goal.name }) : describe(i), i.ends && i.kind === 'task' && hoursText(i.durationMin / 60)].filter(Boolean).join(' · ')}</p>}
                         {i.after && <p className="text-sm font-medium text-accent">{t('dayTalk.afterThat', { name: i.after.title })}</p>}
                         {i.kind === 'goal' && i.untilSeason && !holidays && <p className="mt-0.5 text-sm text-muted">{t('quickAdd.noSeason')}</p>}
                         </>
@@ -465,6 +476,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                         <input type="number" inputMode="numeric" min={1} max={300} value={chapters[i.title] ?? ''} onChange={(e) => setChapters((x) => ({ ...x, [i.title]: Math.min(300, Math.max(0, Math.round(Number(e.target.value)))) }))} className="h-11 w-20 rounded-xl bg-surface text-center text-lg font-bold text-fg" />
                       </label>
                     )}
+                    {bits && <GoalBits item={i} parent={guessParent(i.title, i.icon, goals)} habits={habits.filter((h) => auto.has(h.id) || iconFor(h.name, 'habit') === i.icon)} auto={auto} onEdit={edit} />}
                     {ask === 'day' && <AskDay title={i.title} today={today} past={past ? i.time : null} later={later} nudge={nudge} onPick={(date, time) => edit({ date, ...(time ? { time } : {}) })} />}
                     {ask === 'time' && <AskTime title={i.title} guess={i.guess!} onPick={(time) => edit({ time })} />}
                     {twin && <Clash twin={twin} onDrop={() => setGone((x) => [...x, key])} />}

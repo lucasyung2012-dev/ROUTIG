@@ -10,7 +10,8 @@ import { Segmented } from '@/ui/Segmented';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { cn } from '@/ui/cn';
-import { GoalCard, useGoalLogs } from './GoalPace';
+import { childrenOf, parentOf } from '@/domain/goalFamily';
+import { GoalCard, countLogs, useGoalLogs } from './GoalPace';
 import { GoalDialog } from './goalsUi';
 import { useGoals } from './useGoals';
 
@@ -91,9 +92,9 @@ export function GoalsPage() {
             </Surface>
           ) : (
             <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {list.map((g) => (
+              {[...list.filter((g) => !parentOf(g, list))].flatMap((g) => [g, ...childrenOf(g.id, list)]).map((g) => (
                 <li key={g.id}>
-                  <GoalCard goal={g} logs={logs.filter((l) => l.refId === g.id)} checkins={data.checkinsOf(g.id)} />
+                  <GoalCard goal={g} logs={countLogs(g, data.goals, logs)} checkins={data.checkinsOf(g.id)} parent={parentOf(g, data.goals)} inside={childrenOf(g.id, data.goals).length} />
                 </li>
               ))}
             </ul>

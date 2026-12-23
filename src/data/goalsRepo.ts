@@ -2,6 +2,8 @@ import { getDb, touchById } from './db';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry, EntityRef } from '@/domain/entity';
 import { todayKey, type DateKey } from '@/domain/dates';
+import { shareDays } from '@/domain/goalFamily';
+import { routeOf } from '@/domain/route';
 import { goalInputOf, goalInputSchema, type Goal, type GoalCheckin, type GoalInput, type GoalStatus } from '@/domain/goals';
 
 export class GoalRuleError extends Error {
@@ -102,6 +104,29 @@ export async function addMilestone(id: string, title: string, date: DateKey | nu
 
 export const removeMilestone = (id: string, milestoneId: string) => patch(id, (g) => ({ milestones: g.milestones.filter((m) => m.id !== milestoneId) }));
 
+/** Põe um objetivo dentro de outro, ou tira. Quem tem objetivos dentro não entra em outro: é um nível só. */
+export async function setGoalParent(id: string, parentId: string | null): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', db.goals, db.changelog, async () => {
+    const [g, p, kids] = await Promise.all([db.goals.get(id), parentId ? db.goals.get(parentId) : undefined, db.goals.filter((x) => x.parentId === id && !x.deletedAt).count()]);
+    if (!g) throw new GoalRuleError('not_found');
+    if ((g.parentId ?? null) === parentId) return;
+    if (parentId && (!p || p.deletedAt || p.parentId || p.id === id || kids)) throw new GoalRuleError('invalid');
+    // Dividem os dias: o de dentro fica com uma parte, e não com todos.
+    const r = routeOf(g);
+    const days = p ? routeOf(p).perWeek : 0;
+    const route = p && days > 1 && r.perWeek >= days ? { ...r, perWeek: shareDays(days) } : g.route;
+    await db.goals.put({ ...g, parentId, ...(route ? { route } : {}), updatedAt: nowIso(), rev: g.rev + 1 });
+    await log({ entityType: 'goal', entityId: id, action: 'update', note: parentId ? 'link:goal' : 'unlink:goal' });
+  });
+}
+
+/** Desliga um hábito que o app tinha ligado pelo nome. */
+export async function refuseHabit(id: string, habitId: string): Promise<void> {
+  const g = await getDb().goals.get(id);
+  if (g) await touchById(getDb().goals, id, { unlinked: [...new Set([...(g.unlinked ?? []), habitId])] });
+}
+
 /** Liga um registro de outro módulo (sem copiar). Ligar duas vezes não duplica. */
 export async function linkGoal(id: string, ref: EntityRef): Promise<void> {
   const db = getDb();
@@ -109,7 +134,7 @@ export async function linkGoal(id: string, ref: EntityRef): Promise<void> {
     const g = await db.goals.get(id);
     if (!g) throw new GoalRuleError('not_found');
     if (g.refs.some((r) => r.type === ref.type && r.id === ref.id)) return;
-    await db.goals.put({ ...g, refs: [...g.refs, { type: ref.type, id: ref.id }], updatedAt: nowIso(), rev: g.rev + 1 });
+    await db.goals.put({ ...g, refs: [...g.refs, { type: ref.type, id: ref.id }], ...(g.unlinked ? { unlinked: g.unlinked.filter((x) => x !== ref.id) } : {}), updatedAt: nowIso(), rev: g.rev + 1 });
     await log({ entityType: 'goal', entityId: id, action: 'update', note: `link:${ref.type}` });
   });
 }

@@ -54,6 +54,10 @@ export interface Goal extends BaseEntity {
   refs: EntityRef[];
   notes: string;
   doneAt: string | null;
+  /** O objetivo maior de que este faz parte. */
+  parentId?: string | null;
+  /** Hábitos do mesmo assunto que a pessoa não quis ligados. */
+  unlinked?: string[];
   /** Como entra na rota do dia (V3). Sem ele, valem os padrões. */
   route?: GoalRoute;
 }

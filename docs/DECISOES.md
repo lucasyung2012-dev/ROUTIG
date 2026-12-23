@@ -171,3 +171,10 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 - O livro pode ser dividido em capítulos, partes, edições, páginas ou nada. Trocar a divisão recomeça a contagem, com desfazer.
 - Tocar num capítulo lido abre o dia dele: mudar o dia ou desmarcar. A parada da rota acompanha. Voltar tira do dia em que foi lido.
 - Toda foto passa por `usePhoto` (recortar, aproximar, girar): capa do livro, caderno, notas, desenho, perfil e capas.
+
+## Objetivo dentro de outro (23/12/2026)
+
+- `Goal.parentId`, um nível só. O de dentro é uma peça do maior: **dividem os mesmos dias**. Só um dos dois entra na rota por dia (`waiting`), e a vez é de quem está mais longe da própria parte da semana.
+- O que se faz no de dentro conta no maior na leitura (`familyLogs`), sem gravar duas vezes; desfazer não precisa de nada a mais.
+- "Toquei violão" é do maior. O de dentro só é marcado quando a frase tem uma palavra que é só dele ("slap").
+- Hábito ligado pelo nome pode ser recusado (`Goal.unlinked`).

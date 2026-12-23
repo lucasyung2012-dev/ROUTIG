@@ -4,11 +4,12 @@ import type { ChangeEntry } from '@/domain/entity';
 import { capitalizeFirst, addDays, diffDays, startOfWeek, toDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { coversDay, occurrencesInRange, toMinutes, type EventOccurrence } from '@/domain/events';
 import { isOpenGoal, emptyGoalInput, type Goal, type GoalArea } from '@/domain/goals';
+import { familyLogs, parentOf, waiting } from '@/domain/goalFamily';
 import { goalsOf, habitsFedBy, sameThing, chaptersOf, goalFor } from '@/domain/habitLink';
 import { defaultFrequency, emptyHabitInput, habitInputOf, scheduleAt, todayStatus, type Habit } from '@/domain/habits';
 import { completionTimes, isClosedKind, statusKind, emptyTaskInput, type Recurrence } from '@/domain/tasks';
 import { emptyEventInput } from '@/domain/events';
-import { buildDay, computeStreak, currentBook, chapterMark, dayMode, dayPart, isRouteOver, routeOf, usualPart, type DayMode, type DayPart, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
+import { buildDay, computeStreak, currentBook, chapterMark, dayMode, dayPart, isRouteOver, routeOf, shortName, usualPart, type DayMode, type DayPart, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
 import { lightest, seasonLoad, SEASON_LOAD, type SeasonKind } from '@/domain/seasons';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { isExamTitle, studyFor, uniqueExams, type Exam } from '@/domain/study';
@@ -17,7 +18,7 @@ import { restoreAssessment, softDeleteAssessment } from './academyRepo';
 import { isLastNight, isLateSleep, isSleep, isWake, nightAt, wakeOf } from '@/domain/night';
 import { vacationEnd } from './quickKindsRepo';
 import { createEvent, restoreEvent, softDeleteEvent } from './eventsRepo';
-import { createGoal, restoreGoal, softDeleteGoal, toggleMilestone } from './goalsRepo';
+import { createGoal, linkGoal, refuseHabit, restoreGoal, setGoalParent, softDeleteGoal, toggleMilestone } from './goalsRepo';
 import { bookTitleOf, linkBook, trackChapters } from './libraryRepo';
 import { createHabit, restoreHabit, setHabitLog, softDeleteHabit, softDeleteHabitLog, updateHabit } from './habitsRepo';
 import { createTask, loadTasksConfig, restoreTask, softDeleteTask, toggleDone } from './tasksRepo';
@@ -247,7 +248,14 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     const book = routeOf(g).kind === 'book' && !/\d/.test(s.title) ? currentBook(routeOf(g)) : undefined;
     if (book) s.from = chapterMark(book);
   }
-  const stops = buildDay({ date, mode, goals: routed, weekCount, fixed, logs, extra, order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts, bedtime }).filter((s) => !(s.done && s.source === 'habit')).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
+  // Objetivo dentro de outro: dividem os dias, e só um dos dois entra por dia.
+  const wait = waiting(routed, logs.filter((l) => l.kind === 'done' && l.source === 'goal'), date, new Set([...fixed.flatMap((s) => (s.goal ? [s.goal.id] : [])), ...extra]));
+  const stops = buildDay({ date, mode, goals: routed.filter((g) => !wait.has(g.id) || extra.includes(g.id)), weekCount, fixed, logs, extra, order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts, bedtime }).filter((s) => !(s.done && s.source === 'habit')).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
+  for (const s of stops) {
+    const g = s.source === 'goal' && !s.from ? routed.find((x) => x.id === s.refId) : undefined;
+    const up = g && parentOf(g, routed);
+    if (up) s.from = shortName(up.name);
+  }
   const said = readMinutes(extraRow?.value, date);
   for (const s of stops) if (s.source === 'goal' && !s.done && said[s.refId]) s.minutes = said[s.refId]!;
   // Concluída em Tarefas, a do dia continua aqui, já feita.
@@ -334,8 +342,8 @@ async function goalOfHabit(habitId: string, date: DateKey): Promise<Goal | null>
   const list = h ? goalsOf(h, all) : [];
   const g = list.length === 1 ? all.find((x) => x.id === list[0]!.id)! : null;
   if (!g || routeOf(g).kind !== 'rhythm' || routeOf(g).off || (g.status !== 'active' && g.status !== 'planned')) return null;
-  const done = await db.routeLogs.where('date').equals(date).filter((l) => l.kind === 'done' && l.source === 'goal' && l.refId === g.id && !l.deletedAt).count();
-  return done ? null : g;
+  const day = await db.routeLogs.where('date').equals(date).filter((l) => l.kind === 'done' && l.source === 'goal' && !l.deletedAt).toArray();
+  return familyLogs(g, all, day).length ? null : g;
 }
 
 /** Marca os hábitos que esta parada também cumpre. O que a pessoa já tinha marcado fica como estava. */
@@ -374,7 +382,8 @@ export async function linkSession(id: string, title: string, icon: RouteIcon, da
     db.routeLogs.where('date').equals(date).filter((l) => l.kind === 'done' && !l.deletedAt).toArray(),
   ]);
   if (logs.some((l) => l.session === id)) return;
-  const own = goals.filter((g) => routeOf(g).kind === 'rhythm' && !routeOf(g).off && (goalId ? g.id === goalId : sameThing(title, g.name, routeOf(g).icon)));
+  const all = goals.filter((g) => routeOf(g).kind === 'rhythm' && !routeOf(g).off && (goalId ? g.id === goalId : sameThing(title, g.name, routeOf(g).icon)));
+  const own = all.filter((g) => !parentOf(g, all));
   const goal = own.length === 1 && !logs.some((l) => l.source === 'goal' && l.refId === own[0]!.id) ? own[0]! : null;
   const byGoal = goal ? habitsFedBy({ source: 'goal', refId: goal.id, title: goal.name, icon }, habits, goals) : [];
   const fed = await feed(habits.filter((h) => byGoal.includes(h) || sameThing(h.name, title, icon)), date, minutes);
@@ -612,6 +621,14 @@ export async function createQuick(i: QuickItem): Promise<{ id: string; path: str
     const kind = i.chapters ? 'book' : i.steps ? 'steps' : 'rhythm';
     const g: Goal = await createGoal(emptyGoalInput({ name: i.title, area: AREA[i.icon] ?? 'personal', type: kind === 'steps' ? 'stages' : 'qualitative', status: 'active', deadline, description: i.note ?? '' }));
     await setGoalRoute(g.id, { icon: i.icon, kind, minutes: Math.min(180, i.durationMin), perWeek: i.perWeek ?? (i.repeat.length || (kind === 'book' ? 5 : 3)), books: i.chapters ? [{ title: capitalizeFirst(i.title.replace(/^(?:ler|read)\s+/i, '')), chapters: i.chapters, read: 0 }] : [], ...(i.when ? { when: i.when } : {}) });
+    if (i.parentId) {
+      await setGoalParent(g.id, i.parentId);
+      const made = await getDb().goals.get(g.id);
+      // O número de dias foi visto no cartão: vale o que estava lá.
+      if (made && i.perWeek) await setGoalRoute(g.id, { ...routeOf(made), perWeek: i.perWeek });
+    }
+    for (const id of i.habitIds ?? []) await linkGoal(g.id, { type: 'habit', id });
+    for (const id of i.noHabits ?? []) await refuseHabit(g.id, id);
     const unlink = await linkBook(i.chapters && !bookTitleOf(g.name) ? { id: g.id, name: `Ler ${g.name}` } : g);
     return { id: g.id, path: `/goals/${g.id}`, undo: async () => (await unlink(), softDeleteGoal(g.id)) };
   }

@@ -3997,6 +3997,21 @@ export const en: Messages = {
     },
   },
   goals: {
+    family: {
+      partOf: 'Part of',
+      alone: 'None',
+      share: 'They share the {count} days a week of {name}. What you do here counts there.',
+      share_one: 'They share the one day a week of {name}. What you do here counts there.',
+      inside: 'Smaller goals',
+      insideHint: 'A piece of this goal, with its own name and deadline. What you do there counts here.',
+      create: 'Create a smaller goal',
+      of: 'Part of {name}',
+      count: '{count} smaller goals',
+      count_one: '1 smaller goal',
+      won: 'Achieved',
+      week: '{done} of {total} this week',
+      habit: 'Also checks the habit',
+    },
     pace: {
       title: 'Your pace',
       left: { chapters: '{count} chapters left', chapters_one: '1 chapter left', stages: '{count} steps left', stages_one: '1 step left' },
@@ -4143,6 +4158,7 @@ export const en: Messages = {
     statusChanged: 'Status updated',
     noMilestones: 'No stages yet.',
     refTypes: {
+      goal: 'Goal',
       note: 'Note',
       library: 'Library',
       task: 'Tasks',

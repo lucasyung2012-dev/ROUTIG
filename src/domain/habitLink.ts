@@ -40,17 +40,34 @@ export function sameThing(habit: string, title: string, icon: RouteIcon, strict 
 /** O assunto do objetivo, sem o prazo escrito junto ("… até o final das férias"). */
 const topicOf = (g: { name: string }) => shortName(g.name);
 
-type G = Pick<Goal, 'id' | 'name' | 'refs' | 'status'> & Parameters<typeof routeOf>[0];
+type G = Pick<Goal, 'id' | 'name' | 'refs' | 'status' | 'parentId' | 'unlinked'> & Parameters<typeof routeOf>[0];
 const linkedByHand = (habitId: string, goals: readonly G[]) => goals.filter((g) => g.refs.some((r) => r.type === 'habit' && r.id === habitId));
 
 const ACT = /^(?:comecar|continuar|continuei|comecei|terminar|terminei|ler|li|tocar|toquei|estudar|estudei|praticar|pratiquei|treinar|treinei|fazer|fiz|ir|fui|jogar|joguei|desenvolver|trabalhar|trabalhei|revisar|revisei|read|play|played|study|studied|practice|do|go|went)$/;
 const BOOKISH = new Set(['livro', 'capitulo', 'capitulos', 'continuar', 'comecei', 'continuei', 'li', 'pouco', 'eu', 'book', 'chapter', 'chapters']);
+/** Com o maior e o de dentro no mesmo assunto, vale o maior: o de dentro só quando a frase diz o que ele tem de próprio. */
+const top = <T extends G>(list: T[]): T[] => list.filter((g) => !g.parentId || !list.some((p) => p.id === g.parentId));
+const SOFT = new Set('saber aprender conseguir melhorar tecnica tecnicas final ate novo nova novos novas mais bem'.split(' '));
+/** "Treinei slap": o objetivo de dentro que tem essa palavra. */
+function inner<T extends G>(goals: readonly T[], title: string): T | undefined {
+  const said = tokens(title);
+  if (!said.some((x) => ACT.test(x))) return undefined;
+  const hit = goals.filter((g) => {
+    const p = g.parentId ? goals.find((x) => x.id === g.parentId) : undefined;
+    if (!p) return false;
+    const own = topic(topicOf(g)).filter((w) => w.length > 2 && !SOFT.has(w) && !topic(topicOf(p)).includes(w));
+    return own.length > 0 && own.filter((w) => said.includes(w)).length >= Math.ceil(own.length / 2);
+  });
+  return hit.length === 1 ? hit[0] : undefined;
+}
 /** O único objetivo em aberto do mesmo assunto. "Ler o livro" ou "ler capítulo 5" valem para o livro da vez, se for um só. */
 export function matchGoal<T extends G>(goals: readonly T[], title: string, icon: RouteIcon, past = false): T | undefined {
   const w = tokens(title);
   if (!past && !ACT.test(w[0] ?? '')) return undefined;
   const open = goals.filter((g) => isOpenGoal(g) && !routeOf(g).off);
-  const same = open.filter((g) => sameThing(topicOf(g), title, icon));
+  const own = inner(open, title);
+  if (own) return own;
+  const same = top(open.filter((g) => sameThing(topicOf(g), title, icon)));
   if (same.length) return same.length === 1 ? same[0] : undefined;
   if (icon !== 'book' && !w.some((x) => /^(li|livro|capitulos?)$/.test(x))) return undefined;
   if (w.some((x) => !EMPTY.has(x) && !BOOKISH.has(x))) return undefined;
@@ -78,7 +95,7 @@ export function goalFor<T extends G>(goals: readonly T[], title: string, icon: R
   if (isExamTitle(title)) return undefined;
   const m = matchGoal(goals, title, icon);
   if (m) return m;
-  const same = goals.filter((g) => isOpenGoal(g) && !routeOf(g).off && sameThing(topicOf(g), title, icon, true));
+  const same = top(goals.filter((g) => isOpenGoal(g) && !routeOf(g).off && sameThing(topicOf(g), title, icon, true)));
   return same.length === 1 ? same[0] : undefined;
 }
 
@@ -97,12 +114,16 @@ export function chaptersOf(g: G, title: string): { title: string; count: number 
 export function goalsOf(habit: { id: string; name: string }, goals: readonly G[]): G[] {
   const open = goals.filter((g) => isOpenGoal(g));
   const hand = linkedByHand(habit.id, open);
-  return hand.length ? hand : open.filter((g) => sameThing(habit.name, topicOf(g), routeOf(g).icon));
+  return hand.length ? hand : top(open.filter((g) => !g.unlinked?.includes(habit.id) && sameThing(habit.name, topicOf(g), routeOf(g).icon)));
 }
 
 /** Hábitos que esta parada também cumpre. */
 export function habitsFedBy<H extends { id: string; name: string }>(stop: Pick<Stop, 'source' | 'refId' | 'title' | 'icon'>, habits: readonly H[], goals: readonly G[]): H[] {
   if (stop.source === 'habit') return [];
-  if (stop.source === 'goal') return habits.filter((h) => goalsOf(h, goals).some((g) => g.id === stop.refId));
+  if (stop.source === 'goal') {
+    // O que se faz no de dentro conta para o maior, então marca os hábitos dele também.
+    const me = goals.find((g) => g.id === stop.refId);
+    return habits.filter((h) => goalsOf(h, goals).some((g) => g.id === stop.refId || (!!me?.parentId && g.id === me.parentId && !me.unlinked?.includes(h.id))));
+  }
   return habits.filter((h) => sameThing(h.name, stop.title, stop.source === 'study' ? 'study' : iconFor(stop.title, 'task'), stop.source !== 'study'));
 }

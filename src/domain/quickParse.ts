@@ -27,6 +27,10 @@ export interface QuickItem {
   hasDate: boolean;
   /** Só para objetivos. */
   perWeek: number | null;
+  /** Objetivo: o maior de que ele faz parte, os hábitos ligados e os que a pessoa não quis. */
+  parentId?: string | null;
+  habitIds?: string[];
+  noHabits?: string[];
   chapters: number | null;
   steps: boolean;
   /** "até o fim das férias": o prazo é o último dia das férias marcadas. */

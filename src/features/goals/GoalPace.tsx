@@ -8,13 +8,17 @@ import { addDays, formatDateKey, startOfWeek, todayKey } from '@/domain/dates';
 import { goalPace, goalTime, type Pace } from '@/domain/goalPace';
 import { isGoalOverdue, isOpenGoal, type Goal, type GoalCheckin } from '@/domain/goals';
 import { hoursText } from '@/domain/journal';
-import { currentBook, routeOf, type RouteLog } from '@/domain/route';
+import { familyLogs } from '@/domain/goalFamily';
+import { currentBook, routeOf, shortName, type RouteLog } from '@/domain/route';
 import { lookFor, paint } from '@/features/today/routeLook';
 import { cn } from '@/ui/cn';
 import { Columns } from '@/ui/Columns';
 import { StatusBadge } from './goalsUi';
 
 export const useGoalLogs = () => useLiveQuery(() => getDb().routeLogs.filter((l) => !l.deletedAt && l.kind === 'done' && l.source === 'goal').toArray(), []);
+
+/** O que conta para este objetivo. No de ritmo entram também os que estão dentro dele; capítulos e etapas são só dele. */
+export const countLogs = (g: Goal, goals: readonly Goal[], logs: readonly RouteLog[]) => (routeOf(g).kind === 'rhythm' ? familyLogs(g, goals, logs) : logs.filter((l) => l.refId === g.id));
 
 /** "Faltam 14 capítulos: 2 por dia até 27 de dezembro." */
 export function usePaceText() {
@@ -60,7 +64,7 @@ export function WeekDots({ days, target }: { days: ReadonlySet<string>; target?:
 }
 
 /** O objetivo na lista: a cor dele inteira, quanto falta e quanto por dia. */
-export function GoalCard({ goal, logs, checkins }: { goal: Goal; logs: readonly RouteLog[]; checkins: GoalCheckin[] }) {
+export function GoalCard({ goal, logs, checkins, parent, inside = 0 }: { goal: Goal; logs: readonly RouteLog[]; checkins: GoalCheckin[]; parent?: Goal; inside?: number }) {
   const { t, settings } = useSettings();
   const say = usePaceText();
   const today = todayKey();
@@ -77,6 +81,7 @@ export function GoalCard({ goal, logs, checkins }: { goal: Goal; logs: readonly 
       <span className="flex items-start gap-3">
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 font-display text-xl font-bold leading-tight">{goal.name}</span>
+          {(parent || inside > 0) && <span className="mt-0.5 block truncate text-sm font-medium">{parent ? t('goals.family.of', { name: shortName(parent.name) }) : t('goals.family.count', { count: inside })}</span>}
           {book && r.books.length > 1 && <span className="mt-0.5 block truncate text-sm">{t('goals.pace.now', { title: book.title })}</span>}
         </span>
         {(goal.status === 'paused' || !open) && (

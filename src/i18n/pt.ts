@@ -3995,6 +3995,21 @@ export const pt = {
     },
   },
   goals: {
+    family: {
+      partOf: 'Faz parte de',
+      alone: 'Nenhum',
+      share: 'Os dois dividem os {count} dias da semana de {name}. O que você faz aqui conta lá.',
+      share_one: 'Os dois dividem o dia da semana de {name}. O que você faz aqui conta lá.',
+      inside: 'Objetivos menores',
+      insideHint: 'Uma peça deste objetivo, com nome e prazo próprios. O que você faz nela conta aqui.',
+      create: 'Criar um objetivo menor',
+      of: 'Parte de {name}',
+      count: '{count} objetivos menores',
+      count_one: '1 objetivo menor',
+      won: 'Conquistado',
+      week: '{done} de {total} nesta semana',
+      habit: 'Marca também o hábito',
+    },
     pace: {
       title: 'Seu ritmo',
       left: { chapters: 'Faltam {count} capítulos', chapters_one: 'Falta 1 capítulo', stages: 'Faltam {count} etapas', stages_one: 'Falta 1 etapa' },
@@ -4141,6 +4156,7 @@ export const pt = {
     statusChanged: 'Status atualizado',
     noMilestones: 'Nenhuma etapa ainda.',
     refTypes: {
+      goal: 'Objetivo',
       note: 'Nota',
       library: 'Biblioteca',
       task: 'Tarefas',

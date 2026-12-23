@@ -5,6 +5,7 @@ import { isOpenGoal } from '@/domain/goals';
 import { buildFilm, type Done, type Film } from '@/domain/history';
 import { allIdeas, learnTaste, type Idea, type Taste } from '@/domain/ideas';
 import { MOOD, type MoodId } from '@/domain/moods';
+import { childrenOf, familyLogs, parentOf } from '@/domain/goalFamily';
 import { buildMissions, type Mission } from '@/domain/missions';
 import { sameThing } from '@/domain/habitLink';
 import { currentBook, isRouteOver, routeOf, shortName } from '@/domain/route';
@@ -133,13 +134,18 @@ export async function loadMissions(today: DateKey, weekStartsOn: 0 | 1): Promise
   ]);
   const weekCount = new Map<string, number>();
   for (const l of oncePerDay(logs, goals)) if (l.date >= week && l.date <= end) weekCount.set(l.refId!, (weekCount.get(l.refId!) ?? 0) + 1);
+  // O que se faz no objetivo de dentro conta no maior, e a missão é uma só para os dois.
+  const week1 = logs.filter((l) => l.source === 'goal' && l.date >= week && l.date <= end);
+  const parents = goals.filter((g) => childrenOf(g.id, goals).length);
+  for (const p of parents) if (routeOf(p).kind === 'rhythm') weekCount.set(p.id, new Set(familyLogs(p, goals, week1).map((l) => l.date)).size);
+  const picks = plan.week === week ? plan.goalIds : [];
   const inWeek = (from: DateKey) => [...days].filter((d) => d >= from && d <= addDays(from, 6)).length;
   return buildMissions({
     week,
-    goals,
-    picks: plan.week === week ? plan.goalIds : [],
+    goals: goals.filter((g) => picks.includes(g.id) || !parentOf(g, parents)),
+    picks,
     weekCount,
-    doneToday: new Set(logs.filter((l) => l.source === 'goal' && l.date === today).map((l) => l.refId ?? '')),
+    doneToday: new Set(week1.filter((l) => l.date === today).flatMap((l) => [l.refId ?? '', goals.find((g) => g.id === l.refId)?.parentId ?? ''])),
     exams: exams.map((exam) => ({ exam, done: logs.filter((l) => l.source === 'study' && l.refId === exam.key).map((l) => l.date) })),
     tasks: { total: tasks.length, done: tasks.filter((t) => isClosedKind(statusKind(cfg, t.statusId))).length },
     days: inWeek(week),

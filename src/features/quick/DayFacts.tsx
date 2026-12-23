@@ -50,6 +50,12 @@ export interface CardEdit {
   again?: boolean;
   /** O dia respondido no "+". */
   date?: DateKey;
+  /** Objetivo novo: ritmo e ligações. */
+  perWeek?: number;
+  minutes?: number;
+  parentId?: string | null;
+  habitIds?: string[];
+  noHabits?: string[];
 }
 /** O que já aconteceu, com o nome e a hora que a pessoa acertou. Mudar só o começo leva o fim junto. */
 export function editedFact(f: DayFact, e: CardEdit | undefined): DayFact {

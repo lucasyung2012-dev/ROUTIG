@@ -3,7 +3,7 @@ import { BookOpen, Flag, Plus, Repeat, TrendingUp, X } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
 import { useSettings } from '@/app/SettingsProvider';
-import { addCheckin, createGoal, GoalRuleError, updateGoal } from '@/data/goalsRepo';
+import { addCheckin, createGoal, GoalRuleError, updateGoal, setGoalParent } from '@/data/goalsRepo';
 import { getDb } from '@/data/db';
 import { todayKey } from '@/domain/dates';
 import { goalsOf } from '@/domain/habitLink';
@@ -16,10 +16,13 @@ import {
   type GoalCheckin,
   type GoalInput,
   type GoalStatus,
+  isOpenGoal,
 } from '@/domain/goals';
 import { areaFor, bookTitle, GOAL_WAYS, guessWay, kindFor, readTarget, typeFor, wayOf, type GoalWay } from '@/domain/goalWay';
 import { currentBook, routeOf, type RouteBook } from '@/domain/route';
 import { setGoalRoute } from '@/data/routeRepo';
+import { childrenOf, shareDays } from '@/domain/goalFamily';
+import { PartOf } from './PartOf';
 import { newId } from '@/domain/ids';
 import { Badge, type BadgeTone } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
@@ -109,7 +112,7 @@ export function GoalProgressView({ goal, checkins, compact = false }: { goal: Go
 const WAY_ICON = { week: Repeat, end: Flag, book: BookOpen, number: TrendingUp } as const;
 
 /** Uma pergunta só: como você avança? O tipo, a área e a rota o app resolve. */
-export function GoalDialog({ goal, preset, refs, onClose, onSaved }: { goal?: Goal; preset?: Partial<GoalInput>; refs?: EntityRef[]; onClose: () => void; onSaved?: (g: Goal) => void }) {
+export function GoalDialog({ goal, preset, refs, parentId, onClose, onSaved }: { goal?: Goal; parentId?: string; preset?: Partial<GoalInput>; refs?: EntityRef[]; onClose: () => void; onSaved?: (g: Goal) => void }) {
   const { t } = useSettings();
   const toast = useToast();
   const [input, setInput] = useState<GoalInput>(() => (goal ? goalInputOf(goal) : emptyGoalInput({ status: 'active', ...preset })));
@@ -117,7 +120,14 @@ export function GoalDialog({ goal, preset, refs, onClose, onSaved }: { goal?: Go
   const [chosen, setChosen] = useState<GoalWay | null>(() => (goal ? wayOf(goal) : preset?.type === 'measurable' ? 'number' : null));
   const way = chosen ?? guessWay(input.name);
   const first = goal && routeOf(goal);
-  const [perWeek, setPerWeek] = useState(first?.perWeek ?? 3);
+  const { goals: all } = useGoals();
+  const [upId, setUpId] = useState<string | null>(goal?.parentId ?? parentId ?? null);
+  // Quem já tem objetivos dentro não entra em outro.
+  const uppers = goal && childrenOf(goal.id, all).length ? [] : all.filter((g) => g.id !== goal?.id && !g.parentId && (isOpenGoal(g) || g.id === upId));
+  const up = uppers.find((g) => g.id === upId);
+  const [days, setPerWeek] = useState<number | null>(first?.perWeek ?? null);
+  const perWeek = days ?? (up ? shareDays(routeOf(up).perWeek) : 3);
+  const [minutes, setMinutes] = useState(first?.minutes ?? 25);
   const [book, setBook] = useState<RouteBook>(() => (first && currentBook(first)) ?? first?.books[0] ?? { title: '', chapters: 20, read: 0 });
   const [msTitle, setMsTitle] = useState('');
   // Os números saem do nome ("ler 12 livros") até a pessoa mexer neles.
@@ -138,7 +148,8 @@ export function GoalDialog({ goal, preset, refs, onClose, onSaved }: { goal?: Go
       const g = goal ? await updateGoal(goal.id, data) : await createGoal(data, refs ?? []);
       const base = routeOf(g);
       const books = way !== 'book' ? base.books : base.books.length ? base.books.map((b) => (b === (currentBook(base) ?? base.books[0]) ? { ...book, read: Math.min(book.read, book.chapters) } : b)) : [{ ...book, title: book.title || bookTitle(g.name), read: Math.min(book.read, book.chapters) }];
-      await setGoalRoute(g.id, { ...base, kind: kindFor(way), perWeek, books });
+      await setGoalParent(g.id, up?.id ?? null);
+      await setGoalRoute(g.id, { ...base, kind: kindFor(way), perWeek, minutes, books });
       toast.show(goal ? t('goals.saved') : t('goals.created'));
       onSaved?.(g);
       onClose();
@@ -229,6 +240,8 @@ export function GoalDialog({ goal, preset, refs, onClose, onSaved }: { goal?: Go
           ))}
 
         <Stepper label={t('today.goal.perWeek')} value={perWeek} min={1} max={7} onChange={setPerWeek} />
+        <Stepper label={t('today.goal.minutes')} value={minutes} min={5} max={180} step={5} onChange={setMinutes} />
+        {uppers.length > 0 && <PartOf goals={uppers} value={up?.id ?? null} onPick={setUpId} />}
         <Field label={t('goals.fields.deadline')} optionalLabel={t('common.optional')}>
           {(id) => <Input id={id} type="date" value={input.deadline ?? ''} onChange={(e) => set({ deadline: e.target.value || null })} />}
         </Field>

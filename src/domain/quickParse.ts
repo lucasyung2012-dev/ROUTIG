@@ -144,6 +144,17 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     if (rep) repeat = WEEKDAYS.flatMap((w, i) => (new RegExp(`(?:^|\\s)(?:${w})(?=$|[\\s,])`).test(rep[1]!.replace(/,/g, ' ')) ? [i] : []));
   }
 
+  // "Academia segunda, quarta e sexta": três dias ou mais (ou um treino) são toda semana.
+  if (!repeat.length) {
+    const several = new RegExp(`${B}(?:(?:n?[ao]s?|de) )?((?:${ANY_DAY})(?:(?:,? e |, ?)(?:n?[ao]s? )?(?:${ANY_DAY}))+)${E}`);
+    const days = several.exec(x.p)?.[1]?.replace(/,/g, ' ');
+    const found = days ? WEEKDAYS.flatMap((w, i) => (new RegExp(`(?:^|\\s)(?:${w})(?=$|\\s)`).test(days) ? [i] : [])) : [];
+    if (found.length > 2 || (found.length === 2 && (PRACTICE.test(all) || /\b(?:aulas?|treinos?|class)\b/.test(all)))) {
+      x.take(several);
+      repeat = found;
+    }
+  }
+
   /* ---------- Datas ---------- */
   let date: DateKey | null = null;
   let endDate: DateKey | null = null;
@@ -217,9 +228,9 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   if (wantsGoal && repeat.length === 7 && start === null && perWeek === null) perWeek = 7;
   for (let i = 0; i < 4; i++)
     title = title
-      .replace(/^(?:(?:meu |novo )?(?:objetivo|meta|goal)(?: [ée])?:?|eu (?:tenho|vou ter|quero)|tenho|vou ter|quero|(?:eu )?(?:vou|irei|preciso|pretendo)(?= [a-zà-ú]+r\b)|adicion(?:ar?|e)|coloc(?:ar?|que)|bota(?:r)?)\s+/i, '')
+      .replace(/^(?:(?:meu |novo )?(?:objetivo|meta|goal)(?: [ée])?:?|(?:eu )?(?:tenho|preciso) (?:que|de)(?= [a-zà-ú]+r\b)|eu (?:tenho|vou ter|quero)|tenho|vou ter|quero|(?:eu )?(?:vou|irei|preciso|pretendo)(?= [a-zà-ú]+r\b)|adicion(?:ar?|e)|coloc(?:ar?|que)|bota(?:r)?|marc(?:ar?|que)|me lembr(?:a|e|ar) (?:de|que)|lembr(?:ar|a|e) (?:de|que)|remind me to)\s+/i, '')
       .replace(/^(?:[,.;:-]|(?:e|de|do|da|no|na|às|as|em|um|uma)(?=\s))\s*/i, '')
-      .replace(/(?:[\s,.;:-]+(?:e|de|do|da|no|na|às|as|em|até|a|o|das|dos|por|at|on))$|[\s,.;:-]+$/i, '')
+      .replace(/(?:[\s,.;:-]+(?:e|de|do|da|no|na|às|as|em|até|a|o|das|dos|por|para|pra|pro|at|on))$|[\s,.;:-]+$/i, '')
       .trim();
   // "Comemoração à noite dia 24": sem hora dita, vale uma aproximada.
   if (date && !endDate && start === null && !wantsGoal) {

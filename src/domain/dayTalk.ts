@@ -200,7 +200,7 @@ function pastFact(raw: string, date: DateKey, today: DateKey): DayFact | null {
   }
 
   let text = raw;
-  const upTo = /\b(?:ate )?(?:o )?capitulo (\d{1,3})\b/.exec(flat(raw));
+  const upTo = /\b(?:ate )?(?:os? )?capitulos? (?:\d{1,3}(?:, | e | ao? | ate o? ?))*(\d{1,3})\b/.exec(flat(raw));
   const count = /\b(\d{1,3}) capitulos?\b/.exec(flat(raw));
   const meal = MEALS.find(([re]) => re.test(flat(text)));
   if (meal) {
@@ -210,11 +210,11 @@ function pastFact(raw: string, date: DateKey, today: DateKey): DayFact | null {
     // "Toquei 1 hora" é quanto tempo, não a que horas.
     text = text.replace(/(^|\s)(às|as|das|até|ate|pelas|umas|uns|por|durante|e)?(\s?)(\d)(\s?h(?:oras?)?)(?![a-z])/gi, (all, a: string, before: string | undefined, _s: string, n: string, h: string) => (before ? all : `${a}por ${n}${h}`));
   // "3 capítulos" e "capítulo 5" ficam no texto, fora da leitura de números.
-  const cap = /\b(?:\d{1,3} capitulos?|capitulo \d{1,3})\b/.exec(flat(text));
+  const cap = /\b(?:\d{1,3} capitulos?|capitulos? \d{1,3}(?:(?:, | e | ao? )\d{1,3})*)\b/.exec(flat(text));
   const kept = cap ? text.slice(cap.index, cap.index + cap[0].length) : '';
   const q = parseQuick(cap ? `${text.slice(0, cap.index)}qqcap${text.slice(cap.index + cap[0].length)}` : text, today);
   if (!q) return null;
-  return { type: 'did', date, title: capital(q.title.replace(/qqcap/i, kept)), icon: iconFor(text), at: q.time ? +q.time.slice(0, 2) * 60 + +q.time.slice(3) : null, approx: q.approx, minutes: q.ends ? q.durationMin : 0, chapters: count ? Number(count[1]) : null, upTo: upTo ? Number(upTo[1]) : null, ...(end ? { until: +end.slice(0, 2) * 60 + +end.slice(3) } : {}) };
+  return { type: 'did', date, title: capital(q.title.replace(/qqcap/i, kept).replace(/^j[áa]\s+/i, '')), icon: iconFor(text), at: q.time ? +q.time.slice(0, 2) * 60 + +q.time.slice(3) : null, approx: q.approx, minutes: q.ends ? q.durationMin : 0, chapters: count ? Number(count[1]) : null, upTo: upTo ? Number(upTo[1]) : null, ...(end ? { until: +end.slice(0, 2) * 60 + +end.slice(3) } : {}) };
 }
 const capital = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
 
@@ -250,6 +250,10 @@ export function parseTalk(input: string, today: DateKey, date: DateKey = today):
       felt.moods = [...new Set([...felt.moods, ...readMoods(c)])].slice(0, 2);
       continue;
     }
+    if (/\bnao dormi (?:nada |muito |tao )*bem\b|\bdormi (?:muito |super )?mal\b/.test(low)) {
+      out.facts.push({ type: 'mood', date: day, moods: ['tired'], text: capital(c.trim()) });
+      continue;
+    }
     if (/\banteontem\b/.test(low)) day = addDays(today, -2);
     else if (/\bontem\b|\byesterday\b/.test(low)) day = addDays(today, -1);
     else if (/\bhoje\b/.test(low) && !over) day = today;
@@ -277,6 +281,8 @@ export function parseTalk(input: string, today: DateKey, date: DateKey = today):
       continue;
     }
     if (!over) past = did && !will ? true : now || will || WANT.test(plain(c)) || isInf(c) ? false : past;
+    // "Não fui na academia" não conta como feito.
+    if (past && /^(?:(?:eu|hoje|ainda|mas) )*nao /.test(plain(c)) && !saysMood(c).length && !/\bdormi\b/.test(plain(c))) continue;
     if (past) {
       // "No domingo fui ao cinema": o domingo que passou.
       let at = day;
@@ -369,9 +375,37 @@ function flowNext(plans: QuickItem[]): void {
   });
 }
 
+/** "Comprar pão, estudar alemão e tocar violão": cada verbo é uma coisa. */
+function chores(s: string): string[] {
+  const l = s.split(/\s*,\s*(?:e\s+)?|\s+e\s+/).map((x) => x.trim()).filter(Boolean);
+  return s.includes(',') && l.length > 1 && l.every(isInf) ? l : [s];
+}
+
+/** "Daqui a 2 horas", "daqui a 3 dias" viram a hora e o dia certos. */
+function fromNow(input: string, today: DateKey, now: number): string {
+  let s = input;
+  for (let i = 0; i < 5; i++) {
+    const m = /\bdaqui (?:a |ha )?(uma?|duas|dois|tres|quatro|cinco|meia|\d{1,3}) ?(h(?:oras?)?|min(?:utos?)?|dias?|semanas?)(?: e (meia))?(?![a-z])/.exec(flat(s));
+    if (!m) break;
+    const n = m[1] === 'meia' ? 0.5 : (({ um: 1, uma: 1, duas: 2, dois: 2, tres: 3, quatro: 4, cinco: 5 }) as Record<string, number>)[m[1]!] ?? Number(m[1]);
+    let by: string;
+    if (/^[ds]/.test(m[2]!)) {
+      const d = addDays(today, n * (m[2]![0] === 's' ? 7 : 1));
+      by = `dia ${+d.slice(8)}/${+d.slice(5, 7)}`;
+    } else {
+      const at = now + Math.round((n + (m[3] ? 0.5 : 0)) * (m[2]![0] === 'h' ? 60 : 1));
+      const d = addDays(today, Math.floor(at / 1440));
+      by = `${at >= 1440 ? `dia ${+d.slice(8)}/${+d.slice(5, 7)} ` : ''}às ${String(Math.floor(at / 60) % 24).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`;
+    }
+    s = `${s.slice(0, m.index)}${by}${s.slice(m.index + m[0].length)}`;
+  }
+  return s;
+}
+
 /** Tudo o que foi escrito no "+": cada linha é um dia contado ou uma coisa só. */
-export function parseAll(input: string, today: DateKey, date: DateKey = today): DayTalk {
+export function parseAll(input: string, today: DateKey, date: DateKey = today, now = new Date().getHours() * 60 + new Date().getMinutes()): DayTalk {
   const out: DayTalk = { facts: [], plans: [] };
+  input = fromNow(input, today, now);
   for (const line of input.split(/\n+/)) {
     if (!line.trim()) continue;
     const l = spokenHours(line);
@@ -385,7 +419,7 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today): 
     if (talk) {
       out.facts.push(...talk.facts);
       out.plans.push(...talk.plans);
-    } else for (const s of l.split(';')) {
+    } else for (const s of l.split(';').flatMap(chores)) {
       const q = parseQuick(s, today);
       if (q) out.plans.push(q);
     }

@@ -28,7 +28,7 @@ export function parseMoney(input: string): QuickMoney | null {
   const rest = `${input.slice(0, m.index)} ${input.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim();
   const f = fold(input);
   const kind = m[1] === '+' || (m[1] !== '-' && /mesada|salario|ganhei|recebi|vendi|\bpix de\b|allowance|salary|earned|received|sold/.test(f)) ? 'income' : 'expense';
-  const title = rest.replace(/^(?:gastei|paguei|comprei|ganhei|recebi|spent|paid|bought)\s+/i, '').replace(/^(?:de|no|na|com|em|um|uma|on|for)\s+/i, '').replace(/\s+(?:de|por|no|na|com|em|for|on)$/i, '').trim();
+  const title = rest.replace(/^(?:gastei|paguei|comprei|ganhei|recebi|spent|paid|bought)\s+/i, '').replace(/^(?:do|da|dos|das|de|no|na|com|em|um|uma|on|for|from)\s+(?:(?:meu|minha|my)\s+)?/i, '').replace(/\s+(?:de|por|no|na|com|em|for|on)$/i, '').trim();
   const name = title.charAt(0).toLocaleUpperCase() + title.slice(1);
   return { title: name.slice(0, 200), amount, kind, category: kind === 'income' ? 'income' : (CATS.find(([, r]) => r.test(f))?.[0] ?? 'other') };
 }

@@ -94,6 +94,12 @@ export function TodayPage() {
   // Veio de um aviso: a parada dele já aparece aberta, com o Começar.
   const [query, setQuery] = useSearchParams();
   const go = query.get('go');
+  const draw = query.get('draw');
+  useEffect(() => {
+    if (!draw) return;
+    setDrawing(true);
+    setQuery({}, { replace: true });
+  }, [draw, setQuery]);
   useEffect(() => {
     if (!go || !day) return;
     const s = day.stops.find((x) => !x.done && `${x.source}:${x.refId}` === go);

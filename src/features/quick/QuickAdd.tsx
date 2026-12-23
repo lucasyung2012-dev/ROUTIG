@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarPlus, Camera, ChevronRight, FileUp, FolderKanban, GraduationCap, Inbox, ListTodo, Mic, NotebookPen, Repeat, Sparkles, Square, Target, Timer, Trash2, X } from 'lucide-react';
+import { CalendarPlus, Camera, ChevronRight, FileUp, FolderKanban, GraduationCap, Inbox, ListTodo, Mic, NotebookPen, Repeat, Sparkles, Square, Target, Timer, Trash2, Undo2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { captureFile, captureText, InboxRuleError, softDeleteItem } from '@/data/inboxRepo';
 import { GoalRuleError } from '@/data/goalsRepo';
+import { HabitRuleError } from '@/data/habitsRepo';
 import { createNote, emptyNoteInput } from '@/data/notesRepo';
 import { openGoals, planGoal, saveFact, saveOrder, savePlan, usualSleep } from '@/data/dayTalkRepo';
 import { addDays, capitalizeFirst, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
@@ -24,6 +25,8 @@ import { ImportDialog } from '@/features/library/libraryUi';
 import { bookTitleOf } from '@/data/libraryRepo';
 import { useTaskEditor } from '@/features/tasks/TaskEditor';
 import { Confetti } from '@/features/today/Celebrate';
+import { takeActs, type Act } from '@/domain/talkAct';
+import { ActCards, ActIcon, runAct, savable, useActs, useActText } from './ActCards';
 import { DayFacts, FactIcon, factKey, factText, TimeBox, editedFact, type CardEdit } from './DayFacts';
 import { lookFor, paint } from '@/features/today/routeLook';
 import { playSfx } from '@/services/sfx';
@@ -85,7 +88,7 @@ function edited(i: QuickItem, e: CardEdit | undefined): QuickItem {
 }
 
 interface Saved {
-  items: Array<{ item: QuickItem | null; fact?: DayFact; title?: string; sub?: string; undo: () => Promise<unknown> }>;
+  items: Array<{ item: QuickItem | null; fact?: DayFact; act?: Act; title?: string; sub?: string; undo: () => Promise<unknown> }>;
   /** Só coisas que já aconteceram: ficou no caderno. */
   day?: DateKey;
   kept?: boolean;
@@ -98,20 +101,22 @@ const KEPT_IN: Record<QuickKind, 'goals' | 'tasks' | 'calendar'> = { goal: 'goal
 function SavedRoute({ saved, describe, onRemove, onAnother, onClose, onDismiss }: { saved: Saved; describe: (i: QuickItem) => string; onRemove: (n: number) => void; onAnother: () => void; onClose: () => void; onDismiss: () => void }) {
   const { t } = useSettings();
   return (
-    <Dialog open onClose={onDismiss} closeLabel={t('common.close')} title={t(saved.day ? 'dayTalk.saved' : saved.items.some((x) => x.fact) ? 'dayTalk.both' : 'quickAdd.saved')} size="sm" brand>
+    <Dialog open onClose={onDismiss} closeLabel={t('common.close')} title={t(saved.day ? 'dayTalk.saved' : saved.items.some((x) => x.fact || x.act) ? 'dayTalk.both' : 'quickAdd.saved')} size="sm" brand>
       <div className="flex flex-col gap-5 pb-4">
         <span className="absolute left-1/2 top-16" aria-hidden>
           <Confetti count={30} reach={190} />
         </span>
         <ol role="status" className="relative flex flex-col gap-3">
           {saved.items.length > 1 && <span className="absolute bottom-8 left-[26px] top-8 w-1.5 rounded-full bg-surface-3" aria-hidden />}
-          {saved.items.map(({ item: i, fact, title, sub }, n) => {
+          {saved.items.map(({ item: i, fact, act, title, sub }, n) => {
             const look = lookFor(i?.title ?? '', i?.icon ?? 'task');
             const Icon = i ? look.icon : Inbox;
             const name = title ?? i?.title ?? t('quickAdd.keptTitle');
             return (
               <li key={`${n}-${name}`} className="relative flex animate-fade-up items-center gap-3" style={{ animationDelay: `${n * 90}ms` }}>
-                {fact ? (
+                {act ? (
+                  <ActIcon act={act} />
+                ) : fact ? (
                   <FactIcon fact={fact} />
                 ) : (
                   <span style={paint(look)} className="flex h-14 w-14 shrink-0 animate-pop items-center justify-center rounded-full border-4 border-surface text-white">
@@ -122,8 +127,8 @@ function SavedRoute({ saved, describe, onRemove, onAnother, onClose, onDismiss }
                   <span className="line-clamp-2 font-bold leading-tight text-fg">{name}</span>
                   <span className="block text-sm leading-snug text-muted">{sub !== undefined ? sub : i ? `${t(`modules.${KEPT_IN[i.kind]}`)} · ${describe(i)}` : t('quickAdd.keptBody')}</span>
                 </span>
-                <button type="button" onClick={() => onRemove(n)} aria-label={t('quickAdd.remove', { title: name })} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-danger/10 hover:text-danger active:scale-90">
-                  <Trash2 className="h-5 w-5" aria-hidden />
+                <button type="button" onClick={() => onRemove(n)} aria-label={t(act ? 'acts.undo' : 'quickAdd.remove', { title: name })} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-danger/10 hover:text-danger active:scale-90">
+                  {act ? <Undo2 className="h-5 w-5" aria-hidden /> : <Trash2 className="h-5 w-5" aria-hidden />}
                 </button>
               </li>
             );
@@ -178,7 +183,16 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   }, [text]);
 
   const over = !!day && day < today;
-  const all = useMemo(() => parseAll(text, today, over ? day! : today), [text, today, over, day]);
+  // Num dia que já passou, tudo é lembrança: não há o que mandar fazer.
+  const said = useMemo(() => (over || asGoal ? { acts: [], rest: text } : takeActs(text, today)), [text, today, over, asGoal]);
+  const { list: orders, back, found } = useActs(said.acts, today);
+  const acts = orders.filter((a) => !gone.includes(a.raw));
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+  const actText = useActText(today);
+  const thingOf = (a: Act) => found.get(a.raw)?.find((x) => x.key === chosen[a.raw]) ?? found.get(a.raw)?.[0];
+  const toRun = acts.filter((a) => savable(a, found));
+  const rest = back.length ? [said.rest, ...back].filter(Boolean).join('\n') : said.rest;
+  const all = useMemo(() => parseAll(rest, today, over ? day! : today), [rest, today, over, day]);
   const parsed = useMemo(() => all.plans.filter((i) => !gone.includes(keyOf(i))).map((i) => (asGoal && i.kind === 'task' && !i.hasDate ? withKind(i, 'goal') : day && !over && !i.hasDate && i.kind !== 'goal' ? { ...i, date: day, endDate: day, hasDate: true } : i)), [all, asGoal, day, over, gone]);
   const items = parsed.map((i) => edited(withKind(i, kinds[keyOf(i)] ?? i.kind), edits[keyOf(i)])).map((i) => (i.kind === 'goal' && !i.chapters && chapters[i.title] ? { ...i, chapters: chapters[i.title]! } : i));
   const goals = useLiveQuery(openGoals, []) ?? [];
@@ -200,11 +214,22 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   };
 
   const save = async () => {
-    if (!(items.length + heard.length) || saving) return;
+    if (!(items.length + heard.length + toRun.length) || saving) return;
     setSaving(true);
     const done: Saved['items'] = [];
     const left: string[] = [];
     let study: { name: string; count: number } | undefined;
+    for (const a of toRun) {
+      const thing = thingOf(a);
+      const about = actText.text(a, thing);
+      try {
+        const undo = await runAct(a, thing, today);
+        if (undo) done.push({ item: null, act: a, title: about.title, sub: a.type === 'remove' ? t('acts.removed') : about.sub, undo });
+      } catch (e) {
+        left.push(a.raw);
+        toast.show(t(e instanceof HabitRuleError && e.code === 'duplicate' ? 'habits.errors.duplicate' : 'quickAdd.failed', { title: about.title }), 'error');
+      }
+    }
     for (const h of heard) {
       const f = fixedFact(h);
       const about = factText(f, sleepOf(h), { t, locale: settings.locale, today, goals });
@@ -237,7 +262,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     if (done.length && !left.length) {
       navigator.vibrate?.(30);
       playSfx('added');
-      setSaved({ items: done, study, ...(items.length ? {} : { day: heard[0]!.date }) });
+      setSaved({ items: done, study, ...(items.length || !heard.length ? {} : { day: heard[0]!.date }) });
     }
   };
 
@@ -285,7 +310,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
           void saved.items[n]!.undo();
           const items = saved.items.filter((_, k) => k !== n);
           setSaved(items.length ? { ...saved, items } : null);
-          toast.show(t('quickAdd.removed'));
+          toast.show(t(saved.items[n]!.act ? 'acts.undone' : 'quickAdd.removed'));
         }}
         onAnother={() => setSaved(null)}
         onClose={go(() => saved.kept || navigate(saved.day ? `/journal?d=${saved.day}` : '/'))}
@@ -309,7 +334,8 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
           placeholder={t(over ? 'dayTalk.phPast' : asGoal ? 'quickAdd.placeholder' : 'dayTalk.ph')}
           className="w-full resize-none rounded-2xl bg-surface-2 px-4 py-3 text-lg leading-snug text-fg outline-none ring-2 ring-inset ring-line transition placeholder:text-muted focus:ring-accent"
         />
-        {items.length + heard.length > 0 ? (
+        <ActCards acts={acts} found={found} chosen={chosen} onChoose={(raw, key) => setChosen((x) => ({ ...x, [raw]: key }))} onRemove={(raw) => setGone((x) => [...x, raw])} onClose={onClose} today={today} />
+        {items.length + heard.length + toRun.length > 0 ? (
           <>
             {heard.length > 0 && (
               <>
@@ -377,14 +403,14 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
               })}
             </ul>
             <Button variant="primary" size="lg" loading={saving} icon={<Sparkles className="h-5 w-5" />} onClick={() => void save()} className="h-14 text-lg">
-              {t(items.length ? 'quickAdd.save' : 'dayTalk.save')}
+              {t(items.length ? 'quickAdd.save' : heard.length ? 'dayTalk.save' : toRun.every((a) => a.type === 'remove') ? 'acts.doRemove' : toRun.every((a) => a.type === 'move') ? 'acts.doMove' : 'acts.do')}
             </Button>
           </>
-        ) : (
+        ) : acts.length ? null : (
           <div>
             {!over && <p className="text-sm font-medium text-muted">{t('quickAdd.examples')}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
-              {(over ? [] : asGoal ? (['e5', 'e4'] as const) : (['e0', 'e1', 'e5'] as const)).map((e) => (
+              {(over ? [] : asGoal ? (['e5', 'e4'] as const) : (['e0', 'e1', 'e6', 'e7', 'e8', 'e9'] as const)).map((e) => (
                 <button key={e} type="button" onClick={() => setText(t(`quickAdd.ex.${e}`))} className="min-h-11 rounded-2xl bg-accent/10 px-4 py-2 text-left text-sm font-medium text-accent transition active:scale-95">
                   {t(`quickAdd.ex.${e}`)}
                 </button>

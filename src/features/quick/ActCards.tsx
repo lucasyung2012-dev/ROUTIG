@@ -1,0 +1,234 @@
+import { useMemo, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { ArrowRight, CalendarSearch, Dices, Lightbulb, ListChecks, NotebookPen, Play, Quote, Repeat, SearchX, Shuffle, Sun, Trash2, Wallet, X, type LucideIcon } from 'lucide-react';
+import { useSettings } from '@/app/SettingsProvider';
+import { loadThings, moveThing, removeThing, saveAct, spentBetween, type Thing } from '@/data/talkActRepo';
+import { loadRouteDay } from '@/data/routeRepo';
+import { addDays, capitalizeFirst, formatDateKey, type DateKey } from '@/domain/dates';
+import { formatMoney } from '@/domain/finance';
+import { fromMinutes } from '@/domain/events';
+import { shortName } from '@/domain/route';
+import { findThings, type Act } from '@/domain/talkAct';
+import { useFocus } from '@/features/focus/FocusProvider';
+import { lookFor, paint } from '@/features/today/routeLook';
+import { Button } from '@/ui/Button';
+import { cn } from '@/ui/cn';
+
+const LOOK: Partial<Record<Act['type'], [LucideIcon, string]>> = {
+  habit: [Repeat, 'bg-[linear-gradient(140deg,#16B8A6,#0B7C74)]'],
+  note: [NotebookPen, 'bg-[linear-gradient(140deg,#F5A524,#C26A0A)]'],
+  phrase: [Quote, 'bg-[linear-gradient(140deg,#EC6695,#A8327A)]'],
+  list: [ListChecks, 'bg-[linear-gradient(140deg,#438BEA,#2456B0)]'],
+  remove: [Trash2, 'bg-[linear-gradient(140deg,#F0617A,#B3264A)]'],
+};
+export function ActIcon({ act }: { act: Act }) {
+  const [Icon, bg] = LOOK[act.type] ?? [ArrowRight, 'bg-[linear-gradient(140deg,#8B6BFF,#5B34D6)]'];
+  return (
+    <span className={cn('flex h-12 w-12 shrink-0 animate-pop items-center justify-center rounded-2xl text-white', bg)}>
+      <Icon className="h-6 w-6" aria-hidden />
+    </span>
+  );
+}
+
+/** Mudar e apagar precisam achar alguma coisa. Um pedido para apagar que não acha nada ("cancelar a Netflix") é uma tarefa. */
+export function useActs(acts: Act[], today: DateKey) {
+  const things = useLiveQuery(() => loadThings(today), [today]);
+  return useMemo(() => {
+    const found = new Map<string, Thing[]>();
+    const back: string[] = [];
+    const list = acts.filter((a) => {
+      if (a.type !== 'move' && a.type !== 'remove' && a.type !== 'when') return true;
+      // Uma série aparece uma vez só: a próxima.
+      const all = findThings(things ?? [], a.q, a.type === 'when' ? null : a.type === 'move' ? a.from : a.date);
+      const seen = new Set<string>();
+      const f = all.filter((x) => (seen.has(x.id) ? false : !!seen.add(x.id))).slice(0, 4);
+      if (things && !f.length && a.type === 'remove' && a.soft) {
+        back.push(a.raw);
+        return false;
+      }
+      found.set(a.raw, f);
+      return true;
+    });
+    return { list, back, found };
+  }, [acts, things]);
+}
+
+export const savable = (a: Act, found: Map<string, Thing[]>) => a.type === 'habit' || a.type === 'note' || a.type === 'list' || a.type === 'phrase' || ((a.type === 'move' || a.type === 'remove') && !!found.get(a.raw)?.length);
+
+export async function runAct(a: Act, thing: Thing | undefined, today: DateKey): Promise<(() => Promise<unknown>) | null> {
+  if (a.type === 'habit' || a.type === 'note' || a.type === 'list' || a.type === 'phrase') return saveAct(a, today);
+  if (a.type === 'move' && thing) return moveThing(thing, a);
+  if (a.type === 'remove' && thing) return removeThing(thing);
+  return null;
+}
+
+export function useActText(today: DateKey) {
+  const { t, settings } = useSettings();
+  const dayName = (d: DateKey) => (d === today ? t('quickAdd.today') : d === addDays(today, 1) ? t('quickAdd.tomorrow') : formatDateKey(d, settings.locale, { weekday: 'long', day: 'numeric', month: 'short' }));
+  const when = (d: DateKey | null, time: string | null) => [d && dayName(d), time].filter(Boolean).join(', ');
+  const text = (a: Act, thing?: Thing): { title: string; sub: string } => {
+    switch (a.type) {
+      case 'habit': {
+        const names = a.weekdays.map((d) => new Intl.DateTimeFormat(settings.locale, { weekday: 'short' }).format(new Date(2026, 0, 4 + d, 12)));
+        return { title: a.title, sub: [t('acts.habit'), a.times ? t('quickAdd.perWeek', { count: a.times }) : names.length ? t('quickAdd.every', { days: names.join(', ') }) : t('quickAdd.daily'), a.time].filter(Boolean).join(' · ') };
+      }
+      case 'note':
+        return { title: a.title, sub: t('acts.note') };
+      case 'phrase':
+        return { title: a.text, sub: t('acts.phrase') };
+      case 'list':
+        return { title: a.title, sub: a.items.join(', ') };
+      case 'move':
+        return { title: thing ? shortName(thing.title) : capitalizeFirst(a.q), sub: thing ? t('acts.move', { from: when(thing.date, thing.time) || t('acts.noDay'), to: when(a.date ?? thing.date, a.time ?? thing.time) }) : t('acts.lost') };
+      case 'remove':
+        return { title: thing ? shortName(thing.title) : capitalizeFirst(a.q), sub: thing ? [t('acts.remove'), when(thing.date, thing.time)].filter(Boolean).join(' · ') : t('acts.lost') };
+      default:
+        return { title: '', sub: '' };
+    }
+  };
+  return { text, when, dayName };
+}
+
+/** O que o "+" entendeu como ordem ou pergunta. As respostas aparecem na hora. */
+export function ActCards({ acts, found, chosen, onChoose, onRemove, onClose, today }: { acts: Act[]; found: Map<string, Thing[]>; chosen: Record<string, string>; onChoose: (raw: string, key: string) => void; onRemove: (raw: string) => void; onClose: () => void; today: DateKey }) {
+  const { t } = useSettings();
+  const { text, when } = useActText(today);
+  const focus = useFocus();
+  const navigate = useNavigate();
+  if (!acts.length) return null;
+  const x = (a: Act, name: string) => (
+    <button type="button" onClick={() => onRemove(a.raw)} aria-label={t('quickAdd.remove', { title: name })} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted active:scale-90">
+      <X className="h-5 w-5" aria-hidden />
+    </button>
+  );
+  return (
+    <ul aria-label={t('acts.label')} className="flex flex-col gap-2">
+      {acts.map((a) => {
+        const list = found.get(a.raw) ?? [];
+        if (a.type === 'day') return <DayAnswer key={a.raw} date={a.date} today={today} />;
+        if (a.type === 'spent') return <SpentAnswer key={a.raw} act={a} />;
+        if (a.type === 'when')
+          return (
+            <Answer key={a.raw} icon={list.length ? CalendarSearch : SearchX} title={list.length ? capitalizeFirst(when(list[0]!.date, list[0]!.time) || t('acts.noDay')) : t('acts.lostTitle', { name: a.q })}>
+              {list.length ? list.map((l) => <Row key={l.key} left={shortName(l.title)} right={when(l.date, l.time) || t('acts.noDay')} />) : <p className="text-sm text-white">{t('acts.lost')}</p>}
+            </Answer>
+          );
+        if (a.type === 'idea')
+          return (
+            <Answer key={a.raw} icon={Lightbulb} title={t('acts.idea')}>
+              <Button size="lg" className="w-full" icon={<Dices className="h-5 w-5" aria-hidden />} onClick={() => (onClose(), navigate('/?draw=1'))}>
+                {t('draw.title')}
+              </Button>
+            </Answer>
+          );
+        if (a.type === 'not')
+          return (
+            <li key={a.raw} className="flex items-center gap-3 rounded-3xl bg-surface-2 p-3">
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-fg">{a.title}</span>
+                <span className="block text-sm text-muted">{t('acts.not')}</span>
+              </span>
+              {x(a, a.title)}
+            </li>
+          );
+        if (a.type === 'focus') {
+          const look = lookFor(a.about, a.icon);
+          const Icon = a.about ? look.icon : Play;
+          return (
+            <li key={a.raw} style={paint(look)} className="flex items-center gap-3 rounded-3xl p-4 text-white">
+              <Icon className="h-9 w-9 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 text-lg font-bold leading-tight">
+                {t('acts.focus', { count: a.minutes })}
+                {a.about && <span className="block truncate text-sm font-medium">{a.about}</span>}
+              </span>
+              <Button
+                icon={<Play className="h-4 w-4 fill-current" aria-hidden />}
+                onClick={() => {
+                  focus.start({ mode: 'custom', kind: a.icon === 'book' ? 'reading' : a.icon === 'music' ? 'music' : a.icon === 'language' ? 'languages' : a.icon === 'study' ? 'study' : 'free', taskId: null, ref: null, environment: 'nature', sound: 'none', customMin: a.minutes });
+                  onClose();
+                  navigate('/focus');
+                }}
+              >
+                {t('acts.start')}
+              </Button>
+            </li>
+          );
+        }
+        const thing = list.find((l) => l.key === chosen[a.raw]) ?? list[0];
+        const about = text(a, thing);
+        return (
+          <li key={a.raw} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-3xl bg-surface-2 py-2 pl-3 pr-1">
+            <ActIcon act={a} />
+            <span className="min-w-0 flex-1">
+              <span className={cn('line-clamp-2 font-semibold leading-tight text-fg', a.type === 'remove' && thing && 'line-through decoration-danger decoration-2')}>{about.title}</span>
+              <span className="block text-sm leading-snug text-muted">{about.sub}</span>
+            </span>
+            {x(a, about.title)}
+            {list.length > 1 && (
+              <div className="w-full pr-2">
+                <p className="mb-1.5 text-sm font-medium text-fg">{t('acts.which')}</p>
+                <div className="flex flex-wrap gap-2" role="group" aria-label={t('acts.which')}>
+                  {list.map((l) => (
+                    <button key={l.key} type="button" aria-pressed={l === thing} onClick={() => onChoose(a.raw, l.key)} className={cn('min-h-11 rounded-2xl px-3 py-1.5 text-left text-sm font-medium transition active:scale-95', l === thing ? 'bg-accent text-white' : 'bg-surface text-fg')}>
+                      {shortName(l.title)}
+                      <span className="block text-xs">{when(l.date, l.time) || t('acts.noDay')}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Answer({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
+  return (
+    <li className="animate-fade-up rounded-3xl bg-[linear-gradient(140deg,#6C45F0,#B13A97)] p-4 text-white" role="status">
+      <p className="flex items-center gap-3 text-xl font-bold leading-tight">
+        <Icon className="h-8 w-8 shrink-0" aria-hidden />
+        {title}
+      </p>
+      <div className="mt-3 flex flex-col gap-1.5">{children}</div>
+    </li>
+  );
+}
+const Row = ({ left, right }: { left: string; right: string }) => (
+  <p className="flex items-baseline justify-between gap-3 rounded-xl bg-black/25 px-3 py-2 text-sm">
+    <span className="min-w-0 truncate font-semibold">{left}</span>
+    <span className="shrink-0 tabular">{right}</span>
+  </p>
+);
+
+function DayAnswer({ date, today }: { date: DateKey; today: DateKey }) {
+  const { t, settings } = useSettings();
+  const { dayName } = useActText(today);
+  const day = useLiveQuery(() => loadRouteDay(date, today, settings.weekStartsOn), [date, today]);
+  if (!day) return null;
+  const open = day.stops.filter((s) => !s.done);
+  return (
+    <Answer icon={open.length ? Sun : Shuffle} title={t(open.length ? 'acts.day' : 'acts.dayFree', { day: capitalizeFirst(dayName(date)), count: open.length })}>
+      {open.slice(0, 8).map((s) => (
+        <Row key={s.key} left={shortName(s.title)} right={s.at !== null ? fromMinutes(s.at) : t('quickAdd.minutes', { count: s.minutes })} />
+      ))}
+    </Answer>
+  );
+}
+
+function SpentAnswer({ act }: { act: Extract<Act, { type: 'spent' }> }) {
+  const { t, settings } = useSettings();
+  const r = useLiveQuery(() => spentBetween(act.from, act.to), [act.from, act.to]);
+  if (!r) return null;
+  const money = (v: number) => formatMoney(v, 'BRL', settings.locale);
+  return (
+    <Answer icon={Wallet} title={money(r.total)}>
+      <p className="text-sm">{t(`acts.spent.${act.span}`)}</p>
+      {r.top.map((c) => (
+        <Row key={c.name} left={c.name} right={money(c.amount)} />
+      ))}
+    </Answer>
+  );
+}

@@ -120,3 +120,9 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 
 - `Input type="number"` mostra o que a pessoa digita enquanto ela digita. Antes, apagar tudo voltava na hora para 1, e digitar 5 virava 15.
 - Hábito por semana: sete botões, de 1 a 7, no lugar do teclado.
+
+## O "+" obedece e responde (23/12/2026)
+
+- `domain/talkAct.ts` separa ordens e perguntas do que é para adicionar; `data/talkActRepo.ts` executa, sempre com desfazer.
+- Mudar e apagar mostram o que foi achado antes de fazer. Numa série, mexem só naquele dia. "Cancelar a Netflix", sem nada com esse nome, continua sendo tarefa.
+- "Não fui na academia" não conta como feito. Dinheiro, dia e "quando é" respondem na hora, sem guardar nada.

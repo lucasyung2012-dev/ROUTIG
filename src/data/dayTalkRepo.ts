@@ -50,8 +50,9 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
     // "short": quantos capítulos ou qual passo, só quando a pessoa disse.
     if (!done) undo.push(await completeStop({ key: ref, source: 'goal', refId: goal.id, title: goal.name, from: '', icon: r.icon, minutes: f.minutes, at: null, approx: false, done: false, short: true }, f.date));
     const book = r.kind === 'book' ? currentBook(r) : undefined;
-    if (book && (f.chapters || f.upTo)) {
-      const read = Math.min(book.chapters, f.upTo ? Math.max(book.read, f.upTo) : book.read + f.chapters!);
+    const ended = /^(?:terminei|acabei|finished)\b/i.test(f.title) && /\b(?:livro|book)\b/i.test(f.title + (sameThing(book?.title ?? '', f.title, f.icon) ? ' livro' : ''));
+    if (book && (f.chapters || f.upTo || ended)) {
+      const read = Math.min(book.chapters, ended && !f.upTo && !f.chapters ? book.chapters : f.upTo ? Math.max(book.read, f.upTo) : book.read + f.chapters!);
       await setGoalRoute(goal.id, { ...r, books: r.books.map((b) => (b === book ? { ...b, read } : b)) });
       undo.push(() => setGoalRoute(goal.id, r));
     }

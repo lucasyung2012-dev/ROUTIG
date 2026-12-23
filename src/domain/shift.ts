@@ -7,7 +7,7 @@ import type { Stop } from './route';
 
 /** O que tem hora marcada com outra pessoa não anda sozinho com o resto do dia. A pessoa ainda pode escolher levar. */
 const WITH_OTHERS = /\b(?:kumon|aula|escola|colegio|prova|dentista|medic[oa]|consulta|oftalmo|psicolog[oa]|terapia|fisioterapia|exame|vacina|reuniao|aniversario|festa|casamento|missa|culto|show|cinema|teatro|voo|aviao|viagem|excursao|formatura|jogo d[eo]|entrevista|seminario|class|school|exam|dentist|doctor|appointment|meeting|birthday|party|flight|wedding)\b/;
-const PEOPLE = /\b(?:com|n[ao]|d[ao]|na casa d[aeo]) (?:[ao]s? |minhas? |meus? )?(?:vo|vovo|avo|tia|tio|mae|pai|pais|prim[ao]s?|irma|irmao|amig[ao]s?|namorad[ao]|professora?|chefe|galera|familia)\b/;
+const PEOPLE = /\b(?:com|n[ao]|casa d[aeo]) (?:[ao]s? |minhas? |meus? )?(?:vo|vovo|avo|tia|tio|mae|pai|pais|prim[ao]s?|irma|irmao|amig[ao]s?|namorad[ao]|professora?|chefe|galera|familia)\b/;
 export const stays = (title: string): boolean => WITH_OTHERS.test(plain(title)) || PEOPLE.test(plain(title)) || isSleep(title);
 
 /** "Tocar violão às 16h" é uma atividade da pessoa e dá para começar; "Kumon" ou "Ir ao cinema" só acontece. */

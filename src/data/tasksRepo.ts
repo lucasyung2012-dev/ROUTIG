@@ -342,6 +342,7 @@ function pickInput(t: Task): TaskInput {
     dueDate: t.dueDate,
     dueTime: t.dueTime,
     ...(t.once ? { once: t.once } : {}),
+    ...(t.minutes ? { minutes: t.minutes } : {}),
     listId: t.listId,
     category: t.category,
     tags: t.tags,

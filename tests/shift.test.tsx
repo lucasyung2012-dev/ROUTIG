@@ -39,7 +39,7 @@ const open = async (name: string) => fireEvent.click((await screen.findAllByRole
 
 it('regras: o que é com outra pessoa fica, e nada passa da meia-noite', async () => {
   expect([stays('Kumon'), stays('Dentista'), stays('Dormir'), stays('Tocar violão'), stays('Ler Secret Wars')]).toEqual([true, true, true, false, false]);
-  expect([stays('Jantar na vó'), stays('Ver filme com meu pai'), stays('Jantar')]).toEqual([true, true, false]);
+  expect(['Jantar na vó', 'Ver filme com meu pai', 'Almoçar na casa da tia', 'Jantar', 'Comprar presente da mãe'].map(stays)).toEqual([true, true, true, false, false]);
   expect(['Tocar violão', 'Ler Secret Wars', 'Kumon', 'Ir na academia', 'Jantar na vó', 'Estudar com meu pai'].map(startable)).toEqual([true, true, false, false, false, false]);
   expect([shifted(900, 50), shifted(1420, 30), shifted(5, -10)]).toEqual(['15:50', null, null]);
   const all = await route();
@@ -83,7 +83,11 @@ it('"+": entende o atraso dito de vários jeitos', () => {
   expect(readShift('adia tudo de amanhã em 1 hora')).toEqual({ q: '', by: 60, tomorrow: true });
   expect(readShift('adia o violão em 50 minutos e as próximas também')).toEqual({ q: 'violão', by: 50 });
   expect(readShift('adianta o violão pra agora')).toEqual({ q: 'violão', by: null, alone: true });
-  for (const x of ['tô atrasado com a lição de casa', 'tô atrasado pro Kumon', 'adia o violão em 50 minutos', 'adiantar a lição de casa', 'adia tudo pra amanhã']) expect(readShift(x), x).toBeNull();
+  for (const x of ['tô atrasado com a lição de casa', 'adia o violão em 50 minutos', 'adiantar a lição de casa', 'passa a roupa pra amanhã']) expect(readShift(x), x).toBeNull();
+  expect(readShift('tô atrasado pro Kumon')).toEqual({ q: 'Kumon', by: 10 });
+  expect(readShift('tô 20 minutos atrasado pra aula de violão')).toEqual({ q: 'aula de violão', by: 20 });
+  expect(readShift('adia tudo pra amanhã')).toEqual({ q: '', by: null, to: 'amanhã' });
+  expect(readShift('joga o que sobrou pra sábado')).toEqual({ q: '', by: null, to: 'sábado' });
   const f = takeActs(dictate('foco de 25 minutos no Kumon e depois ler', new Date()), T());
   expect([f.acts, f.rest]).toMatchObject([[{ type: 'focus', about: 'Kumon', minutes: 25 }], 'ler']);
 });
@@ -124,4 +128,15 @@ it('começar fora da hora: adiantado sempre pergunta; atrasado, só se atropela 
   expect(await screen.findByText('Você começou 2h antes')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Adiantar 2 paradas' }));
   await waitFor(async () => expect(await times()).toMatchObject({ 'Ler Secret Wars': '14:00', Kumon: '17:00', Programar: '16:00' }));
+});
+
+it('"+": "adia tudo pra amanhã" leva o que falta na mesma hora, deixa o Kumon e desfaz', async () => {
+  await say('adia tudo pra amanhã');
+  expect(await screen.findByRole('switch', { name: /Kumon/ })).not.toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: 'Passar 3 paradas' }));
+  await waitFor(async () => expect(Object.keys(await times())).toEqual(['Kumon']));
+  const next = (await loadRouteDay('2026-12-24', T(), 1)).stops.filter((s) => s.at !== null).map((s) => [s.title, fromMinutes(s.at!)]);
+  expect(next).toEqual(expect.arrayContaining([['Tocar violão', '15:00'], ['Programar', '18:00']]));
+  fireEvent.click(await screen.findByRole('button', { name: 'Desfazer' }));
+  await waitFor(async () => expect(await times()).toMatchObject({ 'Tocar violão': '15:00', Programar: '18:00' }));
 });

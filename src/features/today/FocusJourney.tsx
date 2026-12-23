@@ -9,12 +9,13 @@ import { useFocus } from '@/features/focus/FocusProvider';
 import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
 import { Confetti } from './Celebrate';
+import { LengthPills } from './LengthPills';
 
 /**
  * O foco de uma parada: o sol nasce enquanto o tempo corre. Pausar escurece o céu e o sol para;
  * no fim, ele está inteiro no céu. O tempo é o mesmo do Focus (a sessão fica registrada lá).
  */
-export function FocusJourney({ stop, onFinish, onMinimize, onLeave }: { stop: Stop; onFinish: (minutes: number) => void; onMinimize: () => void; onLeave: () => void }) {
+export function FocusJourney({ stop, onFinish, onMinimize, onLeave, onLength }: { stop: Stop; /** Mudou quanto dura: guarda também na parada. */ onLength: (minutes: number) => void; onFinish: (minutes: number) => void; onMinimize: () => void; onLeave: () => void }) {
   const { t } = useSettings();
   const focus = useFocus();
   const main = useRef<HTMLButtonElement>(null);
@@ -72,6 +73,15 @@ export function FocusJourney({ stop, onFinish, onMinimize, onLeave }: { stop: St
           )}
         </div>
         <div className="mt-auto flex flex-col gap-3">
+          <LengthPills
+            dark
+            value={timer.plannedMin ?? stop.minutes}
+            onChange={(n) => {
+              playSfx('tap');
+              focus.resize(n);
+              onLength(n);
+            }}
+          />
           <button ref={main} type="button" onClick={() => onFinish(Math.round(elapsed / 60_000))} className={cn('flex h-14 items-center justify-center gap-2 rounded-2xl bg-white text-lg font-bold text-[#4A22C4] transition active:scale-95', focus.ended && 'animate-halo')}>
             <Check className="h-6 w-6" strokeWidth={3} aria-hidden />
             {t('today.focus.finish')}

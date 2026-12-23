@@ -1,18 +1,20 @@
 import { useState, useRef, type PointerEvent as RPointerEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, Clock, CalendarCheck, CalendarOff, ListEnd, Pencil, Repeat, Trash2, Undo2, type LucideIcon } from 'lucide-react';
+import { Check, Clock, CalendarCheck, CalendarOff, Hourglass, ListEnd, Pencil, Repeat, Trash2, Undo2, type LucideIcon } from 'lucide-react';
 import { MODULES } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { takesTime, usualOf } from '@/data/stopTimeRepo';
 import { clashOf, taskMinutes, type Busy } from '@/domain/clash';
 import { fromMinutes, toMinutes } from '@/domain/events';
 import { shifted } from '@/domain/shift';
+import { isSleep } from '@/domain/night';
 import type { Stop } from '@/domain/route';
 import { Clash } from '@/features/quick/Ask';
 import { TimeBox } from '@/features/quick/DayFacts';
 import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
+import { LengthPills, short } from './LengthPills';
 import { lookFor, paint } from './routeLook';
 import { longOf, ShiftList, useShift, type Later } from './ShiftList';
 
@@ -28,7 +30,7 @@ export const HOME_OF = (s: Stop) => {
 type OnTime = (time: string, always?: boolean, also?: Array<{ stop: Stop; time: string }>) => void;
 
 /** A hora, ali mesmo, e três quadradinhos: hoje não, editar e apagar. Feita, só dá para desmarcar. */
-export function StopSheet({ stop, title, busy, later, onTime, onClose, onSkip, onEdit, onRemove, onUncheck }: { stop: Stop; title: string; busy: readonly Busy[]; later: readonly Later[]; onTime?: OnTime; onClose: () => void; onSkip: () => void; onEdit: () => void; onRemove: () => void; onUncheck: () => void }) {
+export function StopSheet({ stop, title, busy, later, onTime, onLength, onClose, onSkip, onEdit, onRemove, onUncheck }: { stop: Stop; title: string; busy: readonly Busy[]; later: readonly Later[]; onTime?: OnTime; onLength: (minutes: number) => void; onClose: () => void; onSkip: () => void; onEdit: () => void; onRemove: () => void; onUncheck: () => void }) {
   const { t } = useSettings();
   const look = lookFor(stop.title, stop.icon);
   const Icon = look.icon;
@@ -55,6 +57,7 @@ export function StopSheet({ stop, title, busy, later, onTime, onClose, onSkip, o
         ) : (
           <>
             {timed && onTime && <StopTime stop={stop} title={title} busy={busy} later={later} onTime={onTime} />}
+            {onTime && (stop.source === 'event' || stop.source === 'task') && !isSleep(stop.title) && <StopLength stop={stop} onLength={onLength} />}
           <div className="grid grid-cols-3 gap-2.5">
             <Square icon={CalendarOff} label={t('stop.skip')} hint={t('stop.skipHint')} onClick={onSkip} />
             <Square icon={Pencil} label={t('stop.edit')} hint={t('stop.editHint')} onClick={onEdit} />
@@ -64,6 +67,27 @@ export function StopSheet({ stop, title, busy, later, onTime, onClose, onSkip, o
         )}
       </div>
     </Dialog>
+  );
+}
+
+/** Quanto a parada leva: é o tempo que o foco vai usar. */
+function StopLength({ stop, onLength }: { stop: Stop; onLength: (minutes: number) => void }) {
+  const { t } = useSettings();
+  const [n, setN] = useState(stop.minutes);
+  return (
+    <div className="flex flex-col gap-3 rounded-3xl bg-surface-2 p-3">
+      <div className="flex min-h-8 items-center gap-3 px-1">
+        <Hourglass className="h-5 w-5 shrink-0 text-accent" aria-hidden />
+        <span className="flex-1 font-semibold text-fg">{t('stop.howLong')}</span>
+        <span className="font-bold tabular-nums text-fg">{short(n)}</span>
+      </div>
+      <LengthPills value={n} onChange={setN} />
+      {n !== stop.minutes && (
+        <Button variant="primary" size="lg" icon={<Check className="h-5 w-5" />} onClick={() => onLength(n)} className="w-full">
+          {t('stop.saveLength', { time: short(n) })}
+        </Button>
+      )}
+    </div>
   );
 }
 

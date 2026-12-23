@@ -10,7 +10,7 @@ import { habitStop } from '@/data/journalRepo';
 import { loadTown, type Town } from '@/data/townRepo';
 import { startWorkout } from '@/data/gymRepo';
 import { isGymStop } from '@/domain/gym';
-import { setStopTimes } from '@/data/stopTimeRepo';
+import { setStopMinutes, setStopTimes } from '@/data/stopTimeRepo';
 import { laterThan, startable } from '@/domain/shift';
 import { completeStop, loadRouteDay, loadStreak, removeStop, setDayMode, setExtraStop, skipStop, uncheckStop, type DayHabit } from '@/data/routeRepo';
 import { createTask, softDeleteTask } from '@/data/tasksRepo';
@@ -60,6 +60,7 @@ import { SchoolWeek } from './SchoolWeek';
 import { closingDay, leftovers, loadClosePrefs } from '@/data/closeDayRepo';
 import { GrowPop, type Grew } from './GrowPop';
 import { HabitRow } from './HabitRow';
+import { short } from './LengthPills';
 import { startGap, StartShift } from './StartShift';
 import { HOME_OF, StopSheet, useHold } from './StopSheet';
 import { useEventEditor } from '@/features/calendar/EventEditor';
@@ -124,15 +125,16 @@ export function TodayPage() {
   const go = query.get('go');
   const draw = query.get('draw');
   // Veio do parque: começa agora o objetivo daquela construção.
-  const startGoal = useRef<(id: string, minutes: number) => void>(() => undefined);
+  const startGoal = useRef<(id: string, minutes: number, ran: number) => void>(() => undefined);
   const beginId = query.get('begin');
   const beginMin = Math.min(240, Math.max(0, Math.round(Number(query.get('min') ?? 0)) || 0));
+  const beginRan = Math.min(360, Math.max(0, Math.round(Number(query.get('ran') ?? 0)) || 0));
   const ready = !!day && !!streak;
   useEffect(() => {
     if (!beginId || !ready) return;
     setQuery({}, { replace: true });
-    startGoal.current(beginId, beginMin);
-  }, [beginId, beginMin, ready, setQuery]);
+    startGoal.current(beginId, beginMin, beginRan);
+  }, [beginId, beginMin, beginRan, ready, setQuery]);
   useEffect(() => {
     if (!draw) return;
     setDrawing(true);
@@ -211,14 +213,14 @@ export function TodayPage() {
     }
   };
 
-  startGoal.current = (id, min) =>
+  startGoal.current = (id, min, ran) =>
     void (async () => {
       const s = day.stops.find((x) => !x.done && ((x.source === 'goal' && x.refId === id) || x.goal?.id === id));
-      if (s) return begin(min ? { ...s, minutes: min } : s);
+      if (s) return begin(min ? { ...s, minutes: min } : s, ran);
       const g = await getDb().goals.get(id);
       if (!g || g.deletedAt) return;
       const { text, from } = nextStep(g);
-      await begin({ key: `goal:${id}`, source: 'goal', refId: id, title: text, from, done: false, short: false, at: null, approx: false, icon: routeOf(g).icon, minutes: min || routeOf(g).minutes });
+      await begin({ key: `goal:${id}`, source: 'goal', refId: id, title: text, from, done: false, short: false, at: null, approx: false, icon: routeOf(g).icon, minutes: min || routeOf(g).minutes }, ran);
     })().catch(() => toast.show(t('today.failed'), 'error'));
 
   const toggleHabit = (h: DayHabit) => {
@@ -227,17 +229,17 @@ export function TodayPage() {
     else void complete(stop, 0);
   };
 
-  const begin = async (stop: Stop) => {
+  const begin = async (stop: Stop, ran = 0) => {
     playSfx('start');
     // Academia com ficha montada abre o treino, e não um cronômetro.
     if (isGymStop(stop.title) && (await startWorkout(undefined, stop.source === 'event' || stop.source === 'task' ? { stop, date: today } : undefined))) return navigate('/sports/gym');
     // Já havia um foco aberto em outra coisa: guarda o tempo dele antes de começar este.
     if (focus.timer) await focus.finish('');
-    focus.start({ mode: 'custom', kind: FOCUS_KIND[stop.icon] ?? 'free', taskId: stop.source === 'task' ? stop.refId : null, ref: stop.source === 'goal' ? { type: 'goal', id: stop.refId } : stop.goal ? { type: 'goal', id: stop.goal.id } : null, environment: 'nature', sound: 'none', customMin: stop.minutes });
+    focus.start({ mode: 'custom', kind: FOCUS_KIND[stop.icon] ?? 'free', taskId: stop.source === 'task' ? stop.refId : null, ref: stop.source === 'goal' ? { type: 'goal', id: stop.refId } : stop.goal ? { type: 'goal', id: stop.goal.id } : null, environment: 'nature', sound: 'none', customMin: stop.minutes, ranMin: Math.min(ran, Math.max(0, stop.minutes - 1)) });
     writeActive({ stop: { ...stop, title: titleOf(stop) }, date: today });
     setJourney(true);
     const d = new Date();
-    const by = stop.done ? 0 : startGap(stop, day.stops, d.getHours() * 60 + d.getMinutes());
+    const by = stop.done ? 0 : startGap(stop, day.stops, d.getHours() * 60 + d.getMinutes() - ran);
     if (by) setGap({ stop, by });
   };
   const finish = async (minutes: number) => {
@@ -498,6 +500,7 @@ export function TodayPage() {
           busy={day.stops.flatMap((s) => (s.source === 'event' && !s.done && s.key !== picked.key && s.at !== null && s.at >= 0 && s.at < 1440 ? [{ title: s.title, date: today, time: fromMinutes(s.at), minutes: s.minutes }] : []))}
           onTime={active?.stop.key === picked.key ? undefined : (time, always, also = []) => change(also.length ? t('stop.movedNext', { title: titleOf(picked), time, count: also.length }) : t(always ? 'stop.movedAll' : 'stop.moved', { title: titleOf(picked), time }), () => setStopTimes([{ stop: picked, time }, ...also], today, always))}
           later={laterThan(picked, day.stops).filter((s) => active?.stop.key !== s.key).map((s) => ({ stop: s, title: titleOf(s) }))}
+          onLength={(n) => change(t('stop.lengthDone', { title: titleOf(picked), time: short(n) }), () => setStopMinutes(picked, n))}
           onClose={() => setPicked(null)}
           onSkip={() => change(t('stop.skipped', { title: titleOf(picked) }), async () => (await dropActive(picked), skipStop(picked, today)))}
           onEdit={() => edit(picked)}
@@ -509,6 +512,10 @@ export function TodayPage() {
         <FocusJourney
           stop={{ ...active!.stop, title: active!.stop.title }}
           onFinish={(m) => void finish(m)}
+          onLength={(n) => {
+            writeActive({ ...active!, stop: { ...active!.stop, minutes: n } });
+            void setStopMinutes(active!.stop, n).catch(() => toast.show(t('today.failed'), 'error'));
+          }}
           onMinimize={() => setJourney(false)}
           onLeave={() => {
             setJourney(false);

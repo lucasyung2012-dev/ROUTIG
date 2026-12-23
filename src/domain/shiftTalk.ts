@@ -8,6 +8,8 @@ export interface ShiftSaid {
   /** Minutos para mais ou para menos; nulo é "para agora". */
   by: number | null;
   tomorrow?: true;
+  /** "Pra amanhã": o dia dito, para a frase ser lida por quem sabe que dia é hoje. */
+  to?: string;
   /** Só esta parada; as próximas ficam, a não ser que a pessoa toque nelas. */
   alone?: true;
 }
@@ -19,7 +21,7 @@ const N = '(?:\\d{1,3}|uma?|duas|dois|tres|quinze|vinte|trinta)';
 const LONG = `(?:(?:em |por |mais |uns |umas |de |cerca de )*(?:meia hora|\\d{1,2}h\\d{2}|${N} ?(?:min(?:utos?|utinhos?)?|h(?:oras?)?)(?: e (?:meia|\\d{1,2}|quinze)(?: ?min(?:utos?)?)?)?))`;
 const LATER = '(?:adi(?:ar?|e|ei)|atras(?:ar?|e|ei)|empurr(?:ar?|e))';
 const SOONER = '(?:adiant(?:ar?|e|ei)|antecip(?:ar?|e|ei)|pux(?:ar?|e))';
-const ALL = '(?:tudo|(?:o |meu |o meu )?(?:resto do dia|dia(?: todo| inteiro)?|resto)|(?:tod[ao]s )?(?:as |os |minhas |meus )?(?:minhas |meus )?(?:proxim[ao]s )?(?:paradas|tarefas|coisas|compromissos|proxim[ao]s))';
+const ALL = '(?:tudo(?: (?:o )?que (?:falta|faltou|sobrou|(?:eu )?nao (?:fiz|deu)))?|o que (?:falta|faltou|sobrou|(?:eu )?nao (?:fiz|deu))|(?:o |meu |o meu )?(?:resto do dia|dia(?: todo| inteiro)?|resto)|(?:tod[ao]s )?(?:as |os |minhas |meus )?(?:minhas |meus )?(?:proxim[ao]s )?(?:paradas|tarefas|coisas|compromissos|proxim[ao]s))';
 
 function minutesOf(said: string): number {
   if (/meia hora/.test(said)) return 30;
@@ -42,6 +44,12 @@ export function readShift(input: string): ShiftSaid | null {
     const by = (m[1] || m[5] ? minutesOf((m[1] ?? m[5])!) : 30) * (/^atras/.test((m[2] ?? m[3] ?? m[4])!) ? 1 : -1);
     return ok(by) ? { q: '', by } : null;
   }
+  // "Adia tudo pra amanhã", "joga o resto do dia pra sábado".
+  m = new RegExp(`^(?:(?:pode|quero|preciso|vou|por favor|entao) )*(?:${LATER}|pass(?:ar?|e)|mud(?:ar?|e)|jog(?:ar?|ue)|deix(?:ar?|e)|transfer(?:ir?|e)|remar(?:car?|que)|mov(?:er?|a)) ${ALL}( d[eo] (?:hoje|amanha))? (?:para|pra|pro) (?:o |a )?((?:depois de )?amanha|(?:proxim[ao] )?(?:segunda|terca|quarta|quinta|sexta)(?:-feira| feira)?|(?:proxim[ao] )?(?:sabado|domingo)|dia \\d{1,2}(?: de [a-z]+)?)$`).exec(p);
+  if (m) return { q: '', by: null, to: s.slice(p.length - m[2]!.length), ...(/amanha/.test(m[1] ?? '') ? { tomorrow: true as const } : {}) };
+  // "Tô atrasado pro Kumon", "vou chegar 20 minutos atrasado na aula": sem dizer quanto, 10 minutos, e dá para mudar no cartão.
+  m = new RegExp(`^(?:(?:eu|ja|acho que) )*(?:(?:to|estou|vou (?:chegar|ficar)|cheguei) (?:(${LONG}) )?atrasad[oa]|(?:me |vou (?:me )?)atras(?:ei|ar))(?: (${LONG}))? (?:para|pra|pro|no|na) (?:[oa]s? |meu |minha )?(.+?)(?: (${LONG}))?$`).exec(p);
+  if (m) return { q: s.slice(p.lastIndexOf(m[3]!), p.lastIndexOf(m[3]!) + m[3]!.length), by: minutesOf(m[1] ?? m[2] ?? m[4] ?? '') || 10 };
   const name = (x: string) => {
     const at = p.indexOf(x, p.indexOf(' '));
     return s.slice(at, at + x.length);

@@ -50,6 +50,10 @@ export function everyday(input: string, now: Date): string {
 
   // "Foco. Violão. 40 minutos", "modo foco violão", "violão foco 1 hora": é um pedido só.
   s = swap(s, /^(?:modo |sessao de )(?=foco\b)/, () => '');
+  // "Vai demorar 1h30", "leva 2 horas", "estudar 1 h e 30": é quanto dura, e não a que horas.
+  const long = (h: string | undefined, m: string | undefined) => (h ? (HOURS[h] ?? Number(h)) * 60 : 0) + (m === 'meia' ? 30 : Number(m ?? 0));
+  s = swap(s, /[,.]? (?:e |que )?(?:vai |deve |vou )?(?:demorar?|levar?|durar?)(?: (?:uns|umas|cerca de|mais ou menos))? (?:(\d{1,2}|uma|duas|tres) ?h(?:oras?)?(?: ?e ?)?(meia|\d{2})?(?: ?min(?:utos?)?)?|(\d{1,3}) ?min(?:utos?)?|(meia hora))(?![a-z\d:])/, (m) => ` por ${m[4] ? 30 : (m[3] ?? long(m[1], m[2]))} minutos`);
+  s = swap(s, /(?<!\b(?:as|a|ate|das|umas)) ([1-3]) h e (\d{2}|meia)(?: ?min(?:utos?)?)?(?![a-z\d:])/, (m) => ` por ${long(m[1], m[2])} minutos`);
   // "Foco no Kumon e depois ler": o que vem depois é outra coisa.
   if (/^(?:[a-z]+ ){0,3}(?:foco|focar)\b/.test(flat(s))) s = swap(s, /[.,;]? (?:e )?(?:depois|em seguida|ai)(?: disso)? (?=[a-z])/, () => '\n');
   s = swap(s, /^(?:acabei|terminei) (?:tudo )?mais cedo[.,;]? (?:e |entao )?(?=adiant|antecip|pux)/, () => '');

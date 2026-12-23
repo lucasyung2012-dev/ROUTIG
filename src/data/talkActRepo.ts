@@ -109,6 +109,21 @@ export async function moveThing(x: Thing, a: Extract<Act, { type: 'move' }>): Pr
   return () => updateEvent(x.id, before);
 }
 
+/** Passa várias para outro dia, na mesma hora. Se uma falhar, as outras voltam. */
+export async function moveDay(list: readonly Thing[], date: DateKey): Promise<Undo> {
+  const undos: Undo[] = [];
+  const back = async () => {
+    for (const u of undos.reverse()) await u();
+  };
+  try {
+    for (const x of list) undos.push(await moveThing(x, { raw: '', type: 'move', q: '', from: null, date, time: null, minutes: null }));
+  } catch (e) {
+    await back();
+    throw e;
+  }
+  return back;
+}
+
 /** Mudar a hora do que se repete: dá para ser só daquela vez ou sempre. */
 export function canRepeat(x: Thing, a: Extract<Act, { type: 'move' }>): boolean {
   const [date, time] = movedTo(x, a);

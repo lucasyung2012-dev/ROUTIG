@@ -233,7 +233,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   const withTime = open.filter((t) => t.dueTime && t.dueDate === date);
   const loose = open.filter((t) => !withTime.includes(t));
   for (const t of [...withTime, ...loose.filter((t) => t.dueDate === date), ...loose.filter((t) => t.dueDate !== date).slice(0, 3)])
-    fixed.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: 15, at: withTime.includes(t) ? nightAt(t.title, toMinutes(t.dueTime!)) : null, approx: false });
+    fixed.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: t.minutes ?? 15, at: withTime.includes(t) ? nightAt(t.title, toMinutes(t.dueTime!)) : null, approx: false });
   const byHabit = new Map<string, Map<DateKey, { value: number }>>();
   for (const l of habitLogs) byHabit.set(l.habitId, (byHabit.get(l.habitId) ?? new Map<DateKey, { value: number }>()).set(l.date, l));
   const dayHabits: DayHabit[] = [];
@@ -693,7 +693,7 @@ export async function createQuick(i: QuickItem): Promise<{ id: string; path: str
     return { id: g.id, path: `/goals/${g.id}`, undo: async () => (await unlink(), softDeleteGoal(g.id)) };
   }
   if (i.kind === 'task') {
-    const t = await createTask(emptyTaskInput({ title: i.title, description: i.note ?? '', priority: i.priority ?? 'none', dueDate: i.date, dueTime: i.time, recurrence }));
+    const t = await createTask(emptyTaskInput({ title: i.title, description: i.note ?? '', priority: i.priority ?? 'none', dueDate: i.date, dueTime: i.time, recurrence, ...(i.ends ? { minutes: Math.min(600, Math.max(1, i.durationMin)) } : {}) }));
     return { id: t.id, path: '/tasks', undo: () => softDeleteTask(t.id) };
   }
   if (i.kind === 'habit') {

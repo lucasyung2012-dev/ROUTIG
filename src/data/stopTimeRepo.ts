@@ -2,9 +2,9 @@ import type { DateKey } from '@/domain/dates';
 import { routeOf, type Stop } from '@/domain/route';
 import { emptyTaskInput } from '@/domain/tasks';
 import { getDb } from './db';
-import { inputOf, updateEvent } from './eventsRepo';
+import { inputOf, updateEvent, updateOccurrence } from './eventsRepo';
 import { setSeriesTime, setTaskTime } from './repeatTimeRepo';
-import { createTask, softDeleteTask } from './tasksRepo';
+import { createTask, softDeleteTask, updateTask } from './tasksRepo';
 
 /** Muda só a hora de uma parada da rota. No que se repete, vale só para este dia, ou sempre. */
 export async function setStopTime(stop: Stop, date: DateKey, time: string, always = false): Promise<() => Promise<unknown>> {
@@ -19,8 +19,24 @@ export async function setStopTime(stop: Stop, date: DateKey, time: string, alway
   if (stop.source === 'task') return setTaskTime(stop.refId, date, time, always);
   // O objetivo não tem hora: a parada de hoje vira uma tarefa com hora, que marca o objetivo ao ser feita.
   const g = (await db.goals.get(stop.refId))!;
-  const t = await createTask(emptyTaskInput({ title: g.name, dueDate: date, dueTime: time }));
+  const t = await createTask(emptyTaskInput({ title: g.name, dueDate: date, dueTime: time, minutes: stop.minutes || routeOf(g).minutes }));
   return () => softDeleteTask(t.id);
+}
+
+/** Quanto a parada leva. No compromisso que se repete, só neste dia; no objetivo, o ritmo dele não muda. */
+export async function setStopMinutes(stop: Stop, minutes: number): Promise<() => Promise<unknown>> {
+  const db = getDb();
+  if (stop.source === 'event') {
+    const id = stop.refId.split(':')[0]!;
+    const before = inputOf((await db.events.get(id))!);
+    if (before.recurrence) await updateOccurrence(id, stop.refId.slice(id.length + 1), { durationMin: minutes });
+    else await updateEvent(id, { ...before, durationMin: minutes });
+    return () => updateEvent(id, before);
+  }
+  if (stop.source !== 'task') return async () => undefined;
+  const was = (await db.tasks.get(stop.refId))?.minutes ?? null;
+  await updateTask(stop.refId, { minutes });
+  return () => updateTask(stop.refId, { minutes: was });
 }
 
 /** Muda várias de uma vez, só hoje. Se uma falhar, as outras voltam. */

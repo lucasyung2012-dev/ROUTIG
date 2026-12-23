@@ -80,20 +80,21 @@ export interface FocusTimer {
   date: DateKey;
 }
 
-export function startTimer(opts: Pick<FocusTimer, 'mode' | 'kind' | 'taskId' | 'ref' | 'environment' | 'sound'> & { customMin?: number }, cfg: FocusConfig, now: number, date: DateKey): FocusTimer {
+export function startTimer(opts: Pick<FocusTimer, 'mode' | 'kind' | 'taskId' | 'ref' | 'environment' | 'sound'> & { customMin?: number; /** Já tinha começado: minutos que já correram. */ ranMin?: number }, cfg: FocusConfig, now: number, date: DateKey): FocusTimer {
+  const { ranMin = 0, ...rest } = opts;
   const plannedMin = opts.mode === 'pomodoro' ? cfg.focusMin : opts.mode === 'custom' ? Math.max(1, Math.round(opts.customMin ?? cfg.focusMin)) : null;
   return {
-    ...opts,
+    ...rest,
     plannedMin,
     phase: 'focus',
     cycles: 0,
     phaseMs: plannedMin === null ? null : plannedMin * 60_000,
     runningSince: now,
-    phaseElapsedMs: 0,
+    phaseElapsedMs: ranMin * 60_000,
     doneFocusMs: 0,
     doneBreakMs: 0,
     waiting: false,
-    startedAt: new Date(now).toISOString(),
+    startedAt: new Date(now - ranMin * 60_000).toISOString(),
     date,
   };
 }
@@ -114,6 +115,15 @@ export function isPhaseOver(t: FocusTimer, now: number): boolean {
 export function pauseTimer(t: FocusTimer, now: number): FocusTimer {
   if (t.runningSince === null) return t;
   return { ...t, phaseElapsedMs: phaseElapsed(t, now), runningSince: null };
+}
+
+/** Muda quanto dura um foco já começado. O tempo que já correu continua contando; se ele tinha acabado, volta a correr. */
+export function resizeTimer(t: FocusTimer, minutes: number, now: number): FocusTimer {
+  if (t.mode === 'pomodoro') return t;
+  const ran = t.waiting ? t.doneFocusMs : phaseElapsed(t, now);
+  const plannedMin = Math.max(minutes, Math.floor(ran / 60_000) + 1);
+  const next: FocusTimer = { ...t, mode: 'custom', plannedMin, phaseMs: plannedMin * 60_000 };
+  return t.waiting ? { ...next, waiting: false, cycles: 0, doneFocusMs: 0, phaseElapsedMs: ran, runningSince: now } : next;
 }
 
 export function resumeTimer(t: FocusTimer, now: number): FocusTimer {

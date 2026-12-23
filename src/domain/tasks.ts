@@ -83,6 +83,8 @@ export interface Task extends BaseEntity {
   recurrence: Recurrence | null;
   /** A hora de agora vale só para esta vez; ao fazer ou pular, volta esta. */
   once?: { time: string | null } | null;
+  /** Quanto leva, quando a pessoa disse. */
+  minutes?: number | null;
   occurrences: Occurrence[];
   dependsOn: string[];
   completedAt: string | null;
@@ -143,6 +145,7 @@ export const taskInputSchema = z.object({
   originModule: z.string(),
   recurrence: recurrenceSchema.nullable(),
   once: z.object({ time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable() }).nullable().optional(),
+  minutes: z.number().int().min(1).max(600).nullable().optional(),
   dependsOn: z.array(z.string()),
 });
 

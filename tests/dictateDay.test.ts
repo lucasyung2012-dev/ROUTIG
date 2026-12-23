@@ -115,4 +115,12 @@ describe('o jeito de falar do dia a dia', () => {
     expect(f('foco 50')).toEqual([['', 50]]);
     expect(run('foco violão até as 5 e meia').acts).toMatchObject([{ about: 'Violão', until: 330 }]);
   });
+
+  it('foco que já começou, e quanto a coisa vai demorar', () => {
+    for (const x of ['Foco tocar violão, começou 16:00 e vai acabar 17:30', 'foco tocar violão começou às 16h e acaba às 17h30', 'foco no violão, comecei às 16h e vou terminar às 17h30']) expect(run(x).acts, x).toMatchObject([{ type: 'focus', since: 960, until: 1050 }]);
+    expect(run('foco violão vai acabar 17:30').acts).toMatchObject([{ about: 'Violão', until: 1050 }]);
+    for (const x of ['fazer o trabalho de história, vai demorar 1h30', 'fazer o trabalho de história leva uma hora e meia', 'fazer o trabalho de história 1 h e 30']) expect(run(x).plans, x).toMatchObject([{ title: 'Fazer o trabalho de história', time: null, durationMin: 90, ends: true }]);
+    expect(run('terminar o app, leva 2 horas').plans).toMatchObject([{ title: 'Terminar o app', durationMin: 120 }]);
+    expect(run('levar o cachorro pra passear às 5').plans).toMatchObject([{ time: '17:00' }]);
+  });
 });

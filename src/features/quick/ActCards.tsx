@@ -17,7 +17,7 @@ import { findThings, type Act } from '@/domain/talkAct';
 import { useFocus } from '@/features/focus/FocusProvider';
 import { clashOf, type Busy } from '@/domain/clash';
 import { Clash } from './Ask';
-import { ShiftCard } from './ShiftCard';
+import { DayCard, ShiftCard } from './ShiftCard';
 import { lookFor, paint } from '@/features/today/routeLook';
 import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
@@ -191,6 +191,7 @@ export function ActCards({ acts, found, chosen, onChoose, onRemove, onAdd, onClo
         if (a.type === 'focus') {
           return <FocusCard key={a.raw} act={a} before={before} onClose={onClose} />;
         }
+        if (a.type === 'shift' && a.to) return <DayCard key={a.raw} act={a} to={a.to} today={today} before={before} onClose={onClose} />;
         if (a.type === 'shift') return <ShiftCard key={a.raw} act={a} today={today} before={before} onClose={onClose} />;
         const thing = picked(a);
         const lost = a.type === 'move' && !thing && (a.time || a.date) ? a : null;
@@ -259,9 +260,13 @@ function FocusCard({ act: a, before, onClose }: { act: Extract<Act, { type: 'foc
   // "Até as 11 e meia" dito à noite é 23:30.
   const wait = (x: number) => (x - now + 1440) % 1440;
   const end = a.until !== undefined && a.until < 720 && wait(a.until) > 240 && wait(a.until + 720) <= 240 ? a.until + 720 : a.until;
+  // "Começou às 4", dito às 16:17, é 16:00: a última vez que essa hora passou.
+  const back = (x: number) => (now - x + 1440) % 1440;
+  const gone = a.since === undefined ? 0 : a.since < 720 ? Math.min(back(a.since), back(a.since + 720)) : back(a.since);
+  const ran = gone < 360 ? gone : 0;
   const left = end === undefined ? null : wait(end);
   const late = left !== null && (left === 0 || left > 240);
-  const minutes = picked ?? (late ? null : left) ?? a.minutes ?? (goal ? routeOf(goal).minutes : 25);
+  const minutes = picked ?? (late || left === null ? null : left + ran) ?? a.minutes ?? (goal ? routeOf(goal).minutes : 25);
   const look = lookFor(a.about, a.icon);
   const Icon = a.about ? look.icon : Play;
   const book = goal && routeOf(goal).kind === 'book' ? currentBook(routeOf(goal)) : undefined;
@@ -271,7 +276,7 @@ function FocusCard({ act: a, before, onClose }: { act: Extract<Act, { type: 'foc
         <Icon className="h-9 w-9 shrink-0" aria-hidden />
         <span className="min-w-0 flex-1">
           <span className="block text-lg font-bold leading-tight">{goal ? shortName(goal.name) : a.about || t('acts.focusFree')}</span>
-          <span className="block text-sm font-medium">{[t('acts.focus', { count: minutes }), t('acts.focusEnds', { time: fromMinutes(now + minutes) }), book ? t('today.chapterOnly', { n: book.read + 1 }) : ''].filter(Boolean).join(' · ')}</span>
+          <span className="block text-sm font-medium">{[t('acts.focus', { count: minutes }), t('acts.focusEnds', { time: fromMinutes((now + Math.max(0, minutes - ran)) % 1440) }), ran ? t('acts.focusRan', { count: ran }) : '', book ? t('today.chapterOnly', { n: book.read + 1 }) : ''].filter(Boolean).join(' · ')}</span>
         </span>
       </span>
       {late && <p className="text-sm font-medium">{t('acts.focusLate', { time: fromMinutes(end!) })}</p>}
@@ -289,8 +294,8 @@ function FocusCard({ act: a, before, onClose }: { act: Extract<Act, { type: 'foc
           if (!(await before())) return;
           onClose();
           // Com objetivo, o foco é a parada dele: no fim, já fica feita.
-          if (goal) return navigate(`/?begin=${goal.id}&min=${minutes}`);
-          focus.start({ mode: 'custom', kind: a.icon === 'book' ? 'reading' : a.icon === 'music' ? 'music' : a.icon === 'language' ? 'languages' : a.icon === 'study' ? 'study' : 'free', taskId: null, ref: null, environment: 'nature', sound: 'none', customMin: minutes });
+          if (goal) return navigate(`/?begin=${goal.id}&min=${minutes}${ran ? `&ran=${ran}` : ''}`);
+          focus.start({ mode: 'custom', kind: a.icon === 'book' ? 'reading' : a.icon === 'music' ? 'music' : a.icon === 'language' ? 'languages' : a.icon === 'study' ? 'study' : 'free', taskId: null, ref: null, environment: 'nature', sound: 'none', customMin: minutes, ranMin: Math.min(ran, minutes - 1) });
           navigate('/focus');
         }}
       >

@@ -22,7 +22,7 @@ export type Act = { raw: string } & (
   | { type: 'lift'; list: GymExercise[]; date: DateKey }
   | { type: 'list'; title: string; items: string[]; date: DateKey | null }
   /** `minutes` nulo: a pessoa não disse quanto. `until`: "até 23h35", em minutos do dia. */
-  | { type: 'focus'; minutes: number | null; until?: number; about: string; icon: RouteIcon }
+  | { type: 'focus'; minutes: number | null; until?: number; /** "Começou às 16h": o que já correu conta. */ since?: number; about: string; icon: RouteIcon }
   /** "Adia tudo em 50 minutos", "tô atrasado meia hora". */
   | ({ type: 'shift' } & ShiftSaid)
   | { type: 'day'; date: DateKey }
@@ -264,6 +264,26 @@ function readOrder(input: string, today: DateKey): Act | null {
   }
 
   /* ---------- Foco agora ---------- */
+  // "Foco tocar violão, começou 16:00 e vai acabar 17:30": as horas saem antes, e o resto é um foco comum.
+  if (/^(?:[a-z]+ ){0,3}(?:foco|focar|focus)\b/.test(p)) {
+    const H = '(?:as |a |desde as |la pelas |umas )?(\\d{1,2})(?::(\\d{2})|h(\\d{2})?(?![a-z])| ?h e (\\d{2})| horas?(?: e (\\d{2}))?)?( e meia)?(?![\\d:])';
+    const S = new RegExp(`[\\s,.]*\\b(?:que |ja |e |eu )*(?:comecou|comecei|comecando|iniciei|iniciou) ${H}`);
+    const E = new RegExp(`[\\s,.]*\\b(?:que |e |vai |vou |eu |deve |para |pra )*(?:(?:acaba|termina)(?:r|ndo)?|acabo|termino|parar) ${H}`);
+    const at = (x: RegExpExecArray) => (Number(x[1]) % 24) * 60 + (x[6] ? 30 : Number(x[2] ?? x[3] ?? x[4] ?? x[5] ?? 0));
+    let left = s;
+    const take = (re: RegExp) => {
+      const x = re.exec(flat(left));
+      if (!x) return undefined;
+      left = `${left.slice(0, x.index)}${left.slice(x.index + x[0].length)}`;
+      return at(x);
+    };
+    const since = take(S);
+    const until = take(E);
+    if (since !== undefined || until !== undefined) {
+      const inner = readAct(left.trim(), today);
+      if (inner?.type === 'focus') return { ...inner, raw, ...(until === undefined ? {} : { until }), ...(since === undefined ? {} : { since }) };
+    }
+  }
   if (/^(?:(?:quero|vou|pode|bora|vamos) )?(?:(?:comecar?|inici(?:ar?|e)|lig(?:ar?|ue)|coloc(?:ar?|a)|botar?|start) )?(?:um |uma |o |a )?(?:\d{1,3} ?(?:min(?:utos?)?|minutes|h(?:oras?)?) (?:de |of )?)?(?:foco|focar|timer|pomodoro|cronometro|focus)\b/.test(p) && !/\b(?:amanha|(?<!ate )as \d|segunda|terca|quarta|quinta|sexta|sabado|domingo|todo)\b/.test(p)) {
     // "Foco até 23h35 no objetivo de ler Hunger Games": a hora de acabar sai antes, para não virar duração.
     const end = /\s(?:ate|until) (?:as |a )?(\d{1,2})(?:(?:h|:| horas?(?: e)? ?)(\d{2})?)?(?: e (meia))?(?![\d])/.exec(p);
@@ -317,7 +337,10 @@ function readOrder(input: string, today: DateKey): Act | null {
   if (/^apag\w* tudo$/.test(p)) return { raw, type: 'remove', q: '', date: today, soft: false, all: true };
   const cut = (x: string) => x.replace(/\s+(?:porque|pq|que eu vou|ja que|because)\s.*$/i, '');
   const moved = readShift(s);
-  if (moved) return { raw, type: 'shift', ...moved };
+  if (moved) {
+    const day = moved.to ? parseQuick(`qq ${moved.to}`, today) : null;
+    if (!moved.to || day?.hasDate) return { raw, type: 'shift', ...moved, ...(day ? { to: day.date } : {}) };
+  }
   // "Adia o jantar em 1 hora", "atrasa a academia 30 minutos".
   if ((m = /^(?:(?:pode|quero|preciso) )*(adi(?:ar?|e)|atras(?:ar?|e)|empurr(?:ar?|e)|antecip(?:ar?|e)|adiant(?:ar?|e)) (?:[oa]s? |meu |minha )?(.+?) (?:em |por |mais )?(\d{1,3}|uma?|duas|dois|meia) ?(min(?:utos?)?|h(?:oras?)?|dias?)$/.exec(p))) {
     const n = (({ um: 1, uma: 1, duas: 2, dois: 2, meia: 0.5 }) as Record<string, number>)[m[3]!] ?? Number(m[3]);

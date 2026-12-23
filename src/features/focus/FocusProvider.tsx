@@ -6,7 +6,7 @@ import {
   isPhaseOver,
   nextPhase,
   pauseTimer,
-  resumeTimer,
+  resizeTimer, resumeTimer,
   sessionFromTimer,
   startTimer,
   startWaitingPhase,
@@ -38,6 +38,8 @@ export interface FocusApi {
   /** Pula a fase atual (no Pomodoro) ou encerra a de tempo definido. */
   skip: () => void;
   startNext: () => void;
+  /** Muda quanto dura o foco já começado, sem perder o que correu. */
+  resize: (minutes: number) => void;
   finish: (notes: string, countGoal?: boolean) => Promise<FocusSession>;
   discard: () => void;
   setSound: (s: FocusSound) => void;
@@ -158,6 +160,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
         sound.unlock();
         if (timerRef.current) setTimer(startWaitingPhase(timerRef.current, Date.now()));
       },
+      resize: (minutes) => timerRef.current && setTimer(resizeTimer(timerRef.current, minutes, Date.now())),
       finish: async (notes, countGoal) => {
         const t = timerRef.current;
         if (!t) throw new Error('no_timer');

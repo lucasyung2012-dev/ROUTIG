@@ -101,10 +101,11 @@ export function HabitPage() {
       <TabGrid label={habit.name} tabs={TABS} value={tab} onChange={setTab} name={(tb) => t(`habits.tabs.${tb}`)} />
 
       {tab === 'overview' && (
-        <>
+        <div className="flex flex-col gap-5 min-[1080px]:grid min-[1080px]:grid-cols-2 min-[1080px]:items-start">
           <CalendarTab habit={habit} data={data} onPick={(d) => tap(habit, d, logs.get(d))} />
+          <div className="flex min-w-0 flex-col gap-5">
           <Overview habit={habit} data={data} />
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 min-[1080px]:grid-cols-2">
             <Button icon={<PenLine className="h-4 w-4" aria-hidden />} onClick={() => setEditing(true)}>
               {t('habits.edit')}
             </Button>
@@ -124,7 +125,8 @@ export function HabitPage() {
               {t('habits.moveToTrash')}
             </Button>
           </div>
-        </>
+          </div>
+        </div>
       )}
       {tab === 'charts' && <ChartsTab habit={habit} data={data} />}
       {tab === 'history' && <HistoryTab habit={habit} data={data} onPick={setLogDate} />}

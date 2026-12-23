@@ -169,7 +169,7 @@ function Overview({ sport, data, onOpen }: { sport: Sport; data: SportsData; onO
   // Do mais antigo para o mais novo, como se lê uma sequência.
   const results = acts.filter((a) => a.outcome).slice(0, 10).reverse();
   return (
-    <div className="flex flex-col gap-4">
+    <div className="duo flex flex-col gap-4">
       <Weeks acts={acts} color={sport.color} />
       {results.length > 0 && (
         <section className="flex flex-col gap-3">

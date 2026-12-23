@@ -1,7 +1,8 @@
 import { getDb } from './db';
 import { addLine, loadJournalDay, removeLine, saveJournalDay, sayDayMood } from './journalRepo';
 import { completeStop, createQuick, loadRouteDay, setExtraStop, setGoalRoute, setRouteOrder } from './routeRepo';
-import { readTo } from './bookRepo';
+import { markDay, readTo } from './bookRepo';
+import { shelfBook } from '@/domain/shelf';
 import { gradeTarget, saveGrade } from './gradeRepo';
 import { saveMoney, softDeleteBudgetEntry } from './financePlanRepo';
 import type { DayFact } from '@/domain/dayTalk';
@@ -72,7 +73,13 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
   let ref: string | undefined;
   /** O livro da estante: "li o capítulo 5" anda nele. Com objetivo, só o contado em páginas; os outros andam pelo objetivo. */
   const onShelf = async () => {
-    if (f.icon !== 'book' || (!f.chapters && !f.upTo)) return;
+    if (f.icon !== 'book') return;
+    if (!f.chapters && !f.upTo) {
+      // "Li Secret Wars": livro sem capítulos marca o dia.
+      const whole = shelfBook(await db.libraryItems.toArray(), f.title, 'book');
+      if (whole?.unit === 'none' && !whole.readLog?.[f.date]) undo.push(await markDay(whole.id, f.date, (b) => b));
+      return;
+    }
     const all = await db.libraryItems.filter((i) => !i.deletedAt && i.readStatus === 'reading' && !!i.chapters && !!f.pages === (i.unit === 'pages')).toArray();
     const reading = all.filter((i) => i.refs.every((r) => r.type !== 'goal' || (!!f.pages && r.id === goal?.id)));
     const book = reading.find((i) => sameThing(i.title, f.title, 'book')) ?? (reading.length === 1 && /(?:cap[ií]tulo|p[áa]gina|edi[çc][ãõ]|livro|chapter|page|book)/i.test(f.title) && !namesOther(f.title) ? reading[0] : undefined);

@@ -51,7 +51,7 @@ export interface Group {
 export function GroupedView({ groups, data, onOpen, onToggle }: { groups: Group[] } & Omit<ViewProps, 'tasks' | 'onNew'>) {
   const visible = groups.filter((g) => g.tasks.length > 0);
   return (
-    <div className="flex flex-col gap-6">
+    <div className="duo flex flex-col gap-6">
       {visible.map((g) => (
         <section key={g.key} aria-label={g.label}>
           <h3 className={cn('mb-1 flex items-center gap-2 px-2 text-base font-bold', g.tone ?? 'text-fg')}>

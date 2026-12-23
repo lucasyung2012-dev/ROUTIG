@@ -134,3 +134,10 @@ export function saysMood(text: string): MoodId[] {
   const near = WORDS.some(([re]) => re.test(rest)) || /^nao /.test(rest) || [...learned.keys()].some((k) => rest.startsWith(k));
   return near ? readMoods(text) : [];
 }
+
+/** Em quantos dias cada humor apareceu, do mais comum para o menos. O dia com dois "feliz" conta uma vez. */
+export function moodTotals(days: ReadonlyArray<{ mood: number | null; feels?: Feel[] } | null | undefined>): Array<{ mood: MoodId; days: number }> {
+  const n = new Map<MoodId, number>();
+  for (const d of days) for (const m of new Set(d?.feels?.length ? d.feels.flatMap((f) => f.moods) : dayMoods(d))) n.set(m, (n.get(m) ?? 0) + 1);
+  return [...n].map(([mood, days]) => ({ mood, days })).sort((a, b) => b.days - a.days || MOODS.indexOf(b.mood) - MOODS.indexOf(a.mood));
+}

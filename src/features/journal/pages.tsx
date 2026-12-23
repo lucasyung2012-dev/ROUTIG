@@ -11,6 +11,8 @@ import { cn } from '@/ui/cn';
 import { Charts, HabitTotals } from './Charts';
 import { Phrase } from './DayPage';
 import { Face } from './ink';
+import { Label } from './Label';
+import { MoodBars } from './MoodTotals';
 
 /** O nome da folha com as setas que a viram. Sem para onde ir, a seta some e o espaço fica. */
 export function PageHead({ title, prev, next, onPrev, onNext }: { title: string; prev: string; next: string; onPrev?: () => void; onNext?: () => void }) {
@@ -30,7 +32,7 @@ export function PageHead({ title, prev, next, onPrev, onNext }: { title: string;
     </div>
   );
 }
-export const Label = ({ children }: { children: ReactNode }) => <h3 className="mt-5 px-4 text-lg leading-snug text-[var(--jpen)]">{children}</h3>;
+export { Label };
 
 interface Props {
   data: JournalMonth;
@@ -63,6 +65,7 @@ export function MonthPage({ data, today, onDay, onPrev, onNext }: Props) {
       {motto !== undefined && <Phrase key={data.month} motto initial={motto} onSave={(v) => void saveMotto(data.month, v)} />}
       <Charts data={data} today={today} />
       <Tracker data={data} today={today} onDay={onDay} />
+      <MoodBars data={data} />
       <Charts only="screen" data={data} today={today} />
       <HabitTotals data={data} today={today} />
 

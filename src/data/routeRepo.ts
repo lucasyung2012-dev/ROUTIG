@@ -20,7 +20,8 @@ import { isLastNight, isLateSleep, isSleep, isWake, nightAt, wakeOf } from '@/do
 import { vacationEnd } from './quickKindsRepo';
 import { createEvent, restoreEvent, softDeleteEvent } from './eventsRepo';
 import { createGoal, linkGoal, refuseHabit, restoreGoal, setGoalParent, softDeleteGoal, toggleMilestone } from './goalsRepo';
-import { bookTitleOf, linkBook, trackChapters } from './libraryRepo';
+import { bookTitleOf, linkBook, patchBook, trackChapters } from './libraryRepo';
+import { shelfBook, shelfPatch, shelfStep } from '@/domain/shelf';
 import { createHabit, restoreHabit, setHabitLog, softDeleteHabit, softDeleteHabitLog, updateHabit } from './habitsRepo';
 import { createTask, loadTasksConfig, restoreTask, softDeleteTask, toggleDone } from './tasksRepo';
 
@@ -461,6 +462,25 @@ async function moveBook(goalId: string, title: string, by: number, date: DateKey
   await setGoalRoute(goalId, { ...r, books: r.books.map((b) => (b.title === title ? { ...b, read: Math.min(b.chapters, Math.max(0, b.read + by)) } : b)) }, date);
 }
 
+async function moveShelf(id: string, by: number, date: DateKey): Promise<void> {
+  const item = await getDb().libraryItems.get(id);
+  if (item && !item.deletedAt) await patchBook(id, shelfPatch(item, by, date));
+}
+/** A parada de leitura também anda no livro que está na Biblioteca. */
+async function readShelf(stop: Stop, date: DateKey, linked?: string): Promise<{ id: string; by: number } | null> {
+  if (stop.source === 'habit' || stop.source === 'study') return null;
+  const db = getDb();
+  const goalId = stop.source === 'goal' ? stop.refId : linked;
+  const icon = stop.source === 'goal' ? stop.icon : iconFor(stop.title, stop.icon);
+  if (icon !== 'book') return null;
+  const [items, goals] = await Promise.all([db.libraryItems.toArray(), db.goals.toArray()]);
+  const item = shelfBook(items, stop.title, icon, goalId);
+  const by = item ? shelfStep(item, goals, stop.title, date, stop.short) : 0;
+  if (!item || !by) return null;
+  await moveShelf(item.id, by, date);
+  return { id: item.id, by };
+}
+
 /**
  * Conclui uma parada no módulo de onde ela veio (a tarefa fica concluída no Tasks, o hábito marcado no
  * Habits, o capítulo ou o passo avança no objetivo) e devolve como desfazer.
@@ -517,10 +537,12 @@ export async function completeStop(stop: Stop, date: DateKey, minutes = stop.min
     await moveBook(goal.id, read.title, read.count, date);
     undo.push(() => moveBook(goal.id, read.title, -read.count, date));
   }
+  const shelf = await readShelf(stop, date, goal?.id);
+  if (shelf) undo.push(() => moveShelf(shelf.id, -shelf.by, date));
   const fed = await feedHabits(stop, date, minutes, viaHabit, goal?.id);
   if (fed.length) undo.push(() => unfeed(fed, date));
   const at = nowIso();
-  const row: RouteLog = { id: newId('rlog'), kind: 'done', date, title: stop.title, icon: stop.icon, minutes: Math.max(0, Math.round(minutes)), source: goal ? 'goal' : stop.source, refId: goal?.id ?? stop.refId, mode: null, ...(goal ? { of: `${stop.source}:${stop.refId}` } : {}), ...(read ? { read } : {}), ...(fed.length ? { fed } : {}), ...(viaHabit ? { via: 'habit' as const } : {}), createdAt: at, updatedAt: at, deletedAt: null, rev: 1 };
+  const row: RouteLog = { id: newId('rlog'), kind: 'done', date, title: stop.title, icon: stop.icon, minutes: Math.max(0, Math.round(minutes)), source: goal ? 'goal' : stop.source, refId: goal?.id ?? stop.refId, mode: null, ...(goal ? { of: `${stop.source}:${stop.refId}` } : {}), ...(read ? { read } : {}), ...(shelf ? { shelf } : {}), ...(fed.length ? { fed } : {}), ...(viaHabit ? { via: 'habit' as const } : {}), createdAt: at, updatedAt: at, deletedAt: null, rev: 1 };
   await db.transaction('rw', db.routeLogs, db.changelog, async () => {
     await db.routeLogs.add(row);
     await log({ entityType: 'route', entityId: row.id, action: 'complete' });
@@ -624,6 +646,7 @@ export async function uncheckStop(stop: Stop, date: DateKey): Promise<void> {
   } else {
     const row = await db.routeLogs.get(stop.key);
     if (row?.fed && !row.deletedAt) await unfeed(row.fed, date, row.id);
+    if (row?.shelf && !row.deletedAt) await moveShelf(row.shelf.id, -row.shelf.by, date);
   }
   // Marcado na fileira, o registro da rota é achado pelo hábito.
   const own = stop.source === 'habit' ? await db.routeLogs.where('date').equals(date).filter((l) => l.kind === 'done' && l.source === 'habit' && l.refId === stop.refId && !l.deletedAt).toArray() : [];

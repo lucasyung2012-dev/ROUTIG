@@ -15,6 +15,7 @@ import { cn } from '@/ui/cn';
 import { usePhone } from '@/ui/useMedia';
 import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { CalendarConfigDialog, CalendarTrashDialog } from './CalendarDialogs';
+import { MoodStrip } from '@/features/journal/MoodTotals';
 import { AgendaView, MonthView, TimeGridView, YearView, type ViewHandlers } from './CalendarViews';
 import { MonthPlan } from './MonthPlan';
 import { PhoneDay, PhoneWeek } from './PhoneViews';
@@ -206,6 +207,7 @@ export function CalendarPage({ initialView }: { initialView?: CalendarView } = {
       <Segmented fill label={t('calendar.viewLabel')} value={view} onChange={pickView} className="self-start max-sm:-mt-2" options={VIEWS.map(({ id, icon: Icon }) => ({ value: id, label: t(`calendar.views.${id}`), icon: phone ? undefined : <Icon className="h-4 w-4" aria-hidden /> }))} />
 
       {!phone && <Seasons events={cal.events} />}
+      {!phone && view === 'month' && <MoodStrip month={anchor.slice(0, 7)} />}
 
       {cal.loading ? (
         <LoadingState label={t('common.loading')} lines={5} />
@@ -225,6 +227,7 @@ export function CalendarPage({ initialView }: { initialView?: CalendarView } = {
         <AgendaView from={range.from} items={items} handlers={handlers} />
       )}
 
+      {phone && view === 'month' && <MoodStrip month={anchor.slice(0, 7)} />}
       {phone && view === 'month' && <Seasons events={cal.events} />}
 
       <Dialog open={options} onClose={() => setOptions(false)} closeLabel={t('common.close')} title={t('calendar.options')} size="sm">

@@ -46,7 +46,7 @@ export function BookPage() {
   const s = bookState(item, d.goals);
   const over = item.readStatus === 'read' || (s.chapters > 0 && s.read >= s.chapters);
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-7">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-7 min-[1080px]:mx-0 min-[1080px]:max-w-none">
       <Link to="/library" className="inline-flex min-h-11 w-fit items-center gap-1 text-muted hover:text-fg">
         <ChevronLeft className="h-4 w-4" aria-hidden />
         {t('bookPage.back')}
@@ -70,6 +70,7 @@ export function BookPage() {
         </div>
       </header>
 
+      <div className="duo flex flex-col gap-7">
       {over && <Finished item={item} next={d.next} />}
       {!over && s.goal && <StartFocus refTo={{ type: 'goal', id: s.goal.id }} icon="book" variant="secondary" />}
       {dividing || (!over && !s.chapters && s.unit !== 'none') ? (
@@ -87,6 +88,7 @@ export function BookPage() {
         </>
       )}
       <Diary item={item} unit={s.unit} />
+      </div>
       {editing && <ItemDialog item={item} collections={d.collections} onClose={() => setEditing(false)} />}
     </div>
   );

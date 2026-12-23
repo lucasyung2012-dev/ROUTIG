@@ -149,13 +149,14 @@ export function LibraryPage() {
           </Surface>
         )
       ) : (
-        shelves.map(({ id, items }) => (
+        <div className="duo flex flex-col gap-6">
+        {shelves.map(({ id, items }) => (
           <section key={id} className="flex flex-col gap-3">
             <div className="flex items-baseline justify-between gap-3">
               <h2 className="text-xl font-bold tracking-tight text-fg">{t(`bookPage.shelves.${id}`)}</h2>
               <span className="tabular text-muted">{items.length}</span>
             </div>
-            <ul className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 lg:grid-cols-6">
+            <ul className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 lg:grid-cols-6 min-[1080px]:grid-cols-3">
               {items.map((i) => (
                 <li key={i.id} className="relative animate-pop">
                   <button type="button" onClick={() => (i.kind === 'book' ? navigate(`/library/${i.id}`) : setEditing({ item: i }))} className="group flex w-full flex-col gap-2 text-left transition active:scale-95">
@@ -170,7 +171,8 @@ export function LibraryPage() {
               ))}
             </ul>
           </section>
-        ))
+        ))}
+        </div>
       )}
 
       {trash.length > 0 && <Trash items={trash} />}

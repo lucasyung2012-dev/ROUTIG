@@ -71,6 +71,8 @@ export interface RouteLog extends BaseEntity {
   of?: string;
   /** Livro e capítulos que ela avançou: desmarcar devolve. */
   read?: { title: string; count: number };
+  /** O livro da estante que ela leu, e quanto andou. */
+  shelf?: { id: string; by: number };
 }
 
 export interface RouteGoal {

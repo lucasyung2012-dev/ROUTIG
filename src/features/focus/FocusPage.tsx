@@ -83,9 +83,12 @@ export function FocusPage() {
         }
       />
 
-      {focus.timer ? <ActiveSession onImmersive={() => setImmersive(true)} onFinish={endFocus} /> : <Setup />}
-
-      <Records />
+      <div className="flex flex-col gap-6 min-[1080px]:grid min-[1080px]:grid-cols-2 min-[1080px]:items-start">
+        <div className="flex min-w-0 flex-col gap-6">{focus.timer ? <ActiveSession onImmersive={() => setImmersive(true)} onFinish={endFocus} /> : <Setup />}</div>
+        <div className="flex min-w-0 flex-col gap-8">
+          <Records />
+        </div>
+      </div>
 
       {immersive && focus.timer && <Immersive onClose={() => setImmersive(false)} onFinish={endFocus} />}
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
@@ -273,7 +276,7 @@ function Setup() {
 function Places({ value, onChange }: { value: FocusEnvironment; onChange: (e: FocusEnvironment) => void }) {
   const { t } = useSettings();
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       {FOCUS_ENVIRONMENTS.map((env) => {
         const look = ENVIRONMENT_LOOK[env];
         return (

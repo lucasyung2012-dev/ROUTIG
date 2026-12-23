@@ -333,3 +333,16 @@ input[type='checkbox']:disabled {
   opacity: 0.45;
   cursor: default;
 }
+
+/* iPad deitado e computador: os blocos da tela se arrumam em duas colunas. */
+@media (min-width: 1080px) {
+  .duo:has(> :nth-child(2)) {
+    display: block;
+    columns: 2;
+    column-gap: 1.5rem;
+  }
+  .duo:has(> :nth-child(2)) > * {
+    break-inside: avoid;
+    margin-bottom: 1.5rem;
+  }
+}

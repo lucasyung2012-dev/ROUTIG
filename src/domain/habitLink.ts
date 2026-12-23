@@ -30,7 +30,8 @@ export function sameThing(habit: string, title: string, icon: RouteIcon, strict 
   if (AVOID.test(plain(habit))) return false;
   const main = tokens(habit).filter((w) => !UNIT.test(w));
   const generic = main.length === 1 ? GENERIC.find(([re]) => re.test(main[0]!)) : undefined;
-  if (generic) return !strict && generic[1].includes(icon);
+  // "Ler Secret Wars" cumpre o hábito "Ler"; "devolver o livro", não.
+  if (generic) return (!strict || ACT.test(tokens(title)[0] ?? '')) && generic[1].includes(icon);
   const [h, o] = [topic(habit), topic(title)];
   // "Bebi água" é "Beber água"; "arrumei a cama" é "Arrumar a cama".
   const same = (a: string, b: string) => a === b || (root(a).length > 2 && a !== root(a) && b !== root(b) && root(a) === root(b));
@@ -69,6 +70,10 @@ export function matchGoal<T extends G>(goals: readonly T[], title: string, icon:
   if (own) return own;
   const same = top(open.filter((g) => sameThing(topicOf(g), title, icon)));
   if (same.length) return same.length === 1 ? same[0] : undefined;
+  // "Estudar alemão" serve para "Chegar no A1 de alemão": tudo o que foi dito está no objetivo, e ele é um só.
+  const said = topic(title).filter((x) => !SOFT.has(x));
+  const wide = said.length ? top(open.filter((g) => routeOf(g).icon === icon && said.every((x) => topic(topicOf(g)).includes(x)))) : [];
+  if (wide.length) return wide.length === 1 ? wide[0] : undefined;
   if (icon !== 'book' && !w.some((x) => /^(li|livro|capitulos?|paginas?|edicao|edicoes)$/.test(x))) return undefined;
   if (w.some((x) => !EMPTY.has(x) && !BOOKISH.has(x))) return undefined;
   const books = open.filter((g) => routeOf(g).icon === 'book');
@@ -99,17 +104,23 @@ export function goalFor<T extends G>(goals: readonly T[], title: string, icon: R
   return same.length === 1 ? same[0] : undefined;
 }
 
+/** O número dito: "2 capítulos" anda dois; "até o capítulo 8" anda até lá. */
+export function spokenChapters(title: string, read: number, pages = false): number | null {
+  const p = plain(title);
+  const part = pages ? '(?:paginas?|pages?)' : '(?:capitulos?|chapters?|edicao|edicoes|issues?|partes?|parts?)';
+  const upTo = new RegExp(`\\b${part} (\\d{1,4})\\b`).exec(p);
+  const many = new RegExp(`\\b(\\d{1,4}) ${part}\\b`).exec(p);
+  return upTo ? Number(upTo[1]) - read : many ? Number(many[1]) : null;
+}
+
 /** Quantos capítulos o compromisso avança: o que o nome diz ("ler 2 capítulos", "até o capítulo 8") ou um. */
 export function chaptersOf(g: G, title: string): { title: string; count: number } | null {
   const book = routeOf(g).kind === 'book' ? currentBook(routeOf(g)) : undefined;
   if (!book) return null;
-  const p = plain(title);
+  const said = spokenChapters(title, book.read);
   // "Ler 20 páginas" não diz quantos capítulos andaram.
-  const part = '(?:capitulos?|chapters?|edicao|edicoes|issues?|partes?|parts?)';
-  const upTo = new RegExp(`\\b${part} (\\d{1,4})\\b`).exec(p);
-  const many = new RegExp(`\\b(\\d{1,4}) ${part}\\b`).exec(p);
-  if (!upTo && !many && /\b(?:paginas?|pages?)\b/.test(p)) return null;
-  const count = Math.min(book.chapters - book.read, upTo ? Number(upTo[1]) - book.read : many ? Number(many[1]) : 1);
+  if (said === null && /\b(?:paginas?|pages?)\b/.test(plain(title))) return null;
+  const count = Math.min(book.chapters - book.read, said ?? 1);
   return count > 0 ? { title: book.title, count } : null;
 }
 

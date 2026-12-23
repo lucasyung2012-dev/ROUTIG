@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { BookOpenCheck, CalendarRange, ChevronLeft, CircleHelp, FileUp, GraduationCap, Layers, NotebookPen, PenLine, Plus, Settings2, Users, type LucideIcon } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -122,10 +122,13 @@ export function AcademyPage() {
         </>
       ) : (
         <>
-          <Dashboard data={data} onNewSubject={() => setSubjectDialog(true)} />
+          <Dashboard
+            data={data}
+            onNewSubject={() => setSubjectDialog(true)}
+            more={
           <nav aria-label={t('academy.dash.more')}>
             <h2 className="text-lg font-bold tracking-tight text-fg">{t('academy.dash.more')}</h2>
-            <ul className="mt-3 grid grid-cols-3 gap-2.5 xl:grid-cols-6">
+            <ul className="mt-3 grid grid-cols-3 gap-2.5 ">
               {tiles.map(({ label, icon: Icon, color, run, off }) => (
                 <li key={label}>
                   <button type="button" disabled={off} onClick={run} className="flex h-full min-h-[5.5rem] w-full flex-col justify-between gap-2 rounded-2xl bg-surface p-3 text-left text-sm font-semibold leading-tight text-fg shadow-soft ring-1 ring-line/70 transition active:scale-95 disabled:opacity-45">
@@ -138,6 +141,8 @@ export function AcademyPage() {
               ))}
             </ul>
           </nav>
+            }
+          />
         </>
       )}
 
@@ -182,7 +187,7 @@ function YearsPanel({ data, onEdit, onNew, onPick, onCurrent }: { data: AcademyD
   );
 }
 
-function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: () => void }) {
+function Dashboard({ data, onNewSubject, more }: { data: AcademyData; onNewSubject: () => void; more: ReactNode }) {
   const { t, settings } = useSettings();
   const year = data.year!;
   const [periodId, setPeriodId] = useState<string | null>(null);
@@ -202,10 +207,13 @@ function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: ()
       </Surface>
     );
   return (
-    <div className="flex flex-col gap-6">
-      <ComingUp data={data} fmtDay={fmtDay} onOpen={setEditing} />
+    <div className="flex flex-col gap-6 min-[1080px]:grid min-[1080px]:grid-cols-2 min-[1080px]:items-start">
+      <div className="contents min-[1080px]:order-2 min-[1080px]:flex min-[1080px]:flex-col min-[1080px]:gap-6">
+        <ComingUp data={data} fmtDay={fmtDay} onOpen={setEditing} />
+        <div className="max-[1079px]:order-3">{more}</div>
+      </div>
 
-      <section className="flex flex-col gap-3">
+      <section className="flex flex-col gap-3 max-[1079px]:order-2">
         <div className="flex items-center gap-2">
           <h2 className="min-w-0 flex-1 text-lg font-bold tracking-tight text-fg">{t('academy.dash.subjects')}</h2>
           <IconButton label={t('academy.subject.new')} icon={<Plus className="h-5 w-5" />} onClick={onNewSubject} />
@@ -231,7 +239,7 @@ function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: ()
             )
           );
         })()}
-        <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 min-[1080px]:grid-cols-1">
           {grades.map(({ s, g, partial }) => (
             <li key={s.id}>
               <Link to={`/academy/subjects/${s.id}${period ? `?period=${period.id}` : ''}`} className="flex h-full items-center gap-3 rounded-2xl bg-surface p-3 shadow-soft ring-1 ring-line/70 transition hover:shadow-lift active:scale-[0.98]">

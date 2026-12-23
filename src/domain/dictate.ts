@@ -66,12 +66,22 @@ function grades(input: string): string {
 /** Coisas de mercado de uma palavra só. */
 const FOOD = '(?:pao|paes|leite|ovos?|arroz|feijao|macarrao|carne|frango|queijo|presunto|manteiga|cafe|acucar|sal|oleo|agua|suco|refrigerante|banana|maca|uva|laranja|limao|tomate|alface|cebola|alho|batata|cenoura|iogurte|biscoito|bolacha|chocolate|sorvete|sabao|detergente|shampoo|sabonete|pizza|farinha|requeijao|cereal|granola|peixe|frutas|verduras)';
 
+/** O ditado do iPhone troca letras no "irei" e no "vou". */
+const misheard = (text: string): string => {
+  let s = swap(text, /\bvo(?= [a-z]+r\b)/, () => 'vou');
+  // "Tô com fome, vou jantar": a tarefa é jantar.
+  s = swap(s, /^(?:eu )?(?:to|estou) com [a-z]+,? (?=(?:eu )?(?:vou|preciso|quero) )/, () => '');
+  s = swap(s, /\b(?:irie|iriei|irey|irrei|hirei|ireii)(?= [a-z]+r\b)/, () => 'irei');
+  s = swap(s, /\b(?:depois|e|ai) iria(?= [a-z]+r\b)/, (m) => m[0].replace('iria', 'irei'));
+  return swap(s, /^(?:(?:amanha|hoje) )?(?:eu )?iria (?=(?:n[ao]|pr[ao]|para|ao?) )/, (_, own) => own.slice(0, -5) + 'ir ');
+};
+
 function line(input: string, now: Date): string {
   const g = grades(input);
   if (g.includes('\n')) return g.split('\n').map((l) => line(l, now)).join('\n');
   input = g;
   if (!input.trim() || AS_SAID.test(flat(input))) return input;
-  let s = input.replace(/\s+/g, ' ').trim();
+  let s = misheard(input.replace(/\s+/g, ' ').trim());
   // Ponto depois de palavra que pede continuação ("eu quero. Estudar") é pausa para respirar.
   s = swap(s, /\b(quero|vou|preciso|tenho|que|de|do|da|com|no|na|para|pra|pro|e|um|uma|as|ate|depois)[.,] +(?=[a-z])/, (m, own) => `${own.slice(0, m[1]!.length)} `);
   s = s.replace(/([.!?]) +E (?=[a-zà-ú])/g, '$1 ');

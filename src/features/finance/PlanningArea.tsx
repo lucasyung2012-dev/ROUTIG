@@ -188,7 +188,7 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
   const left = m.income.actual - m.expense.actual;
   const today = todayKey();
   return (
-    <div className="flex flex-col gap-5">
+    <div className="duo flex flex-col gap-5">
       {month === today.slice(0, 7) && !hide && (
         <DayBudgetCard
           cats={cats}

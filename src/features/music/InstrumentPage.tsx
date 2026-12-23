@@ -129,7 +129,7 @@ function Overview({ ins, data, onTab, onPractice }: { ins: Instrument; data: Mus
   const items = data.itemsOf(ins.id);
   const counts = MUSIC_CATEGORIES.map((c) => [c, items.filter((i) => i.category === c).length] as const);
   return (
-    <div className="flex flex-col gap-4">
+    <div className="duo flex flex-col gap-4">
       {pick && (
         <Link to={`/music/${ins.id}/songs/${pick.song.id}`} className="on-grid flex items-center gap-4 rounded-3xl bg-[#A32A60] p-5 text-white transition active:scale-[0.98]">
           <span className="min-w-0 flex-1">
@@ -147,7 +147,7 @@ function Overview({ ins, data, onTab, onPractice }: { ins: Instrument; data: Mus
           <WeekBars days={days} color="#A32A60" label={t('songPage.perDay')} />
         </div>
       </Surface>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4">
         <Surface className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
             <h2 className="min-w-0 flex-1 font-semibold text-fg">{t('music.inProgress')}</h2>

@@ -1,4 +1,6 @@
 import { ClockStep } from '@/ui/ClockStep';
+import { linksOf, shelfBook } from '@/domain/shelf';
+import { LinkLine } from './Links';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getDb } from '@/data/db';
 import { openTasks } from '@/data/dayTalkRepo';
@@ -10,7 +12,7 @@ import type { DayFact } from '@/domain/dayTalk';
 import { addDays, formatDateKey, type DateKey } from '@/domain/dates';
 import { fromMinutes, toMinutes } from '@/domain/events';
 import { iconFor } from '@/domain/routeIcons';
-import { shortName } from '@/domain/route';
+import { routeOf } from '@/domain/route';
 import type { Goal } from '@/domain/goals';
 import { matchGoal, matchTask, sameThing } from '@/domain/habitLink';
 import { TitleBox } from './TitleBox';
@@ -108,6 +110,7 @@ export function FactIcon({ fact }: { fact: DayFact }) {
 export function DayFacts({ facts, fixed, onEdit, goals, today, sleepOf, onSleep, onRemove }: { facts: DayFact[]; fixed: (f: DayFact) => DayFact; onEdit: (f: DayFact, e: CardEdit) => void; goals: readonly Goal[]; today: DateKey; sleepOf: (f: DayFact) => [number, number]; onSleep: (f: DayFact, v: [number, number]) => void; onRemove: (f: DayFact) => void }) {
   const { t, settings } = useSettings();
   const tasks = useLiveQuery(() => openTasks(), []) ?? [];
+  const library = useLiveQuery(() => getDb().libraryItems.filter((i) => !i.deletedAt).toArray(), []) ?? [];
   const habits = useLiveQuery(() => getDb().habits.filter((h) => !h.deletedAt && !h.archived).toArray(), []) ?? [];
   return (
     <ul aria-label={t('dayTalk.done')} className="flex flex-col divide-y divide-line/60 overflow-hidden rounded-3xl bg-surface-2">
@@ -118,7 +121,9 @@ export function DayFacts({ facts, fixed, onEdit, goals, today, sleepOf, onSleep,
         const grade = !known && did.type === 'did' && !!spokenGrade(did.title);
         const task = !known && !grade && did.type === 'did' && f.date === today ? matchTask(tasks, did.title) : undefined;
         const own = !known && !grade && !task && did.type === 'did' && did.icon !== 'food' ? matchGoal(goals, did.title, did.icon, true) : undefined;
-        const habit = !known && !grade && !task && !own && did.type === 'did' ? habits.find((h) => sameThing(h.name, did.title, did.icon)) : undefined;
+        const talk = !known && !grade && !task && did.type === 'did' ? did : null;
+        const fed = !talk ? [] : own ? linksOf({ title: own.name, icon: routeOf(own).icon, source: 'goal', goal: own }, { goals, habits, items: [] }).habits : habits.filter((h) => sameThing(h.name, talk.title, talk.icon));
+        const book = talk?.icon === 'book' ? shelfBook(library, talk.title, 'book', own?.id) : undefined;
         const day = f.date === today ? '' : f.date === addDays(today, -1) ? t('dayTalk.yesterday') : formatDateKey(f.date, settings.locale, { day: 'numeric', month: 'short' });
         return (
           <li key={factKey(f)} className="flex flex-wrap items-center gap-3 py-2 pl-3 pr-1">
@@ -148,8 +153,7 @@ export function DayFacts({ facts, fixed, onEdit, goals, today, sleepOf, onSleep,
                   )}
                   {grade && did.type === 'did' && <GradeLine title={did.title} date={did.date} />}
                   {task && <p className="mt-1 text-sm font-medium text-accent">{t('dayTalk.closes', { name: task.title })}</p>}
-                  {own && <p className="mt-1 text-sm font-medium text-accent">{t('today.countsFor', { name: shortName(own.name) })}</p>}
-                  {habit && <p className="mt-1 text-sm font-medium text-accent">{t('dayTalk.marksHabit', { name: habit.name })}</p>}
+                  <LinkLine goal={own} habits={fed} book={book} />
                 </>
               ) : (
                 <>

@@ -32,7 +32,7 @@ export function SongPage() {
   const song = ins && data.songsOf(id).find((s) => s.id === songId);
   if (!ins || ins.deletedAt || !song) return <Navigate to={ins && !ins.deletedAt ? `/music/${id}` : '/music'} replace />;
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-8">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 min-[1080px]:mx-0 min-[1080px]:max-w-none">
       <div>
         <Link to={`/music/${ins.id}?tab=repertoire`} className="inline-flex min-h-11 w-fit items-center gap-1 text-muted hover:text-fg">
           <ChevronLeft className="h-4 w-4" aria-hidden />
@@ -50,6 +50,7 @@ export function SongPage() {
         </header>
       </div>
 
+      <div className="duo flex flex-col gap-8">
       <section className="flex flex-col gap-3">
         <h2 className={h2}>{t('songPage.how')}</h2>
         <div role="group" aria-label={t('songPage.how')} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -78,6 +79,7 @@ export function SongPage() {
       )}
 
       <Times song={song} data={data} />
+      </div>
       {editing && <SongDialog instrument={ins} song={song} onClose={() => setEditing(false)} />}
       {reading && <ChordSheetView song={song} onClose={() => setReading(false)} />}
     </div>

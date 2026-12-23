@@ -113,7 +113,7 @@ function SubjectDetail({ subject, data }: { subject: Subject; data: AcademyData 
       <TabGrid label={subject.name} tabs={TABS} value={tab} onChange={setTab} name={(id) => t(`academy.subject.groups.${id}`)} />
 
       {tab === 'grades' && (
-        <div className="flex flex-col gap-4">
+        <div className="duo flex flex-col gap-4">
           {periods.length === 0 && <p className="text-sm text-muted">{t('academy.subject.noPeriods')}</p>}
           {periods.length > 1 && (
             <div role="group" aria-label={t('academy.assessment.period')} className="flex gap-2">

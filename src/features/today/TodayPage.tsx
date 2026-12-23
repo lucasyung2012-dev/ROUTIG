@@ -55,7 +55,7 @@ import { saveBed, saveWake } from '@/data/nightRepo';
 import { GoodNight } from './Night';
 import { NightReview } from './NightReview';
 import { SchoolWeek } from './SchoolWeek';
-import { closingDay, leftovers } from '@/data/closeDayRepo';
+import { closingDay, leftovers, loadClosePrefs } from '@/data/closeDayRepo';
 import { GrowPop, type Grew } from './GrowPop';
 import { HabitRow } from './HabitRow';
 import { HOME_OF, StopSheet, useHold } from './StopSheet';
@@ -100,6 +100,7 @@ export function TodayPage() {
   const slept = useLiveQuery(async () => (await loadJournalDay(nightOf(today, new Date().getHours() * 60 + new Date().getMinutes())))?.bed != null, [today]);
   const [night, setNight] = useState<{ bed: number; undo: () => void } | null>(null);
   const [review, setReview] = useState(false);
+  const closeAt = useLiveQuery(loadClosePrefs, [])?.hour ?? 0;
   const navigate = useNavigate();
   const taskEditor = useTaskEditor();
   const eventEditor = useEventEditor();
@@ -339,6 +340,7 @@ export function TodayPage() {
   const leftMin = day.stops.reduce((n, s) => n + (s.done || isSleep(s.title) || (s.source === 'event' && s.at !== null && s.at + s.minutes <= clock) ? 0 : s.minutes), 0);
   // Das 20h em diante dá para fechar o dia, mesmo sem "Dormir" na rota.
   const canSleep = (clock >= 20 * 60 || clock < 4 * 60) && slept === false;
+  const offerClose = closeAt > 0 && (clock >= closeAt * 60 || clock < 4 * 60) && slept === false;
   const sleepStop = day.stops.find((s) => !s.done && s.source !== 'habit' && isSleep(s.title));
   const goSleep = () => void saveBed(today, clock).then((undo) => setNight({ bed: clock, undo: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) }), () => toast.show(t('today.failed'), 'error'));
   const feast = feastOf(today);
@@ -422,7 +424,7 @@ export function TodayPage() {
 
       </div>
       <div className="min-w-0">
-      {canSleep && (
+      {offerClose && (
         <button type="button" onClick={() => setReview(true)} className="mt-6 flex w-full animate-fade-up items-center gap-4 rounded-3xl on-grid bg-[#4A2C86] p-4 text-left text-white transition active:scale-[0.98]">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15">
             <Moon className="h-7 w-7 fill-current" aria-hidden />

@@ -4,7 +4,9 @@ import { createGoal } from '@/data/goalsRepo';
 import { createHabit, softDeleteHabit } from '@/data/habitsRepo';
 import { loadJournalDay, loadJournalMonth, toggleHabitOn } from '@/data/journalRepo';
 import { chapterIn, saveBed } from '@/data/nightRepo';
-import { setGoalRoute } from '@/data/routeRepo';
+import { completeStop, countedDays, loadRouteDay, setGoalRoute } from '@/data/routeRepo';
+import { createTask } from '@/data/tasksRepo';
+import { emptyTaskInput } from '@/domain/tasks';
 import { addDays, todayKey } from '@/domain/dates';
 import { parseAll } from '@/domain/dayTalk';
 import { emptyGoalInput } from '@/domain/goals';
@@ -27,6 +29,27 @@ describe('dormir e acordar', () => {
     expect(await loadJournalDay(addDays(T, 1))).toMatchObject({ bed: 1385, wake: null });
     await undo();
     expect(await loadJournalDay(addDays(T, 1))).toMatchObject({ bed: null, wake: null });
+  });
+});
+
+describe('boa noite depois da meia-noite', () => {
+  it('não conta como o dia novo, e o Dormir de hoje espera a noite que vem', async () => {
+    await createTask(emptyTaskInput({ title: 'Dormir', dueDate: T }));
+    await createTask(emptyTaskInput({ title: 'Lavar a louça', dueDate: T }));
+    const titles = async (h: number) => (await loadRouteDay(T, T, 1, undefined, h)).stops.map((s) => s.title);
+    expect(await titles(0)).toEqual(['Dormir', 'Lavar a louça']);
+    expect(await titles(16)).toEqual(['Lavar a louça', 'Dormir']);
+    await saveBed(T, 28);
+    expect(await titles(0)).toEqual(['Lavar a louça', 'Dormir']);
+    const [first, bed] = (await loadRouteDay(T, T, 1, undefined, 0)).stops;
+    await completeStop(bed!, T, 0);
+    const at = new Date();
+    at.setHours(0, 28);
+    await getDb().routeLogs.toCollection().modify({ createdAt: at.toISOString() });
+    await getDb().tasks.filter((t) => t.title === 'Dormir').modify({ completedAt: at.toISOString() });
+    expect((await countedDays(T)).has(T)).toBe(false);
+    await completeStop(first!, T, 0);
+    expect((await countedDays(T)).has(T)).toBe(true);
   });
 });
 

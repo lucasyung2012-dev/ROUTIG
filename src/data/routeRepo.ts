@@ -14,7 +14,7 @@ import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { isExamTitle, studyFor, uniqueExams, type Exam } from '@/domain/study';
 import type { QuickItem } from '@/domain/quickParse';
 import { restoreAssessment, softDeleteAssessment } from './academyRepo';
-import { isSleep, nightAt } from '@/domain/night';
+import { isLateSleep, isSleep, nightAt } from '@/domain/night';
 import { vacationEnd } from './quickKindsRepo';
 import { createEvent, restoreEvent, softDeleteEvent } from './eventsRepo';
 import { createGoal, restoreGoal, softDeleteGoal, toggleMilestone } from './goalsRepo';
@@ -35,7 +35,7 @@ export async function countedDays(today: DateKey): Promise<Set<DateKey>> {
   const days = new Set<DateKey>();
   const add = (rows: Array<{ date: DateKey; deletedAt: string | null }>) => rows.forEach((r) => !r.deletedAt && r.date <= today && days.add(r.date));
   const [route, tasks, habits, focus, study, langs, sports, practice] = await Promise.all([
-    db.routeLogs.where('date').between(from, today, true, true).filter((l) => l.kind === 'done').toArray(),
+    db.routeLogs.where('date').between(from, today, true, true).filter((l) => l.kind === 'done' && !isLateSleep(l.title, new Date(l.createdAt))).toArray(),
     db.tasks.filter((t) => !t.deletedAt).toArray(),
     db.habitLogs.where('date').between(from, today, true, true).filter((l) => l.value > 0).toArray(),
     db.focusSessions.where('date').between(from, today, true, true).filter((s) => s.actualMin > 0).toArray(),
@@ -45,7 +45,7 @@ export async function countedDays(today: DateKey): Promise<Set<DateKey>> {
     db.practiceSessions.filter((s) => s.date >= from).toArray(),
   ]);
   [route, habits, focus, study, langs, sports, practice].forEach((r) => add(r as Array<{ date: DateKey; deletedAt: string | null }>));
-  for (const t of tasks) for (const at of completionTimes(t)) if (at) days.add(toDateKey(new Date(at)));
+  for (const t of tasks) for (const at of completionTimes(t)) if (at && !isLateSleep(t.title, new Date(at))) days.add(toDateKey(new Date(at)));
   return days;
 }
 
@@ -219,6 +219,8 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
       if (p) parts.set(g.id, p);
     }
   }
+  // De madrugada, "Dormir" vem primeiro até a pessoa dar boa noite. Depois disso é o da noite que vem.
+  const bedtime = date === today && now < 5 && !(await db.journalDays.where('date').equals(today).filter((x) => !x.deletedAt && x.bed !== null).count());
   const weekCount = new Map<string, number>();
   for (const l of oncePerDay(logs, goals)) weekCount.set(l.refId!, (weekCount.get(l.refId!) ?? 0) + 1);
   const routed = goals.filter((g) => g.status === 'active' || g.status === 'planned');
@@ -235,7 +237,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     const book = routeOf(g).kind === 'book' && !/\d/.test(s.title) ? currentBook(routeOf(g)) : undefined;
     if (book) s.from = `chapter:${book.read + 1}`;
   }
-  const stops = buildDay({ date, mode, goals: routed, weekCount, fixed, logs, extra, order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts }).filter((s) => !(s.done && s.source === 'habit')).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
+  const stops = buildDay({ date, mode, goals: routed, weekCount, fixed, logs, extra, order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts, bedtime }).filter((s) => !(s.done && s.source === 'habit')).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
   const on = new Set(stops.filter((s) => !s.done && (s.source === 'goal' || s.goal)).map((s) => s.goal?.id ?? s.refId));
   const spare = routed.filter((g) => !on.has(g.id) && !isRouteOver(g)).map((g) => ({ id: g.id, name: g.name, icon: routeOf(g).icon, minutes: routeOf(g).minutes, doneToday: doneRefs.has(`goal:${g.id}`) }));
   return { date, mode, chosen: !!dayRow?.mode && !dayRow.deletedAt, stops, tags, hasGoals: goals.length > 0, spare, habits: dayHabits, parts };

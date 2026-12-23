@@ -1,3 +1,4 @@
+import { isSleep } from './night';
 import type { BaseEntity } from './entity';
 import { addDays, diffDays, startOfWeek, type DateKey } from './dates';
 import { iconFor, type RouteIcon } from './routeIcons';
@@ -136,6 +137,8 @@ export function dayMode(date: DateKey, o: { override: DayMode | null; away: bool
 }
 
 export interface DayInput {
+  /** Madrugada, e ainda sem o boa noite. */
+  bedtime?: boolean;
   date: DateKey;
   mode: DayMode;
   goals: RouteGoal[];
@@ -211,7 +214,10 @@ export function buildDay(o: DayInput): Stop[] {
       clock += f.minutes + 30;
     }
   }
-  return [...done, ...out];
+  // Dormir sem hora é o fim do dia, ou a primeira coisa se já é madrugada.
+  const bed = out.filter((s) => s.at === null && s.source !== 'goal' && isSleep(s.title));
+  const rest = out.filter((s) => !bed.includes(s));
+  return [...done, ...(o.bedtime ? [...bed, ...rest] : [...rest, ...bed])];
 }
 
 export interface Streak {

@@ -13,7 +13,7 @@ import { playSfx } from '@/services/sfx';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '@/ui/toast';
 
-const STARS = Array.from({ length: 26 }, (_, i) => [(i * 37 + 11) % 100, (i * 23 + 5) % 62, 2 + (i % 3)] as const);
+const STARS = Array.from({ length: 26 }, (_, i) => [(i * 61 + 17) % 100, (i * i * 13 + i * 7 + 4) % 66, 2 + (i % 3)] as const);
 const nowMin = () => new Date().getHours() * 60 + new Date().getMinutes();
 
 /** O fim do dia: a hora ficou guardada, e dá para ver quanto vai dormir. */

@@ -38,7 +38,7 @@ it('hábito por semana: escolhe de 1 a 7 com um toque e guarda', async () => {
   render(<App />);
   fireEvent.click((await screen.findAllByRole('button', { name: /Novo hábito/ }, { timeout: 6000 }))[0]!);
   fireEvent.change(await screen.findByLabelText('Nome'), { target: { value: 'Correr' } });
-  fireEvent.click(screen.getByRole('radio', { name: 'Vezes por semana' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Por semana' }));
   const four = screen.getByRole('button', { name: '4' });
   fireEvent.click(four);
   expect(four.getAttribute('aria-pressed')).toBe('true');

@@ -16,7 +16,8 @@ import { EmptyState, LoadingState } from '@/ui/States';
 import { WeekStrip } from '@/ui/WeekStrip';
 import { Surface } from '@/ui/Surface';
 import { cn } from '@/ui/cn';
-import { dayLook, HABIT_EXAMPLES, HabitDialog, Heatmap, Legend, LogDialog, QuickLog, useFrequencyLabel, useWeekdayNames } from './habitsUi';
+import { dayLook, HABIT_EXAMPLES, HabitIcon, Heatmap, Legend, LogDialog, QuickLog, useFrequencyLabel, useWeekdayNames } from './habitsUi';
+import { HabitDialog } from './HabitForm';
 import { useHabits, type HabitsData } from './useHabits';
 
 type View = 'today' | 'week' | 'month' | 'year';
@@ -39,7 +40,6 @@ export function HabitsPage({ initialView }: { initialView?: HabitsView } = {}) {
   });
   const [creating, setCreating] = useState<Partial<HabitInput> | null>(null);
   const [logging, setLogging] = useState<{ habit: Habit; date: DateKey } | null>(null);
-  const [showArchived, setShowArchived] = useState(false);
   useEffect(() => {
     try {
       localStorage.setItem(VIEW_KEY, view);
@@ -91,14 +91,14 @@ export function HabitsPage({ initialView }: { initialView?: HabitsView } = {}) {
         </Surface>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
             <Segmented<View>
+              fill
               label={t('habits.view')}
               value={view}
               onChange={setView}
               options={(['today', 'week', 'month', 'year'] as const).map((v) => ({ value: v, label: t(`habits.views.${v}`) }))}
             />
-            <p className="text-sm text-muted">{t('habits.philosophy')}</p>
           </div>
           {data.habits.length === 0 ? (
             <Surface tone="flat">
@@ -118,14 +118,13 @@ export function HabitsPage({ initialView }: { initialView?: HabitsView } = {}) {
 
       {data.archived.length > 0 && (
         <Surface tone="flat" className="flex flex-col gap-2">
-          <button type="button" className="flex items-center gap-2 text-left text-sm font-semibold text-fg" aria-expanded={showArchived} onClick={() => setShowArchived((s) => !s)}>
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-fg">
             <Archive className="h-4 w-4 text-muted" aria-hidden />
             {t('habits.archivedTitle', { count: data.archived.length })}
-          </button>
-          {showArchived &&
-            data.archived.map((h) => (
+          </h2>
+          {data.archived.map((h) => (
               <div key={h.id} className="flex items-center gap-2 text-sm">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: habitColor(h) }} aria-hidden />
+                <HabitIcon name={h.name} className="h-9 w-9 rounded-xl opacity-70" />
                 <Link to={`/habits/${h.id}`} className="min-w-0 flex-1 truncate text-fg hover:text-accent">
                   {h.name}
                 </Link>
@@ -165,53 +164,96 @@ function TodayView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Dat
   const freq = useFrequencyLabel();
   const today = todayKey();
   const rows = data.habits.map((h) => ({ h, st: todayStatus(h, data.logsOf(h.id), today, settings.weekStartsOn) }));
-  const due = rows.filter((r) => r.st.due);
-  const rest = rows.filter((r) => !r.st.due);
+  const done = rows.filter((r) => dayState(r.h, data.logsOf(r.h.id).get(today), today, today) === 'met');
+  const todo = rows.filter((r) => r.st.due && !done.includes(r)).sort((a, b) => (a.h.time ?? '99').localeCompare(b.h.time ?? '99'));
+  const rest = rows.filter((r) => !r.st.due && !done.includes(r));
 
-  const row = ({ h, st }: (typeof rows)[number]) => {
+  const card = ({ h, st }: (typeof rows)[number]) => {
     const paused = !!openPause(h) || h.startDate > today;
     const f = currentFrequency(h);
+    const logs = data.logsOf(h.id);
+    const periodic = (f.period === 'week' || f.period === 'month' || f.period === 'year') && st.expected > 0;
     return (
-      <li key={h.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface p-4 shadow-soft ring-1 ring-line/70">
-        <span className="h-10 w-1.5 shrink-0 rounded-full" style={{ background: habitColor(h) }} aria-hidden />
-        <div className="min-w-0 flex-1 basis-48">
-          <Link to={`/habits/${h.id}`} className="block truncate font-medium text-fg hover:text-accent">
-            {h.name}
+      <li key={h.id} className={cn('flex flex-col gap-3.5 rounded-3xl bg-surface p-4 shadow-soft ring-1 ring-line/70', paused && 'opacity-70')}>
+        <div className="flex items-center gap-3">
+          <Link to={`/habits/${h.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+            <HabitIcon name={h.name} />
+            <span className="min-w-0">
+              <span className="line-clamp-2 font-semibold leading-snug text-fg">{h.name}</span>
+              <span className="mt-0.5 block text-sm text-muted">{[h.time, freq(f, h)].filter(Boolean).join(' · ')}</span>
+            </span>
           </Link>
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-            <span>{freq(f, h)}</span>
-            {(f.period === 'week' || f.period === 'month' || f.period === 'year') && st.expected > 0 && <Badge tone={st.achieved >= st.expected ? 'success' : 'neutral'}>{t(`habits.periodProgress.${f.period}`, { done: Math.min(st.achieved, st.expected), total: st.expected })}</Badge>}
-            {paused && <Badge icon={<Pause className="h-3 w-3" />}>{h.startDate > today ? t('habits.startsOn', { date: formatDateKey(h.startDate, settings.locale) }) : t('habits.paused')}</Badge>}
-            {h.category && <span>· {h.category}</span>}
-          </div>
+          {paused ? <Badge icon={<Pause className="h-3 w-3" />}>{h.startDate > today ? t('habits.startsOn', { date: formatDateKey(h.startDate, settings.locale) }) : t('habits.paused')}</Badge> : h.method !== 'scale' && <QuickLog round habit={h} log={logs.get(today)} date={today} onOpen={() => onLog(h, today)} />}
         </div>
-        {!paused && <QuickLog habit={h} log={data.logsOf(h.id).get(today)} date={today} onOpen={() => onLog(h, today)} />}
-        <WeekStrip color={habitColor(h)} className="w-full" days={new Set([...data.logsOf(h.id)].filter(([, l]) => l.value > 0).map(([d]) => d))} />
+        {!paused && h.method === 'scale' && <QuickLog habit={h} log={logs.get(today)} date={today} onOpen={() => onLog(h, today)} />}
+        {periodic && (
+          <div className="flex items-center gap-3 text-sm text-muted">
+            <span className="h-2 flex-1 overflow-hidden rounded-full bg-surface-3" aria-hidden>
+              <span className="block h-full rounded-full transition-[width] duration-700" style={{ width: `${Math.min(100, (st.achieved / st.expected) * 100)}%`, background: habitColor(h) }} />
+            </span>
+            {t(`habits.periodProgress.${f.period as 'week' | 'month' | 'year'}`, { done: Math.min(st.achieved, st.expected), total: st.expected })}
+          </div>
+        )}
+        <WeekStrip color={habitColor(h)} days={new Set([...logs].filter(([, l]) => l.value > 0).map(([d]) => d))} />
       </li>
     );
   };
+  const group = (title: string, list: typeof rows) =>
+    list.length > 0 && (
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-bold tracking-tight text-fg">{title}</h2>
+        <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">{list.map(card)}</ul>
+      </section>
+    );
 
   return (
-    <div className="flex flex-col gap-5">
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-subtle">{t('habits.todayTitle', { count: due.length })}</h2>
-        {due.length === 0 ? (
-          <p className="text-sm text-muted">{t('habits.nothingToday')}</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {due.map(row)}
-          </ul>
-        )}
-      </section>
-      {rest.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-subtle">{t('habits.otherTitle')}</h2>
-          <ul className="flex flex-col gap-2">
-            {rest.map(row)}
-          </ul>
-        </section>
-      )}
+    <div className="flex flex-col gap-6">
+      <DayRing data={data} done={done.length} total={done.length + todo.length} />
+      {group(t('habits.groups.todo'), todo)}
+      {group(t('habits.groups.done'), done)}
+      {group(t('habits.otherTitle'), rest)}
     </div>
+  );
+}
+
+/** Quantos saíram hoje, num anel, e a semana inteira ao lado. */
+function DayRing({ data, done, total }: { data: HabitsData; done: number; total: number }) {
+  const { t } = useSettings();
+  const names = useWeekdayNames();
+  const today = todayKey();
+  const week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)).map((d) => {
+    const st = data.habits.map((h) => dayState(h, data.logsOf(h.id).get(d), d, today)).filter((s) => s !== 'off' && s !== 'paused' && s !== 'future' && s !== 'before');
+    return { d, n: st.filter((s) => s === 'met').length, of: st.length };
+  });
+  const top = Math.max(1, ...week.map((w) => w.n));
+  const c = 2 * Math.PI * 34;
+  const full = total > 0 && done === total;
+  return (
+    <section className="flex items-center gap-5 rounded-3xl bg-surface p-5 shadow-soft ring-1 ring-line/70">
+      <span className="relative flex h-24 w-24 shrink-0 items-center justify-center">
+        <svg viewBox="0 0 80 80" className="absolute inset-0 -rotate-90" aria-hidden>
+          <circle cx="40" cy="40" r="34" fill="none" strokeWidth="9" className="stroke-surface-3" />
+          {done > 0 && <circle cx="40" cy="40" r="34" fill="none" strokeWidth="9" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - done / total)} className={cn('transition-[stroke-dashoffset] duration-700', full ? 'stroke-success' : 'stroke-accent')} />}
+        </svg>
+        <span className="text-2xl font-bold tabular text-fg">
+          {done}
+          <span className="text-base font-semibold text-muted">/{total}</span>
+        </span>
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold leading-snug text-fg">{t(total === 0 ? 'habits.nothingToday' : full ? 'habits.ring.full' : done ? 'habits.ring.some' : 'habits.ring.none', { count: total - done })}</p>
+        <div role="img" aria-label={t('habits.ring.week', { count: week.reduce((s, w) => s + w.n, 0) })} className="mt-3 flex items-end gap-1.5">
+          {week.map((w) => (
+            <span key={w.d} className="flex flex-1 flex-col items-center gap-1 text-[0.6875rem] font-medium text-muted">
+              <span className="flex h-9 w-full items-end">
+                <span className={cn('w-full rounded-t', w.n ? 'bg-accent' : 'bg-surface-3')} style={{ height: w.n ? `${Math.max(18, (w.n / top) * 100)}%` : 4 }} />
+              </span>
+              <span className={cn('capitalize', w.d === today && 'font-bold text-accent')}>{names[weekday(w.d)]!.slice(0, 1)}</span>
+            </span>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -220,13 +262,15 @@ function TodayView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Dat
 function Nav({ label, onPrev, onNext, onToday, nextDisabled }: { label: string; onPrev: () => void; onNext: () => void; onToday: () => void; nextDisabled?: boolean }) {
   const { t } = useSettings();
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <IconButton label={t('habits.prev')} icon={<ChevronLeft className="h-4 w-4" />} onClick={onPrev} />
-      <span className="min-w-40 text-center text-sm font-semibold text-fg">{label}</span>
-      <IconButton label={t('habits.next')} icon={<ChevronRight className="h-4 w-4" />} onClick={onNext} disabled={nextDisabled} />
-      <Button size="sm" variant="ghost" onClick={onToday}>
-        {t('habits.thisPeriod')}
-      </Button>
+    <div className="flex items-center gap-2">
+      <IconButton label={t('habits.prev')} icon={<ChevronLeft className="h-5 w-5" />} onClick={onPrev} />
+      <span className="min-w-0 flex-1 text-center font-semibold text-fg">{label}</span>
+      {!nextDisabled && (
+        <Button size="sm" variant="secondary" onClick={onToday}>
+          {t('habits.thisPeriod')}
+        </Button>
+      )}
+      <IconButton label={t('habits.next')} icon={<ChevronRight className="h-5 w-5" />} onClick={onNext} disabled={nextDisabled} />
     </div>
   );
 }
@@ -261,13 +305,15 @@ function WeekView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Date
     <Surface className="flex flex-col gap-4">
       <Nav label={label} onPrev={() => setAnchor(addDays(anchor, -7))} onNext={() => setAnchor(addDays(anchor, 7))} onToday={() => setAnchor(startOfWeek(today, settings.weekStartsOn))} nextDisabled={addDays(anchor, 7) > today} />
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[360px] table-fixed border-separate border-spacing-1">
+        <table className="w-full table-fixed border-separate border-spacing-1">
           <thead>
             <tr>
-              <th className="w-24 text-left text-xs font-medium text-subtle lg:w-36">{t('habits.habit')}</th>
+              <th className="w-11 lg:w-48">
+                <span className="sr-only">{t('habits.habit')}</span>
+              </th>
               {days.map((d) => (
-                <th key={d} className={cn('text-center text-xs font-medium inline-block first-letter:uppercase', d === today ? 'text-accent' : 'text-subtle')}>
-                  {names[weekday(d)]}
+                <th key={d} className={cn('pb-1 text-center text-xs font-medium', d === today ? 'text-accent' : 'text-subtle')}>
+                  <span className="block capitalize">{names[weekday(d)]}</span>
                   <span className="block tabular">{d.slice(8)}</span>
                 </th>
               ))}
@@ -276,9 +322,10 @@ function WeekView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Date
           <tbody>
             {data.habits.map((h) => (
               <tr key={h.id}>
-                <td className="truncate pr-1 text-sm">
-                  <Link to={`/habits/${h.id}`} className="font-medium text-fg hover:text-accent">
-                    {h.name}
+                <td className="pr-1 text-sm">
+                  <Link to={`/habits/${h.id}`} aria-label={h.name} className="flex items-center gap-2 font-medium text-fg hover:text-accent">
+                    <HabitIcon name={h.name} className="h-10 w-10 rounded-xl" />
+                    <span className="hidden min-w-0 truncate lg:block">{h.name}</span>
                   </Link>
                 </td>
                 {days.map((d) => (
@@ -318,7 +365,7 @@ function MonthView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Dat
           <li key={h.id}>
             <Surface className="flex flex-col gap-3">
               <Link to={`/habits/${h.id}`} className="flex items-center gap-2 font-medium text-fg hover:text-accent">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ background: habitColor(h) }} aria-hidden />
+                <HabitIcon name={h.name} className="h-10 w-10 rounded-xl" />
                 <span className="truncate">{h.name}</span>
               </Link>
               <div className="grid grid-cols-7 gap-1">
@@ -361,7 +408,7 @@ function YearView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Date
           <li key={h.id}>
             <Surface className="flex flex-col gap-2">
               <Link to={`/habits/${h.id}`} className="flex items-center gap-2 font-medium text-fg hover:text-accent">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ background: habitColor(h) }} aria-hidden />
+                <HabitIcon name={h.name} className="h-10 w-10 rounded-xl" />
                 <span className="truncate">{h.name}</span>
               </Link>
               <Heatmap habit={h} logs={data.logsOf(h.id)} from={from} to={to} onPick={(d) => onLog(h, d)} />

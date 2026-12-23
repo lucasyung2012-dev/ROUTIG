@@ -51,7 +51,7 @@ export function GroupedView({ groups, data, onOpen, onToggle }: { groups: Group[
     <div className="flex flex-col gap-6">
       {visible.map((g) => (
         <section key={g.key} aria-label={g.label}>
-          <h3 className={cn('mb-1 flex items-center gap-2 px-2 text-xs font-semibold uppercase tracking-[0.14em]', g.tone ?? 'text-subtle')}>
+          <h3 className={cn('mb-1 flex items-center gap-2 px-2 text-base font-bold', g.tone ?? 'text-fg')}>
             {g.label}
             <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[0.7rem] tabular text-muted">{g.tasks.length}</span>
           </h3>

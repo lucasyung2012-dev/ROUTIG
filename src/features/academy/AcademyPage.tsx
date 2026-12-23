@@ -29,6 +29,13 @@ export function currentPeriodId(year: AcademicYear | null): string | null {
   return year.periods.find((p) => p.start && p.end && today >= p.start && today <= p.end)?.id ?? year.periods[0]?.id ?? null;
 }
 
+/** O período que abre: o de hoje; sem datas, o último que já tem nota. */
+function openPeriodId(year: AcademicYear, assessments: Assessment[]): string | null {
+  const today = todayKey();
+  if (year.periods.some((p) => p.start && p.end && today >= p.start && today <= p.end)) return currentPeriodId(year);
+  return [...year.periods].reverse().find((p) => assessments.some((a) => a.periodId === p.id && a.score !== null))?.id ?? currentPeriodId(year);
+}
+
 const VIEWS = ['progress', 'years'] as const;
 
 /** Academy (Parte 9): o que vem e as disciplinas; o resto em quadradinhos, cada um na sua tela. */
@@ -168,11 +175,16 @@ function YearsPanel({ data, onEdit, onNew, onPick }: { data: AcademyData; onEdit
 function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: () => void }) {
   const { t, settings } = useSettings();
   const year = data.year!;
-  const [periodId, setPeriodId] = useState<string | null>(() => currentPeriodId(year));
+  const [periodId, setPeriodId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Assessment | null>(null);
-  const period = year.periods.find((p) => p.id === periodId) ?? year.periods[0] ?? null;
+  const period = year.periods.find((p) => p.id === (periodId ?? openPeriodId(year, data.assessments))) ?? year.periods[0] ?? null;
   const today = todayKey();
-  const grades = data.subjects.map((s) => ({ s, g: period ? data.gradeOf(s, period.id) : null }));
+  const grades = data.subjects.map((s) => {
+    const scored = data.assessments.filter((a) => a.subjectId === s.id && a.periodId === period?.id && a.score !== null && a.maxScore > 0);
+    // A nota do período ainda não fechou: mostra a média do que já saiu.
+    const partial = scored.length ? (scored.reduce((x, a) => x + a.score! / a.maxScore, 0) / scored.length) * year.model.scale : null;
+    return { s, g: period ? data.gradeOf(s, period.id) : null, partial };
+  });
   const fmtDay = (d: string) => (d === today ? t('tasks.due.today') : formatDateKey(d, settings.locale, { weekday: 'short', day: 'numeric', month: 'short' }));
 
   if (!data.subjects.length)
@@ -199,18 +211,29 @@ function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: ()
             ))}
           </div>
         )}
+        {(() => {
+          const ok = grades.flatMap(({ g }) => (g?.status === 'ok' ? [g] : []));
+          return (
+            ok.length > 1 && (
+              <p className="flex items-center gap-3 rounded-2xl bg-surface-2 px-4 py-3 text-sm text-muted">
+                <span className="text-2xl font-bold tabular text-fg">{formatGrade(ok.reduce((s, g) => s + g.value, 0) / ok.length, settings.locale)}</span>
+                {t('academy.dash.mean', { ok: ok.filter((g) => g.passing).length, count: grades.length })}
+              </p>
+            )
+          );
+        })()}
         <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-          {grades.map(({ s, g }) => (
+          {grades.map(({ s, g, partial }) => (
             <li key={s.id}>
               <Link to={`/academy/subjects/${s.id}`} className="flex h-full items-center gap-3 rounded-2xl bg-surface p-3 shadow-soft ring-1 ring-line/70 transition hover:shadow-lift active:scale-[0.98]">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-lg font-bold text-white" style={{ background: s.color }} aria-hidden>
-                  {g?.status === 'ok' ? formatGrade(g.value, settings.locale) : s.name.trim()[0]?.toUpperCase()}
+                  {g?.status === 'ok' ? formatGrade(g.value, settings.locale) : partial !== null ? formatGrade(partial, settings.locale) : s.name.trim()[0]?.toUpperCase()}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-fg">{s.name}</span>
                   {s.teacherId && data.teacherById.get(s.teacherId) && <span className="block truncate text-xs text-muted">{data.teacherById.get(s.teacherId)!.name}</span>}
                 </span>
-                {g && !(g.status === 'ok' && g.passing) && <GradeBadge result={g} locale={settings.locale} />}
+                {g?.status === 'pending' && partial !== null ? <span className="shrink-0 text-sm text-muted">{t('academy.dash.partial')}</span> : g && !(g.status === 'ok' && g.passing) && <GradeBadge result={g} locale={settings.locale} />}
               </Link>
             </li>
           ))}

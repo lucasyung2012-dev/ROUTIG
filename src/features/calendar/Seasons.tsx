@@ -62,7 +62,7 @@ export function Seasons({ events }: { events: CalendarEvent[] }) {
               <button
                 type="button"
                 onClick={() => setDraft({ event: e, kind, title: e.title, start: e.start, endDate: e.endDate, load: e.load ?? SEASON_LOAD[kind], yearly: !!e.yearly })}
-                className="relative flex h-24 w-72 flex-col justify-between overflow-hidden rounded-2xl px-4 py-3 text-left text-white transition active:scale-[0.97]"
+                className="relative flex h-24 w-[calc(100vw-6.75rem)] max-w-sm flex-col sm:w-72 justify-between overflow-hidden rounded-2xl px-4 py-3 text-left text-white transition active:scale-[0.97]"
                 style={bg(kind)}
               >
                 <Icon className={cn('absolute -right-3 -top-3 h-24 w-24 opacity-25', p.state === 'now' && 'animate-float')} aria-hidden />
@@ -83,11 +83,9 @@ export function Seasons({ events }: { events: CalendarEvent[] }) {
           );
         })}
         <li className="shrink-0 snap-start">
-          <button type="button" onClick={() => setDraft(blank())} className={cn('flex items-center gap-3 rounded-3xl bg-surface-2 p-4 text-left font-semibold text-fg transition active:scale-[0.97]', seasons.length || suggestions.length ? 'h-24 w-28 flex-col justify-center !gap-1.5 !p-2 text-center text-sm' : 'w-[calc(100vw-2rem)] sm:w-96')}>
+          <button type="button" aria-label={seasons.length || suggestions.length ? t('seasons.new') : undefined} onClick={() => setDraft(blank())} className={cn('flex items-center gap-3 rounded-3xl bg-surface-2 p-4 text-left font-semibold text-fg transition active:scale-[0.97]', seasons.length || suggestions.length ? 'h-24 w-16 justify-center !p-2' : 'w-[calc(100vw-2rem)] sm:w-96')}>
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent/15 text-accent">{seasons.length || suggestions.length ? <Plus className="h-5 w-5" aria-hidden /> : <CalendarHeart className="h-6 w-6" aria-hidden />}</span>
-            {seasons.length || suggestions.length ? (
-              t('seasons.new')
-            ) : (
+            {!seasons.length && !suggestions.length && (
               <span>
                 {t('seasons.emptyTitle')}
                 <span className="block text-sm font-normal text-muted">{t('seasons.emptyBody')}</span>

@@ -5,7 +5,8 @@ import { moveHabit, pauseHabit, resumeHabit, setHabitArchived } from '@/data/hab
 import { addDays, formatDateKey, todayKey, weekday, type DateKey } from '@/domain/dates';
 import { consistency, currentFrequency, dayState, habitPeriods, openPause, todayStatus, type Habit } from '@/domain/habits';
 import { habitsInsights } from '@/domain/insights';
-import { dayLook, HabitDialog, Heatmap, Legend, LogDialog, QuickLog, useFrequencyLabel, useValueLabel, useWeekdayNames } from '@/features/habits/habitsUi';
+import { dayLook, Heatmap, Legend, LogDialog, QuickLog, useFrequencyLabel, useValueLabel, useWeekdayNames } from '@/features/habits/habitsUi';
+import { HabitDialog } from '@/features/habits/HabitForm';
 import { useHabits, type HabitsData } from '@/features/habits/useHabits';
 import { Button } from '@/ui/Button';
 import { Select } from '@/ui/Field';

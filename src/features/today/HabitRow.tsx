@@ -59,11 +59,11 @@ export function HabitRow({ habits, onToggle }: { habits: DayHabit[]; onToggle: (
           {hint ? t('habitRow.hold') : all ? t('habitRow.all') : t('habitRow.count', { done, total: habits.length })}
         </p>
       </div>
-      <ul className="-mx-4 mt-3 flex gap-1 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0">
+      <ul className="-mx-4 mt-3 flex overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:mx-0 sm:gap-1 sm:px-0">
         {habits.map((h) => (
           <Bubble key={h.id} habit={h} onDone={() => onToggle(h)} onShort={() => setHint(true)} />
         ))}
-        <li className="w-[4.75rem] shrink-0">
+        <li className="w-[4.75rem] min-w-[4.5rem]">
           <button type="button" onClick={() => navigate('/habits')} className="flex w-full flex-col items-center gap-1.5 text-center transition active:scale-95">
             <span className="flex h-[4.25rem] w-[4.25rem] items-center justify-center">
               <span className="flex h-[3.25rem] w-[3.25rem] items-center justify-center rounded-full border-2 border-dashed border-line text-muted">
@@ -105,7 +105,7 @@ function Bubble({ habit: h, onDone, onShort }: { habit: DayHabit; onDone: () => 
   const color = habitColor(h);
   const len = 2 * Math.PI * R;
   return (
-    <li className="w-[4.75rem] shrink-0">
+    <li className="w-[4.75rem] min-w-[4.5rem]">
       <button
         type="button"
         aria-pressed={h.done}

@@ -91,8 +91,8 @@ export function InboxPage() {
 
       <CaptureBox />
 
-      <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <div role="tablist" aria-label={t('modules.inbox')} className="inline-flex gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line">
+      <div>
+        <div role="tablist" aria-label={t('modules.inbox')} className="grid grid-cols-2 gap-1 rounded-2xl bg-surface-2 p-1 sm:inline-flex ring-1 ring-inset ring-line">
           {TABS.map((id) => (
             <button
               key={id}
@@ -100,7 +100,7 @@ export function InboxPage() {
               type="button"
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className={cn('inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition', tab === id ? 'bg-surface text-fg shadow-soft ring-1 ring-line' : 'text-muted hover:text-fg')}
+              className={cn('inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition', tab === id ? 'bg-surface text-fg shadow-soft ring-1 ring-line' : 'text-muted hover:text-fg')}
             >
               {t(`inbox.tabs.${id}`)}
               <span className="rounded-full bg-surface-3 px-1.5 text-xs tabular">{groups[id].length}</span>

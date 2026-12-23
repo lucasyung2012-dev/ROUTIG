@@ -7,6 +7,8 @@ import { createProject, restoreProject, updateProject, projectInputOf } from '@/
 import { addMonths, formatDateKey, monthGrid, startOfMonth, todayKey, capitalizeFirst } from '@/domain/dates';
 import { emptyProjectInput, isClosedProject, isOverdueProject, positionOf, PROJECT_CATEGORIES, PROJECT_STATUSES, timelineRange, type Project, type ProjectStatus } from '@/domain/projects';
 import { useObjectUrl } from '@/features/files/useObjectUrl';
+import { iconFor } from '@/domain/routeIcons';
+import { lookFor } from '@/features/today/routeLook';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
@@ -80,10 +82,7 @@ export function ProjectsPage() {
         description={t('moduleSummary.projects')}
         actions={
           <>
-            <Button variant="ghost" size="sm" icon={<Trash2 className="h-4 w-4" aria-hidden />} onClick={() => setTrashOpen(true)}>
-              {t('projects.trash')}
-              {data.trash.length > 0 && <span className="rounded-full bg-surface-3 px-1.5 text-xs tabular">{data.trash.length}</span>}
-            </Button>
+            {data.trash.length > 0 && <IconButton label={t('projects.trash')} icon={<Trash2 className="h-5 w-5" />} onClick={() => setTrashOpen(true)} />}
             <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => setCreating(true)}>
               {t('projects.newProject')}
             </Button>
@@ -155,8 +154,19 @@ export function ProjectCover({ project, className }: { project: Project; classNa
       style={url ? undefined : { background: `linear-gradient(135deg, ${project.color}, ${project.color}66)` }}
       aria-hidden
     >
-      {url && <img src={url} alt="" className="h-full w-full object-cover" />}
+      {url ? <img src={url} alt="" className="h-full w-full object-cover" /> : <Drawing name={project.name} />}
     </div>
+  );
+}
+
+/** Sem foto, a capa leva o desenho do assunto do projeto. */
+function Drawing({ name }: { name: string }) {
+  const { icon: Icon } = lookFor(name, iconFor(name, 'task'));
+  return (
+    <>
+      <Icon className="absolute -right-3 -top-4 h-32 w-32 rotate-12 text-white/20" />
+      <Icon className="absolute bottom-3 left-4 h-9 w-9 text-white" />
+    </>
   );
 }
 

@@ -40,7 +40,7 @@ export function buildMissions(o: MissionInput): Mission[] {
   const out: Mission[] = [];
   for (const { exam, done } of o.exams) {
     const target = studyDays(exam).filter((d) => d >= o.week && d <= end).length;
-    if (target && exam.date >= o.week) out.push({ id: `study:${exam.key}`, kind: 'study', icon: 'study', name: exam.title, done: done.filter((d) => d >= o.week && d <= end).length, target });
+    if (target && exam.date >= o.week) out.push({ id: `study:${exam.key}`, kind: 'study', icon: 'study', name: exam.title.split(' · ')[0]!, done: done.filter((d) => d >= o.week && d <= end).length, target });
   }
 
   const count = (g: RouteGoal) => o.weekCount.get(g.id) ?? 0;

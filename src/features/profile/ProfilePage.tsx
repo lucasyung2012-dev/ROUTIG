@@ -63,7 +63,7 @@ export function ProfilePage() {
     <div className="flex flex-col gap-6">
       <PageHeader eyebrow={t('modules.profile')} title={t('profile.title')} description={t('moduleSummary.profile')} />
       <ProfileCard />
-      <Segmented value={tab} onChange={choose} label={t('profile.title')} options={TABS.map((v) => ({ value: v, label: t(`profile.tabs.${v}`) }))} className="w-full sm:w-fit" />
+      <Segmented fill value={tab} onChange={choose} label={t('profile.title')} options={TABS.map((v) => ({ value: v, label: t(`profile.tabs.${v}`) }))} className="w-full sm:w-fit" />
       {tab === 'interests' && <InterestsTab />}
       {tab === 'evolution' && <EvolutionTab />}
       {tab === 'history' && <HistoryTab />}
@@ -126,8 +126,8 @@ export function InterestsTab() {
   return (
     <section className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="w-44">
-          <Select aria-label={t('profile.fields.status')} value={filter} onChange={(e) => setFilter(e.target.value as InterestStatus | 'all')}>
+        <div className={cn('w-full', !active.length && 'hidden')}>
+          <Select compact aria-label={t('profile.fields.status')} value={filter} onChange={(e) => setFilter(e.target.value as InterestStatus | 'all')}>
             <option value="all">{t('profile.interests.all')}</option>
             {INTEREST_STATUSES.map((s) => (
               <option key={s} value={s}>
@@ -142,9 +142,11 @@ export function InterestsTab() {
             {t('profile.interests.trash')} ({trashed.length})
           </Button>
         )}
-        <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setCreating(true)}>
-          {t('profile.interests.new')}
-        </Button>
+        {active.length > 0 && (
+          <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setCreating(true)}>
+            {t('profile.interests.new')}
+          </Button>
+        )}
       </div>
 
       {active.length === 0 ? (

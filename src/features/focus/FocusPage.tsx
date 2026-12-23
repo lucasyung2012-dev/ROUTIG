@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Coffee, Maximize2, Minimize2, Pause, Play, Plus, Settings2, SkipForward, Square, Timer, Trash2, Volume2, X } from 'lucide-react';
+import { Coffee, Link2, Maximize2, Minimize2, Pause, Play, Plus, Settings2, Shapes, SkipForward, Square, Timer, Trash2, Volume2, X } from 'lucide-react';
+import { SquareTabs } from '@/ui/SquareTabs';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { restoreFocusSession, saveFocusSession, softDeleteFocusSession, updateFocusSession } from '@/data/focusRepo';
@@ -197,25 +198,13 @@ function Setup() {
         </span>
       </div>
       <div className="flex flex-col gap-5 px-5 pb-5">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label={t('focus.fields.kind')}>
-          {(id) => (
-            <Select id={id} value={kind} onChange={(e) => setKind(e.target.value as FocusKind)}>
-              {FOCUS_KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {t(`focus.kinds.${k}`)}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <TaskSelect value={taskId} onChange={setTaskId} />
-        <RefSelect value={ref} onChange={setRef} kind={kind} />
-      </div>
-
+      <SquareTabs
+        label={t('forms.parts')}
+        tabs={[
+          { id: 'time', label: t('focus.parts.time'), icon: Timer, body: (
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold text-fg">{t('focus.fields.mode')}</h2>
-        <Segmented<FocusMode> label={t('focus.fields.mode')} value={mode} onChange={setMode} options={FOCUS_MODES.map((m) => ({ value: m, label: t(`focus.modes.${m}`) }))} />
+        <Segmented<FocusMode> fill label={t('focus.fields.mode')} value={mode} onChange={setMode} options={FOCUS_MODES.map((m) => ({ value: m, label: t(`focus.modes.${m}`) }))} />
         <p className="text-xs text-muted">{mode === 'pomodoro' ? t('focus.modeHints.pomodoro', { focus: focus.config.focusMin, short: focus.config.shortBreakMin, long: focus.config.longBreakMin, cycles: focus.config.cyclesBeforeLong }) : t(`focus.modeHints.${mode}`)}</p>
         {mode === 'custom' && (
           <div className="flex flex-wrap items-center gap-2">
@@ -228,7 +217,27 @@ function Setup() {
           </div>
         )}
       </section>
-
+          ) },
+          { id: 'kind', label: t('focus.fields.kind'), icon: Shapes, body: (
+        <Field label={t('focus.fields.kind')}>
+          {(id) => (
+            <Select id={id} value={kind} onChange={(e) => setKind(e.target.value as FocusKind)}>
+              {FOCUS_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {t(`focus.kinds.${k}`)}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+          ) },
+          { id: 'link', label: t('focus.parts.link'), icon: Link2, filled: !!(taskId || ref), body: (
+            <>
+              <TaskSelect value={taskId} onChange={setTaskId} />
+              <RefSelect value={ref} onChange={setRef} kind={kind} />
+            </>
+          ) },
+          { id: 'place', label: t('focus.fields.environment'), icon: Volume2, filled: snd !== 'none', body: (
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold text-fg">{t('focus.fields.environment')}</h2>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
@@ -256,6 +265,9 @@ function Setup() {
         </div>
         <SoundPicker value={snd} onChange={setSnd} />
       </section>
+          ) },
+        ]}
+      />
 
       <Button variant="primary" size="lg" icon={<Play className="h-5 w-5" />} onClick={start} className="w-full sm:w-fit">
         {t('focus.start')}
@@ -693,7 +705,6 @@ function History() {
   if (!sessions) return null;
   return (
     <Surface className="flex flex-col gap-2">
-      <h2 className="font-semibold text-fg">{t('focus.history')}</h2>
       {sessions.length === 0 ? (
         <p className="text-sm text-muted">{t('focus.noSessions')}</p>
       ) : (

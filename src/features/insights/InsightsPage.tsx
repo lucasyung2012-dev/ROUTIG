@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 're
 import { Link, useSearchParams } from 'react-router-dom';
 import { Clapperboard, ChartLine, ChevronLeft, ChevronRight, FileText, Printer, Settings2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { addDays, capitalizeFirst, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
+import { addDays, capitalizeFirst, formatDateKey, todayKey, type DateKey, diffDays } from '@/domain/dates';
 import { FOCUS_KINDS } from '@/domain/focus';
 import {
   academyInsights,
@@ -33,6 +33,7 @@ import { IconButton } from '@/ui/IconButton';
 import { PageHeader } from '@/ui/PageHeader';
 import { Segmented } from '@/ui/Segmented';
 import { EmptyState, LoadingState } from '@/ui/States';
+import { Switch } from '@/ui/Switch';
 import { Surface } from '@/ui/Surface';
 import { cn } from '@/ui/cn';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -102,7 +103,9 @@ export function InsightsPage({ initialModule }: { initialModule?: InsightsModule
   const privacy = useLiveQuery(() => loadPrivacy(), []);
   const financePin = useLiveQuery(() => hasFinancePin(), []);
   const range = kind === 'custom' ? custom : rangeFor(kind, anchor, settings.weekStartsOn);
-  const prev = previousRange(range);
+  // Semana ainda no meio: compara com o mesmo pedaço da anterior, e não com ela inteira.
+  const whole = previousRange(range);
+  const prev = range.to > today && range.from <= today ? { from: whole.from, to: addDays(whole.from, diffDays(today, range.from)) } : whole;
   const now = useMemo(() => raw && compute(raw, range, today, settings.weekStartsOn), [raw, range.from, range.to, today, settings.weekStartsOn]);
   const before = useMemo(() => raw && compute(raw, prev, today, settings.weekStartsOn), [raw, prev.from, prev.to, today, settings.weekStartsOn]);
   if (!raw || !now || !before || !privacy || financePin === undefined) return <LoadingState label={t('common.loading')} lines={6} />;
@@ -143,16 +146,16 @@ export function InsightsPage({ initialModule }: { initialModule?: InsightsModule
                 <Clapperboard className="h-4 w-4" aria-hidden />
                 {t('film.watch')}
               </Link>
-              <Link to="/insights/weekly" className="inline-flex h-11 items-center gap-2 rounded-xl bg-surface-2 px-4 text-[0.9375rem] font-medium text-fg ring-1 ring-inset ring-line hover:bg-surface-3">
-                <FileText className="h-4 w-4" aria-hidden />
-                {t('weeklyReport.title')}
+              <Link to="/insights/weekly" aria-label={t('weeklyReport.title')} className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-muted hover:bg-surface-3">
+                <FileText className="h-5 w-5" aria-hidden />
               </Link>
               <HideButton hide={hide} toggle={toggle} />
               <IconButton label={t('insights.customize')} icon={<Settings2 className="h-4 w-4" />} onClick={() => setCustomizing(true)} />
             </>
           }
         />
-        <Surface className="flex flex-col gap-3 print:hidden">
+        <Segmented<Level> fill className="print:hidden" label={t('insights.level')} value={level} onChange={setLevel} options={(['overview', 'module', 'report', 'panel'] as const).map((l) => ({ value: l, label: t(`insights.levels.${l}`) }))} />
+        <Surface className={cn('flex flex-col gap-3 print:hidden', level === 'panel' && 'hidden')}>
           <div className="flex flex-wrap items-center gap-2">
             <Segmented<PeriodKind> fill label={t('insights.period')} value={kind} onChange={setKind} options={(['week', 'month', 'year', 'custom'] as const).map((k) => ({ value: k, label: t(`insights.periods.${k}`) }))} />
             {kind !== 'custom' ? (
@@ -168,12 +171,7 @@ export function InsightsPage({ initialModule }: { initialModule?: InsightsModule
                 <Input aria-label={t('insights.to')} type="date" value={custom.to} min={custom.from} onChange={(e) => e.target.value && setCustom({ ...custom, to: e.target.value })} className="h-9 w-40" />
               </div>
             )}
-            <label className="ml-auto inline-flex items-center gap-2 text-sm text-fg">
-              <input type="checkbox" checked={prefs.compare} onChange={(e) => setPrefs({ ...prefs, compare: e.target.checked })} className="h-4 w-4 accent-[rgb(var(--accent))]" />
-              {t('insights.compare')}
-            </label>
           </div>
-          <Segmented<Level> fill label={t('insights.level')} value={level} onChange={setLevel} options={(['overview', 'module', 'report', 'panel'] as const).map((l) => ({ value: l, label: t(`insights.levels.${l}`) }))} />
         </Surface>
         {financeLocked && <p className="text-xs text-muted print:hidden">{t('insights.financeLocked')}</p>}
 
@@ -189,7 +187,7 @@ export function InsightsPage({ initialModule }: { initialModule?: InsightsModule
         </div>
 
         <p className="text-xs text-muted print:hidden">{t('insights.integrity')}</p>
-        {customizing && <CustomizeDialog hidden={prefs.hidden} locked={locked} onChange={(hidden) => setPrefs({ ...prefs, hidden })} onClose={() => setCustomizing(false)} />}
+        {customizing && <CustomizeDialog compare={prefs.compare} onCompare={(compare) => setPrefs({ ...prefs, compare })} hidden={prefs.hidden} locked={locked} onChange={(hidden) => setPrefs({ ...prefs, hidden })} onClose={() => setCustomizing(false)} />}
       </div>
     </HideContext.Provider>
   );
@@ -201,7 +199,7 @@ function Delta({ now, before, unit = '' }: { now: number; before: number | null;
   const { t } = useSettings();
   if (before === null) return null;
   const d = Math.round((now - before) * 100) / 100;
-  return <span className={cn('text-xs', d > 0 ? 'text-success' : d < 0 ? 'text-warning' : 'text-muted')}>{d === 0 ? t('insights.same') : t('insights.delta', { sign: d > 0 ? '+' : '−', n: Math.abs(d), unit })}</span>;
+  return <span className={cn('text-xs', d > 0 ? 'text-success' : 'text-muted')}>{d === 0 ? t('insights.same') : t('insights.delta', { sign: d > 0 ? '+' : '−', n: Math.abs(d), unit })}</span>;
 }
 
 function Card({ title, to, has, onOpen, children }: { title: string; to: string; has: boolean; onOpen: () => void; children: ReactNode }) {
@@ -392,7 +390,7 @@ function Bars({ points, range }: { points: Array<{ date: DateKey; value: number 
         <div key={x.start} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
           <span className="text-[0.625rem] tabular text-muted">{x.value || ''}</span>
           <span className="w-full rounded-t bg-brand" style={{ height: `${(x.value / top) * 100}%`, minHeight: x.value ? 3 : 0 }} />
-          {s.length <= 14 && <span className="w-full truncate text-center text-[0.625rem] text-subtle">{formatDateKey(x.start, settings.locale)}</span>}
+          {s.length <= 14 && <span className="whitespace-nowrap text-center text-[0.6875rem] text-muted">{diffDays(range.to, range.from) < 31 ? Number(x.start.slice(8)) : formatDateKey(x.start, settings.locale, { month: 'narrow' })}</span>}
         </div>
       ))}
     </div>
@@ -557,18 +555,17 @@ function Report({ now, before, label, modules }: { now: Computed; before: Comput
 
 /* ---------- Cartões personalizáveis (Parte 19.4) ---------- */
 
-function CustomizeDialog({ hidden, locked, onChange, onClose }: { hidden: Mod[]; locked: Mod[]; onChange: (h: Mod[]) => void; onClose: () => void }) {
+function CustomizeDialog({ compare, onCompare, hidden, locked, onChange, onClose }: { compare: boolean; onCompare: (v: boolean) => void; hidden: Mod[]; locked: Mod[]; onChange: (h: Mod[]) => void; onClose: () => void }) {
   const { t } = useSettings();
   return (
     <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('insights.customize')} description={t('insights.customizeHint')} footer={<Button onClick={onClose}>{t('common.done')}</Button>}>
+      <div className="mb-3 border-b border-line pb-3">
+        <Switch label={t('insights.compare')} checked={compare} onChange={onCompare} />
+      </div>
       <ul className="flex flex-col gap-2">
         {MODULES.map((m) => (
           <li key={m}>
-            <label className="flex items-center gap-3 text-sm text-fg">
-              <input type="checkbox" checked={!hidden.includes(m) && !locked.includes(m)} disabled={locked.includes(m)} onChange={(e) => onChange(e.target.checked ? hidden.filter((x) => x !== m) : [...hidden, m])} className="h-4 w-4 accent-[rgb(var(--accent))]" />
-              {t(`modules.${m}`)}
-              {locked.includes(m) && <span className="text-xs text-muted">{t('insights.privateNote')}</span>}
-            </label>
+            <Switch label={t(`modules.${m}`)} hint={locked.includes(m) ? t('insights.privateNote') : undefined} checked={!hidden.includes(m) && !locked.includes(m)} disabled={locked.includes(m)} onChange={(on) => onChange(on ? hidden.filter((x) => x !== m) : [...hidden, m])} />
           </li>
         ))}
       </ul>

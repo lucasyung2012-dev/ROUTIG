@@ -88,13 +88,8 @@ export function NotesPage() {
         description={t('moduleSummary.notes')}
         actions={
           <>
-            <Button variant="ghost" size="sm" icon={<Trash2 className="h-4 w-4" aria-hidden />} onClick={() => setTrashOpen(true)}>
-              {t('notes.trash')}
-              {data.trash.length > 0 && <span className="rounded-full bg-surface-3 px-1.5 text-xs tabular">{data.trash.length}</span>}
-            </Button>
-            <Button variant="secondary" size="sm" icon={<LayoutTemplate className="h-4 w-4" aria-hidden />} onClick={() => setTemplatesOpen(true)}>
-              {t('notes.fromTemplate')}
-            </Button>
+            {data.trash.length > 0 && <IconButton label={t('notes.trash')} icon={<Trash2 className="h-5 w-5" />} onClick={() => setTrashOpen(true)} />}
+            <IconButton label={t('notes.fromTemplate')} icon={<LayoutTemplate className="h-5 w-5" />} onClick={() => setTemplatesOpen(true)} />
             <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => void create()}>
               {t('notes.newNote')}
             </Button>
@@ -129,20 +124,21 @@ export function NotesPage() {
               body={data.notes.length === 0 ? t('notes.emptyBody') : undefined}
             />
           ) : (
-            <ul className="flex flex-col gap-1.5">
+            <ul className="grid grid-cols-2 gap-2.5 lg:flex lg:flex-col lg:gap-1.5">
               {list.map((n) => (
-                <li key={n.id}>
+                <li key={n.id} className="min-w-0">
                   <Link
                     to={`/notes/${n.id}`}
                     aria-current={n.id === id ? 'page' : undefined}
-                    className={cn('block rounded-xl px-3 py-2.5 ring-1 transition', n.id === id ? 'bg-accent/10 ring-accent/40' : 'bg-surface ring-line/60 hover:bg-surface-2')}
+                    className={cn('flex h-full flex-col rounded-2xl border-t-4 p-3.5 shadow-soft ring-1 transition active:scale-[0.98] max-lg:min-h-28', n.id === id ? 'bg-accent/10 ring-accent/40' : 'bg-surface ring-line/60 hover:bg-surface-2')}
+                    style={{ borderTopColor: data.notebooks.find((b) => b.id === n.notebookId)?.color ?? 'rgb(var(--amber))' }}
                   >
-                    <div className="flex items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate font-medium text-fg">{n.title || t('notes.untitled')}</span>
+                    <div className="flex items-start gap-2">
+                      <span className="line-clamp-2 min-w-0 flex-1 font-semibold leading-snug text-fg">{n.title || t('notes.untitled')}</span>
                       {n.favorite && <Star className="h-3.5 w-3.5 shrink-0 fill-amber text-amber" aria-label={t('notes.favorites')} />}
-                      <span className="shrink-0 text-xs tabular text-subtle">{fmt.format(new Date(n.updatedAt))}</span>
                     </div>
-                    <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted">{notePreview(n) || '—'}</p>
+                    {notePreview(n) && <p className="mt-1 line-clamp-3 text-sm leading-snug text-muted">{notePreview(n)}</p>}
+                    <span className="mt-auto pt-2 text-xs tabular text-subtle">{fmt.format(new Date(n.updatedAt))}</span>
                   </Link>
                 </li>
               ))}

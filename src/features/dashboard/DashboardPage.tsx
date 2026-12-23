@@ -123,8 +123,8 @@ export function DashboardPage({ embedded = false }: { embedded?: boolean } = {})
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="relative overflow-hidden rounded-3xl bg-surface p-6 shadow-soft ring-1 ring-line/70 sm:p-8">
-        <div className="pointer-events-none absolute -right-10 -top-16 h-72 w-72 opacity-[0.16] sm:opacity-25" aria-hidden>
+      <section className={cn('relative overflow-hidden', !embedded && 'rounded-3xl bg-surface p-6 shadow-soft ring-1 ring-line/70 sm:p-8')}>
+        <div className={cn(embedded && 'hidden', 'pointer-events-none absolute -right-10 -top-16 h-72 w-72 opacity-[0.16] sm:opacity-25')} aria-hidden>
           <RoutigMark className="h-full w-full" />
         </div>
         <div className="relative">
@@ -136,10 +136,10 @@ export function DashboardPage({ embedded = false }: { embedded?: boolean } = {})
           )}
           {config && profile && (
             <div className={cn('flex flex-wrap items-end gap-2', !embedded && 'mt-5')}>
-              <div className="w-48">
+              <div className={embedded ? 'min-w-0 flex-1' : 'w-full'}>
                 <Field label={t('dashboard.profile')}>
                   {(id) => (
-                    <Select id={id} value={profile.id} onChange={(e) => void switchProfile(e.target.value)}>
+                    <Select compact id={id} value={profile.id} onChange={(e) => void switchProfile(e.target.value)}>
                       {config.profiles.map((p) => (
                         <option key={p.id} value={p.id}>
                           {profileName(p)}
@@ -154,7 +154,7 @@ export function DashboardPage({ embedded = false }: { embedded?: boolean } = {})
                   {t('dashboard.customize')}
                 </Button>
               )}
-              {!editing && !settings.nav.hidden.includes('insights') && (
+              {!editing && !embedded && !settings.nav.hidden.includes('insights') && (
                 <Link to="/insights/weekly" className="inline-flex h-11 items-center gap-2 rounded-xl bg-surface-2 px-4 text-[0.9375rem] font-medium text-fg ring-1 ring-inset ring-line hover:bg-surface-3">
                   <FileText className="h-4 w-4" aria-hidden />
                   {t('weeklyReport.title')}

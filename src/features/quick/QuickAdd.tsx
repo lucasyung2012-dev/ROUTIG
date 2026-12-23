@@ -24,7 +24,7 @@ import { shortName } from '@/domain/route';
 import { isExamTitle, studyDays } from '@/domain/study';
 import { useEventEditor } from '@/features/calendar/EventEditor';
 import { GoalDialog } from '@/features/goals/goalsUi';
-import { HabitDialog } from '@/features/habits/habitsUi';
+import { HabitDialog } from '@/features/habits/HabitForm';
 import { useAudioRecorder } from '@/features/inbox/useAudioRecorder';
 import { ImportDialog } from '@/features/library/libraryUi';
 import { bookTitleOf } from '@/data/libraryRepo';

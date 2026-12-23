@@ -130,7 +130,7 @@ export function TodayPage() {
 
   const titleOf = (s: Stop) => {
     s = { ...s, title: shortName(s.title) };
-    if (!s.done && s.source === 'study') return t('today.study', { title: s.title, step: t(`today.studySteps.${s.from.slice(6) as StudyStep}`) });
+    if (!s.done && s.source === 'study') return t('today.study', { title: s.title.split(' · ')[0]!, step: t(`today.studySteps.${s.from.slice(6) as StudyStep}`) });
     if (s.done || s.source !== 'goal') return s.title;
     // A versão curta já aparece nos minutos.
     if (s.short) return s.title;

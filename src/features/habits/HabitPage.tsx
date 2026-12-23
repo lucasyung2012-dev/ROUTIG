@@ -18,7 +18,8 @@ import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
-import { dayLook, HabitDialog, Heatmap, Legend, LogDialog, QuickLog, useFrequencyLabel, useValueLabel, useWeekdayNames } from './habitsUi';
+import { dayLook, Heatmap, Legend, LogDialog, QuickLog, useFrequencyLabel, useValueLabel, useWeekdayNames } from './habitsUi';
+import { HabitDialog } from './HabitForm';
 import { useHabits, type HabitsData } from './useHabits';
 import { LinkedGoals } from '@/features/goals/goalsUi';
 

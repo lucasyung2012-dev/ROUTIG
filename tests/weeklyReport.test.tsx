@@ -273,14 +273,14 @@ describe('tela do Relatório da semana', () => {
     // Sem nenhum registro: cada seção diz isso honestamente.
     expect((await screen.findAllByText('Sem dados neste módulo ainda.')).length).toBeGreaterThanOrEqual(3);
     // Finanças começa fora.
-    expect(screen.getByRole('checkbox', { name: 'Finanças' })).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Hábitos' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Finanças' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Hábitos' })).toBeChecked();
 
     await user.click(screen.getByRole('button', { name: 'Copiar texto' }));
     expect(await screen.findByText('Texto copiado. É só colar no WhatsApp.')).toBeInTheDocument();
     expect(await navigator.clipboard.readText()).toMatch(/^\*Relatório da semana\*\n/);
 
-    await user.click(screen.getByRole('checkbox', { name: 'Esportes' }));
+    await user.click(screen.getByRole('switch', { name: 'Esportes' }));
     await waitFor(async () => expect((await loadReportPrefs()).sections).toContain('sports'));
   });
 });

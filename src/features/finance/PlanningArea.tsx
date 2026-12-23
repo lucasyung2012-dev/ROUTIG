@@ -1,3 +1,5 @@
+import { iconFor } from '@/domain/routeIcons';
+import { lookFor, paint } from '@/features/today/routeLook';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -244,6 +246,7 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
               const income = cat?.kind === 'income';
               return (
                 <li key={e.id} className="flex items-center gap-3 py-2">
+                  <SpendIcon name={e.description || cat?.name || ''} income={income} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-fg">{e.description || cat?.name}</span>
                     <span className="block text-xs text-muted">{[formatDateKey(e.date, settings.locale), e.description && cat?.name].filter(Boolean).join(' · ')}</span>
@@ -472,5 +475,16 @@ function History() {
         </ul>
       )}
     </Surface>
+  );
+}
+
+/** O desenho do gasto pelo nome: lanche, Uber, jogo. */
+function SpendIcon({ name, income }: { name: string; income: boolean }) {
+  const look = lookFor(name, iconFor(name, 'task'));
+  const Icon = income ? ArrowDownLeft : look.icon;
+  return (
+    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white" style={income ? { background: '#13805B' } : paint(look)} aria-hidden>
+      <Icon className="h-5 w-5" />
+    </span>
   );
 }

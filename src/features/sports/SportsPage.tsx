@@ -12,6 +12,8 @@ import { Dialog } from '@/ui/Dialog';
 import { Field, Input } from '@/ui/Field';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
+import { iconFor } from '@/domain/routeIcons';
+import { dye, lookFor, paint } from '@/features/today/routeLook';
 import { WeekStrip } from '@/ui/WeekStrip';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
@@ -74,9 +76,7 @@ export function SportsPage() {
               <li key={s.id}>
                 <Link to={`/sports/${s.id}`} className="flex h-full flex-col gap-3 rounded-3xl bg-surface p-5 shadow-soft ring-1 ring-line/70 transition hover:-translate-y-0.5 hover:shadow-lift">
                   <div className="flex items-center gap-3">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white shadow-soft" style={{ background: s.color }}>
-                      <Trophy className="h-5 w-5" aria-hidden />
-                    </span>
+                    <SportIcon name={s.name} color={s.color} />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-lg font-semibold text-fg">{s.name}</div>
                       <div className="text-xs text-muted">{last ? t('sports.lastActivity', { type: t(`sports.types.${last.type}`), date: formatDateKey(last.date, settings.locale) }) : t('sports.noActivities')}</div>
@@ -124,6 +124,15 @@ export function SportsPage() {
       )}
       {adding && <AddSportDialog used={data.sports.length} onClose={() => setAdding(false)} />}
     </div>
+  );
+}
+
+export function SportIcon({ name, color }: { name: string; color: string }) {
+  const look = dye(lookFor(name, iconFor(name, 'sport')), color);
+  return (
+    <span style={paint(look)} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white" aria-hidden>
+      <look.icon className="h-6 w-6" style={look.ink ? { color: look.ink } : undefined} />
+    </span>
   );
 }
 

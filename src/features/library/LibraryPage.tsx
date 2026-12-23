@@ -143,8 +143,10 @@ export function LibraryPage() {
             <li key={i.id} className="relative animate-pop">
               <button type="button" onClick={() => setEditing({ item: i })} className="group flex w-full flex-col gap-2 text-left transition active:scale-95">
                 <Cover item={i} />
-                <span className="line-clamp-2 font-semibold leading-tight text-fg">{i.title}</span>
-                <span className="-mt-1 block w-full truncate text-sm text-muted">{[i.readStatus ? t(`library.readStatuses.${i.readStatus}`) : t(`library.kinds.${i.kind}`), i.author].filter(Boolean).join(' · ')}</span>
+                <span className="block w-full text-sm leading-snug text-muted">
+                  <span className="block font-semibold text-fg">{i.readStatus ? t(`library.readStatuses.${i.readStatus}`) : t(`library.kinds.${i.kind}`)}</span>
+                  {i.author && <span className="line-clamp-2">{i.author}</span>}
+                </span>
               </button>
               <IconButton label={i.favorite ? t('library.unfavorite') : t('library.favorite')} icon={<Star className={cn('h-4 w-4', i.favorite && 'fill-current')} />} onClick={() => void toggleFavorite(i.id)} className="absolute right-1.5 top-1.5 bg-black/40 text-white hover:bg-black/50 hover:text-white" />
             </li>

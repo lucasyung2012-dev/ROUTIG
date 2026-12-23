@@ -10,7 +10,8 @@ import { COMMENT_MAX, CORE_SECTIONS, OPTIONAL_SECTIONS, REPORT_WEEKDAY, canGoNex
 import { saveFile } from '@/features/files/saveFile';
 import { useNotifications } from '@/features/notifications/NotificationsProvider';
 import { Button } from '@/ui/Button';
-import { Field, Input, Textarea } from '@/ui/Field';
+import { Field, Textarea } from '@/ui/Field';
+import { TimePick } from '@/ui/TimePick';
 import { IconButton } from '@/ui/IconButton';
 import { PageHeader } from '@/ui/PageHeader';
 import { Segmented } from '@/ui/Segmented';
@@ -130,17 +131,7 @@ export function WeeklyReportPage() {
 
   const sectionRow = (s: ReportSection) => (
     <li key={s}>
-      <label className="flex items-center gap-3 text-sm text-fg">
-        <input
-          type="checkbox"
-          checked={prefs.sections.includes(s) && !locked.has(s)}
-          disabled={locked.has(s)}
-          onChange={(e) => toggleSection(s, e.target.checked)}
-          className="h-4 w-4 accent-[rgb(var(--accent))]"
-        />
-        {sectionTitle(s, t)}
-        {locked.has(s) && <span className="text-xs text-muted">{s === 'finance' && financeLocked ? t('weeklyReport.financeLocked') : t('insights.privateNote')}</span>}
-      </label>
+      <Switch label={sectionTitle(s, t)} hint={locked.has(s) ? (s === 'finance' && financeLocked ? t('weeklyReport.financeLocked') : t('insights.privateNote')) : undefined} checked={prefs.sections.includes(s) && !locked.has(s)} disabled={locked.has(s)} onChange={(v) => toggleSection(s, v)} />
     </li>
   );
 
@@ -225,11 +216,11 @@ export function WeeklyReportPage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <Switch checked={nc.reportAfternoon !== null} onChange={(v) => setNc({ reportAfternoon: v ? '16:00' : null })} label={t('notif.cfg.reportAfternoon')} />
-                {nc.reportAfternoon !== null && <Input aria-label={t('notif.cfg.reportAfternoon')} type="time" value={nc.reportAfternoon} onChange={(e) => e.target.value && setNc({ reportAfternoon: e.target.value })} />}
+                {nc.reportAfternoon !== null && <TimePick label={t('habits.fields.time')} value={nc.reportAfternoon} onChange={(v) => v && setNc({ reportAfternoon: v })} />}
               </div>
               <div className="flex flex-col gap-2">
                 <Switch checked={nc.reportNight !== null} onChange={(v) => setNc({ reportNight: v ? '20:00' : null })} label={t('notif.cfg.reportNight')} />
-                {nc.reportNight !== null && <Input aria-label={t('notif.cfg.reportNight')} type="time" value={nc.reportNight} onChange={(e) => e.target.value && setNc({ reportNight: e.target.value })} />}
+                {nc.reportNight !== null && <TimePick label={t('habits.fields.time')} value={nc.reportNight} onChange={(v) => v && setNc({ reportNight: v })} />}
               </div>
             </div>
           )}

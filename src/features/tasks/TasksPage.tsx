@@ -6,6 +6,7 @@ import { addDays, todayKey } from '@/domain/dates';
 import { compareTasks, EMPTY_FILTER, emptyTaskInput, matchesFilter, PRIORITIES, type Priority, type TaskFilter } from '@/domain/tasks';
 import { Button } from '@/ui/Button';
 import { Input, Select } from '@/ui/Field';
+import { IconButton } from '@/ui/IconButton';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
@@ -30,14 +31,14 @@ const VIEWS = [
 type ViewId = (typeof VIEWS)[number]['id'];
 export type TasksView = ViewId;
 
-const VIEW_KEY = 'routig.tasks.view';
+const VIEW_KEY = 'routig.tasks.view.2';
 
 function readView(): ViewId {
   try {
     const v = localStorage.getItem(VIEW_KEY);
-    return VIEWS.some((x) => x.id === v) ? (v as ViewId) : 'list';
+    return VIEWS.some((x) => x.id === v) ? (v as ViewId) : 'due';
   } catch {
-    return 'list';
+    return 'due';
   }
 }
 
@@ -121,13 +122,8 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
         description={t('moduleSummary.tasks')}
         actions={
           <>
-            <Button variant="ghost" size="sm" icon={<Trash2 className="h-4 w-4" aria-hidden />} onClick={() => setTrashOpen(true)}>
-              {t('tasks.trashButton')}
-              {data.trash.length > 0 && <span className="rounded-full bg-surface-3 px-1.5 text-xs tabular">{data.trash.length}</span>}
-            </Button>
-            <Button variant="ghost" size="sm" icon={<Settings2 className="h-4 w-4" aria-hidden />} onClick={() => setConfigOpen(true)}>
-              {t('tasks.configButton')}
-            </Button>
+            {data.trash.length > 0 && <IconButton label={t('tasks.trashButton')} icon={<Trash2 className="h-5 w-5" />} onClick={() => setTrashOpen(true)} />}
+            <IconButton label={t('tasks.configButton')} icon={<Settings2 className="h-5 w-5" />} onClick={() => setConfigOpen(true)} />
             <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => editor.newTask({ listId: filter.listId && filter.listId !== 'none' ? filter.listId : null })}>
               {t('tasks.newTask')}
             </Button>

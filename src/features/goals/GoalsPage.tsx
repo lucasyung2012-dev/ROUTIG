@@ -98,20 +98,19 @@ export function GoalsPage() {
               <EmptyState title={t('goals.noMatch')} />
             </Surface>
           ) : (
-            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {list.map((g) => {
                 const overdue = isGoalOverdue(g, today);
                 return (
                   <li key={g.id}>
-                    <Link to={`/goals/${g.id}`} className={cn('flex h-full flex-col gap-3 rounded-3xl bg-surface p-5 shadow-soft ring-1 ring-line/70 transition hover:-translate-y-0.5 hover:shadow-lift', !isOpenGoal(g) && 'opacity-75')}>
-                      <div className="flex flex-wrap items-center gap-1.5">
+                    <Link to={`/goals/${g.id}`} className={cn('flex h-full flex-col gap-3 rounded-3xl bg-surface p-4 shadow-soft ring-1 ring-line/70 transition hover:-translate-y-0.5 hover:shadow-lift', !isOpenGoal(g) && 'opacity-75')}>
+                      <div className="flex items-center gap-3">
                         <GoalIcon goal={g} />
-                        <span className="flex-1" />
+                        <div className="min-w-0 flex-1">
+                          <div className="line-clamp-2 text-lg font-semibold leading-snug text-fg">{g.name}</div>
+                          {g.description && <p className="line-clamp-1 text-sm text-muted">{g.description}</p>}
+                        </div>
                         {(g.status === 'paused' || !isOpenGoal(g)) && <StatusBadge status={g.status} />}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="line-clamp-2 text-lg font-semibold text-fg">{g.name}</div>
-                        {g.description && <p className="mt-1 line-clamp-2 text-sm text-muted">{g.description}</p>}
                       </div>
                       <div className="mt-auto flex flex-col gap-2">
                         <GoalWay goal={g} days={daysOf(g.id)} fallback={<GoalProgressView goal={g} checkins={data.checkinsOf(g.id)} compact />} />
@@ -160,7 +159,7 @@ function GoalIcon({ goal }: { goal: Goal }) {
   const look = lookFor(goal.name, icon);
   const Icon = look.icon;
   return (
-    <span style={paint(look)} className="flex h-12 w-12 items-center justify-center rounded-2xl text-white">
+    <span style={paint(look)} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white">
       <Icon className="h-6 w-6" aria-hidden />
     </span>
   );

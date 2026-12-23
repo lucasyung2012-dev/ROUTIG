@@ -17,6 +17,8 @@ export interface Done {
   refId: string;
   /** Hábito marcado por uma parada: é a mesma coisa feita, não conta de novo. */
   echo?: true;
+  /** Minutos do dia em que foi marcado, quando foi no próprio dia. */
+  stamp?: number;
   from?: DoneFrom;
 }
 

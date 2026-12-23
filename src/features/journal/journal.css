@@ -206,3 +206,27 @@
     background: linear-gradient(#0000 9px, #8d92a6 9px 10px, #f4f6fb 11px 13px, #7b8094 15px 16px, #0000 16px) 0 0 / 100% 30px;
   }
 }
+
+/* Marca-texto por linha: um nome comprido fica pintado inteiro. */
+.jn-mark {
+  --ink: color-mix(in srgb, var(--mark) 55%, transparent);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  margin: 0 -0.35rem;
+  padding: 0 0.35rem;
+  border-radius: 7px 3px 8px 4px;
+  background: linear-gradient(var(--ink), var(--ink)) no-repeat 0 0 / 100% 100%;
+}
+.jn-mark-new {
+  animation: jn-mark 0.45s ease-out;
+}
+@keyframes jn-mark {
+  from {
+    background-size: 0 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jn-mark-new {
+    animation: none;
+  }
+}

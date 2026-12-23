@@ -75,10 +75,12 @@ async function drop(from: DoneFrom, date: DateKey): Promise<void> {
 }
 
 /** Apaga uma coisa feita, de onde quer que ela tenha vindo. A linha contada leva junto o que ela marcou. */
-export const eraseThing = (date: DateKey, x: Pick<JournalThing, 'line' | 'from'>): Promise<Undo> =>
+export const eraseThing = (date: DateKey, x: Pick<JournalThing, 'line' | 'from' | 'more'> & { also?: JournalThing[] }): Promise<Undo> =>
   undoable(async () => {
-    if (x.line) await removeLine(date, x.line.id);
-    if (x.from) await drop(x.from, date);
+    for (const y of [x, ...(x.also ?? [])]) {
+      if (y.line) await removeLine(date, y.line.id);
+      for (const f of [...(y.from ? [y.from] : []), ...(y.more ?? [])]) await drop(f, date);
+    }
   });
 
 /** Limpa tudo o que foi feito no dia. O sono, o humor, a frase e o que estava marcado ficam. */

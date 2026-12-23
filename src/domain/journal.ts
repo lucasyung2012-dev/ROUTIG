@@ -31,6 +31,8 @@ export interface JournalLine {
   minutes: number;
   /** Objetivo ou hábito que ela marcou ("goal:id"): os dois viram uma linha só. */
   ref?: string;
+  /** Outras anotações da mesma coisa que esta linha juntou ("event:id:data", "task:id"). */
+  also?: string[];
 }
 /** Com hora, entra no lugar certo; sem hora, fica depois do que foi contado antes. */
 export function placeLine(lines: readonly JournalLine[], l: JournalLine): JournalLine[] {
@@ -93,6 +95,10 @@ export interface JournalThing {
   line?: JournalLine;
   /** De onde veio o que foi feito, para poder apagar. */
   from?: DoneFrom;
+  /** O resto que ela juntou e que sai junto ao apagar. */
+  more?: DoneFrom[];
+  /** A hora em que foi marcado, para sugerir. */
+  stamp?: number;
   /** Compromisso do calendário que ainda não foi marcado como feito. */
   event?: string;
 }

@@ -1,15 +1,17 @@
 import { useState } from 'react';
-import { Eraser, Moon, PenLine, Sun, Trash2 } from 'lucide-react';
+import { ChevronRight, Clock, Eraser, Moon, PenLine, Sun, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { addLine } from '@/data/journalRepo';
+import { fixThing, saveJournalDay } from '@/data/journalRepo';
 import { eraseDay, eraseThing } from '@/data/eraseRepo';
-import { todayKey, type DateKey } from '@/domain/dates';
+import { addDays, todayKey, type DateKey } from '@/domain/dates';
 import { fromMinutes, toMinutes } from '@/domain/events';
-import { hoursText, type JournalLine, type JournalThing } from '@/domain/journal';
+import { dayRows, didTitle, type DayRow } from '@/domain/dayRows';
+import { hoursText, type JournalThing } from '@/domain/journal';
+import { ClockStep } from '@/ui/ClockStep';
 import { useEventEditor } from '@/features/calendar/EventEditor';
 import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { shortName } from '@/domain/route';
-import { lookFor } from '@/features/today/routeLook';
+import { lookFor, visible } from '@/features/today/routeLook';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input } from '@/ui/Field';
@@ -22,7 +24,8 @@ export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: 
   const { t } = useSettings();
   const quick = useQuickAdd();
   const events = useEventEditor();
-  const [edit, setEdit] = useState<JournalThing | null>(null);
+  const [edit, setEdit] = useState<DayRow | null>(null);
+  const [bed, setBed] = useState(false);
   const [clearing, setClearing] = useState(false);
   const toast = useToast();
   // Apaga e oferece desfazer: nada aqui se perde num toque errado.
@@ -41,28 +44,19 @@ export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: 
   const gone = (x: JournalThing) => date < todayKey() || (!!x.time && toMinutes(x.time) + x.minutes <= clock);
   const late = open.filter(gone);
   const next = open.filter((x) => !gone(x));
-  const list = (all: JournalThing[]) => (
+  const rows = dayRows(done);
+  const list = (all: Array<JournalThing | DayRow>) => (
     <ul className="px-4 pt-1">
       {all.map((x) => {
         const { icon: Icon, from } = lookFor(x.title, x.icon);
-        const row = (
-          <>
-            <span className="w-14 shrink-0 text-base tabular-nums text-[var(--jsoft)]">{x.time ? `${x.approx ? '≈' : ''}${x.time}` : ''}</span>
-            <Icon className="mt-1 h-5 w-5 shrink-0" style={{ color: from }} aria-hidden />
-            <span className="min-w-0 flex-1">{shortName(x.title)}</span>
-            {x.minutes > 0 && x.done && <span className="shrink-0 text-base text-[var(--jsoft)]">{hoursText(x.minutes / 60)}</span>}
-          </>
-        );
-        const look = 'flex w-full items-start gap-2 py-2 text-left text-lg leading-snug';
         return (
           <li key={x.key}>
-            {x.line || x.event || x.from ? (
-              <button type="button" onClick={() => (x.event ? events.openEvent(x.event, date) : setEdit(x))} className={`${look} min-h-11`}>
-                {row}
-              </button>
-            ) : (
-              <span className={look}>{row}</span>
-            )}
+            <button type="button" onClick={() => (x.event ? events.openEvent(x.event, date) : setEdit({ also: [], ...x }))} className="flex min-h-11 w-full items-start gap-2 py-2 text-left text-lg leading-snug">
+              <span className="w-14 shrink-0 text-base tabular-nums text-[var(--jsoft)]">{x.time ? `${x.approx ? '≈' : ''}${x.time}` : x.done && <Clock className="mt-1 h-5 w-5 opacity-60" aria-label={t('journal.addTime')} />}</span>
+              <Icon className="mt-1 h-5 w-5 shrink-0" style={{ color: visible(from) }} aria-hidden />
+              <span className="min-w-0 flex-1">{shortName(x.title)}</span>
+              {x.minutes > 0 && x.done && <span className="shrink-0 text-base text-[var(--jsoft)]">{hoursText(x.minutes / 60)}</span>}
+            </button>
           </li>
         );
       })}
@@ -77,13 +71,20 @@ export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: 
           {t('journal.woke')}
         </button>
       )}
-      {done.length ? list(done) : woke !== null || slept !== null ? null : <p className="px-4 pt-1 text-lg leading-snug text-[var(--jsoft)]">{empty}</p>}
+      {rows.timed.length > 0 && list(rows.timed)}
+      {done.length ? null : woke !== null || slept !== null ? null : <p className="px-4 pt-1 text-lg leading-snug text-[var(--jsoft)]">{empty}</p>}
       {slept !== null && (
-        <p className="flex items-start gap-2 px-4 py-2 text-lg leading-snug">
+        <button type="button" onClick={() => setBed(true)} className="flex min-h-11 w-full items-start gap-2 px-4 py-2 text-left text-lg leading-snug">
           <span className="w-14 shrink-0 text-base tabular-nums text-[var(--jsoft)]">{fromMinutes(slept)}</span>
           <Moon className="mt-1 h-5 w-5 shrink-0 text-[#7c6cf5]" aria-hidden />
           {t('journal.wentToBed')}
-        </p>
+        </button>
+      )}
+      {rows.loose.length > 0 && (
+        <>
+          {(rows.timed.length > 0 || woke !== null || slept !== null) && <Label>{t('journal.loose')}</Label>}
+          {list(rows.loose)}
+        </>
       )}
       <div className="mt-2 px-4">
         <button type="button" onClick={() => quick.openOn(date)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--jsoft)] px-3 text-lg text-[var(--jsoft)] transition active:scale-[0.98]">
@@ -109,12 +110,15 @@ export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: 
           {t('journal.wipe')}
         </button>
       )}
-      {edit?.line && <LineDialog date={date} line={edit.line} onClose={() => setEdit(null)} onErase={() => erase(eraseThing(date, edit), t('journal.erased', { title: edit.title }))} />}
-      {edit && !edit.line && (
-        <Dialog open onClose={() => setEdit(null)} closeLabel={t('common.close')} title={edit.title} description={t('journal.eraseHint')} size="sm">
-          <Button variant="danger" size="lg" className="mb-4 w-full" icon={<Trash2 className="h-5 w-5" />} onClick={() => erase(eraseThing(date, edit), t('journal.erased', { title: edit.title }))}>
-            {t('journal.erase')}
-          </Button>
+      {edit && <RowDialog key={edit.key} date={date} row={edit} after={lastEnd(rows.timed)} onOpen={(x) => setEdit({ ...x, also: [] })} onClose={() => setEdit(null)} onErase={() => erase(eraseThing(date, edit), t('journal.erased', { title: edit.title }))} />}
+      {bed && slept !== null && (
+        <Dialog open onClose={() => setBed(false)} closeLabel={t('common.close')} title={t('journal.wentToBed')} size="sm">
+          <div className="flex flex-col gap-3 pb-4">
+            <ClockStep label={t('journal.bedAt')} value={slept} onChange={(v) => void saveJournalDay(addDays(date, 1), { bed: v }).catch((e: unknown) => toast.show(t(failKey(e)), 'error'))} />
+            <Button variant="primary" size="lg" onClick={() => setBed(false)}>
+              {t('common.done')}
+            </Button>
+          </div>
         </Dialog>
       )}
       {clearing && (
@@ -128,28 +132,62 @@ export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: 
   );
 }
 
-function LineDialog({ date, line, onClose, onErase }: { date: DateKey; line: JournalLine; onClose: () => void; onErase: () => void }) {
+const lastEnd = (l: DayRow[]) => (l.length ? Math.min(1435, toMinutes(l.at(-1)!.time!) + l.at(-1)!.minutes) : 12 * 60);
+
+/** Corrigir uma coisa do dia: nome, começo e fim. As anotações repetidas aparecem embaixo. */
+function RowDialog({ date, row, after, onOpen, onClose, onErase }: { date: DateKey; row: DayRow; after: number; onOpen: (x: JournalThing) => void; onClose: () => void; onErase: () => void }) {
   const { t } = useSettings();
   const toast = useToast();
-  const [text, setText] = useState(line.text);
-  const [time, setTime] = useState(line.at === null ? '' : fromMinutes(line.at));
-  const [end, setEnd] = useState(line.at === null || !line.minutes ? '' : fromMinutes((line.at + line.minutes) % 1440));
-  const minutes = time && end ? (toMinutes(end) - toMinutes(time) + 1440) % 1440 : time ? 0 : line.minutes;
-  const run = (p: Promise<unknown>) => void p.then(onClose, (e: unknown) => toast.show(t(failKey(e)), 'error'));
+  const [text, setText] = useState(row.title);
+  const [at, setAt] = useState(row.time ? toMinutes(row.time) : null);
+  const [minutes, setMinutes] = useState(row.minutes);
+  const [exact, setExact] = useState(!row.approx);
+  const guess = row.stamp !== undefined ? Math.max(0, row.stamp - row.minutes) : after;
+  const save = () => void fixThing(date, row, { text: text.trim(), at, minutes, approx: at !== null && !exact }).then(onClose, (e: unknown) => toast.show(t(failKey(e)), 'error'));
   return (
     <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('dayTalk.fix')} size="sm">
       <div className="flex flex-col gap-4 pb-4">
         <Field label={t('dayTalk.what')}>{(id) => <Input id={id} value={text} maxLength={160} onChange={(e) => setText(e.target.value)} />}</Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label={t('dayTalk.from')}>{(id) => <Input id={id} type="time" value={time} onChange={(e) => setTime(e.target.value)} />}</Field>
-          <Field label={t('dayTalk.to')}>{(id) => <Input id={id} type="time" value={end} disabled={!time} onChange={(e) => setEnd(e.target.value)} />}</Field>
-        </div>
-        <Button variant="primary" size="lg" disabled={!text.trim()} onClick={() => run(addLine(date, { ...line, text: text.trim(), at: time ? toMinutes(time) : null, minutes, approx: line.approx && !!time && toMinutes(time) === line.at }))}>
+        {at === null ? (
+          <Button variant="secondary" size="lg" icon={<Clock className="h-5 w-5" />} onClick={() => (setAt(guess), setExact(row.stamp === undefined), setMinutes(minutes || 30))}>
+            {t('journal.addTime')}
+          </Button>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {/* Mudar o começo leva o fim junto. */}
+            <ClockStep label={t('dayTalk.from')} value={at} onChange={(v) => (setAt(v), setExact(true))} />
+            <ClockStep label={t('dayTalk.to')} value={(at + minutes) % 1440} onChange={(v) => (setMinutes((v - at + 1440) % 1440), setExact(true))} />
+            <p className="flex min-h-11 items-center justify-between gap-3 text-sm text-muted">
+              {minutes > 0 ? hoursText(minutes / 60) : ''}
+              <button type="button" onClick={() => setAt(null)} className="ml-auto min-h-11 font-semibold text-accent">
+                {t('journal.noTime')}
+              </button>
+            </p>
+          </div>
+        )}
+        {row.also.length > 0 && (
+          <div>
+            <p className="text-sm text-muted">{t('journal.joined')}</p>
+            <ul>
+              {row.also.map((x) => (
+                <li key={x.key}>
+                  <button type="button" onClick={() => onOpen(x)} className="flex min-h-11 w-full items-center gap-3 text-left text-fg">
+                    <span className="min-w-0 flex-1">{didTitle(x.title)}</span>
+                    {x.time && <span className="text-sm text-muted">{x.time}</span>}
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <Button variant="primary" size="lg" disabled={!text.trim()} onClick={save}>
           {t('common.save')}
         </Button>
         <Button variant="ghost" icon={<Trash2 className="h-4 w-4" />} onClick={onErase}>
           {t('dayTalk.erase')}
         </Button>
+        {[row, ...row.also].some((x) => x.from) && <p className="-mt-2 text-center text-sm text-muted">{t('journal.eraseHint')}</p>}
       </div>
     </Dialog>
   );

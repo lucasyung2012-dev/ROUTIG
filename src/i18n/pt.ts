@@ -2063,6 +2063,10 @@ export const pt = {
     slept: 'Você dormiu {time}. Está no caderno.',
   },
   journal: {
+    addTime: 'Pôr a hora',
+    loose: 'Sem hora',
+    noTime: 'Tirar a hora',
+    joined: 'Juntei com a mesma coisa anotada em outro lugar:',
     photoEdit: 'Mexer na foto',
     photoSwap: 'Trocar por outra',
     photoSwapped: 'Troquei a foto.',

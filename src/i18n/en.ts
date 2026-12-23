@@ -2065,6 +2065,10 @@ export const en: Messages = {
     slept: 'You slept {time}. It is in the notebook.',
   },
   journal: {
+    addTime: 'Add the time',
+    loose: 'No time',
+    noTime: 'Remove the time',
+    joined: 'Joined with the same thing noted elsewhere:',
     photoEdit: 'Edit the photo',
     photoSwap: 'Replace it',
     photoSwapped: 'Photo replaced.',

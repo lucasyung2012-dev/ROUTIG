@@ -15,7 +15,7 @@ import { cleanPatch, monthDays, placeLine, type JournalDay, type JournalLine, ty
 import { learnKey, sayFeel, tapMood, type Feel, type MoodId } from '@/domain/moods';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { goalsOf } from '@/domain/habitLink';
-import { routeOf, type Stop } from '@/domain/route';
+import { routeOf, type RouteLog, type Stop } from '@/domain/route';
 import { isSeason } from '@/domain/seasons';
 
 export interface JournalHabit {
@@ -67,7 +67,7 @@ export async function loadJournalMonth(month: string, today: DateKey): Promise<J
       }),
     days: dates.map((date) => {
       const done = inMonth.filter((d) => d.date === date);
-      const things: JournalThing[] = done.filter((d) => d.source !== 'habit').map((d, i) => ({ key: `${d.source}:${d.refId}:${i}`, title: d.title, icon: d.icon, done: true, time: null, minutes: d.minutes, ...(d.from ? { from: d.from } : {}) }));
+      const things: JournalThing[] = done.filter((d) => d.source !== 'habit').map((d, i) => ({ key: `${d.source}:${d.refId}:${i}`, title: d.title, icon: d.icon, done: true, time: null, minutes: d.minutes, ...(d.from ? { from: d.from } : {}), ...(d.stamp !== undefined ? { stamp: d.stamp } : {}) }));
       for (const o of planned) {
         if (o.date !== date) continue;
         const same = things.find((x) => !x.time && /^(?:event|goal):/.test(x.key) && x.title === o.title);
@@ -76,12 +76,18 @@ export async function loadJournalMonth(month: string, today: DateKey): Promise<J
       }
       // As linhas contadas entram na ordem delas; a que marcou um objetivo é a mesma coisa que a parada dele.
       const lines = entries.find((e) => e.date === date)?.lines ?? [];
+      let absorbed = 0;
       const told: JournalThing[] = lines.map((l) => {
-        const i = l.ref ? things.findIndex((x) => x.done && x.key.startsWith(`${l.ref}:`)) : -1;
-        const twin = i >= 0 ? things.splice(i, 1)[0] : undefined;
-        return { key: `line:${l.id}`, title: l.text, icon: l.icon, done: true, time: l.at === null ? null : fromMinutes(l.at), minutes: l.minutes || (twin?.minutes ?? 0), approx: l.approx, line: l, ...(twin?.from ? { from: twin.from } : {}) };
+        const take = (ref: string | undefined) => {
+          const i = ref ? things.findIndex((x) => x.done && x.key.startsWith(`${ref}:`)) : -1;
+          return i >= 0 ? things.splice(i, 1)[0] : undefined;
+        };
+        const twin = take(l.ref);
+        const more = (l.also ?? []).flatMap((r) => take(r)?.from ?? []);
+        if (twin && !l.ref!.startsWith('goal:')) absorbed++;
+        return { key: `line:${l.id}`, title: l.text, icon: l.icon, done: true, time: l.at === null ? null : fromMinutes(l.at), minutes: l.minutes || (twin?.minutes ?? 0), approx: l.approx, line: l, ...(twin?.from ? { from: twin.from } : {}), ...(more.length ? { more } : {}) };
       });
-      const count = things.filter((x) => x.done).length + lines.filter((l) => l.ref?.startsWith('goal:')).length;
+      const count = things.filter((x) => x.done).length + lines.filter((l) => l.ref?.startsWith('goal:')).length + absorbed;
       for (const x of things.splice(0)) {
         const i = x.time ? told.findIndex((y) => y.time && y.time > x.time!) : -1;
         if (i < 0) told.push(x);
@@ -146,16 +152,37 @@ export async function mendJournal(): Promise<number> {
       if (before.minutes === after.minutes || !before.ref) continue;
       const row = await db.routeLogs.where('date').equals(d.date).filter((l) => l.kind === 'done' && !l.deletedAt && `${l.source}:${l.refId}` === before.ref && l.minutes === before.minutes).first();
       if (!row) continue;
-      const fed = row.fed?.map((f) => (f.value === before.minutes ? { ...f, value: after.minutes } : f));
-      for (const [i, f] of (row.fed ?? []).entries()) {
-        const h = await db.habitLogs.where('[habitId+date]').equals([f.id, d.date]).filter((x) => !x.deletedAt).first();
-        if (h && fed![i]!.value !== f.value) await setHabitLog(f.id, d.date, h.value - f.value + fed![i]!.value, h.note);
-      }
-      await db.routeLogs.put({ ...row, minutes: after.minutes, ...(fed ? { fed } : {}), updatedAt: nowIso(), rev: row.rev + 1 });
+      await retime(row, after.minutes);
     }
   }
   return count;
 }
+/** Muda o tempo do que a linha marcou: o objetivo e o hábito contado em minutos andam juntos. */
+async function retime(row: RouteLog, minutes: number): Promise<void> {
+  const db = getDb();
+  const fed = row.fed?.map((f) => (f.value === row.minutes ? { ...f, value: minutes } : f));
+  for (const [i, f] of (row.fed ?? []).entries()) {
+    const h = await db.habitLogs.where('[habitId+date]').equals([f.id, row.date]).filter((x) => !x.deletedAt).first();
+    if (h && fed![i]!.value !== f.value && h.value - f.value + fed![i]!.value > 0) await setHabitLog(f.id, row.date, h.value - f.value + fed![i]!.value, h.note);
+  }
+  await db.routeLogs.put({ ...row, minutes, ...(fed ? { fed } : {}), updatedAt: nowIso(), rev: row.rev + 1 });
+}
+
+const refOf = (x: JournalThing): string | undefined => x.line?.ref ?? (x.line ? undefined : x.key.replace(/:\d+$/, ''));
+/** Corrige uma coisa feita, venha de onde vier. O que era repetido vira uma linha só. */
+export async function fixThing(date: DateKey, x: JournalThing & { also?: JournalThing[] }, p: { text: string; at: number | null; minutes: number; approx: boolean }): Promise<void> {
+  const others = x.also ?? [];
+  const refs = [x, ...others].flatMap((y) => [refOf(y), ...(y.line?.also ?? [])]).filter((r): r is string => !!r);
+  const ref = refs.find((r) => r.startsWith('goal:')) ?? refs[0];
+  const also = [...new Set(refs)].filter((r) => r !== ref);
+  const old = x.line ?? { id: newId('jl'), icon: x.icon };
+  const line: JournalLine = { id: old.id, icon: x.title === p.text ? old.icon : iconFor(p.text, old.icon), text: p.text, at: p.at, approx: p.approx, minutes: p.minutes, ...(ref ? { ref } : {}), ...(also.length ? { also } : {}) };
+  const gone = new Set(others.flatMap((y) => (y.line ? [y.line.id] : [])));
+  await setLines(date, (all) => placeLine(all.filter((l) => !gone.has(l.id)), line));
+  const row = x.from?.table === 'routeLogs' ? await getDb().routeLogs.get(x.from.id) : undefined;
+  if (row && !row.deletedAt && p.minutes > 0 && row.minutes !== p.minutes) await retime(row, p.minutes);
+}
+
 /** Escreve (ou corrige) uma linha do dia. */
 export const addLine = (date: DateKey, l: JournalLine) => setLines(date, (all) => placeLine(all, l));
 export const removeLine = (date: DateKey, id: string) => setLines(date, (all) => all.filter((x) => x.id !== id));

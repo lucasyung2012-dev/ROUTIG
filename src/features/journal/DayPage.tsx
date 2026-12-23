@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { BookOpen, Camera, Crop, Minus, Pencil, PenLine, Plus, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -21,7 +21,7 @@ import { Dialog } from '@/ui/Dialog';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { DayLines } from './DayLines';
-import { Marker, Tick } from './ink';
+import { Tick } from './ink';
 import { Mood } from './Mood';
 import { Label, PageHead } from './pages';
 import { habitColor } from '@/features/today/routeLook';
@@ -157,8 +157,12 @@ function Habit({ habit, done, fresh, onToggle, onShort }: { habit: JournalHabit;
       >
         <span className="relative h-6 w-6 shrink-0 rounded-[3px_5px_4px_6px] border-2 border-[var(--jink)]">{done && <Tick fresh={fresh} />}</span>
         <span className="relative min-w-0">
-          {done && <Marker color={habitColor(habit)} fresh={fresh} />}
-          <span className="relative line-clamp-2">{habit.name}</span>
+          <span className="line-clamp-3 px-1.5 pb-1 pt-0.5 leading-[1.55]">
+            {/* A caneta marca cada linha do nome, seja ele curto ou comprido. */}
+            <span className={cn(done && 'jn-mark', done && fresh && 'jn-mark-new')} style={done ? ({ '--mark': habitColor(habit) } as CSSProperties) : undefined}>
+              {habit.name}
+            </span>
+          </span>
         </span>
       </button>
     </li>

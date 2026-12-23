@@ -178,3 +178,7 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 - O que se faz no de dentro conta no maior na leitura (`familyLogs`), sem gravar duas vezes; desfazer não precisa de nada a mais.
 - "Toquei violão" é do maior. O de dentro só é marcado quando a frase tem uma palavra que é só dele ("slap").
 - Hábito ligado pelo nome pode ser recusado (`Goal.unlinked`).
+
+## Caderno: uma linha para cada coisa
+
+`domain/dayRows.ts` junta, só na leitura, o que a rota, o calendário e a pessoa anotaram da mesma coisa; escreve no passado e separa o que não tem hora. Tocar em qualquer linha corrige nome e horário (`fixThing`): o que veio de outro módulo vira uma linha contada que guarda de onde veio (`ref`, `also`), então apagar continua levando junto. Nada guardado muda até a pessoa salvar.

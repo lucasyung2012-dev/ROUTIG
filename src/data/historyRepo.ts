@@ -16,6 +16,11 @@ import { loadTasksConfig } from './tasksRepo';
 
 const live = <T extends { deletedAt: string | null }>(l: T[]) => l.filter((x) => !x.deletedAt);
 
+const stampOf = (iso: string, date: DateKey): { stamp?: number } => {
+  const d = new Date(iso);
+  return toDateKey(d) === date ? { stamp: d.getHours() * 60 + d.getMinutes() } : {};
+};
+
 /** Tudo o que foi feito, desde o começo, de todos os módulos. O que passou pela rota não conta duas vezes. */
 export async function loadHistory(withEchoes = false): Promise<Done[]> {
   const db = getDb();
@@ -36,12 +41,12 @@ export async function loadHistory(withEchoes = false): Promise<Done[]> {
   ]);
   const books = (await db.libraryItems.toArray().then(live)).filter((i) => i.readLog);
   const linked = new Set(logs.filter((l) => l.session && l.source === 'goal').map((l) => l.session));
-  const out: Done[] = logs.filter((l) => !l.session || l.source === 'goal').map((l) => ({ date: l.date, title: l.title, icon: l.icon, minutes: l.minutes, source: l.source ?? 'task', refId: l.refId ?? '', from: { table: 'routeLogs', id: l.id } }));
+  const out: Done[] = logs.filter((l) => !l.session || l.source === 'goal').map((l) => ({ date: l.date, title: l.title, icon: l.icon, minutes: l.minutes, source: l.source ?? 'task', refId: l.refId ?? '', ...stampOf(l.createdAt, l.date), from: { table: 'routeLogs', id: l.id } }));
   const seen = new Set(out.map((d) => `${d.source}:${d.refId}:${d.date}`));
   const push = (d: Done) => !seen.has(`${d.source}:${d.refId}:${d.date}`) && out.push(d);
   const echoes = new Set(logs.flatMap((l) => (l.fed ?? []).map((f) => `${f.id}:${l.date}`)));
   const nameOf = (l: Array<{ id: string; name: string }>, id: string) => l.find((x) => x.id === id)?.name ?? '';
-  for (const t of tasks) for (const at of completionTimes(t)) if (at) push({ date: toDateKey(new Date(at)), title: t.title, icon: iconFor(t.title, 'task'), minutes: 0, source: 'task', refId: t.id, from: { table: 'tasks', id: t.id } });
+  for (const t of tasks) for (const at of completionTimes(t)) if (at) push({ date: toDateKey(new Date(at)), title: t.title, icon: iconFor(t.title, 'task'), minutes: 0, source: 'task', refId: t.id, ...stampOf(at, toDateKey(new Date(at))), from: { table: 'tasks', id: t.id } });
   for (const h of habitLogs) if (h.value > 0) push({ date: h.date, title: nameOf(habits, h.habitId), icon: iconFor(nameOf(habits, h.habitId), 'habit'), minutes: 0, source: 'habit', refId: h.habitId, from: { table: 'habitLogs', id: h.id }, ...(echoes.has(`${h.habitId}:${h.date}`) ? { echo: true as const } : {}) });
   // "Já fiz" no Hoje e depois os detalhes no módulo: é a mesma coisa, conta uma vez.
   const told = logs.filter((l) => (l.source === 'goal' || l.source === 'event' || l.source === 'task') && !l.session);

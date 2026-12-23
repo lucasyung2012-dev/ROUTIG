@@ -35,12 +35,6 @@ export const Ring = ({ fresh }: { fresh: boolean }) => (
   </svg>
 );
 
-export const Marker = ({ color, fresh }: { color: string; fresh: boolean }) => (
-  <svg viewBox="0 0 100 24" preserveAspectRatio="none" className={cn('absolute -left-1.5 top-[8%] h-[90%] w-[calc(100%+14px)] overflow-visible opacity-60', fresh && 'jn-new')} aria-hidden>
-    <path className="jn-ink" d="M3 13C30 9 65 15 97 11" stroke={color} strokeWidth="16" />
-  </svg>
-);
-
 export const Tick = ({ fresh }: { fresh: boolean }) => (
   <svg viewBox="0 0 24 24" className={cn('absolute -right-1.5 -top-1.5 h-[135%] w-[135%] overflow-visible', fresh && 'jn-new')} aria-hidden>
     <path className="jn-ink" d="M5 13l5 6L21 3" stroke="var(--jpen)" strokeWidth="3" />

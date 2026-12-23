@@ -11,7 +11,7 @@ export const plain = (s: string) =>
 
 const WORDS: Array<[RouteIcon, RegExp]> = [
   ['health', /\b(dentista|medic[oa]|consulta|exame de|vacina|terapia|psicolog|oculista|hospital|doctor|dentist)/],
-  ['food', /\b(almoco|jantar|cafe da manha|churrasco|pizza|lanche|restaurante|brunch|lunch|dinner|breakfast)/],
+  ['food', /\b(almoc[oae]|lanchar|lanchei|jantar|cafe da manha|churrasco|pizza|lanche|restaurante|brunch|lunch|dinner|breakfast)/],
   ['trip', /\b(viagem|viajar|praia|voo|aeroporto|acampar|trip|flight|travel)/],
   ['party', /\b(festa|comemora|reveillon|aniversario|casamento|show|cinema|natal|ano novo|ano-novo|passeio|familia|amigos|party|birthday|movie)/],
   ['sport', /\b(academia|treino|treinar|esporte|futebol|tenis|natacao|corrida|correr|basquete|volei|bike|luta|gym|workout|run)/],

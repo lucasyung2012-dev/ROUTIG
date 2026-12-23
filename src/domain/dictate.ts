@@ -110,7 +110,7 @@ function line(input: string, now: Date): string {
   s = swap(s, /\bacabei(?: agora)? de (?:acordar|dormir|levantar)\b(?: agora)?/, () => 'acordei agora');
   s = swap(s, new RegExp(`\\bacordei agora(?: pouco| ha pouco)?(?:,? (?:sao|as|ja sao) (${HOUR}|\\d{1,2})(?: e (meia|${MIN}))?)?(?![a-z\\d:])`), (m) => `acordei às ${m[1] ? `${H[m[1]] ?? m[1]}:${two(!m[2] ? 0 : m[2] === 'meia' ? 30 : val(m[2]))}` : clock}`);
   s = s.replace(/\s+agora (?:h[áa] )?pou(?:co|quinho)\b/gi, ' há pouco');
-  if (now.getHours() >= 20 || now.getHours() < 5) s = swap(s, /^(?:eu )?(?:ja )?(?:vou|to indo) dormir(?: agora| ja)?[.!]?$/, () => `fui dormir às ${clock}`);
+  if (now.getHours() >= 20 || now.getHours() < 5) s = swap(s, /^(?:eu )?(?:ja )?(?:vou|(?:to|estou) indo) dormir(?: agora| ja)?[.!]?$/, () => `fui dormir às ${clock}`);
   s = swap(s, /^acorda (?=as? )/, () => 'acordar ');
   s = swap(s, new RegExp(`^(me (?:lembr|avis)[a-z]*) (?:em|dentro de) (${NUM}) (?=min|hora)`), (m) => `${m[1]} daqui a ${val(m[2]!)} `);
   // "Hoje à noite tem jantar às oito": a noite é da hora, e não do nome.

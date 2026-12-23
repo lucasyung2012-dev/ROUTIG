@@ -645,6 +645,53 @@ function fromNow(input: string, today: DateKey, now: number): string {
   return s;
 }
 
+/** O que não se faz com hora marcada: "estou pensando", "estou gostando". */
+const STATE = /^(?:pens|quer|precis|sent|aprend|tent|fic|gost|ach|pass|planej|consegu|hav|melhor|pior|t|s|est|ador|am|odi|esper|chov|v)$/;
+const LONE = 'almocando|jantando|lanchando|estudando|lendo|tocando|jogando|treinando|programando|assistindo|trabalhando|cozinhando|descansando|escrevendo|desenhando|correndo';
+function swapPlain(s: string, re: RegExp, by: string, seen?: (word: string) => void): string {
+  const m = re.exec(flat(s));
+  if (!m) return s;
+  seen?.(m[1]!);
+  return s.slice(0, m.index) + by + s.slice(m.index + m[0].length);
+}
+/** "Estou almoçando agora" vira "almoçar", e a hora é a de agora. Devolve também o que está acontecendo. */
+function ongoing(input: string): { text: string; now: string[] } {
+  const now: string[] = [];
+  // "Tô na academia" também está acontecendo.
+  input = swapPlain(input, /(?<=^|[\n,.;] ?)(?:(?:agora|eu|ja) )*(?:to|tou|estou) (?=n[ao] (?:academia|escola|kumon|dentista|medico|aula|natacao|futebol|shopping|mercado|cinema|igreja|parque|praia|treino)\b)/, 'estou indo ');
+  const re = new RegExp(`(^|[\\n,.;]\\s*|\\b(?:e|mas) )(?:(?:agora|eu|ja|hoje) )*(?:(?:to|tou|estou) (?:agora |aqui )?(me )?(?:([a-z]*)(ando|endo|indo))|(${LONE}))(?: (?:agora mesmo|agora|aqui|neste momento|nesse momento))?(?![a-z])`);
+  let s = input;
+  for (let i = 0, from = 0; i < 8; i++) {
+    const m = re.exec(flat(s).slice(from));
+    if (!m) break;
+    const at = from + m.index + m[1]!.length;
+    const own = s.slice(at, from + m.index + m[0].length);
+    const word = own.match(/[a-zà-ú]*(?:ando|endo|indo)(?![a-zà-ú])/i)![0];
+    const stem = m[5] ? plain(word).replace(/(?:ando|endo|indo)$/, '') : m[3]!;
+    from = at + own.length;
+    const after = flat(s.slice(from));
+    let by: string | null = null;
+    if (stem === 'sent' && m[2]) by = 'estou';
+    else if (stem === 'precis') by = 'preciso';
+    else if (stem === 'quer') by = 'quero';
+    else if (stem === 'aprend') by = 'quero aprender';
+    else if (word.toLowerCase() === 'vendo' || (!STATE.test(stem) && !/^ (?:\d+ anos|bem|mal)\b/.test(after))) {
+      const inf = word.replace(/(a|e|i)ndo$/i, '$1r');
+      // "Indo dormir" já é dormir.
+      const goes = plain(inf) === 'ir' && /^ [a-z]+[aei]r\b/.test(after);
+      by = m[2] ? `me ${inf}` : goes ? 'vou' : `vou ${inf}`;
+      now.push(goes ? /[a-z]+/.exec(after)![0] : plain(inf));
+      // O "agora" do fim da frase já foi entendido.
+      const tail = /^([^,.;\n]*?) (?:agora mesmo|agora|neste momento|nesse momento)(?=$|[,.;\n])/.exec(after);
+      if (tail) s = s.slice(0, from + tail[1]!.length) + s.slice(from + tail[0].length);
+    }
+    if (by === null) continue;
+    s = s.slice(0, at) + by + s.slice(from);
+    from = at + by.length;
+  }
+  return { text: s, now };
+}
+
 /** Tudo o que foi escrito no "+": cada linha é um dia contado ou uma coisa só. */
 /** "Dentista amanhã 15h, redação até sexta, beber água todo dia": cada parte tem nome e o seu próprio quando. */
 function ownWhen(l: string, today: DateKey): QuickItem[] | null {
@@ -659,8 +706,13 @@ function ownWhen(l: string, today: DateKey): QuickItem[] | null {
 }
 
 export function parseAll(input: string, today: DateKey, date: DateKey = today, now = new Date().getHours() * 60 + new Date().getMinutes(), known: readonly Known[] = []): DayTalk {
+  // "Comecei a almoçar agora" ainda está acontecendo.
+  const begun: string[] = [];
+  if (date === today) input = swapPlain(input, /(?<=^|[\n,.;] ?)(?:(?:agora|eu|ja) )*comecei a (?=([a-z]+[aei])r\b[^,.;\n]* agora\b)/, 'vou ', (v) => begun.push(`${v}r`));
+  if (begun.length) input = input.replace(/ agora(?![a-zà-ú])/i, '');
   const just = date === today ? justNow(input, now) : { text: input, marks: [] };
-  input = just.text;
+  const live = date === today ? ongoing(just.text) : { text: just.text, now: [] };
+  input = live.text;
   const out: DayTalk = { facts: [], plans: [] };
   // "Capítulo 5, 6 e 7": a vírgula separa números, não coisas.
   input = input.replace(/(cap[íi]tulos? \d{1,3})(?:\s*,\s*\d{1,3}(?![\dh:]))+(?:\s*,?\s*e\s*\d{1,3}(?![\dh:]))?/gi, (all, head: string) => `${head} a ${/(\d+)$/.exec(all)![1]}`);
@@ -712,6 +764,12 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
     }
   }
   const kept = out.plans.filter((q) => !EMPTY.test(plain(q.title).trim()));
+  // O que está acontecendo começa agora; o que vem depois segue dali.
+  for (const v of [...begun, ...live.now]) {
+    const q = kept.find((x) => !x.time && x.date === today && !x.repeat.length && new RegExp(`^(?:me )?${v}\\b`).test(plain(x.title)));
+    if (q) Object.assign(q, { kind: 'task', time: clockSaid('', now).match(/\d+:\d+/)![0].padStart(5, '0'), noDay: false, approx: false });
+  }
+  if (begun.length + live.now.length) flowNext(kept);
   // Dito às 16h: "fiz academia das 6 às 7" foi de manhã, e "ligar às 7" é hoje à noite.
   const p = flat(input);
   const am = SAID_AM.test(p) || /\b0\d(?::|h)/.test(p);

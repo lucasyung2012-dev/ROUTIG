@@ -1,14 +1,19 @@
 import { getDb } from './db';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
-import type { DateKey } from '@/domain/dates';
+import { toDateKey, todayKey, type DateKey } from '@/domain/dates';
+import { computeStreak } from '@/domain/route';
+import { loadHistory } from './historyRepo';
+import { countedDays } from './routeRepo';
 import {
+  bigMoments,
   buildTimeline,
   interestInputSchema,
   type HistoryEntry,
   type Interest,
   type InterestCategory,
   type InterestInput,
+  type Moment,
   type TimelineItem,
   type TimelineOverride,
 } from '@/domain/interests';
@@ -186,7 +191,30 @@ export async function setOverride(key: string, change: TimelineOverride): Promis
 }
 
 /** Linha do tempo com projetos, marcos, interesses e registros escritos à mão. */
-export async function loadTimeline(): Promise<TimelineItem[]> {
+async function loadMoments(weekStartsOn: 0 | 1): Promise<Moment[]> {
+  const db = getDb();
+  const today = todayKey();
+  const [history, goals, items, songs, changes, days] = await Promise.all([
+    loadHistory(),
+    db.goals.filter((g) => !g.deletedAt && g.status === 'done').toArray(),
+    db.libraryItems.filter((i) => !i.deletedAt && i.kind === 'book' && i.readStatus === 'read').toArray(),
+    db.songs.filter((s) => !s.deletedAt && s.status === 'mastered').toArray(),
+    db.changelog.where('entityType').equals('song').filter((e) => e.note === 'status:mastered').toArray(),
+    countedDays(today),
+  ]);
+  const mastered = new Map(changes.map((c) => [c.entityId, toDateKey(new Date(c.at))]));
+  const lastRead = (log?: Record<string, number>) => Object.keys(log ?? {}).filter((d) => log![d]! > 0).sort().at(-1);
+  return bigMoments({
+    history: history.filter((d) => d.date <= today),
+    goals,
+    books: items.flatMap((i) => (lastRead(i.readLog) ? [{ id: i.id, title: i.title, date: lastRead(i.readLog)! }] : [])),
+    songs: songs.flatMap((s) => (mastered.has(s.id) ? [{ id: s.id, instrumentId: s.instrumentId, name: s.name, date: mastered.get(s.id)! }] : [])),
+    // A mesma sequência do Hoje, com as folgas.
+    runs: [...days].map((date) => ({ date, days: computeStreak(days, date, weekStartsOn).days })),
+  });
+}
+
+export async function loadTimeline(weekStartsOn: 0 | 1 = 1): Promise<TimelineItem[]> {
   const db = getDb();
   const [manual, interests, projects, overrides] = await Promise.all([db.historyEntries.toArray(), db.interests.toArray(), db.projects.toArray(), loadOverrides()]);
   // Quando o projeto foi concluído: a última mudança de status registrada enquanto ele está "concluído".
@@ -200,5 +228,6 @@ export async function loadTimeline(): Promise<TimelineItem[]> {
       projects: projects.map((p) => ({ ...p, doneAt: p.status === 'done' ? (lastStatus.get(p.id) ?? null) : null })),
     },
     overrides,
+    await loadMoments(weekStartsOn),
   );
 }

@@ -3,6 +3,10 @@ import type { BaseEntity } from './entity';
 import { addDays, toDateKey, type DateKey } from './dates';
 import type { FocusSession } from './focus';
 import type { Goal } from './goals';
+import { sameThing } from './habitLink';
+import type { Done } from './history';
+import { shortName } from './route';
+import type { RouteIcon } from './routeIcons';
 import type { Habit, HabitLog } from './habits';
 import type { Instrument, Song } from './music';
 import type { Sport, SportActivity } from './sports';
@@ -83,7 +87,7 @@ export interface TimelineOverride {
   hidden?: boolean;
 }
 
-export type TimelineKind = 'manual' | 'interestStart' | 'projectCreated' | 'projectDone' | 'milestoneDone';
+export type TimelineKind = 'manual' | 'interestStart' | 'projectCreated' | 'projectDone' | 'milestoneDone' | 'first' | 'count' | 'run' | 'goalDone' | 'bookDone' | 'songDone';
 
 export interface TimelineItem {
   /** Chave estável: `kind:id` (ou `kind:projeto:marco`). */
@@ -91,6 +95,8 @@ export interface TimelineItem {
   kind: TimelineKind;
   date: DateKey;
   title: string;
+  /** Vezes (count) ou dias seguidos (run). */
+  n?: number;
   /** Contexto: nome do projeto do marco, por exemplo. */
   context?: string;
   href: string;
@@ -113,9 +119,72 @@ export interface TimelineSources {
   }[];
 }
 
+export type Moment = Omit<TimelineItem, 'hidden' | 'edited'>;
+const COUNTS = [10, 25, 50, 100, 200, 365];
+const RUNS = [7, 30, 100, 365];
+/** Onde cada coisa mora, para abrir com um toque. */
+const HOME: Record<string, string> = { goal: '/goals/', practice: '/music/', sport: '/sports/', language: '/languages/', habit: '/habits/', library: '/library/' };
+
+/** Os momentos que os registros já contam sozinhos: o primeiro dia, a 10ª vez, as sequências e o que foi terminado. */
+export function bigMoments(o: {
+  history: readonly Done[];
+  goals: ReadonlyArray<{ id: string; name: string; doneAt: string | null }>;
+  books: ReadonlyArray<{ id: string; title: string; date: DateKey }>;
+  songs: ReadonlyArray<{ id: string; instrumentId: string; name: string; date: DateKey }>;
+  /** Quantos dias seguidos a sequência tinha em cada dia que conta. */
+  runs: ReadonlyArray<{ date: DateKey; days: number }>;
+}): Moment[] {
+  const out: Moment[] = [];
+  const list = [...o.history].sort((a, b) => a.date.localeCompare(b.date));
+  if (list[0]) out.push({ key: 'first:day', kind: 'first', date: list[0].date, title: list[0].title, href: '' });
+  const times = new Map<string, number>();
+  for (const d of list) {
+    if (!HOME[d.source] || !d.refId) continue;
+    const k = `${d.source}:${d.refId}`;
+    const n = (times.get(k) ?? 0) + 1;
+    times.set(k, n);
+    if (COUNTS.includes(n)) out.push({ key: `count:${k}:${n}`, kind: 'count', date: d.date, title: shortName(d.title), n, href: `${HOME[d.source]}${d.refId}` });
+  }
+  for (const n of RUNS) {
+    const first = o.runs.filter((r) => r.days >= n).sort((a, b) => a.date.localeCompare(b.date))[0];
+    if (first) out.push({ key: `run:${n}`, kind: 'run', date: first.date, title: '', n, href: '' });
+  }
+  for (const g of o.goals) if (g.doneAt) out.push({ key: `goalDone:${g.id}`, kind: 'goalDone', date: toDateKey(new Date(g.doneAt)), title: shortName(g.name), href: `/goals/${g.id}` });
+  for (const b of o.books) out.push({ key: `bookDone:${b.id}`, kind: 'bookDone', date: b.date, title: b.title, href: `/library/${b.id}` });
+  for (const s of o.songs) out.push({ key: `songDone:${s.id}`, kind: 'songDone', date: s.date, title: s.name, href: `/music/${s.instrumentId}/songs/${s.id}` });
+  return out;
+}
+
+/** O que a pessoa faz de verdade e ainda não está nos interesses. */
+const LIKE: Partial<Record<RouteIcon, { categoryId: BuiltinInterestCategory; icon: InterestIcon; color: string }>> = {
+  music: { categoryId: 'music', icon: 'music', color: '#A32A60' },
+  language: { categoryId: 'languages', icon: 'languages', color: '#0F766E' },
+  sport: { categoryId: 'sports', icon: 'trophy', color: '#0D7A5F' },
+  book: { categoryId: 'reading', icon: 'book', color: '#8A4B16' },
+  code: { categoryId: 'technology', icon: 'cpu', color: '#2A5FC0' },
+  game: { categoryId: 'creativity', icon: 'gamepad', color: '#6542E0' },
+  study: { categoryId: 'science', icon: 'flask', color: '#6A35D4' },
+};
+export function suggestInterests(history: readonly Done[], interests: ReadonlyArray<Pick<Interest, 'name'>>, limit = 5): InterestInput[] {
+  const by = new Map<string, { d: Done; name: string; count: number; first: DateKey }>();
+  for (const d of history) {
+    if (!['practice', 'sport', 'language', 'goal'].includes(d.source) || !LIKE[d.icon]) continue;
+    const name = shortName(d.title);
+    const k = [...by.keys()].find((x) => sameThing(by.get(x)!.name, name, d.icon) || sameThing(name, by.get(x)!.name, by.get(x)!.d.icon)) ?? name.toLowerCase();
+    const cur = by.get(k);
+    // "Violão" diz melhor que "Tocar violão": fica o nome mais curto.
+    by.set(k, { d, name: cur && cur.name.length <= name.length ? cur.name : name, count: (cur?.count ?? 0) + 1, first: cur && cur.first < d.date ? cur.first : d.date });
+  }
+  return [...by.values()]
+    .filter((x) => x.count >= 2 && !interests.some((i) => i.name.trim().toLowerCase() === x.name.toLowerCase() || sameThing(i.name, x.name, x.d.icon) || sameThing(x.name, i.name, x.d.icon)))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, limit)
+    .map((x) => ({ ...emptyInterestInput(), ...LIKE[x.d.icon]!, name: x.name.slice(0, 80), status: 'developing', startDate: x.first }));
+}
+
 /** Monta a linha do tempo só com dados reais, do mais recente para o mais antigo. */
-export function buildTimeline(src: TimelineSources, overrides: Record<string, TimelineOverride>): TimelineItem[] {
-  const raw: Omit<TimelineItem, 'hidden' | 'edited'>[] = [];
+export function buildTimeline(src: TimelineSources, overrides: Record<string, TimelineOverride>, moments: readonly Moment[] = []): TimelineItem[] {
+  const raw: Moment[] = [...moments];
   for (const m of src.manual) if (!m.deletedAt) raw.push({ key: `manual:${m.id}`, kind: 'manual', date: m.date, title: m.title, href: '' });
   for (const i of src.interests) if (!i.deletedAt && i.startDate) raw.push({ key: `interestStart:${i.id}`, kind: 'interestStart', date: i.startDate, title: i.name, href: `/profile/interests/${i.id}` });
   for (const p of src.projects) {

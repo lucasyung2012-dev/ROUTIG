@@ -1,5 +1,6 @@
 import { linkSession, unlinkSession } from './routeRepo';
 import { getDb, touchById } from './db';
+import { routeOf } from '@/domain/route';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
 import { focusConfigSchema, focusSessionSchema, migrateFocusConfig, type FocusConfig, type FocusSession, type FocusSessionInput, type FocusTimer } from '@/domain/focus';
@@ -43,7 +44,7 @@ export async function saveActiveTimer(t: FocusTimer | null): Promise<void> {
 
 /* ---------- Sessões ---------- */
 
-export async function saveFocusSession(input: FocusSessionInput): Promise<FocusSession> {
+export async function saveFocusSession(input: FocusSessionInput, countGoal = false): Promise<FocusSession> {
   const parsed = focusSessionSchema.safeParse({ ...input, notes: input.notes.trim() });
   if (!parsed.success) throw new FocusRuleError('invalid');
   const db = getDb();
@@ -54,12 +55,18 @@ export async function saveFocusSession(input: FocusSessionInput): Promise<FocusS
     await log({ entityType: 'focus', entityId: s.id, action: 'create', note: `${s.kind}:${s.actualMin}` });
     return s;
   });
-  await linkFocus(saved);
+  await linkFocus(saved, countGoal);
   return saved;
 }
 
 /** Foco no violão ou no alemão também conta em Música, em Idiomas e no objetivo do dia. */
-async function linkFocus(s: FocusSession): Promise<void> {
+async function linkFocus(s: FocusSession, countGoal = false): Promise<void> {
+  // Escolhido em "Em quê?": o tempo cumpre o objetivo de ritmo. Pelo Hoje quem conclui é a própria parada.
+  if (countGoal && s.actualMin >= 5 && s.ref?.type === 'goal') {
+    const g = await getDb().goals.get(s.ref.id);
+    if (g && !g.deletedAt) await linkSession(s.id, g.name, routeOf(g).icon, s.date, s.actualMin, g.id);
+    return;
+  }
   if (s.actualMin < 5 || (s.ref?.type !== 'instrument' && s.ref?.type !== 'language')) return;
   const music = s.ref.type === 'instrument';
   const of = music ? await getDb().instruments.get(s.ref.id) : await getDb().languages.get(s.ref.id);
@@ -92,5 +99,5 @@ export async function softDeleteFocusSession(id: string): Promise<void> {
 export async function restoreFocusSession(id: string): Promise<void> {
   await touchById(getDb().focusSessions, id, { deletedAt: null });
   const s = await getDb().focusSessions.get(id);
-  if (s) await linkFocus(s);
+  if (s) await linkFocus(s, (await getDb().routeLogs.filter((l) => l.session === id && l.source === 'goal').count()) > 0);
 }

@@ -10,6 +10,8 @@ import { saveMoney, softDeleteBudgetEntry } from '@/data/financePlanRepo';
 import { readTo } from '@/data/bookRepo';
 import { createLanguage, createVocab, softDeleteVocab } from '@/data/languagesRepo';
 import { focusMinutes } from '@/data/focusRepo';
+import { loadFocusPicks } from '@/data/focusPicksRepo';
+import { ICON_KIND } from '@/domain/focusFacts';
 import { addLifts, ensureGym, gymActs, loadLive, loadPlans, startWorkout } from '@/data/gymRepo';
 import { exerciseLine, isGym, nextPlan, parseLift } from '@/domain/gym';
 import { loadHistory } from '@/data/historyRepo';
@@ -44,6 +46,8 @@ import { ReportCardDialog } from '@/features/academy/ReportCardDialog';
 import { useFinanceLocked } from '@/features/finance/FinanceLock';
 import { useFocus } from '@/features/focus/FocusProvider';
 import { loadSetup } from '@/features/focus/setup';
+import { refKeyOf } from '@/features/focus/focusUi';
+import { ROUTE_LOOK } from '@/features/today/routeLook';
 import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { playSfx } from '@/services/sfx';
 import { failKey } from '@/ui/failKey';
@@ -456,20 +460,40 @@ function FocusNow() {
   const { t } = useSettings();
   const focus = useFocus();
   const navigate = useNavigate();
-  // Vale o que foi escolhido por último em Personalizar.
+  const picks = useLiveQuery(() => loadFocusPicks(), []);
+  const [on, setOn] = useState<string | null>(null);
+  const pick = picks?.find((p) => refKeyOf(p.ref) === on);
+  // Vale o que foi escolhido por último em Personalizar; o "Em quê?" daqui manda mais.
   const start = (minutes: number) => {
     playSfx('start');
-    focus.start({ ...loadSetup(), mode: 'custom', customMin: minutes });
+    focus.start({ ...loadSetup(), ...(pick ? { ref: pick.ref, taskId: null, kind: ICON_KIND[pick.icon] ?? 'free' } : {}), mode: 'custom', customMin: minutes });
     navigate('/focus');
   };
   if (focus.timer) return null;
   return (
     <NowCard id="focus" title={t('now.focus.title')} sub={t('now.focus.sub')}>
-      {[15, 25, 50].map((m) => (
-        <Act key={m} soft={m !== 25} icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => start(m)}>
-          {t('today.minutes', { count: m })}
-        </Act>
-      ))}
+      {!!picks?.length && (
+        <div role="group" aria-label={t('focusMore.what')} className="mb-2 flex w-full flex-wrap gap-2">
+          <p className="w-full font-semibold">{t('focusMore.what')}</p>
+          {picks.map((p) => {
+            const Icon = ROUTE_LOOK[p.icon].icon;
+            const k = refKeyOf(p.ref);
+            return (
+              <button key={k} type="button" aria-pressed={on === k} onClick={() => setOn(on === k ? null : k)} className={cn('inline-flex min-h-11 max-w-full items-center gap-2 rounded-xl border-2 border-white/70 px-3 font-semibold transition active:scale-95', on === k && 'bg-white text-[#211D2A]')}>
+                {on === k ? <Check className="h-4 w-4 shrink-0" strokeWidth={3} aria-hidden /> : <Icon className="h-4 w-4 shrink-0" aria-hidden />}
+                <span className="truncate">{p.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className="grid w-full max-w-md grid-cols-3 gap-2 [&>button]:justify-center [&>button]:px-2">
+        {[15, 25, 50].map((m) => (
+          <Act key={m} soft={m !== 25} icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => start(m)}>
+            {t('today.minutes', { count: m })}
+          </Act>
+        ))}
+      </div>
     </NowCard>
   );
 }

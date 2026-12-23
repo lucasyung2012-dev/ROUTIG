@@ -38,7 +38,7 @@ export interface FocusApi {
   /** Pula a fase atual (no Pomodoro) ou encerra a de tempo definido. */
   skip: () => void;
   startNext: () => void;
-  finish: (notes: string) => Promise<FocusSession>;
+  finish: (notes: string, countGoal?: boolean) => Promise<FocusSession>;
   discard: () => void;
   setSound: (s: FocusSound) => void;
   setEnvironment: (e: FocusEnvironment) => void;
@@ -158,10 +158,10 @@ export function FocusProvider({ children }: { children: ReactNode }) {
         sound.unlock();
         if (timerRef.current) setTimer(startWaitingPhase(timerRef.current, Date.now()));
       },
-      finish: async (notes) => {
+      finish: async (notes, countGoal) => {
         const t = timerRef.current;
         if (!t) throw new Error('no_timer');
-        const saved = await saveFocusSession(sessionFromTimer(t, Date.now(), notes));
+        const saved = await saveFocusSession(sessionFromTimer(t, Date.now(), notes), countGoal);
         setTimer(null);
         return saved;
       },

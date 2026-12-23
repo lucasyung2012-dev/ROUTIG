@@ -14,12 +14,19 @@ import {
   loadTimeline,
   restoreInterest,
   setOverride,
+  softDeleteInterest,
   updateHistoryEntry,
 } from '@/data/interestsRepo';
+import { loadHistory } from '@/data/historyRepo';
+import { countedDays } from '@/data/routeRepo';
+import { buildFilm } from '@/domain/history';
+import { lifeGrid } from '@/domain/insightLines';
+import { bestStreak } from '@/domain/route';
+import { playSfx } from '@/services/sfx';
 import { loadSyncState } from '@/data/syncRepo';
 import { Avatar } from './Avatar';
-import { formatDateKey, toDateKey, todayKey } from '@/domain/dates';
-import { countByWeek, emptyInterestInput, INTEREST_STATUSES, moduleEvolution, type Interest, type InterestStatus, type TimelineItem, type WeekBucket } from '@/domain/interests';
+import { formatDateKey, startOfWeek, toDateKey, todayKey, type DateKey } from '@/domain/dates';
+import { countByWeek, emptyInterestInput, INTEREST_STATUSES, moduleEvolution, suggestInterests, type Interest, type InterestStatus, type TimelineItem, type WeekBucket } from '@/domain/interests';
 import { completionTimes } from '@/domain/tasks';
 import { useTasksData } from '@/features/tasks/useTasksData';
 import { Badge } from '@/ui/Badge';
@@ -35,7 +42,7 @@ import { Surface } from '@/ui/Surface';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
-import { INTEREST_STATUS_TONE, InterestBadgeIcon, InterestCover, useInterestCategories } from './interestUi';
+import { INTEREST_ICON, INTEREST_STATUS_TONE, InterestBadgeIcon, InterestCover, useInterestCategories } from './interestUi';
 
 const TABS = ['interests', 'evolution', 'history'] as const;
 type Tab = (typeof TABS)[number];
@@ -64,6 +71,7 @@ export function ProfilePage() {
     <div className="flex flex-col gap-6">
       <PageHeader eyebrow={t('modules.profile')} title={t('profile.title')} description={t('moduleSummary.profile')} />
       <ProfileCard />
+      <Life />
       <Segmented fill value={tab} onChange={choose} label={t('profile.title')} options={TABS.map((v) => ({ value: v, label: t(`profile.tabs.${v}`) }))} className="w-full sm:w-fit" />
       {tab === 'interests' && <InterestsTab />}
       {tab === 'evolution' && <EvolutionTab />}
@@ -110,7 +118,84 @@ export function ProfileCard() {
   );
 }
 
+/* ---------- Tudo o que já foi feito, em quadradinhos ---------- */
+
+const SHADES = ['bg-[#CDBFFA] dark:bg-[#3F2C8C]', 'bg-[#8F74F0] dark:bg-[#6542E0]', 'bg-[#6542E0] dark:bg-[#9C84F5]', 'bg-[#3A1FA0] dark:bg-[#D3C7FF]'];
+/** Cada quadradinho é um dia, uma coluna por semana. Mais contraste, mais coisas feitas. */
+function Life() {
+  const { t, settings } = useSettings();
+  const today = todayKey();
+  const data = useLiveQuery(async () => {
+    const [history, days] = await Promise.all([loadHistory(), countedDays(today)]);
+    return { film: buildFilm(history.filter((d) => d.date <= today)), best: bestStreak(days, settings.weekStartsOn) };
+  }, [today, settings.weekStartsOn]);
+  if (!data?.film.total) return null;
+  const { film, best } = data;
+  const grid = lifeGrid(film.perDay, startOfWeek(today, settings.weekStartsOn), today, 18);
+  const shade = (n: number) => SHADES[Math.min(3, n < 2 ? 0 : n < 4 ? 1 : n < 7 ? 2 : 3)];
+  const month = (d: DateKey) => formatDateKey(d, settings.locale, { month: 'short' }).replace('.', '');
+  return (
+    <section aria-labelledby="life">
+      <h2 id="life" className="text-balance text-xl font-bold text-fg">
+        {t('life.title', { count: film.total })}
+      </h2>
+      <p className="text-muted">
+        {t('life.days', { count: film.days, date: formatDateKey(film.first!.date, settings.locale, { day: 'numeric', month: 'long' }) })}. {t('life.best', { count: best })}
+        {film.minutes >= 60 && `. ${t('life.hours', { count: Math.floor(film.minutes / 60) })}`}
+      </p>
+      <div className="mt-4 flex max-w-xl gap-[3px]" role="img" aria-label={t('life.grid')}>
+        {grid.map((week, i) => (
+          <div key={i} className="flex min-w-0 flex-1 flex-col gap-[3px]">
+            {week.map((d, j) => (
+              <span key={j} title={d ? `${formatDateKey(d.date, settings.locale)}: ${d.n}` : undefined} className={cn('aspect-square w-full rounded-[3px]', d && (d.n ? shade(d.n) : 'bg-surface-3'), d?.date === today && 'ring-2 ring-fg')} />
+            ))}
+            <span className="h-4 whitespace-nowrap text-xs text-muted">{i > 0 && i < 17 && month(week[0]!.date) !== month(grid[i - 1]![0]!.date) ? month(week[0]!.date) : ''}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /* ---------- Interesses ---------- */
+
+/** O que você já faz e ainda não virou interesse: um toque cria. */
+function Suggested({ active }: { active: Interest[] }) {
+  const { t } = useSettings();
+  const toast = useToast();
+  const list = useLiveQuery(async () => suggestInterests(await loadHistory(), active), [active]);
+  if (!list?.length) return null;
+  const add = async (i: (typeof list)[number]) => {
+    try {
+      const made = await createInterest(i);
+      playSfx('added');
+      toast.show(t('profile.interests.created'), 'success', { label: t('today.undo'), run: () => void softDeleteInterest(made.id) });
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
+    }
+  };
+  return (
+    <div>
+      <h2 className="text-xl font-bold text-fg">{t('life.like')}</h2>
+      <p className="text-muted">{t('life.likeHint')}</p>
+      <ul className="mt-3 flex flex-wrap gap-2">
+        {list.map((i) => {
+          const Icon = INTEREST_ICON[i.icon];
+          return (
+            <li key={i.name} className="max-w-full">
+              <button type="button" aria-label={t('life.add', { name: i.name })} onClick={() => void add(i)} className="flex h-12 max-w-full items-center gap-2 rounded-xl px-4 font-semibold text-white transition active:scale-95" style={{ backgroundColor: i.color }}>
+                <Icon className="h-5 w-5 shrink-0" aria-hidden />
+                <span className="truncate">{i.name}</span>
+                <Plus className="h-5 w-5 shrink-0" aria-hidden />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 
 export function InterestsTab() {
   const { t } = useSettings();
@@ -126,6 +211,7 @@ export function InterestsTab() {
 
   return (
     <section className="flex flex-col gap-4">
+      <Suggested active={active} />
       <div className="flex flex-wrap items-center gap-2">
         <div className={cn('w-full', !active.length && 'hidden')}>
           <Select compact aria-label={t('profile.fields.status')} value={filter} onChange={(e) => setFilter(e.target.value as InterestStatus | 'all')}>
@@ -452,7 +538,7 @@ function WeekBars({ title, weeks, color, locale }: { title: string; weeks: WeekB
 export function HistoryTab() {
   const { t, settings } = useSettings();
   const toast = useToast();
-  const items = useLiveQuery(() => loadTimeline(), []);
+  const items = useLiveQuery(() => loadTimeline(settings.weekStartsOn), [settings.weekStartsOn]);
   const [showHidden, setShowHidden] = useState(false);
   const [date, setDate] = useState(todayKey());
   const [title, setTitle] = useState('');
@@ -541,12 +627,19 @@ const KIND_DOT: Record<TimelineItem['kind'], string> = {
   projectCreated: 'bg-amber',
   projectDone: 'bg-success',
   milestoneDone: 'bg-teal',
+  first: 'bg-accent',
+  count: 'bg-accent',
+  run: 'bg-warning',
+  goalDone: 'bg-success',
+  bookDone: 'bg-amber',
+  songDone: 'bg-rose',
 };
 
 function TimelineRow({ item, locale, editing, onEdit, onDone, onDelete }: { item: TimelineItem; locale: string; editing: boolean; onEdit: () => void; onDone: () => void; onDelete: () => void }) {
   const { t } = useSettings();
   const toast = useToast();
-  const [title, setTitle] = useState(item.title);
+  const name = item.edited || !item.n ? item.title : item.kind === 'run' ? t('life.run', { count: item.n }) : t('life.times', { name: item.title, count: item.n });
+  const [title, setTitle] = useState(name);
   const [date, setDate] = useState(item.date);
   const manual = item.kind === 'manual';
 
@@ -586,10 +679,10 @@ function TimelineRow({ item, locale, editing, onEdit, onDone, onDelete }: { item
             </div>
             {item.href ? (
               <Link to={item.href} className="block truncate font-medium text-fg hover:underline">
-                {item.title}
+                {name}
               </Link>
             ) : (
-              <div className="truncate font-medium text-fg">{item.title}</div>
+              <div className="truncate font-medium text-fg">{name}</div>
             )}
             {item.context && <div className="truncate text-xs text-muted">{item.context}</div>}
           </div>
@@ -599,7 +692,7 @@ function TimelineRow({ item, locale, editing, onEdit, onDone, onDelete }: { item
               label={t('profile.history.edit')}
               icon={<PenLine className="h-4 w-4" />}
               onClick={() => {
-                setTitle(item.title);
+                setTitle(name);
                 setDate(item.date);
                 onEdit();
               }}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -15,7 +15,6 @@ import {
   FOCUS_MODES,
   FOCUS_SOUNDS,
   formatClock,
-  minutesByKind,
   phaseElapsed,
   phaseRemaining,
   totalFocusMs,
@@ -42,6 +41,13 @@ import { Switch } from '@/ui/Switch';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { WeekBars } from '@/ui/WeekBars';
+import { MODULE_COLORS } from '@/app/moduleColors';
+import { focusResult } from '@/data/focusPicksRepo';
+import { bestPart, minutesByThing, type FocusResult } from '@/domain/focusFacts';
+import { longTime } from '@/domain/route';
+import { perDay } from '@/domain/songs';
+import { FocusDone } from './FocusDone';
 import { dropLink, loadSetup, saveSetup } from './setup';
 import { useFocus } from './FocusProvider';
 import { ENVIRONMENT_LOOK, FOCUS_REF_TYPES, KIND_REF, parseRefKey, REF_PATH, refKeyOf, useFocusRefOptions, type FocusRefType } from './focusUi';
@@ -55,6 +61,7 @@ export function FocusPage() {
   const [finishing, setFinishing] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [manual, setManual] = useState(false);
+  const [result, setResult] = useState<FocusResult | null>(null);
 
   useEffect(() => {
     if (focus.ended) setFinishing(true);
@@ -87,7 +94,8 @@ export function FocusPage() {
       <Records />
 
       {immersive && focus.timer && <Immersive onClose={() => setImmersive(false)} onFinish={() => setFinishing(true)} />}
-      {finishing && focus.timer && <FinishDialog onClose={() => setFinishing(false)} />}
+      {finishing && focus.timer && <FinishDialog onClose={() => setFinishing(false)} onSaved={setResult} />}
+      {result && <FocusDone result={result} onClose={() => setResult(null)} />}
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {manual && <ManualDialog onClose={() => setManual(false)} />}
     </div>
@@ -473,8 +481,8 @@ function Immersive({ onClose, onFinish }: { onClose: () => void; onFinish: () =>
 
 /* ---------- Encerrar e registrar (Parte 13.4) ---------- */
 
-function FinishDialog({ onClose }: { onClose: () => void }) {
-  const { t } = useSettings();
+function FinishDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (r: FocusResult) => void }) {
+  const { t, settings } = useSettings();
   const toast = useToast();
   const focus = useFocus();
   const [notes, setNotes] = useState('');
@@ -483,9 +491,10 @@ function FinishDialog({ onClose }: { onClose: () => void }) {
   const min = Math.round(totalFocusMs(timer, focus.now) / 60_000);
   const save = async () => {
     try {
-      await focus.finish(notes);
-      toast.show(t('focus.saved', { min }));
+      const saved = await focus.finish(notes, true);
       onClose();
+      if (saved.actualMin > 0) onSaved(await focusResult(saved, settings.weekStartsOn));
+      else toast.show(t('focus.saved', { min }));
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
@@ -528,7 +537,7 @@ function ManualDialog({ onClose }: { onClose: () => void }) {
   const save = async () => {
     try {
       const at = new Date(`${date}T12:00`).toISOString();
-      await saveFocusSession({ date, startedAt: at, endedAt: at, kind, mode: 'custom', plannedMin: min, actualMin: min, breakMin: 0, cycles: 0, completed: true, taskId, ref, environment: 'minimal', notes, manual: true });
+      await saveFocusSession({ date, startedAt: at, endedAt: at, kind, mode: 'custom', plannedMin: min, actualMin: min, breakMin: 0, cycles: 0, completed: true, taskId, ref, environment: 'minimal', notes, manual: true }, true);
       toast.show(t('focus.saved', { min }));
       onClose();
     } catch {
@@ -638,67 +647,43 @@ function useSessions(days: number) {
 }
 
 function Stats() {
-  const { t, settings } = useSettings();
+  const { t } = useSettings();
   const sessions = useSessions(30);
+  const tasks = useTasksData();
+  const options = useFocusRefOptions();
   const today = todayKey();
-  const stats = useMemo(() => {
-    const list = sessions ?? [];
-    const week = list.filter((s) => s.date >= addDays(today, -6));
-    const byDay = Array.from({ length: 7 }, (_, i) => {
-      const d = addDays(today, i - 6);
-      return { d, min: week.filter((s) => s.date === d).reduce((a, s) => a + s.actualMin, 0) };
-    });
-    return { today: list.filter((s) => s.date === today).reduce((a, s) => a + s.actualMin, 0), week: week.reduce((a, s) => a + s.actualMin, 0), sessions: week.length, byDay, byKind: minutesByKind(list) };
-  }, [sessions, today]);
   if (!sessions) return null;
-  const top = Math.max(1, ...stats.byDay.map((x) => x.min));
-  const kinds = FOCUS_KINDS.filter((k) => stats.byKind[k] > 0).sort((a, b) => stats.byKind[b] - stats.byKind[a]);
-  const kindTop = Math.max(1, ...kinds.map((k) => stats.byKind[k]));
+  const days = perDay(sessions.map((s) => ({ date: s.date, n: s.actualMin })), today);
+  const things = minutesByThing(sessions, (s) => options?.[s.ref?.type as FocusRefType]?.find((o) => o.id === s.ref?.id)?.name ?? (s.taskId && tasks.byId.get(s.taskId)?.title) ?? t(`focus.kinds.${s.kind}`)).slice(0, 6);
+  const top = things[0]?.min ?? 1;
+  const part = bestPart(sessions);
+  const color = MODULE_COLORS.focus[0];
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <Surface className="flex flex-col gap-3">
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div>
-            <div className="text-2xl font-semibold tabular text-fg">{t('focus.min', { min: stats.today })}</div>
-            <div className="text-xs text-muted">{t('focus.stats.today')}</div>
-          </div>
-          <div>
-            <div className="text-2xl font-semibold tabular text-fg">{t('focus.min', { min: stats.week })}</div>
-            <div className="text-xs text-muted">{t('focus.stats.week')}</div>
-          </div>
-          <div>
-            <div className="text-2xl font-semibold tabular text-fg">{stats.sessions}</div>
-            <div className="text-xs text-muted">{t('focus.stats.sessions')}</div>
-          </div>
+    <div className="flex flex-col gap-8">
+      <section>
+        <h2 className="text-xl font-bold text-fg">{t('focusMore.week', { time: longTime(days.reduce((n, d) => n + d.n, 0)) })}</h2>
+        <p className="text-muted">{[t('focusMore.today', { time: longTime(days.at(-1)!.n) }), part && t(`focusMore.best.${part}`)].filter(Boolean).join('. ')}</p>
+        <div className="mt-4">
+          <WeekBars days={days} color={color} label={t('focusMore.perDay')} />
         </div>
-        <div className="flex h-28 items-end gap-2" role="img" aria-label={stats.byDay.map((x) => `${formatDateKey(x.d, settings.locale)}: ${x.min} min`).join('; ')}>
-          {stats.byDay.map((x) => (
-            <div key={x.d} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
-              <span className="text-[0.625rem] tabular text-muted">{x.min || ''}</span>
-              <span className="w-full rounded-t-md bg-brand" style={{ height: `${(x.min / top) * 100}%`, minHeight: x.min ? 3 : 0 }} />
-              <span className={cn('text-[0.625rem] inline-block first-letter:uppercase', x.d === today ? 'font-semibold text-accent' : 'text-subtle')}>{new Intl.DateTimeFormat(settings.locale, { weekday: 'short' }).format(new Date(`${x.d}T12:00`)).replace('.', '')}</span>
-            </div>
-          ))}
-        </div>
-      </Surface>
-      <Surface className="flex flex-col gap-2">
-        <h2 className="font-semibold text-fg">{t('focus.stats.byKind')}</h2>
-        {kinds.length === 0 ? (
-          <p className="text-sm text-muted">{t('focus.noSessions')}</p>
-        ) : (
-          <ul className="flex flex-col gap-1.5">
-            {kinds.map((k) => (
-              <li key={k} className="flex items-center gap-2 text-sm">
-                <span className="w-28 truncate text-fg">{t(`focus.kinds.${k}`)}</span>
-                <span className="h-2 flex-1 overflow-hidden rounded-full bg-surface-3">
-                  <span className="block h-full rounded-full bg-brand" style={{ width: `${(stats.byKind[k] / kindTop) * 100}%` }} />
+      </section>
+      {things.length > 0 && (
+        <section>
+          <h2 className="text-xl font-bold text-fg">{t('focusMore.where')}</h2>
+          <p className="text-muted">{t('focusMore.month')}</p>
+          <ul className="mt-3 flex flex-col gap-3">
+            {things.map((x) => (
+              <li key={x.name}>
+                <span className="flex items-baseline justify-between gap-3 text-fg">
+                  <span className="min-w-0 truncate font-semibold">{x.name}</span>
+                  <span className="shrink-0 tabular">{longTime(x.min)}</span>
                 </span>
-                <span className="w-16 text-right text-xs tabular text-muted">{t('focus.min', { min: stats.byKind[k] })}</span>
+                <span className="mt-1 block h-3 rounded" style={{ width: `${Math.max(2, (x.min / top) * 100)}%`, backgroundColor: color }} aria-hidden />
               </li>
             ))}
           </ul>
-        )}
-      </Surface>
+        </section>
+      )}
     </div>
   );
 }

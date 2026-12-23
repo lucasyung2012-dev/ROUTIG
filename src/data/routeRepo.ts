@@ -342,7 +342,7 @@ async function feed(habits: Habit[], date: DateKey, minutes: number, force?: str
 }
 
 /** Registrado no módulo: faz o objetivo de ritmo do dia e marca os hábitos do mesmo assunto. */
-export async function linkSession(id: string, title: string, icon: RouteIcon, date: DateKey, minutes: number): Promise<void> {
+export async function linkSession(id: string, title: string, icon: RouteIcon, date: DateKey, minutes: number, goalId?: string): Promise<void> {
   if (!title || date > todayKey()) return;
   const db = getDb();
   const [habits, goals, logs] = await Promise.all([
@@ -351,7 +351,7 @@ export async function linkSession(id: string, title: string, icon: RouteIcon, da
     db.routeLogs.where('date').equals(date).filter((l) => l.kind === 'done' && !l.deletedAt).toArray(),
   ]);
   if (logs.some((l) => l.session === id)) return;
-  const own = goals.filter((g) => routeOf(g).kind === 'rhythm' && !routeOf(g).off && sameThing(title, g.name, routeOf(g).icon));
+  const own = goals.filter((g) => routeOf(g).kind === 'rhythm' && !routeOf(g).off && (goalId ? g.id === goalId : sameThing(title, g.name, routeOf(g).icon)));
   const goal = own.length === 1 && !logs.some((l) => l.source === 'goal' && l.refId === own[0]!.id) ? own[0]! : null;
   const byGoal = goal ? habitsFedBy({ source: 'goal', refId: goal.id, title: goal.name, icon }, habits, goals) : [];
   const fed = await feed(habits.filter((h) => byGoal.includes(h) || sameThing(h.name, title, icon)), date, minutes);

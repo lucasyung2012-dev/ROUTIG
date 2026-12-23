@@ -21,6 +21,7 @@ import {
   type PeriodKind,
   type Range,
 } from '@/domain/insights';
+import { insightLines, type InsightLine } from '@/domain/insightLines';
 import { MODULE_COLORS } from '@/app/moduleColors';
 import { MODULES as DEFS } from '@/app/modules';
 import { HideButton, useHideToggle } from '@/features/finance/FinancePage';
@@ -177,7 +178,7 @@ export function InsightsPage({ initialModule }: { initialModule?: InsightsModule
         {financeLocked && <p className="text-xs text-muted print:hidden">{t('insights.financeLocked')}</p>}
 
         <div className="flex flex-col gap-6 print:gap-3" data-private="insights">
-        {level === 'overview' && <Overview now={now} before={prefs.compare ? before : null} modules={visible} range={range} prev={prev} onOpen={(m) => (setMod(m), setLevel('module'))} />}
+        {level === 'overview' && <Overview now={now} before={prefs.compare ? before : null} modules={visible} range={range} prev={prev} kind={kind} onOpen={(m) => (setMod(m), setLevel('module'))} />}
         {level === 'module' && (shownMod ? <ModuleView mod={shownMod} modules={allowed} setMod={setMod} now={now} before={prefs.compare ? before : null} range={range} /> : <Surface tone="flat"><EmptyState title={t('insights.allPrivate')} /></Surface>)}
         {level === 'panel' && (
           <Suspense fallback={<LoadingState label={t('common.loading')} lines={4} />}>
@@ -242,7 +243,7 @@ function Big({ value, label, delta }: { value: ReactNode; label: string; delta?:
 /** De que módulo veio cada coisa feita: o que está escondido no Insights não entra na conta. */
 const SOURCE_MOD: Partial<Record<string, Mod>> = { habit: 'habits', task: 'tasks', practice: 'music', sport: 'sports', language: 'languages', study: 'academy', studySession: 'academy', goal: 'goals' };
 
-function Overview({ now, before, modules, range, prev, onOpen }: { prev: Range; now: Computed; before: Computed | null; modules: Mod[]; range: Range; onOpen: (m: Mod) => void }) {
+function Overview({ now, before, modules, range, prev, kind, onOpen }: { kind: PeriodKind; prev: Range; now: Computed; before: Computed | null; modules: Mod[]; range: Range; onOpen: (m: Mod) => void }) {
   const { t } = useSettings();
   const min = t('insights.unitMin');
   const history = useLiveQuery(() => loadHistory(), []);
@@ -337,18 +338,23 @@ function Overview({ now, before, modules, range, prev, onOpen }: { prev: Range; 
   const empty = modules.filter((m) => !now[m].has);
   // A mesma conta do cartão de cima, da Semana e dos filmes.
   const inside = (r: Range) => (history ?? []).filter((d) => d.date >= r.from && d.date <= r.to && (!SOURCE_MOD[d.source] || modules.includes(SOURCE_MOD[d.source]!)));
-  const done = inside(range).map((d) => ({ date: d.date, value: 1 }));
-  const old = before ? inside(prev).length : null;
+  const list = inside(range);
+  const done = list.map((d) => ({ date: d.date, value: 1 }));
+  const today = todayKey();
+  const lines = insightLines(list, before ? inside(prev) : null, range, today);
+  const than = t(`insightLines.${range.to > today ? 'soFar' : 'than'}.${kind === 'week' || kind === 'month' ? kind : 'other'}`);
+  const say = (l: InsightLine) => {
+    if (l.k === 'top' || l.k === 'left') return t(`insightLines.${l.k}`, { title: l.title, count: l.count, than });
+    if (l.k === 'more' || l.k === 'less') return t(`insightLines.${l.k}`, { count: l.count, diff: l.diff, than });
+    if (l.k === 'days') return t('insightLines.days', { count: l.count, of: l.of });
+    return t(`insightLines.${l.k}`, { count: l.count, than });
+  };
   return (
     <div className="flex flex-col gap-5">
       {done.length > 0 && (
         <Surface className="flex flex-col gap-4">
-          <div className="flex items-end gap-3">
-            <span className="text-5xl font-bold leading-none tracking-tight text-fg">{done.length}</span>
-            <span className="pb-0.5">
-              <span className="block font-semibold leading-tight text-fg">{t('insights.done', { count: done.length })}</span>
-              <Delta now={done.length} before={old} />
-            </span>
+          <div className="flex flex-col gap-2">
+            {lines.map((l, i) => (i ? <p key={l.k} className="text-pretty text-lg leading-snug text-fg">{say(l)}</p> : <h2 key={l.k} className="text-balance text-2xl font-bold leading-tight text-fg">{say(l)}</h2>))}
           </div>
           <Bars points={done} range={range} />
         </Surface>

@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Camera, Minus, PenLine, Plus, X } from 'lucide-react';
+import { BookOpen, Camera, Minus, PenLine, Plus, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import type { JournalHabit } from '@/data/journalRepo';
 import { saveJournalDay, setDayPhoto, toggleHabitOn } from '@/data/journalRepo';
+import { shortName } from '@/domain/route';
+import { chapterIn } from '@/data/nightRepo';
 import { loadDaySheet } from '@/data/notesRepo';
 import { capitalizeFirst, formatDateKey, type DateKey } from '@/domain/dates';
 import { clock, hoursText, PHRASE_MAX, sleepHours, type JournalDay, type JournalPatch, type JournalSheet } from '@/domain/journal';
@@ -55,6 +57,7 @@ export function DayPage({ sheet, habits, today, usual, onPrev, onNext }: Props) 
       <Mood key={`m${date}`} date={date} feels={entry?.feels ?? []} shown={dayMoods(entry)} />
 
       <Phrase key={date} initial={entry?.phrase ?? ''} onSave={(phrase) => save({ phrase })} />
+      <ChapterTip phrase={entry?.phrase ?? ''} date={date} />
 
       <Numbers entry={entry} usual={usual} done={sheet.habits.length} total={habits.length} onSave={save} />
 
@@ -86,6 +89,32 @@ export function DayPage({ sheet, habits, today, usual, onPrev, onNext }: Props) 
       <Photo date={date} fileId={entry?.photoId ?? null} />
       <Drawing date={date} />
     </div>
+  );
+}
+
+/** A frase conta um capítulo que o objetivo ainda não tem: um toque marca lá também. */
+function ChapterTip({ phrase, date }: { phrase: string; date: DateKey }) {
+  const { t } = useSettings();
+  const toast = useToast();
+  const tip = useLiveQuery(() => chapterIn(phrase, date), [phrase, date]);
+  if (!tip) return null;
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        void tip
+          .save()
+          .then((undo) => {
+            playSfx('done');
+            toast.show(t('journal.chapterDone', { n: tip.n, name: shortName(tip.name) }), 'success', { label: t('today.undo'), run: () => void undo() });
+          })
+          .catch(() => toast.show(t('errors.saveFailed'), 'error'))
+      }
+      className="mx-4 mt-3 flex min-h-12 w-[calc(100%-2rem)] animate-fade-up items-center gap-3 rounded-2xl border-2 border-[var(--jpen)] bg-[var(--paper)] px-3 py-2 text-left text-lg leading-tight text-[var(--jpen)] transition active:scale-[0.98]"
+    >
+      <BookOpen className="h-6 w-6 shrink-0" aria-hidden />
+      {t('journal.chapterAsk', { n: tip.n, name: shortName(tip.name) })}
+    </button>
   );
 }
 

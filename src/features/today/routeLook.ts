@@ -46,8 +46,16 @@ export function dye(look: Look, color: string | undefined): Look {
 }
 /** O desenho e a cor desta coisa. A cor que a pessoa escolheu para o assunto vem antes de tudo. */
 export const lookFor = (title: string, icon: RouteIcon): Look => dye(plainLook(title, icon), tintOf(title, icon));
+/** Preto sobre fundo escuro, ou branco sobre papel, some: puxa para um cinza que aparece nos dois. */
+export function visible(hex: string): string {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return hex;
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const light = (c[0]! * 0.3 + c[1]! * 0.59 + c[2]! * 0.11) / 255;
+  if (light >= 0.14 && light <= 0.88) return hex;
+  return `#${c.map((v, i) => Math.round(v * 0.25 + [138, 143, 170][i]! * 0.75).toString(16).padStart(2, '0')).join('')}`;
+}
 /** A cor de um hábito: a escolhida ou, sem escolha, a do assunto. */
-export const habitColor = (h: { name: string }) => lookFor(h.name, iconFor(h.name, 'habit')).from;
+export const habitColor = (h: { name: string }) => visible(lookFor(h.name, iconFor(h.name, 'habit')).from);
 /** Pelo nome e, se o nome não disser nada, pelo tipo. */
 function plainLook(title: string, icon: RouteIcon): Look {
   const base = ROUTE_LOOK[icon] ?? ROUTE_LOOK.star;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BellRing, CalendarHeart, Check, Clapperboard, Flag, Gift, MoreHorizontal, Play, Plus, SlidersHorizontal, Sparkles, Sprout, X } from 'lucide-react';
+import { BellRing, CalendarHeart, Check, Clapperboard, Flag, Gift, Moon, MoreHorizontal, Play, Plus, SlidersHorizontal, Sparkles, Sprout, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { setGoalStatus } from '@/data/goalsRepo';
@@ -44,6 +44,9 @@ import { FocusJourney } from './FocusJourney';
 import { Missions } from './Missions';
 import { ModeSheet } from './ModeSheet';
 import type { Mission } from '@/domain/missions';
+import { isBedtime, isSleep } from '@/domain/night';
+import { saveBed } from '@/data/nightRepo';
+import { GoodMorning, GoodNight } from './Night';
 import { GrowPop, type Grew } from './GrowPop';
 import { HabitRow } from './HabitRow';
 import { HOME_OF, StopSheet, useHold } from './StopSheet';
@@ -80,6 +83,7 @@ export function TodayPage() {
   const streak = useLiveQuery(() => loadStreak(today, week), [today, week]);
   const park = useLiveQuery(() => loadTown(today, week), [today, week]);
   const [grew, setGrew] = useState<Grew | null>(null);
+  const [night, setNight] = useState<{ bed: number; undo: () => void } | null>(null);
   const navigate = useNavigate();
   const taskEditor = useTaskEditor();
   const eventEditor = useEventEditor();
@@ -148,7 +152,14 @@ export function TodayPage() {
     busy.current = true;
     const first = !streak.todayCounts;
     try {
-      const undo = await completeStop({ ...stop, title: titleOf(stop) }, date, minutes);
+      const clockNow = new Date().getHours() * 60 + new Date().getMinutes();
+      const sleep = stop.source !== 'habit' && isSleep(stop.title) && date === today && isBedtime(clockNow);
+      const unstop = await completeStop({ ...stop, title: titleOf(stop) }, date, isSleep(stop.title) ? 0 : minutes);
+      const unbed = sleep ? await saveBed(today, clockNow) : null;
+      const undo = async () => {
+        await unstop();
+        await unbed?.();
+      };
       setBurst(stop.key);
       window.setTimeout(() => setBurst(null), 1500);
       navigator.vibrate?.(30);
@@ -159,7 +170,8 @@ export function TodayPage() {
       const gid = stop.source === 'goal' ? stop.refId : stop.goal?.id;
       const now = gid ? (await loadTown(today, week)).town.find((b) => b.id === gid) : undefined;
       const was = park?.town.find((b) => b.id === gid);
-      if (now && was && now.n > was.n) setGrew({ title: said, b: now, from: was.parts, undo: back });
+      if (sleep) setNight({ bed: clockNow, undo: back });
+      else if (now && was && now.n > was.n) setGrew({ title: said, b: now, from: was.parts, undo: back });
       else if (stop.source !== 'habit') toast.show(said, 'success', { label: t('today.undo'), run: back });
       const own = stop.source === 'goal' ? (stop.short ? undefined : stop.refId) : stop.goal?.id;
       if (own) {
@@ -275,7 +287,7 @@ export function TodayPage() {
   // A pessoa pode puxar qualquer parada para agora; sem isso, vale a sugestão da hora.
   const at = day.stops.findIndex((s) => !s.done && s.key === (running ? active!.stop.key : chosen));
   const nextIndex = at < 0 ? firstOpen : at;
-  const leftMin = day.stops.reduce((n, s) => n + (s.done ? 0 : s.minutes), 0);
+  const leftMin = day.stops.reduce((n, s) => n + (s.done || isSleep(s.title) ? 0 : s.minutes), 0);
   const feast = feastOf(today);
   const tomorrow = next?.stops[0];
 
@@ -326,6 +338,7 @@ export function TodayPage() {
         </div>
       </section>
 
+      <GoodMorning today={today} />
       <HabitRow habits={day.habits} onToggle={toggleHabit} />
 
       {total === 0 ? (
@@ -442,6 +455,17 @@ export function TodayPage() {
           </div>
         </Dialog>
       )}
+      {night && !party && (
+        <GoodNight
+          bed={night.bed}
+          tomorrow={tomorrow ? titleOf(tomorrow) : ''}
+          onClose={() => setNight(null)}
+          onUndo={() => {
+            setNight(null);
+            night.undo();
+          }}
+        />
+      )}
       {grew && !party && !ended && <GrowPop key={`${grew.b.id}${grew.b.n}`} grew={grew} onClose={() => setGrew(null)} />}
       {party && <StreakCelebration streak={party} away={park?.away ?? 0} onClose={() => setParty(null)} />}
     </div>
@@ -512,7 +536,7 @@ function Route({ onPick, lit: litTo, stops, nextIndex, burst, titleOf, activeKey
           const own = !s.done && s.goal && plain(s.goal.name) !== plain(s.title) ? shortName(s.goal.name) : '';
           // "Ler" às 21h: mostra logo qual livro é.
           const title = own && chapter ? own : titleOf(s);
-          const meta = [chapter && !own ? t('today.chapterOnly', { n: chapter }) : '', s.done ? t('today.doneLabel') : s.at !== null ? `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', !s.done ? (own && (chapter ? t('today.chapterOnly', { n: chapter }) : own)) || t('today.minutes', { count: s.minutes }) : ''].filter(Boolean).join(' · ');
+          const meta = [chapter && !own ? t('today.chapterOnly', { n: chapter }) : '', s.done ? t('today.doneLabel') : s.at !== null ? `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', !s.done && !isSleep(s.title) ? (own && (chapter ? t('today.chapterOnly', { n: chapter }) : own)) || t('today.minutes', { count: s.minutes }) : ''].filter(Boolean).join(' · ');
           return (
             <li key={s.key} data-stop={s.key} {...hold(s.key)} className="relative animate-fade-up pl-[104px] pr-12 [-webkit-touch-callout:none] [touch-action:pan-y] select-none" style={{ height: isNext ? NEXT_ROW : ROW, animationDelay: `${Math.min(i, 7) * 55}ms` }}>
               <button
@@ -536,7 +560,12 @@ function Route({ onPick, lit: litTo, stops, nextIndex, burst, titleOf, activeKey
                 <p className="truncate text-sm text-muted">{meta}</p>
                 {isNext && (
                   <div className="-mr-12 mt-2.5 flex animate-fade-up items-center gap-2">
-                    {s.source === 'event' ? (
+                    {isSleep(s.title) ? (
+                      <button type="button" onClick={() => onComplete(s)} className={mainBtn}>
+                        <Moon className="h-5 w-5 fill-current" aria-hidden />
+                        {t('night.title')}
+                      </button>
+                    ) : s.source === 'event' ? (
                       <button type="button" onClick={() => onComplete(s)} className={mainBtn}>
                         <Check className="h-5 w-5" strokeWidth={3} aria-hidden />
                         {t(/^(?!ir\b|sair\b)\S+(?:ar|er|ir)\b/i.test(s.title) || s.goal ? 'today.already' : 'today.went')}

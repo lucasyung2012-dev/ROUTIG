@@ -456,6 +456,8 @@ function fromNow(input: string, today: DateKey, now: number): string {
 /** Tudo o que foi escrito no "+": cada linha é um dia contado ou uma coisa só. */
 export function parseAll(input: string, today: DateKey, date: DateKey = today, now = new Date().getHours() * 60 + new Date().getMinutes()): DayTalk {
   const out: DayTalk = { facts: [], plans: [] };
+  // "Capítulo 5, 6 e 7": a vírgula separa números, não coisas.
+  input = input.replace(/(cap[íi]tulos? \d{1,3})(?:\s*,\s*\d{1,3}(?![\dh:]))+(?:\s*,?\s*e\s*\d{1,3}(?![\dh:]))?/gi, (all, head: string) => `${head} a ${/(\d+)$/.exec(all)![1]}`);
   input = loose(fromNow(input, today, now));
   for (const l of input.split(/\n+/).filter((x) => x.trim()).map(spokenHours)) {
     // Várias datas de uma vez viram várias coisas, cada uma no seu dia.

@@ -133,3 +133,8 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 - O que não é de objetivo vira flor no campo. Nada custa, nada murcha.
 - Voltar rende: um enfeite exclusivo nos marcos 3, 7, 14, 30, 50, 100, 200 e 365; duas mudas por dia a partir do 7º seguido; duas a mais na volta depois de 4 dias fora. Prêmio ganho não se perde.
 - "Arrumar o objetivo X para o horário Y" muda o que existe; sem nada parecido, vira compromisso.
+
+## Dormir não é timer (23/12/2026)
+
+- A parada "Dormir" tem um botão só, "Boa noite": guarda a hora na folha do dia em que a pessoa acorda (`domain/night.ts`). De manhã, "Acordei agora" fecha o sono no caderno. Entre 6h e 18h é cochilo e não conta.
+- Hábito apagado sai da conta do caderno. A frase do dia que fala de um capítulo novo oferece marcá-lo no objetivo.

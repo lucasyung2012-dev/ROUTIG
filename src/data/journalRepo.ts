@@ -50,6 +50,8 @@ export async function loadJournalMonth(month: string, today: DateKey): Promise<J
   ]);
   const inMonth = history.filter((d) => d.date >= from && d.date <= to);
   const used = new Set(inMonth.filter((d) => d.source === 'habit').map((d) => d.refId));
+  // Hábito apagado não conta mais: senão a folha dizia "4 de 3".
+  const alive = new Set<string | null>(habits.map((h) => h.id));
   const planned = events.filter((e) => !isSeason(e)).flatMap((e) => occurrencesInRange(e, from, to)).filter((o) => o.date <= today);
   const first = [...entries.map((e) => e.date), ...history.map((d) => d.date), today].sort()[0]!.slice(0, 7);
   return {
@@ -86,7 +88,7 @@ export async function loadJournalMonth(month: string, today: DateKey): Promise<J
       }
       things.push(...told);
       const mine = [...new Set(done.filter((d) => d.source === 'habit').map((d) => d.refId))];
-      return { date, entry: entries.find((e) => e.date === date) ?? null, habits: mine, things, count: count + mine.filter((id) => !done.some((d) => d.echo && d.refId === id)).length };
+      return { date, entry: entries.find((e) => e.date === date) ?? null, habits: mine.filter((id) => alive.has(id)), things, count: count + mine.filter((id) => !done.some((d) => d.echo && d.refId === id)).length };
     }),
   };
 }

@@ -10,6 +10,8 @@
     "build": "node scripts/icons.mjs && tsc -b && vite build",
     "typecheck": "tsc -b --pretty",
     "test": "vitest run",
+    "check": "tsc -b --pretty false && vitest run tests/app.test.tsx tests/today.test.tsx tests/dayTalk.test.ts tests/twenty.test.ts tests/crossModules.test.ts --reporter=dot",
+    "telas": "node scripts/telas.cjs",
     "test:watch": "vitest",
     "preview": "vite preview"
   },

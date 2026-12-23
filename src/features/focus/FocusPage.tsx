@@ -285,12 +285,12 @@ function Setup() {
   );
 }
 
-function SoundPicker({ value, onChange }: { value: FocusSound; onChange: (s: FocusSound) => void }) {
+function SoundPicker({ value, onChange, line }: { line?: boolean; value: FocusSound; onChange: (s: FocusSound) => void }) {
   const { t } = useSettings();
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Volume2 className="h-4 w-4 text-muted" aria-hidden />
-      <Select aria-label={t('focus.fields.sound')} value={value} onChange={(e) => onChange(e.target.value as FocusSound)} className="h-9 w-auto">
+    <div className={cn('flex w-full min-w-0 items-center gap-2', !line && 'flex-wrap')}>
+      <Volume2 className="h-5 w-5 shrink-0 text-muted" aria-hidden />
+      <Select line={line} aria-label={t('focus.fields.sound')} value={value} onChange={(e) => onChange(e.target.value as FocusSound)} className="h-9 w-auto">
         {FOCUS_SOUNDS.map((s) => (
           <option key={s} value={s}>
             {t(`focus.sounds.${s}`)}
@@ -411,9 +411,9 @@ function ActiveSession({ onImmersive, onFinish }: { onImmersive: () => void; onF
       <SessionInfo />
       <p className="text-sm text-muted">{t('focus.focusSoFar', { min: c.focusMin })}</p>
       <Controls onFinish={onFinish} />
-      <div className="flex flex-wrap items-center justify-center gap-3">
-        <SoundPicker value={timer.sound} onChange={focus.setSound} />
-        <Select aria-label={t('focus.fields.environment')} value={timer.environment} onChange={(e) => focus.setEnvironment(e.target.value as FocusEnvironment)} className="h-9 w-auto">
+      <div className="flex w-full min-w-0 flex-wrap items-center justify-center gap-3">
+        <SoundPicker line value={timer.sound} onChange={focus.setSound} />
+        <Select line aria-label={t('focus.fields.environment')} value={timer.environment} onChange={(e) => focus.setEnvironment(e.target.value as FocusEnvironment)} className="h-9 w-auto">
           {FOCUS_ENVIRONMENTS.map((env) => (
             <option key={env} value={env}>
               {t(`focus.environments.${env}`)}

@@ -1,12 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getDb } from '@/data/db';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { updateTask } from '@/data/tasksRepo';
 import { addMonths, capitalizeFirst, formatDateKey, monthGrid, startOfMonth, todayKey, type DateKey } from '@/domain/dates';
-import { DUE_BUCKETS, dueBucket, PRIORITIES, PRIORITY_RANK, type Task } from '@/domain/tasks';
-import { Select } from '@/ui/Field';
+import { DUE_BUCKETS, dueBucket, PRIORITIES, isClosedKind, PRIORITY_RANK, type Task } from '@/domain/tasks';
 import { Button } from '@/ui/Button';
 import { IconButton } from '@/ui/IconButton';
 import { cn } from '@/ui/cn';
@@ -107,6 +106,11 @@ export function BoardView({ tasks, data, onOpen, onToggle, onNew, showClosed }: 
     else void updateTask(taskId, { statusId });
   };
   const drag = usePointerDrag({ onDrop: move });
+  // Um botão só: a próxima coluna. Para as outras, é arrastar ou abrir a tarefa.
+  const after = (id: string) => {
+    const i = columns.findIndex((c) => c.id === id);
+    return isClosedKind(columns[i]!.kind) ? undefined : columns[i + 1];
+  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -135,22 +139,12 @@ export function BoardView({ tasks, data, onOpen, onToggle, onNew, showClosed }: 
                     className={cn('rounded-xl bg-surface shadow-soft ring-1 ring-line/70', drag.draggingId === task.id && 'relative z-20 cursor-grabbing opacity-90 shadow-lift ring-accent/60')}
                   >
                     <TaskRow task={task} data={data} onOpen={onOpen} onToggle={onToggle} compact />
-                    <div className="border-t border-line/50 px-3 py-1.5">
-                      <div className="flex items-center gap-2 text-xs text-subtle">
-                        {t('tasks.moveTo')}
-                        <Select aria-label={t('tasks.moveTo')} compact
-                          value={task.statusId}
-                          onChange={(e) => move(task.id, e.target.value)}
-                          className="min-w-0 flex-1 rounded-md bg-transparent py-1 text-xs text-muted focus:outline-none"
-                        >
-                          {data.config.statuses.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {statusName(s)}
-                            </option>
-                          ))}
-                        </Select>
-                      </div>
-                    </div>
+                    {after(col.id) && (
+                      <button type="button" onClick={() => move(task.id, after(col.id)!.id)} className="flex min-h-11 w-full items-center gap-2 border-t border-line/50 px-3 text-left text-sm font-semibold text-accent">
+                        <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
+                        {statusName(after(col.id)!)}
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>

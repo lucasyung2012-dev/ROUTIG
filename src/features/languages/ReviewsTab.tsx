@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Play, Shuffle, Volume2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -36,10 +36,15 @@ function itemsOf(deck: LanguageDeck, data: { vocab: VocabEntry[]; grammar: Gramm
 }
 
 /** Revisões do idioma (Parte 10.7): baralhos e sessões com vocabulário e gramática. */
-export function ReviewsTab({ lang }: { lang: Language }) {
+export function ReviewsTab({ lang, start, onStarted }: { lang: Language; start?: boolean; onStarted?: () => void }) {
   const { t } = useSettings();
   const data = useReviewItems(lang.id);
-  const [session, setSession] = useState<{ deck: LanguageDeck; manual: boolean } | null>(null);
+  const [session, setSession] = useState<{ deck: LanguageDeck; manual: boolean } | null>(start ? { deck: { kind: 'all' }, manual: false } : null);
+  // Quem veio pelo "Revisar agora" já cai na primeira palavra.
+  useEffect(() => {
+    if (start) onStarted?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
   if (!data) return <LoadingState label={t('common.loading')} lines={4} />;
   const today = todayKey();

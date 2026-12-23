@@ -34,6 +34,8 @@ export interface SelectProps {
   className?: string;
   /** Botões menores, para listas com um seletor em cada linha. */
   compact?: boolean;
+  /** Uma linha só, que corre para o lado. */
+  line?: boolean;
   'aria-label'?: string;
   'aria-describedby'?: string;
 }
@@ -44,7 +46,7 @@ const FEW = 9;
  * Escolher uma opção sem abrir lista: todas aparecem como botões. Escreve-se como um select.
  * Com value="" fixo, vira uma fila de "adicionar" (cada toque adiciona um item).
  */
-export function Select({ id, value, defaultValue, onChange, children, disabled, compact, ...aria }: SelectProps) {
+export function Select({ id, value, defaultValue, onChange, children, disabled, compact, line, ...aria }: SelectProps) {
   const { t } = useSettings();
   const [own, setOwn] = useState(String(defaultValue ?? ''));
   const [all, setAll] = useState(false);
@@ -72,7 +74,7 @@ export function Select({ id, value, defaultValue, onChange, children, disabled, 
       role={adding ? 'group' : 'radiogroup'}
       aria-labelledby={!aria['aria-label'] && id ? `${id}-label` : undefined}
       {...aria}
-      className={cn('flex w-full min-w-0 flex-wrap', compact ? 'gap-1.5' : 'gap-2')}
+      className={cn('flex w-full min-w-0', line ? 'overflow-x-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 [&>*]:whitespace-nowrap' : 'flex-wrap', compact ? 'gap-1.5' : 'gap-2')}
       onKeyDown={(e) => {
         const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
         if (!d || adding || !(e.target instanceof HTMLButtonElement)) return;

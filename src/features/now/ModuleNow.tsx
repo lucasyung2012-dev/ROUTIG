@@ -216,7 +216,7 @@ function LanguagesNow() {
   return (
     <NowCard id="languages" title={top.due ? t('now.languages.due', { count: top.due, lang: top.l.name }) : t('now.languages.clear')} sub={t('now.languages.sub')}>
       {top.due > 0 && (
-        <Act icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => navigate(`/languages/${top.l.id}?tab=reviews`)}>
+        <Act icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => navigate(`/languages/${top.l.id}?tab=reviews&go=1`)}>
           {t('now.languages.review')}
         </Act>
       )}

@@ -36,6 +36,12 @@ export function openPeriodId(year: AcademicYear, assessments: Assessment[]): str
   return [...year.periods].reverse().find((p) => assessments.some((a) => a.periodId === p.id && a.score !== null))?.id ?? currentPeriodId(year);
 }
 
+/** A nota do período ainda não fechou: a média do que já saiu. */
+export function partialGrade(assessments: Assessment[], subjectId: string, periodId: string | undefined, scale: number): number | null {
+  const scored = assessments.filter((a) => a.subjectId === subjectId && a.periodId === periodId && a.score !== null && a.maxScore > 0);
+  return scored.length ? (scored.reduce((x, a) => x + a.score! / a.maxScore, 0) / scored.length) * scale : null;
+}
+
 const VIEWS = ['progress', 'years'] as const;
 
 /** Academy (Parte 9): o que vem e as disciplinas; o resto em quadradinhos, cada um na sua tela. */
@@ -180,9 +186,7 @@ function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: ()
   const period = year.periods.find((p) => p.id === (periodId ?? openPeriodId(year, data.assessments))) ?? year.periods[0] ?? null;
   const today = todayKey();
   const grades = data.subjects.map((s) => {
-    const scored = data.assessments.filter((a) => a.subjectId === s.id && a.periodId === period?.id && a.score !== null && a.maxScore > 0);
-    // A nota do período ainda não fechou: mostra a média do que já saiu.
-    const partial = scored.length ? (scored.reduce((x, a) => x + a.score! / a.maxScore, 0) / scored.length) * year.model.scale : null;
+    const partial = partialGrade(data.assessments, s.id, period?.id, year.model.scale);
     return { s, g: period ? data.gradeOf(s, period.id) : null, partial };
   });
   const fmtDay = (d: string) => (d === today ? t('tasks.due.today') : formatDateKey(d, settings.locale, { weekday: 'short', day: 'numeric', month: 'short' }));

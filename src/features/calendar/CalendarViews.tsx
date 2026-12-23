@@ -252,7 +252,9 @@ export function YearView({ year, items, handlers }: { year: number; items: Calen
   const today = todayKey();
   const here = useRef<HTMLElement>(null);
   // Abre no mês de agora, e não em janeiro.
-  useEffect(() => here.current?.scrollIntoView?.({ block: 'start' }), [year]);
+  useEffect(() => {
+    here.current?.scrollIntoView?.({ block: 'start' });
+  }, [year]);
   const busy = new Map<string, number>();
   for (const i of items) for (let d = i.date; d <= i.endDate; d = addDays(d, 1)) busy.set(d, (busy.get(d) ?? 0) + 1);
 

@@ -112,7 +112,7 @@ function LanguageDetail({ lang, data }: { lang: Language; data: LanguagesData })
       {tab === 'overview' && <Overview lang={lang} data={data} onTab={setTab} />}
       {tab === 'vocab' && <VocabTab lang={lang} />}
       {tab === 'grammar' && <GrammarTab lang={lang} />}
-      {tab === 'reviews' && <ReviewsTab lang={lang} />}
+      {tab === 'reviews' && <ReviewsTab lang={lang} start={params.has('go')} onStarted={() => navigate(`/languages/${lang.id}?tab=reviews`, { replace: true })} />}
       {tab === 'skills' && <SkillsTab lang={lang} />}
       {tab === 'sessions' && <SessionsTab lang={lang} data={data} />}
       {tab === 'pronunciation' && <PronunciationTab lang={lang} />}

@@ -70,7 +70,7 @@ export function NoteEditor({ note, data, onDeleted }: { note: Note; data: NotesD
 
   // Nota nova: o cursor já está no texto.
   const body = useRef<HTMLDivElement>(null);
-  const empty = (n: NoteInput) => !n.title.trim() && !n.links.length && n.blocks.every((b) => b.type === 'paragraph' && !b.text.trim());
+  const empty = (n: NoteInput) => !n.title.trim() && !n.links.length && n.blocks.every((b) => (b.type === 'paragraph' && !b.text.trim()) || (b.type === 'drawing' && !b.strokes.length && !b.imageFileId));
   useEffect(() => {
     if (empty(latest.current)) body.current?.querySelector('textarea')?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps

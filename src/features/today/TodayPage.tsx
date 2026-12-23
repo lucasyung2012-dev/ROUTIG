@@ -58,6 +58,7 @@ import { Scenery } from './Scenery';
 
 const ACTIVE_KEY = 'routig.route.active';
 const NOTIFY_KEY = 'routig.route.notifyLater';
+const PARTY_KEY = 'routig.route.party';
 const FOCUS_KIND: Partial<Record<RouteIcon, FocusKind>> = { book: 'reading', music: 'music', language: 'languages', study: 'study', game: 'project', code: 'project', task: 'work' };
 
 /** A parada do foco em andamento fica guardada: fechar e abrir o app não perde a ligação. */
@@ -67,6 +68,17 @@ function readActive(): { stop: Stop; date: DateKey } | null {
   } catch {
     return null;
   }
+}
+
+/** Já comemorou a sequência hoje? Guarda que sim. */
+function partied(today: DateKey): boolean {
+  try {
+    if (localStorage.getItem(PARTY_KEY) === today) return true;
+    localStorage.setItem(PARTY_KEY, today);
+  } catch {
+    /* sem armazenamento: comemora de novo */
+  }
+  return false;
 }
 
 /** Hoje: a primeira tela do ROUTIG. O dia é uma rota; só a próxima parada tem botão. */
@@ -155,13 +167,15 @@ export function TodayPage() {
     try {
       const clockNow = new Date().getHours() * 60 + new Date().getMinutes();
       const sleep = stop.source !== 'habit' && isSleep(stop.title) && date === today && isBedtime(clockNow);
-      const unstop = await completeStop({ ...stop, title: titleOf(stop) }, date, isSleep(stop.title) ? 0 : minutes);
+      // Depois da meia-noite, dormir fecha o dia que passou: o "Dormir" de hoje continua esperando a noite que vem.
+      const late = sleep && clockNow < 5 * 60 && stop.source === 'task' && (await getDb().tasks.get(stop.refId))?.dueDate === today;
+      const unstop = late ? async () => undefined : await completeStop({ ...stop, title: titleOf(stop) }, date, isSleep(stop.title) ? 0 : minutes);
       const unbed = sleep ? await saveBed(today, clockNow) : null;
       const undo = async () => {
         await unstop();
         await unbed?.();
       };
-      setBurst(stop.key);
+      if (!sleep) setBurst(stop.key);
       window.setTimeout(() => setBurst(null), 1500);
       navigator.vibrate?.(30);
       playSfx('done');
@@ -180,7 +194,8 @@ export function TodayPage() {
         // Último capítulo ou último passo: o objetivo chegou ao fim.
         if (g && (routeOf(g).kind === 'steps' ? g.milestones.length > 0 && g.milestones.every((m) => m.done) : isRouteOver(g))) setEnded({ id: g.id, name: g.name });
       }
-      if (first) {
+      // Uma festa por dia: desfazer e refazer não repete. E o boa noite termina em silêncio.
+      if (first && !sleep && !partied(today)) {
         const s = await loadStreak(today, week);
         window.setTimeout(() => {
           playSfx('streak');

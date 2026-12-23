@@ -12,3 +12,5 @@ export const isBedtime = (min: number) => min >= 18 * 60 || min < 6 * 60;
 export const nightOf = (today: DateKey, min: number): DateKey => (min >= 12 * 60 ? addDays(today, 1) : today);
 /** De manhã, com a hora de dormir guardada e sem a de acordar: falta um toque. */
 export const justWoke = (d: Pick<JournalDay, 'bed' | 'wake'> | null | undefined, min: number): boolean => !!d && d.bed !== null && d.wake === null && min >= 4 * 60 && min < 15 * 60 && min !== d.bed;
+/** Ir dormir de madrugada fecha o dia que passou: não conta como começo do dia novo. */
+export const isLateSleep = (title: string, at: Date) => at.getHours() < 5 && isSleep(title);

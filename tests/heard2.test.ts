@@ -3,6 +3,10 @@ import { parseAll } from '@/domain/dayTalk';
 import { matchTask } from '@/domain/habitLink';
 import { blocksToText, textToBlocks } from '@/domain/notes';
 import { parseQuick } from '@/domain/quickParse';
+import { parseHabit } from '@/domain/quickHabit';
+import { parseMoney } from '@/domain/quickMoney';
+import { parseSport } from '@/domain/quickSport';
+import { sameThing } from '@/domain/habitLink';
 import { saidDay } from '@/domain/saidDay';
 import { takeActs } from '@/domain/talkAct';
 import { movedTo } from '@/data/talkActRepo';
@@ -94,4 +98,49 @@ it('o dia dito no que já aconteceu', () => {
 it('a nota não vira data, e toda semana quinta repete', () => {
   expect(parseQuick('passar na prova de matemática com 9 até 20 de março', T)).not.toMatchObject({ kind: 'span' });
   expect(parseQuick('regar plantas toda semana quinta', T)).toMatchObject({ title: 'Regar plantas', repeat: [4] });
+});
+
+describe('cartões dos módulos', () => {
+  it('esporte: placar, tempo, distância e dia', () => {
+    expect(parseSport('perdi de 3 a 1 no futebol', T)).toMatchObject({ name: 'Futebol', score: '3 × 1', outcome: 'loss', minutes: null });
+    expect(parseSport('basquete 1h30', T)).toMatchObject({ name: 'Basquete', minutes: 90 });
+    expect(parseSport('corri 5km ontem', T)).toMatchObject({ name: 'Corrida', distance: '5km', minutes: null, date: '2026-12-22' });
+  });
+  it('dinheiro: cada, dividido, dia 10 e a forma de pagar', () => {
+    expect(parseMoney('2 cinemas 30 cada')).toMatchObject({ title: '2 cinemas', amount: 60 });
+    expect(parseMoney('dividi pizza 60 por 3')).toMatchObject({ title: 'Pizza', amount: 20 });
+    expect(saidDay('paguei 200 de internet dia 10', T)).toEqual({ text: 'paguei 200 de internet', date: '2026-12-10' });
+    expect(parseMoney('comprei uma camiseta de 60 reais no débito')).toMatchObject({ title: 'Camiseta', amount: 60 });
+  });
+  it('hábito: por mês e com hora', () => {
+    expect(parseHabit('ir ao dentista 1x por mês', T)).toMatchObject({ title: 'Ir ao dentista', month: 1 });
+    expect(parseHabit('meditar 10 min às 7h', T)).toMatchObject({ title: 'Meditar 10 min', time: '07:00' });
+    expect(parseHabit('nadar segunda e quarta', T)).toMatchObject({ title: 'Nadar', weekdays: [1, 3] });
+  });
+});
+
+describe('terceira rodada do "+"', () => {
+  it('repete por mês, de 2 em 2 semanas e de 8 em 8 horas', () => {
+    expect(all('pagar conta todo dia 10').plans[0]).toMatchObject({ title: 'Pagar conta', date: '2027-01-10', monthly: true, repeat: [] });
+    expect(all('ensaio da banda quarta sim quarta não às 5 da tarde').plans[0]).toMatchObject({ title: 'Ensaio da banda', time: '17:00', repeat: [3], every: 2 });
+    expect(act('tomar remédio de 8 em 8 horas')).toMatchObject({ type: 'habit', title: 'Tomar remédio de 8 em 8 horas', time: null });
+  });
+  it('"sexta não tem academia" tira a academia', () => expect(act('sexta não tem academia')).toMatchObject({ type: 'remove', q: 'Academia', date: '2026-12-25' }));
+  it('"bebi água" e "arrumei a cama" são os hábitos', () => {
+    expect(sameThing('Beber água', 'Bebi água', 'food')).toBe(true);
+    expect(sameThing('Arrumar a cama', 'Arrumei a cama', 'star')).toBe(true);
+    expect(sameThing('Arrumar a cama', 'Arrumei o quarto', 'star')).toBe(false);
+  });
+  it('hora de acordar sem "às"', () => {
+    expect(all('quero acordar 6 e meia amanhã').plans[0]).toMatchObject({ title: 'Acordar', time: '06:30' });
+    expect(all('colocar o despertador pra 6 e 20 amanhã').plans[0]?.time).toBe('06:20');
+  });
+  it('perguntas, humor e listas ditos de outro jeito', () => {
+    expect(act('a que horas é o cinema')).toMatchObject({ type: 'when', q: 'cinema' });
+    expect(act('quando que é a prova de funções')).toMatchObject({ type: 'when' });
+    expect(all('estressado com tanta tarefa').facts[0]).toMatchObject({ type: 'mood' });
+    expect(all('hoje o dia foi bom').facts[0]).toMatchObject({ type: 'mood', moods: ['good'] });
+    expect(act('lista do mercado banana maçã e iogurte')).toMatchObject({ type: 'list', items: ['Banana', 'Maçã', 'Iogurte'] });
+    expect(all('amanhã de manhã tenho oftalmologista às 9 e 15 e de tarde natação às 3').plans.map((x) => [x.title, x.time])).toEqual([['Oftalmologista', '09:15'], ['Natação', '15:00']]);
+  });
 });

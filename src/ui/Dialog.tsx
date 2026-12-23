@@ -25,6 +25,8 @@ interface DialogProps {
   brand?: boolean;
   /** Quem chama já cuida de perguntar antes de perder o que foi escrito. */
   ownGuard?: boolean;
+  /** É um formulário, mesmo com um botão só: pergunta antes de perder o que foi escrito. */
+  form?: boolean;
 }
 
 /** O módulo da tela aberta agora (o app usa o endereço depois do #). */
@@ -37,7 +39,7 @@ function moduleHere(): NavModuleId | undefined {
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 /** Janela modal acessível: foco preso, Esc fecha, foco volta ao elemento de origem. */
-export function Dialog({ open, onClose, title, description, children, footer, closeLabel, size = 'md', module, plain, brand, ownGuard }: DialogProps) {
+export function Dialog({ open, onClose, title, description, children, footer, closeLabel, size = 'md', module, plain, brand, ownGuard, form: isForm }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
@@ -46,7 +48,7 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
   const [asking, setAsking] = useState(false);
   // X, fundo e Esc: se é um formulário (Cancelar + Salvar) com algo escrito, pergunta antes de jogar fora.
   const leave = () => {
-    const form = !ownGuard && !brand && (panel.current?.querySelectorAll('.dialog-footer button').length ?? 0) > 1;
+    const form = !ownGuard && !brand && (isForm || (panel.current?.querySelectorAll('.dialog-footer button').length ?? 0) > 1);
     if (form && !asking && [...typed.current].some((el) => el.isConnected && el.value.trim())) setAsking(true);
     else onClose();
   };

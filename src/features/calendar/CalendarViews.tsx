@@ -19,7 +19,7 @@ const HOUR_PX = 52;
 
 export function ItemChip({ item, onOpen, showTime = true }: { item: CalendarItem; onOpen: (i: CalendarItem) => void; showTime?: boolean }) {
   const { t } = useSettings();
-  const look = toneLook(item.tone, item.color);
+  const look = toneLook(item.tone, itemLook(item).from);
   return (
     <button
       type="button"
@@ -196,7 +196,7 @@ export function TimeGridView({ days, items, handlers }: { days: DateKey[]; items
                     )}
                     {timed.map((i) => {
                       const pos = layout.get(i.key) ?? { col: 0, cols: 1 };
-                      const look = toneLook(i.tone, i.color);
+                      const look = toneLook(i.tone, itemLook(i).from);
                       const height = Math.max(((i.end! - i.start!) / 60) * HOUR_PX, 22);
                       return (
                         <button
@@ -321,7 +321,7 @@ export function AgendaView({ from, items, handlers }: { from: DateKey; items: Ca
             </button>
             <ul className="flex flex-col gap-1.5">
               {list.map((i) => {
-                const look = toneLook(i.tone, i.color);
+                const look = toneLook(i.tone, itemLook(i).from);
                 return (
                   <li key={i.key}>
                     <button

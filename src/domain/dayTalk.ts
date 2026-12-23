@@ -497,7 +497,7 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
     }
     // "Gastei 20 no lanche e 15 no uber", "o lanche custou 18 reais", "meu pai me deu 50 reais".
     const paid = flat(l).trim();
-    const cash = (/^(?:(?:hoje|ontem|eu) )*(?:gastei|paguei|ganhei|recebi|vendi|comprei|comi|tomei)\b/.test(paid) && !/\b(?:depois|acordei|almocei|agora)\b/.test(paid)) || /^(?:minha )?(?:mesada|salario) (?:de )?(?:r\$ ?)?\d/.test(paid) || /^(?:[oa]s? |meu |minha )?.{2,40} (?:custou|custaram|me (?:deu|deram|pagou|mandou)) (?:r\$ ?)?(?:\d|[a-z ]+ reais)/.test(paid) ? parseMonies(l) : [];
+    const cash = (/^(?:(?:hoje|ontem|eu) )*(?:gastei|paguei|ganhei|recebi|vendi|comprei|comi|tomei|dividi|dividimos|rachei|rachamos)\b(?!\D*$)/.test(paid) && !/\b(?:depois|acordei|almocei|agora)\b/.test(paid)) || /^(?:minha )?(?:mesada|salario) (?:de )?(?:r\$ ?)?\d/.test(paid) || /^(?:[oa]s? |meu |minha )?.{2,40} (?:custou|custaram|me (?:deu|deram|pagou|mandou)) (?:r\$ ?)?(?:\d|[a-z ]+ reais)/.test(paid) ? parseMonies(l) : [];
     if (cash.length) {
       const d = date === today && /\bontem\b/.test(paid) ? addDays(today, -1) : date;
       out.facts.push(...cash.map((money): DayFact => ({ type: 'money', date: d, money: { ...money, title: money.title.replace(/\s*\bontem\b\s*/i, ' ').trim() } })));

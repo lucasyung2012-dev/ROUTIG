@@ -100,7 +100,7 @@ export function HabitPage() {
                 {t('habits.pause')}
               </Button>
             )}
-            <Button icon={<Archive className="h-4 w-4" aria-hidden />} onClick={() => void setHabitArchived(habit.id, !habit.archived)}>
+            <Button icon={<Archive className="h-4 w-4" aria-hidden />} onClick={() => void setHabitArchived(habit.id, !habit.archived).then(() => toast.show(t(habit.archived ? 'habits.backToday' : 'habits.archivedNow'), 'success', { label: t('notes.undo'), run: () => void setHabitArchived(habit.id, habit.archived) }))}>
               {habit.archived ? t('habits.unarchive') : t('habits.archive')}
             </Button>
             <Button className="text-danger" icon={<Trash2 className="h-4 w-4" aria-hidden />} onClick={() => void trash()}>

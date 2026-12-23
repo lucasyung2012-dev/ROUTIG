@@ -32,7 +32,9 @@ export function sameThing(habit: string, title: string, icon: RouteIcon, strict 
   const generic = main.length === 1 ? GENERIC.find(([re]) => re.test(main[0]!)) : undefined;
   if (generic) return !strict && generic[1].includes(icon);
   const [h, o] = [topic(habit), topic(title)];
-  return h.length > 0 && h.every((w) => o.includes(w)) && (!strict || o.length === h.length);
+  // "Bebi água" é "Beber água"; "arrumei a cama" é "Arrumar a cama".
+  const same = (a: string, b: string) => a === b || (root(a).length > 2 && a !== root(a) && b !== root(b) && root(a) === root(b));
+  return h.length > 0 && h.every((w) => o.some((x) => same(w, x))) && (!strict || o.length === h.length);
 }
 
 /** O assunto do objetivo, sem o prazo escrito junto ("… até o final das férias"). */

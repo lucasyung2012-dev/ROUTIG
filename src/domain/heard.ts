@@ -209,7 +209,7 @@ function clean(line: string, today: DateKey): string {
   s = s.replace(/^(marc\S*|coloca\S*|bota\S*|p[õo]e|adiciona\S*) a[íi]\s+/i, '$1 ').replace(/\bdaqui a pouco\b/i, 'hoje').replace(/\b(?:n[ãa]o (?:posso )?esque(?:cer|[çc]a)|n[ãa]o me deixa esquecer) (?:de |que )/i, '');
   // "Pras 9" é "para as 9"; "às 5 e 40" é 5:40.
   s = swap(s, /\bpras (?=\d|uma\b|duas\b|[a-z]+ (?:da|e meia)\b)/, () => 'para as ');
-  s = swap(s, /\b(as|pelas) (\d{1,2}) e ([0-5]\d)(?![\d:h]| (?:e |min))/, (m, all) => `${all.slice(m.index, m.index + m[1]!.length)} ${m[2]}:${m[3]}`);
+  s = swap(s, /\b(as|pelas) (\d{1,2}) e ([0-5]\d)(?![\d:h]| (?:e (?:\d|meia)|min))/, (m, all) => `${all.slice(m.index, m.index + m[1]!.length)} ${m[2]}:${m[3]}`);
   s = swap(s, /\bdia primeiro\b/, () => 'dia 1');
   s = swap(s, /\bmudou(?: de (?:horario|hora|dia))?,? (?:e )?agora (?:e|vai ser|sera)\b/, () => 'mudou para');
   s = swap(s, /^(marc[a-z]*|combin[a-z]*) com (?=[oa]s? |meu|minha|[a-z]+ )/, (m) => `${m[1]} encontro com `);
@@ -225,6 +225,22 @@ function clean(line: string, today: DateKey): string {
   // "Cochilei uma hora" é quanto tempo; "3 a 1" num jogo é placar.
   s = swap(s, /\b([a-z]{3,}ei|dormi|li|corri) uma hora(?! da)\b/, (m, all) => `${all.slice(m.index, m.index + m[1]!.length)} por 1 hora`);
   if (/\b(?:jogo|jogos|partida|ganh\w+|perd\w+|empat\w+|venc\w+|placar)\b/.test(flat(s))) s = swap(s, /(?<!\b(?:as|das|dia|ate) )\b(?:de |por )?(\d{1,2}) (?:a|x) (\d{1,2})(?![\d:h/]| da )/, (m) => `${m[1]}×${m[2]}`);
+  // Jeitos de perguntar e de pedir que são o mesmo pedido.
+  s = swap(s, /\b(todo dia \d{1,2}) e (?=[a-z]{4,} )/, (m) => `${m[1]}\n`);
+  s = swap(s, /^a que (?=horas?\b)/, () => 'que ');
+  s = swap(s, /^(quando|que dia|que horas) que (?=e\b|vai|tem|tenho)/, (m) => `${m[1]} `);
+  s = swap(s, /^(?:eu )?tenho (.+) que (dia|horas?)\??$/, (m, all) => `que ${m[2]} eu tenho ${all.slice(m.index + m[0].indexOf(m[1]!), m.index + m[0].indexOf(m[1]!) + m[1]!.length)}`);
+  s = swap(s, /^(?:eu )?(?:queria|gostaria de|quero) (?:marcar|agendar|adicionar) (?:uma? )?/, () => '');
+  s = swap(s, /^(?:marc|coloc|bot|deix)[a-z]* (?:[oa] )?(.+) como (?:entregue|feit[oa]|concluid[oa]|pront[oa]|complet[oa]|terminad[oa])$/, (m, all) => { const at = all.length - m[0].length + m[0].lastIndexOf(m[1]! + ' como'); return `terminei a tarefa de ${all.slice(at, at + m[1]!.length)}`; });
+  s = swap(s, new RegExp(`^((?:n[ao] )?(?:${DAY}|hoje|amanha)) nao (?:vai ter|vou ter|tem|tenho|teremos) (.+)$`), (m, all) => `não tem ${all.slice(all.length - m[2]!.length)} ${all.slice(m.index, m.index + m[1]!.length)}`);
+  s = swap(s, new RegExp(`\\b(?:toda? )?(${DAY}) sim,? (?:e )?(?:outra |outro |\\1 )?(?:\\1 )?nao\\b`), (m) => `toda ${m[1]} a cada 2 semanas`);
+  s = swap(s, new RegExp(`\\bna outra (${DAY})\\b`), (m) => `semana que vem ${m[1]}`);
+  s = swap(s, /\b(acordar|levantar|despertar|despertador|alarme) (?:pr?as? |para )?(\d{1,2})(?=(?: e (?:meia|\d\d))?(?: amanha| hoje| da |$)|:\d\d|h)/, (m) => `${m[1]} às ${m[2]}`);
+  s = swap(s, /\b(as) (\d{1,2}) e ([0-5]\d)(?=$| (?:amanha|hoje))/, (m) => `às ${m[2]}:${m[3]}`);
+  s = swap(s, new RegExp(`^me (?:avis|lembr)[a-z]* ((?:(?:amanha|hoje|${DAY}) )?as \\d{1,2}(?::\\d\\d|h\\d{0,2})?(?: e meia)?(?: da (?:manha|tarde|noite))?) (?:pra|para|de|que) (.+)$`), (m, all) => `${all.slice(all.length - m[2]!.length)} ${all.slice(all.length - m[2]!.length - m[0].slice(0, -m[2]!.length).length + m[0].indexOf(m[1]!), all.length - m[2]!.length - m[0].slice(0, -m[2]!.length).length + m[0].indexOf(m[1]!) + m[1]!.length)}`);
+  // "Amanhã de manhã tenho X às 9 e de tarde Y às 3": a parte do dia vai para junto da hora.
+  if (new RegExp(`^(?:amanha|hoje|(?:n[ao] )?${DAY}) de (?:manha|tarde|noite) .* as \\d`).test(flat(s)) && !/\b(?:fui|fiz|li|dormi|comi|[a-z]{2,}ei)\b/.test(flat(s)))
+    s = swap(s, /(?:^| )(?:de|a) (manha|tarde|noite) ((?:(?! (?:de|a) (?:manha|tarde|noite) ).)*? as \d{1,2}(?::\d\d|h\d{0,2})?(?: e meia)?)(?! da |[\d:])/, (m, all) => ` ${all.slice(m.index + m[0].length - m[2]!.length, m.index + m[0].length)} da ${m[1] === 'manha' ? 'manhã' : m[1]}`);
   s = hours(s);
   s = fixes(s);
   s = dates(s, today);

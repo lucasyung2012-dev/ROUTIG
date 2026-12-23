@@ -62,7 +62,7 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
       await setGoalRoute(goal.id, { ...r, books: r.books.map((b) => (b === book ? { ...b, read } : b)) });
       undo.push(() => setGoalRoute(goal.id, r));
     }
-  } else if (f.icon !== 'food') {
+  } else {
     for (const h of await db.habits.filter((x) => !x.deletedAt && !x.archived).toArray()) {
       if (!sameThing(h.name, f.title, f.icon)) continue;
       ref ??= `habit:${h.id}`;

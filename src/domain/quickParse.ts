@@ -51,6 +51,10 @@ export interface QuickItem {
   last?: DateKey;
   /** Volta todo ano (aniversários). */
   yearly?: boolean;
+  /** "Todo dia 10": uma vez por mês. */
+  monthly?: boolean;
+  /** "Quarta sim, quarta não": de 2 em 2 semanas. */
+  every?: 2;
   /** Dito em sequência ("depois…, depois…"): entra na rota nessa ordem. */
   queue?: boolean;
 }
@@ -148,6 +152,12 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     const q = parseQuick(input.replace(caps[0], 'qqcap').replace(/\s+(?:n?essa|n?esta|na) semana\b/i, ''), today);
     return q && { ...q, title: q.title.replace(/qqcap/i, caps[0].replace(/^os /i, '')), icon: iconFor(input) };
   }
+  // "De 8 em 8 horas" é o intervalo, e não às 8h: fica no nome e vale todo dia.
+  const gap = /\bde (\d{1,2}) em \1 (?:horas|h)\b/i.exec(input);
+  if (gap) {
+    const q = parseQuick(input.replace(gap[0], 'qqgap'), today);
+    return q && { ...q, title: q.title.replace(/qqgap/i, gap[0]), repeat: q.repeat.length ? q.repeat : [0, 1, 2, 3, 4, 5, 6], hasDate: true };
+  }
   const x = new Text(` ${input.replace(/\s+/g, ' ').trim()} `);
   if (!x.s.trim()) return null;
   const seasonSaid = x.take(/,?\s(?:ate|antes d[oe]|until|by) (?:o |the )?(?:fim|final|end) (?:d[ae]s? |of (?:the |my )?)(?:minhas )?(?:ferias|vacation|holidays)/);
@@ -193,6 +203,16 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   /* ---------- Repetição ---------- */
   // "Regar as plantas toda semana quinta".
   x.swap(new RegExp(` (?:toda semana|every week),? (?:n?[ao]s? |on )?(${ANY_DAY})(?![a-z])`), (m) => ` toda ${m[1]} `);
+  // "Pagar conta todo dia 10", "dia 5 de todo mês".
+  const monthly =
+    !!x.take(/ (?:tod[oa]s? (?:os )?meses?|todo mes|cada mes|mensalmente|every month)(?=.* dia \d{1,2}(?!\d))/) ||
+    /\bdia \d{1,2} (?:de |do )?(?:todo|cada) (?:o )?mes\b/.test(x.p) ||
+    / (?:todo|cada) dia \d{1,2}(?=\s*$| (?:as|a|de (?:todo|cada))\b|[,.])/.test(x.p);
+  if (monthly) {
+    x.swap(/ (?:de |do )?(?:todo|cada) (?:o )?mes(?![a-z])/, () => ' ');
+    x.swap(/ (?:todo|cada) (?=dia \d)/, () => ' ');
+  }
+  const every = !!x.take(word('a cada (?:duas|2) semanas|(?:de|a cada) (?:15 em )?(?:15|quinze) dias|quinzenalmente|every (?:two|other) weeks?'));
   let repeat: number[] = [];
   if (x.take(word('tod[oa]s? (?:os )?(?:santo )?dias?(?: da semana)?|diariamente|every day(?: of the week)?'))) repeat = [0, 1, 2, 3, 4, 5, 6];
   else {
@@ -351,6 +371,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
       when = /^m/i.test(p) ? 'morning' : /^(t|a)/i.test(p) ? 'afternoon' : 'evening';
       return '';
     });
+  if (every && !repeat.length) repeat = [weekday(date ?? today)];
   const first = date ?? (repeat.length ? Array.from({ length: 7 }, (_, i) => addDays(today, i)).find((d) => repeat.includes(weekday(d)))! : today);
   return {
     kind,
@@ -370,6 +391,8 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     ...(due && isGoal ? { deadline: due } : due && repeat.length ? { last: due } : due && kind === 'task' ? { due: true } : {}),
     ...(short.note ? { note: short.note } : {}),
     ...(yearly && date && !endDate ? { yearly } : {}),
+    ...(monthly && date ? { monthly } : {}),
+    ...(every ? { every: 2 as const } : {}),
     ...(blind || (noDay && appointment) ? { guess: fromMinutes(blind ? start! : likely) } : {}),
     ...(noDay ? { noDay } : {}),
     ...(when ? { when } : {}),

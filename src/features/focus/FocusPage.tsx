@@ -162,7 +162,7 @@ function TaskSelect({ value, onChange }: { value: string | null; onChange: (id: 
 }
 
 /** Só números de 0 a 1440: "-30" não vira 1 minuto escondido. */
-const minutesOf = (v: string) => Math.min(1440, Math.round(Number(v.replace(/[^\d.]/g, '')) || 0));
+const minutesOf = (v: string) => Math.min(1440, Math.max(0, Math.round(Number(v.replace(/[^\d.-]/g, '')) || 0)));
 
 function Setup() {
   const { t } = useSettings();

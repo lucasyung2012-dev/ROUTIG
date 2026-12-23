@@ -125,6 +125,9 @@ export function readMoods(text: string): MoodId[] {
 /** No "+": a frase começa dizendo como a pessoa está ("tô ansioso com a prova")? */
 export function saysMood(text: string): MoodId[] {
   const p = plain(text).trim();
+  // "O dia foi bom", "estressado com tanta tarefa": sem o "tô" também vale.
+  if (/^(?:hoje )?(?:o |meu )?dia (?:foi|esta sendo|ta sendo|ta|esta) (?:[a-z]+ ){0,2}[a-z]+[!. ]*$/.test(p)) return readMoods(text);
+  if (/^(?:(?:muito|meio|bem|super|bastante) )?[a-z]+(?:ad[oa]|id[oa]|os[oa]|az|iz|ste|gre|sm[oa]|lm[oa]|v[oa])(?: (?:com|demais|hoje|porque|por causa)\b.*|[!. ]*)$/.test(p) && WORDS.some(([re]) => re.test(p.replace(FILL, '')))) return readMoods(text);
   const said = /^(?:(?:hoje|agora|eu|mas|ainda|e) )*(?:to|tou|estou|ando|estava|tava|fiquei|me sinto|me senti|acordei|i'?m|i am|i feel|i felt)\b ?/.exec(p);
   if (!said) return [];
   const rest = p.slice(said[0].length).replace(/^nao (?:to|estou|me sinto) /, 'nao ').replace(FILL, '');

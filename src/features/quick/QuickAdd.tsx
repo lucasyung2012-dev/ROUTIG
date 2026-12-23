@@ -242,11 +242,13 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const dayName = (d: DateKey) => (d === today ? t('quickAdd.today') : d === addDays(today, 1) ? t('quickAdd.tomorrow') : formatDateKey(d, settings.locale, { weekday: 'long', day: 'numeric', month: 'short' }));
   const describe = (i: QuickItem): string => {
     const short = (d: DateKey) => formatDateKey(d, settings.locale, { day: 'numeric', month: 'short' });
+    if (i.monthly) return [`${dayName(i.date)}${i.time ? `, ${i.time}` : ''}`, t('acts.monthly')].join(' · ');
     if (i.yearly) return [`${dayName(i.date)}${i.time ? `, ${i.time}` : ''}`, t('acts.yearly')].join(' · ');
     if (i.kind === 'span') return i.endDate > i.date ? t('quickAdd.until', { from: short(i.date), to: short(i.endDate) }) : dayName(i.date);
     if (i.kind === 'goal') return [t('quickAdd.perWeek', { count: i.perWeek ?? (i.repeat.length || (i.chapters ? 5 : 3)) }), t('quickAdd.minutes', { count: i.durationMin }), i.chapters ? t('quickAdd.chapters', { count: i.chapters }) : i.steps ? t('quickAdd.steps') : ''].filter(Boolean).join(' · ');
     const names = i.repeat.map((d) => new Intl.DateTimeFormat(settings.locale, { weekday: 'short' }).format(new Date(2026, 0, 4 + d, 12)));
-    const when = i.repeat.length === 7 ? t('quickAdd.daily') : names.length ? t('quickAdd.every', { days: names.join(', ') }) : i.kind === 'habit' ? (i.perWeek && i.perWeek < 7 ? t('quickAdd.perWeek', { count: i.perWeek }) : t('quickAdd.daily')) : i.due ? t('quickAdd.byDay', { day: dayName(i.date) }) : dayName(i.date);
+    const each = i.every ? ` · ${t('acts.biweekly')}` : '';
+    const when = i.repeat.length === 7 ? t('quickAdd.daily') : names.length ? `${t('quickAdd.every', { days: names.join(', ') })}${each}` : i.kind === 'habit' ? (i.perWeek && i.perWeek < 7 ? t('quickAdd.perWeek', { count: i.perWeek }) : t('quickAdd.daily')) : i.due ? t('quickAdd.byDay', { day: dayName(i.date) }) : dayName(i.date);
     if (i.last) return `${[when, i.time].filter(Boolean).join(', ')} · ${t('quickAdd.byDay', { day: dayName(i.last) })}`;
     if (!i.time) return when;
     const end = i.kind === 'event' ? ` – ${fromMinutes(toMinutes(i.time) + i.durationMin)}` : '';

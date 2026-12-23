@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { getDb } from '@/data/db';
 import { openTasks } from '@/data/dayTalkRepo';
 import { Banknote, Minus, Moon, Plus, Smartphone, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -9,7 +10,7 @@ import { fromMinutes, toMinutes } from '@/domain/events';
 import { iconFor } from '@/domain/routeIcons';
 import { shortName } from '@/domain/route';
 import type { Goal } from '@/domain/goals';
-import { matchGoal, matchTask } from '@/domain/habitLink';
+import { matchGoal, matchTask, sameThing } from '@/domain/habitLink';
 import { clock, hoursText } from '@/domain/journal';
 import { Face } from '@/features/journal/ink';
 import { lookFor, paint } from '@/features/today/routeLook';
@@ -94,6 +95,7 @@ export function FactIcon({ fact }: { fact: DayFact }) {
 export function DayFacts({ facts, fixed, onEdit, goals, today, sleepOf, onSleep, onRemove }: { facts: DayFact[]; fixed: (f: DayFact) => DayFact; onEdit: (f: DayFact, e: CardEdit) => void; goals: readonly Goal[]; today: DateKey; sleepOf: (f: DayFact) => [number, number]; onSleep: (f: DayFact, v: [number, number]) => void; onRemove: (f: DayFact) => void }) {
   const { t, settings } = useSettings();
   const tasks = useLiveQuery(() => openTasks(), []) ?? [];
+  const habits = useLiveQuery(() => getDb().habits.filter((h) => !h.deletedAt && !h.archived).toArray(), []) ?? [];
   return (
     <ul aria-label={t('dayTalk.done')} className="flex flex-col divide-y divide-line/60 overflow-hidden rounded-3xl bg-surface-2">
       {facts.map((f) => {
@@ -101,6 +103,7 @@ export function DayFacts({ facts, fixed, onEdit, goals, today, sleepOf, onSleep,
         const did = fixed(f);
         const task = did.type === 'did' && f.date === today ? matchTask(tasks, did.title) : undefined;
         const own = !task && did.type === 'did' && did.icon !== 'food' ? matchGoal(goals, did.title, did.icon, true) : undefined;
+        const habit = !task && !own && did.type === 'did' ? habits.find((h) => sameThing(h.name, did.title, did.icon)) : undefined;
         const day = f.date === today ? '' : f.date === addDays(today, -1) ? t('dayTalk.yesterday') : formatDateKey(f.date, settings.locale, { day: 'numeric', month: 'short' });
         return (
           <li key={factKey(f)} className="flex flex-wrap items-center gap-3 py-2 pl-3 pr-1">
@@ -127,6 +130,7 @@ export function DayFacts({ facts, fixed, onEdit, goals, today, sleepOf, onSleep,
                   </p>
                   {task && <p className="mt-1 text-sm font-medium text-accent">{t('dayTalk.closes', { name: task.title })}</p>}
                   {own && <p className="mt-1 text-sm font-medium text-accent">{t('today.countsFor', { name: shortName(own.name) })}</p>}
+                  {habit && <p className="mt-1 text-sm font-medium text-accent">{t('dayTalk.marksHabit', { name: habit.name })}</p>}
                 </>
               ) : (
                 <>

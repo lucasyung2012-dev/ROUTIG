@@ -78,6 +78,7 @@ export function HabitDialog({ habit, preset, hasLogs, categories, onClose, onSav
   return (
     <Dialog
       open
+      form
       module="habits"
       onClose={onClose}
       closeLabel={t('common.close')}

@@ -95,7 +95,7 @@ strawberry: morango, strawberr*
 watermelon: melancia, watermelon
 carrot: cenoura, legume, verdura, vegetable, carrot
 milk: leite, milk, iogurte, yogurt
-glass-water: agua, water, hidratar, hidratacao
+glass-water: agua, water, beber, bebi, litro, litros, copo, copos, hidratar, hidratacao
 cup-soda: refrigerante, coca, coca-cola, suco, soda, juice, milkshake, guarana
 cup-bubble-tea: bubble tea, cha gelado
 mug-teabag: cha, tea, chimarrao

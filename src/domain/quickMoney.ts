@@ -41,6 +41,18 @@ export function parseMonies(input: string): QuickMoney[] {
 }
 
 export function parseMoney(input: string): QuickMoney | null {
+  // "2 cinemas 30 cada" são 60; "dividi pizza 60 por 3" são 20.
+  const each = /^(.*?)\b(\d{1,2}|duas|dois|tr[êe]s|quatro|cinco) (\p{L}[^\d]*?) (?:de |a |por )?(?:r\$ ?)?(\d+(?:[.,]\d{1,2})?)(?: reais)? cada(?: um| uma)?\s*$/iu.exec(input);
+  if (each) {
+    const n = Number(each[2]) || WORD[fold(each[2]!)] || 2;
+    const m = parseMoney(`${each[1]}${each[3]} ${each[4]}`);
+    return m && { ...m, title: `${n} ${each[3]!.trim()}`, amount: Math.round(m.amount * n * 100) / 100 };
+  }
+  const split = /^(?:(?:eu )?(?:dividi|rachei|dividimos|rachamos) )(.*\d(?:[.,]\d{1,2})?(?: reais)?) (?:por|em|entre|pra|para) (\d{1,2})(?: pessoas| amigos)?\s*$/i.exec(input) ?? /^(.*\d(?:[.,]\d{1,2})?(?: reais)?) dividid[oa]s? (?:por|em|entre|pra|para) (\d{1,2})(?: pessoas| amigos)?\s*$/i.exec(input);
+  if (split && Number(split[2]) > 1) {
+    const m = parseMoney(split[1]!);
+    return m && { ...m, amount: Math.round((m.amount / Number(split[2])) * 100) / 100 };
+  }
   input = spelled(input.replace(/^(?:hoje |eu |ontem )+/i, ''));
   // "Ganhei o jogo de 3 a 1" é placar.
   if (/\d+ ?(?:a|x|×) ?\d+/.test(input) && !/reais|r\$|conto/i.test(input)) return null;
@@ -52,7 +64,7 @@ export function parseMoney(input: string): QuickMoney | null {
   const rest = `${input.slice(0, m.index)} ${input.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim();
   const f = fold(input);
   const kind = m[1] === '+' || (m[1] !== '-' && /mesada|salario|ganhei|\bme (?:deu|deram|pagou|mandou)\b|recebi|vendi|\bpix de\b|allowance|salary|earned|received|sold/.test(f)) ? 'income' : 'expense';
-  const title = rest.replace(/\s+(?:custou|custaram|foi|deu|me deu|me deram|me pagou|me mandou)$/i, '').replace(/^(?:gastei|paguei|vendi|comprei|comi|bebi|tomei|almocei|lanchei|jantei|ganhei|recebi|spent|paid|bought)\s+/i, '').replace(/^(?:do|da|dos|das|de|no|na|com|em|um|uma|on|for|from)\s+(?:(?:meu|minha|my)\s+)?|^(?:o|a|meu|minha)\s+/i, '').replace(/^(?:meu|minha)\s+/i, '').replace(/\s+(?:de|por|no|na|com|em|for|on)$/i, '').trim();
+  const title = rest.replace(/\s+(?:no|na|em|de|com|pelo|por) (?:d[ée]bito|cr[ée]dito|pix|dinheiro|cart[ãa]o)(?: de (?:d[ée]bito|cr[ée]dito))?(?![\p{L}])/iu, '').replace(/\s+me (?:deu|deram|pagou|pagaram|mandou)(?= )/i, '').replace(/\s+(?:custou|custaram|foi|deu|me deu|me deram|me pagou|me mandou)$/i, '').replace(/^(?:gastei|paguei|vendi|comprei|comi|bebi|tomei|almocei|lanchei|jantei|ganhei|recebi|spent|paid|bought)\s+/i, '').replace(/^(?:do|da|dos|das|de|no|na|num|numa|com|em|um|uma|on|for|from)\s+(?:(?:meu|minha|my)\s+)?|^(?:o|a|meu|minha)\s+/i, '').replace(/^(?:meu|minha)\s+/i, '').replace(/\s+(?:de|por|no|na|com|em|for|on)$/i, '').trim();
   const name = title.charAt(0).toLocaleUpperCase() + title.slice(1);
   return { title: name.slice(0, 200), amount, kind, category: kind === 'income' ? 'income' : (CATS.find(([, r]) => r.test(f))?.[0] ?? 'other') };
 }

@@ -178,7 +178,12 @@ export function SubjectDialog({ data, subject, onClose, onCreated }: { data: Aca
   const toast = useToast();
   const [name, setName] = useState(subject?.name ?? '');
   const [kind, setKind] = useState<SubjectKind>(subject?.kind ?? 'subject');
-  const [color, setColor] = useState(subject?.color ?? PALETTE[(data.subjects.length + 9) % PALETTE.length]!);
+  const [color, setColor] = useState(() => {
+    // Uma cor viva que nenhuma outra disciplina usa. Preto, cinza e branco só se a pessoa escolher.
+    const live = PALETTE.slice(4);
+    const used = new Set(data.subjects.map((s) => s.color.toUpperCase()));
+    return subject?.color ?? live.find((c) => !used.has(c)) ?? live[data.subjects.length % live.length]!;
+  });
   const [teacherId, setTeacherId] = useState<string | null>(subject?.teacherId ?? null);
   const [notes, setNotes] = useState(subject?.notes ?? '');
   const [ownModel, setOwnModel] = useState(!!subject?.model);
@@ -386,7 +391,12 @@ export function AssessmentDialog({ data, assessment, subjectId, periodId, onClos
       <div className="flex flex-col gap-5">
         <div className="title-field">
           <Field label={t('academy.assessment.name')} error={error ?? undefined}>
-            {(id) => <Input id={id} autoFocus={!assessment} value={input.name} maxLength={120} placeholder={t('academy.assessment.namePlaceholder')} onChange={(e) => set({ name: e.target.value })} />}
+            {(id) => <Input id={id} autoFocus={!assessment} value={input.name} maxLength={120} placeholder={t('academy.assessment.namePlaceholder')} onChange={(e) => {
+                  // "PU de genética" já é a parte PU da nota.
+                  const first = e.target.value.trim().split(/\s+/)[0]?.toUpperCase();
+                  const own = !assessment && model?.method === 'sum' ? model.components.find((c) => c.code.toUpperCase() === first) : undefined;
+                  set({ name: e.target.value, ...(own ? { componentId: own.id } : {}) });
+                }} />}
           </Field>
         </div>
         <SquareTabs

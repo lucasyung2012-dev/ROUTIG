@@ -153,6 +153,7 @@ export function GoalDialog({ goal, preset, refs, onClose, onSaved }: { goal?: Go
   return (
     <Dialog
       open
+      form
       module="goals"
       onClose={onClose}
       closeLabel={t('common.close')}

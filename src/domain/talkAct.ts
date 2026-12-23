@@ -11,7 +11,7 @@ export type Act = { raw: string } & (
   | { type: 'remove'; q: string; date: DateKey | null; soft: boolean; all?: true; not?: true; key?: string }
   | { type: 'move'; q: string; from: DateKey | null; date: DateKey | null; time: string | null; minutes: number | null; shift?: number; soft?: true; /** O que adicionar se nada parecido existir. */ alt?: string; /** Não disse manhã nem noite: vale o período de antes. */ half?: true }
   | { type: 'remind'; q: string; before: number }
-  | { type: 'habit'; title: string; icon: RouteIcon; times: number | null; weekdays: number[]; time: string | null }
+  | { type: 'habit'; title: string; icon: RouteIcon; times: number | null; month?: number; weekdays: number[]; time: string | null }
   | { type: 'note'; title: string; text: string }
   | { type: 'phrase'; text: string }
   | { type: 'list'; title: string; items: string[]; date: DateKey | null }
@@ -151,6 +151,7 @@ function readAct(input: string, today: DateKey): Act | null {
   if ((m = /^renome(?:ar|ia|ie) (?:[oa] )?(.+?) (?:para|pra|por|como) (.+)$/.exec(p))) return { raw, type: 'rename', q: cap(tidy(s.slice(p.indexOf(m[1]!), p.indexOf(m[1]!) + m[1]!.length))), title: cap(tidy(s.slice(s.length - m[2]!.length))) };
   if (/^(?:vai|sera que vai|tem previsao)\b.*\b(?:chover|chuva|sol|frio|calor)\b|^(?:como (?:ta|esta|vai estar) o tempo|previsao do tempo)|^(?:mud|troc)\w+ a cor\b|^(?:toca|poe|coloca|bota) (?:uma |a )?musica\b/.test(p)) return { raw, type: 'dunno' };
   if ((m = /^(.{3,40}?) (?:hoje )?nao(?: hoje)?$/.exec(p)) && /hoje/.test(p) && !PAST.test(m[1]!.split(' ')[0]!)) return { raw, type: 'remove', q: cap(tidy(s.slice(0, m[1]!.length))), date: today, soft: false, not: true };
+  if (/^(?:esquece|deixa (?:pra la|quieto)|nada nao|deixa)[\s!.]*$/.test(p)) return { raw, type: 'say', text: 'Tudo bem. Não guardei nada.' };
   if (/^(?:cara ou coroa|joga uma moeda|flip a coin)/.test(p)) return { raw, type: 'say', text: Math.random() < 0.5 ? 'Cara' : 'Coroa' };
   if (/^(?:oi+|ola|e ai|eai|bom dia|boa (?:tarde|noite)|obrigad[oa]|valeu|vlw|brigad[oa]|k{3,}|(?:ha|rs){2,}|hi|hello|thanks|thank you|quem e voce|o que voce (?:faz|sabe fazer)|ajuda|help|what can you do)[\s!?.]*$/.test(p)) return { raw, type: 'hello' };
   if (!/[a-z0-9]/.test(p)) return { raw, type: 'dunno' };
@@ -177,7 +178,7 @@ function readAct(input: string, today: DateKey): Act | null {
     const text = cap(tidy(s.slice(m[0].length)));
     if (text) return { raw, type: 'note', title: text.length > 60 ? `${text.slice(0, 57).trimEnd()}…` : text, text };
   }
-  if ((m = /^(?:(?:tive )?uma )?(?:ideia|idea)(?: (?:para|pra|pro|de|do|da|for) ([^:]+?))?\s*:\s*/.exec(p) ?? /^ideia (?=[a-z]+(?:ar|er|ir) )/.exec(p))) {
+  if ((m = /^(?:(?:tive )?uma )?(?:ideia|idea)(?: (?:para|pra|pro|de|do|da|for) ([^:]+?))?\s*:\s*/.exec(p) ?? /^(?:tive (?:uma )?)?ideia (?:(?:para|pra|pro|de|do|da) (?:[oa] |meu |minha )?[a-z]+ (?:de )?)?(?=[a-z]+(?:ar|er|ir) )/.exec(p))) {
     const text = cap(tidy(s.slice(m[0].length)));
     if (text) return { raw, type: 'note', title: cap(tidy(s.slice(0, m[0].length))), text };
   }
@@ -187,7 +188,9 @@ function readAct(input: string, today: DateKey): Act | null {
     const l = items(s.slice(m[0].length));
     if (l.length) return { raw, type: 'list', title: cap(tidy(s.slice(0, m[0].length))), items: l.map(cap), date: null };
   }
-  if ((m = /^(?:lista de compras|comprar na feira) ([^:]+)$/.exec(p)) && !/\b(?:amanha|hoje|as \d)\b/.test(p)) {
+  if ((m = /^lista (?:de|do|da) (?!compras|mercado|supermercado|feira)([a-z]+(?: escolar| de casa)?) (?!(?:de|do|da|para|pra|com) )([^:]+ e [^:]+)$/.exec(p)) && !/\b(?:amanha|hoje|as \d)\b/.test(p))
+    return { raw, type: 'list', title: cap(tidy(s.slice(0, s.length - m[2]!.length))), items: goods(s.slice(s.length - m[2]!.length)).map(cap), date: null };
+  if ((m = /^(?:lista (?:de compras|(?:d[eoa]|pr[oa]|para o) (?:mercado|supermercado|feira))|comprar na feira) ([^:]+)$/.exec(p)) && !/\b(?:amanha|hoje|as \d)\b/.test(p)) {
     const said = s.slice(s.length - m[1]!.length);
     const l = goods(said);
     if (l.length) return { raw, type: 'list', title: 'Lista de compras', items: l.map(cap), date: null };
@@ -318,7 +321,7 @@ function readAct(input: string, today: DateKey): Act | null {
       if (q?.hasDate) return { raw, type: 'remove', q: '', date: q.date, soft: false, ...(/^tud?o|^tod/.test(any[0]) ? { all: true as const } : {}) };
     }
     const what = parseQuick(said, today);
-    if (what) return { raw, type: 'remove', q: what.title.replace(/\s+d[ao] (?:rota|calend[áa]rio|agenda)$/i, ''), date: what.hasDate ? what.date : null, soft: !/^desmar/.test(m[1]!) };
+    if (what) return { raw, type: 'remove', q: what.title.replace(/\s+d[ao] (?:rota|calend[áa]rio|agenda)$/i, ''), date: what.hasDate ? what.date : null, soft: !/^(?:desmar|(?:cancel|exclu|delet)\w*[^r]$)/.test(m[1]!) };
   }
   if (/^(?:quant[oa]s?|qual|quais|quem|onde|por ?que|como|sera que|what|which|who|where|why|how)\b.*\?$|^(?:quant[oa]s?|qual (?:e|o|a)|quem e|onde (?:e|fica|esta)|por que)\b/.test(p)) return { raw, type: 'dunno' };
   return null;

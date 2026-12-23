@@ -28,6 +28,8 @@ import { fold } from '@/domain/academyImport';
 import { parseMoney } from '@/domain/quickMoney';
 import { parseQuick } from '@/domain/quickParse';
 import { saveAct } from '@/data/talkActRepo';
+import { parseHabit } from '@/domain/quickHabit';
+import { parseSport } from '@/domain/quickSport';
 import { saidDay } from '@/domain/saidDay';
 import { currentBook, routeOf } from '@/domain/route';
 import { emptyActivityInput } from '@/domain/sports';
@@ -375,8 +377,8 @@ function SportsNow() {
   }, []);
   if (!d) return null;
   const last = (id: string) => d.acts.filter((a) => a.sportId === id && a.durationMin).sort((a, b) => b.date.localeCompare(a.date))[0]?.durationMin ?? 60;
-  const log = async (sportId: string, name: string, durationMin: number, date = today, title = '') => {
-    const a = await saveActivity(null, { ...emptyActivityInput(sportId, 'training', date), durationMin, title }, today);
+  const log = async (sportId: string, name: string, durationMin: number) => {
+    const a = await saveActivity(null, { ...emptyActivityInput(sportId, 'training', today), durationMin }, today);
     saved(`${name}, ${durationMin} min`, () => softDeleteActivity(a.id), 'done');
   };
   const week = d.acts.filter((a) => a.date > addDays(today, -7)).length;
@@ -391,14 +393,12 @@ function SportsNow() {
         label={t('now.sports.add')}
         placeholder={t('now.sports.ph')}
         run={async (text) => {
-          // "Corrida 5 km ontem": o esporte é Corrida; o resto é o dia e a distância.
-          const said = saidDay(text, today);
-          const km = /\s*\b(?:de |por )?\d+(?:[.,]\d+)? ?(?:km|quil[ôo]metros?|metros?|m)\b/i.exec(said.text)?.[0] ?? '';
-          const q = parseQuick(said.text.replace(km, '').replace(/^(?:fiz|joguei|treinei|fui (?:na|no|pra)|eu)\s+/i, ''), today);
-          const name = q?.title.trim();
-          if (!q || !name) return false;
-          const s = d.sports.find((x) => fold(x.name) === fold(name)) ?? (await createSport({ name: name.slice(0, 80), kind: 'other', color: SPORT_COLORS[d.sports.length % SPORT_COLORS.length]!, notes: '' }));
-          await log(s.id, s.name, q.ends ? q.durationMin : last(s.id), said.date, km.trim());
+          const q = parseSport(text, today);
+          if (!q) return false;
+          const s = d.sports.find((x) => fold(x.name) === fold(q.name)) ?? (await createSport({ name: q.name.slice(0, 80), kind: 'other', color: SPORT_COLORS[d.sports.length % SPORT_COLORS.length]!, notes: '' }));
+          const match = !!q.score || !!q.outcome;
+          const a = await saveActivity(null, { ...emptyActivityInput(s.id, match ? 'match' : 'training', q.date), durationMin: q.minutes, title: q.distance, score: q.score, outcome: q.outcome }, today);
+          saved([s.name, q.score, q.distance, q.minutes ? `${q.minutes} min` : ''].filter(Boolean).join(', '), () => softDeleteActivity(a.id), 'done');
           return true;
         }}
       />
@@ -438,12 +438,10 @@ function HabitsNow() {
         label={t('now.habits.title')}
         placeholder={t('now.habits.ph')}
         run={async (text) => {
-          // "Nadar segunda e quarta", "correr 3x por semana", "beber água todo dia": os dias não são parte do nome.
-          const q = parseQuick(text.replace(/(?<!tod[ao]s? (?:[ao]s )?)(?<![\p{L}])(?=(?:(?:domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado)s?(?:-feira)?(?:,| e|$)))/iu, 'toda '), today);
-          const often = q && (q.repeat.length > 0 || q.perWeek !== null);
-          const name = often ? q.title : text.charAt(0).toLocaleUpperCase() + text.slice(1);
-          const undo = await saveAct({ type: 'habit', raw: text, title: name.slice(0, 80), icon: 'habit', times: q?.perWeek && q.perWeek < 7 ? q.perWeek : null, weekdays: !q || q.repeat.length === 7 ? [] : q.repeat, time: often ? q.time : null }, today);
-          saved(name, undo);
+          const q = parseHabit(text, today);
+          if (!q) return false;
+          const undo = await saveAct({ ...q, type: 'habit', raw: text, title: q.title.slice(0, 80), icon: 'habit' }, today);
+          saved(q.title, undo);
           return true;
         }}
       />

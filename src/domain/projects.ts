@@ -191,3 +191,14 @@ export function positionOf(date: DateKey, range: TimelineRange): number {
 export function isOverdueProject(p: Pick<Project, 'due' | 'status'>, today: DateKey): boolean {
   return !!p.due && p.due < today && !isClosedProject(p.status);
 }
+
+/** O primeiro passo feito tira o projeto de "Ideia" ou "Planejado". */
+export const started = (s: ProjectStatus): { status?: ProjectStatus } => (s === 'idea' || s === 'planned' ? { status: 'active' } : {});
+
+/** O passo que vem agora: os com dia primeiro, na ordem dos dias. */
+export const nextStepOf = <M extends { date: DateKey | null; done: boolean }>(steps: readonly M[]): M | undefined =>
+  [...steps].sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999')).find((m) => !m.done);
+
+/** "2 de 5 passos · 1 de 3 tarefas". O que não existe não aparece. */
+export const progressWords = (t: (k: 'projects.stepsOf' | 'projects.tasksOf', v: { done: number; count: number }) => string, p: ProjectProgress): string =>
+  [p.milestonesTotal > 0 && t('projects.stepsOf', { done: p.milestonesDone, count: p.milestonesTotal }), p.tasksTotal > 0 && t('projects.tasksOf', { done: p.tasksDone, count: p.tasksTotal })].filter(Boolean).join(' · ');

@@ -23,12 +23,12 @@ interface ViewProps {
 
 /* ---------- Lista simples ---------- */
 
-export function ListView({ tasks, data, onOpen, onToggle }: ViewProps) {
+export function ListView({ tasks, data, onOpen, onToggle, hideDay }: ViewProps & { hideDay?: boolean }) {
   return (
     <ul className="flex flex-col divide-y divide-line/50">
       {tasks.map((t) => (
         <li key={t.id}>
-          <TaskRow task={t} data={data} onOpen={onOpen} onToggle={onToggle} />
+          <TaskRow task={t} data={data} onOpen={onOpen} onToggle={onToggle} hideDay={hideDay} />
         </li>
       ))}
     </ul>
@@ -41,6 +41,10 @@ export interface Group {
   key: string;
   label: string;
   tone?: string;
+  /** O nome do grupo já diz o dia: a linha não repete. */
+  sameDay?: boolean;
+  /** Um botão para o grupo inteiro. */
+  action?: { label: string; run: () => void };
   tasks: Task[];
 }
 
@@ -53,8 +57,13 @@ export function GroupedView({ groups, data, onOpen, onToggle }: { groups: Group[
           <h3 className={cn('mb-1 flex items-center gap-2 px-2 text-base font-bold', g.tone ?? 'text-fg')}>
             {g.label}
             <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[0.7rem] tabular text-muted">{g.tasks.length}</span>
+            {g.action && (
+              <button type="button" onClick={g.action.run} className="-my-2 ml-auto min-h-11 px-1 text-sm font-bold text-accent transition active:scale-95">
+                {g.action.label}
+              </button>
+            )}
           </h3>
-          <ListView tasks={g.tasks} data={data} onOpen={onOpen} onToggle={onToggle} onNew={() => {}} />
+          <ListView hideDay={g.sameDay} tasks={g.tasks} data={data} onOpen={onOpen} onToggle={onToggle} onNew={() => {}} />
         </section>
       ))}
     </div>
@@ -75,6 +84,7 @@ export function useGroups(tasks: Task[], data: TasksData) {
       DUE_BUCKETS.map((b) => ({
         key: b,
         label: t(`tasks.due.${b}`),
+        sameDay: b === 'today' || b === 'tomorrow',
         tone: b === 'overdue' ? 'text-danger' : b === 'today' ? 'text-accent' : undefined,
         tasks: tasks.filter((x) => dueBucket(x.dueDate, today) === b),
       })),

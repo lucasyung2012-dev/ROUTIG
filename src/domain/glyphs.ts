@@ -157,7 +157,7 @@ notebook-pen: licao, licao de casa, dever de casa, tarefa de casa, homework, exe
 calculator: matematica, kumon, conta de, contas de, calculo, algebra, math*, calculator, fracao
 triangle-right: geometria, trigonometria, geometry
 atom: fisica, physics, quantica
-flask-conical: quimica, chemistry, laboratorio, experimento, lab, experiment
+flask-conical: feira de ciencias, science fair, quimica, chemistry, laboratorio, experimento, lab, experiment
 microscope: biologia, celula, ciencia, biology, science, microscopio
 dna: genetica, dna, evolucao
 earth: geografia, mapa mundi, geography, planeta, meio ambiente

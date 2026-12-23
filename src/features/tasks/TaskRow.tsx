@@ -1,6 +1,8 @@
 import { CalendarClock, Check, Flag, ListChecks, Lock, Paperclip, Repeat } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { formatDateKey, todayKey } from '@/domain/dates';
+import { capitalizeFirst, diffDays, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
+import { iconFor } from '@/domain/routeIcons';
+import { lookFor, paint } from '@/features/today/routeLook';
 import { blockers, checklistProgress, isClosedKind, isOverdue, statusKind, type Priority, type Task } from '@/domain/tasks';
 import { cn } from '@/ui/cn';
 import type { TasksData } from './useTasksData';
@@ -27,10 +29,11 @@ interface TaskRowProps {
   onOpen: (id: string) => void;
   onToggle: (task: Task) => void;
   compact?: boolean;
+  hideDay?: boolean;
 }
 
 /** Uma tarefa numa lista: círculo para concluir, título e os sinais que importam. */
-export function TaskRow({ task, data, onOpen, onToggle, compact = false }: TaskRowProps) {
+export function TaskRow({ task, data, onOpen, onToggle, compact = false, hideDay = false }: TaskRowProps) {
   const { t, settings } = useSettings();
   const today = todayKey();
   const closed = isClosedKind(statusKind(data.config, task.statusId));
@@ -40,6 +43,16 @@ export function TaskRow({ task, data, onOpen, onToggle, compact = false }: TaskR
   const children = data.active.filter((c) => c.parentId === task.id);
   const childrenDone = children.filter((c) => isClosedKind(statusKind(data.config, c.statusId))).length;
   const list = data.lists.find((l) => l.id === task.listId);
+
+  const look = lookFor(task.title, iconFor(task.title, 'task'));
+  /** O dia em palavras: "há 2 dias", "amanhã", "domingo, 27". */
+  const dueWords = (d: DateKey) => {
+    const n = diffDays(d, today);
+    if (overdue) return n >= 0 ? t('tasks.when.today') : n === -1 ? t('tasks.when.yesterday') : t('tasks.when.ago', { count: -n });
+    if (n === 0) return t('tasks.when.today');
+    if (n === 1) return t('tasks.when.tomorrow');
+    return capitalizeFirst(formatDateKey(d, settings.locale, n > 1 && n < 7 ? { weekday: 'long', day: 'numeric' } : { day: 'numeric', month: 'short' }));
+  };
 
   return (
     <div className={cn('group flex items-start gap-3 rounded-xl px-2 py-2 transition hover:bg-surface-2/70', compact ? 'py-1.5' : 'sm:px-3')}>
@@ -59,12 +72,10 @@ export function TaskRow({ task, data, onOpen, onToggle, compact = false }: TaskR
       <button type="button" onClick={() => onOpen(task.id)} className="min-w-0 flex-1 text-left">
         <div className={cn('text-[0.9375rem] font-medium leading-snug', closed ? 'text-subtle line-through' : 'text-fg')}>{task.title}</div>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-          {task.dueDate && (
+          {task.dueDate && (!hideDay || task.dueTime) && (
             <span className={cn('inline-flex items-center gap-1', overdue && 'font-semibold text-danger')}>
               <CalendarClock className="h-3.5 w-3.5" aria-hidden />
-              {formatDateKey(task.dueDate, settings.locale, { day: 'numeric', month: 'short' })}
-              {task.dueTime && ` · ${task.dueTime}`}
-              {overdue && ` · ${t('tasks.overdueLabel')}`}
+              {[!hideDay && dueWords(task.dueDate), task.dueTime].filter(Boolean).join(', ')}
             </span>
           )}
           {task.recurrence && (
@@ -106,6 +117,11 @@ export function TaskRow({ task, data, onOpen, onToggle, compact = false }: TaskR
             ))}
         </div>
       </button>
+      {!compact && (
+        <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white', closed && 'opacity-40')} style={paint(look)} aria-hidden>
+          <look.icon className="h-5 w-5" />
+        </span>
+      )}
     </div>
   );
 }

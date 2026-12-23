@@ -5,7 +5,7 @@ import { createProject, projectInputOf, updateProject } from '@/data/projectsRep
 import { createTask } from '@/data/tasksRepo';
 import { formatDateKey, todayKey } from '@/domain/dates';
 import { newId } from '@/domain/ids';
-import { emptyProjectInput, isClosedProject, isOverdueProject, PROJECT_CATEGORIES, PROJECT_COLORS, PROJECT_STATUSES, type Project, type ProjectInput, type ProjectStatus } from '@/domain/projects';
+import { emptyProjectInput, progressWords, isClosedProject, isOverdueProject, PROJECT_CATEGORIES, PROJECT_COLORS, PROJECT_STATUSES, type Project, type ProjectInput, type ProjectStatus } from '@/domain/projects';
 import { emptyTaskInput, isClosedKind, statusKind, type Task } from '@/domain/tasks';
 import { useProjectsData, type ProjectsData } from '@/features/projects/useProjectsData';
 import { useTaskEditor } from '@/features/tasks/TaskEditor';
@@ -65,7 +65,7 @@ function Progress({ p, data }: { p: Project; data: ProjectsData }) {
       </span>
       <span className="text-xs text-muted">
         {`${pr.percent}% · `}
-        {t('projects.progressDetail', { tasksDone: pr.tasksDone, tasksTotal: pr.tasksTotal, milestonesDone: pr.milestonesDone, milestonesTotal: pr.milestonesTotal })}
+        {progressWords(t, pr)}
       </span>
     </div>
   );

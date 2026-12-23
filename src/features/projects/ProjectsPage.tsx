@@ -5,7 +5,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Columns3, Flag, FolderKanban, 
 import { useSettings } from '@/app/SettingsProvider';
 import { createProject, restoreProject, updateProject, projectInputOf } from '@/data/projectsRepo';
 import { addMonths, formatDateKey, monthGrid, startOfMonth, todayKey, capitalizeFirst } from '@/domain/dates';
-import { nextColor, emptyProjectInput, isClosedProject, isOverdueProject, positionOf, PROJECT_CATEGORIES, PROJECT_STATUSES, timelineRange, type Project, type ProjectStatus } from '@/domain/projects';
+import { nextColor, nextStepOf, progressWords, emptyProjectInput, isClosedProject, isOverdueProject, positionOf, PROJECT_CATEGORIES, PROJECT_STATUSES, timelineRange, type Project, type ProjectStatus } from '@/domain/projects';
 import { useObjectUrl } from '@/features/files/useObjectUrl';
 import { iconFor } from '@/domain/routeIcons';
 import { lookFor } from '@/features/today/routeLook';
@@ -13,7 +13,8 @@ import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Dialog } from '@/ui/Dialog';
-import { Field, Input, Select } from '@/ui/Field';
+import { Field, Input, Select, Textarea } from '@/ui/Field';
+import { stepsFrom } from './Steps';
 import { IconButton } from '@/ui/IconButton';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
@@ -165,8 +166,7 @@ function Drawing({ name }: { name: string }) {
   const { icon: Icon } = lookFor(name, iconFor(name, 'task'));
   return (
     <>
-      <Icon className="absolute -right-3 -top-4 h-32 w-32 rotate-12 text-white/20" />
-      <Icon className="absolute bottom-3 left-4 h-9 w-9 text-white" />
+      <Icon className="absolute bottom-3 left-4 h-11 w-11 text-white" />
     </>
   );
 }
@@ -175,13 +175,16 @@ function ProjectCard({ project: p, data }: { project: Project; data: ProjectsDat
   const { t, settings } = useSettings();
   const progress = data.progressOf(p);
   const overdue = isOverdueProject(p, todayKey());
-  const next = isClosedProject(p.status) ? undefined : p.milestones.find((m) => !m.done);
+  const next = isClosedProject(p.status) ? undefined : nextStepOf(p.milestones);
   return (
     <Link to={`/projects/${p.id}`} className="group flex h-full flex-col overflow-hidden rounded-2xl bg-surface shadow-soft ring-1 ring-line/70 transition hover:-translate-y-0.5 hover:shadow-lift">
-      <ProjectCover project={p} className="h-20" />
+      <div className="relative">
+        <ProjectCover project={p} className="h-24" />
+        {progress.percent !== null && !p.coverFileId && <span className="absolute bottom-2.5 right-4 font-display text-4xl font-bold tabular text-white">{progress.percent}%</span>}
+      </div>
       <div className="flex flex-1 flex-col gap-3 p-4">
         <div className="flex items-start gap-2">
-          <h3 className="min-w-0 flex-1 text-balance font-semibold text-fg">{p.name}</h3>
+          <h3 className="min-w-0 flex-1 text-balance text-lg font-bold leading-snug text-fg">{p.name}</h3>
           <Badge tone={STATUS_TONE[p.status]}>{t(`projects.status.${p.status}`)}</Badge>
         </div>
         {next ? (
@@ -194,19 +197,14 @@ function ProjectCard({ project: p, data }: { project: Project; data: ProjectsDat
         )}
         <div className="mt-auto flex flex-col gap-2">
           {progress.percent === null ? (
-            <p className="text-xs text-subtle">{t('projects.progressNone')}</p>
+            !isClosedProject(p.status) && <p className="text-sm text-muted">{t('projects.progressNone')}</p>
           ) : (
             <>
-              <div className="flex items-center justify-between text-xs text-muted">
-                <span>{t('projects.progressDetail', { tasksDone: progress.tasksDone, tasksTotal: progress.tasksTotal, milestonesDone: progress.milestonesDone, milestonesTotal: progress.milestonesTotal })}</span>
-                <span className="tabular font-semibold text-fg">{progress.percent}%</span>
-              </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-surface-3" aria-hidden>
-                <div className="h-full rounded-full" style={{ width: `${progress.percent}%`, background: p.color }} />
-              </div>
+              <StepBlocks done={progress.milestonesDone + progress.tasksDone} total={progress.milestonesTotal + progress.tasksTotal} color={p.color} />
+              <p className="text-sm text-muted">{progressWords(t, progress)}</p>
             </>
           )}
-          <div className="flex flex-wrap gap-x-3 text-xs text-muted">
+          <div className="flex flex-wrap gap-x-3 text-sm text-muted">
             {p.category && <span>{PROJECT_CATEGORIES.includes(p.category as never) ? t(`projects.category.${p.category as (typeof PROJECT_CATEGORIES)[number]}`) : p.category}</span>}
             {p.due && (
               <span className={cn(overdue && 'font-semibold text-danger')}>
@@ -224,6 +222,24 @@ function ProjectCard({ project: p, data }: { project: Project; data: ProjectsDat
         </div>
       </div>
     </Link>
+  );
+}
+
+/** Um bloco por passo; com muitos, uma barra só. */
+export function StepBlocks({ done, total, color, light }: { done: number; total: number; color: string; light?: boolean }) {
+  const off = light ? 'bg-black/25' : 'bg-surface-3';
+  if (total > 12)
+    return (
+      <span className={cn('block h-2.5 overflow-hidden rounded-full', off)} aria-hidden>
+        <span className="block h-full rounded-full transition-all" style={{ width: `${(done / total) * 100}%`, backgroundColor: color }} />
+      </span>
+    );
+  return (
+    <span className="flex gap-1" aria-hidden>
+      {Array.from({ length: total }, (_, i) => (
+        <span key={i} className={cn('h-2.5 flex-1 rounded transition-colors', i >= done && off)} style={i < done ? { backgroundColor: color } : undefined} />
+      ))}
+    </span>
   );
 }
 
@@ -391,11 +407,12 @@ function NewProjectDialog({ color, onClose }: { color: string; onClose: () => vo
   const toast = useToast();
   const navigate = useNavigate();
   const [input, setInput] = useState(() => emptyProjectInput({ color }));
+  const [steps, setSteps] = useState('');
   const [error, setError] = useState<string | null>(null);
   const create = async () => {
     if (!input.name.trim()) return;
     try {
-      const p = await createProject(input);
+      const p = await createProject({ ...input, milestones: stepsFrom(steps, todayKey()) });
       toast.show(t('projects.created'));
       onClose();
       navigate(`/projects/${p.id}`);
@@ -426,33 +443,12 @@ function NewProjectDialog({ color, onClose }: { color: string; onClose: () => vo
           {(id) => <Input id={id} autoFocus value={input.name} maxLength={200} placeholder={t('projects.namePlaceholder')} onChange={(e) => setInput({ ...input, name: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && void create()} />}
         </Field>
         </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label={t('projects.fields.category')}>
-            {(id) => (
-              <Select id={id} value={input.category} onChange={(e) => setInput({ ...input, category: e.target.value })}>
-                <option value="">—</option>
-                {PROJECT_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {t(`projects.category.${c}`)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field label={t('projects.fields.status')}>
-            {(id) => (
-              <Select id={id} value={input.status} onChange={(e) => setInput({ ...input, status: e.target.value as ProjectStatus })}>
-                {PROJECT_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {t(`projects.status.${s}`)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field label={t('projects.fields.start')}>{(id) => <Input id={id} type="date" value={input.start ?? ''} onChange={(e) => setInput({ ...input, start: e.target.value || null })} />}</Field>
-          <Field label={t('projects.fields.due')}>{(id) => <Input id={id} type="date" value={input.due ?? ''} onChange={(e) => setInput({ ...input, due: e.target.value || null })} />}</Field>
-        </div>
+        <Field label={t('projects.firstSteps')} optionalLabel={t('common.optional')}>
+          {(id) => <Textarea id={id} rows={4} value={steps} placeholder={t('projects.firstStepsPh')} onChange={(e) => setSteps(e.target.value)} />}
+        </Field>
+        <Field label={t('projects.dueAsk')} optionalLabel={t('common.optional')}>
+          {(id) => <Input id={id} type="date" value={input.due ?? ''} onChange={(e) => setInput({ ...input, due: e.target.value || null })} />}
+        </Field>
         <ColorPicker value={input.color} onChange={(color) => setInput({ ...input, color })} />
         {error && (
           <p role="alert" className="text-sm font-medium text-danger">

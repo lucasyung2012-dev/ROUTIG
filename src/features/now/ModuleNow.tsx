@@ -18,7 +18,7 @@ import { loadHistory } from '@/data/historyRepo';
 import { createItem, softDeleteItem } from '@/data/libraryRepo';
 import { createInstrument, createSong, savePractice, softDeletePractice, softDeleteSong } from '@/data/musicRepo';
 import { createNote, emptyNoteInput, softDeleteNote } from '@/data/notesRepo';
-import { createProject, projectInputOf, softDeleteProject, updateProject } from '@/data/projectsRepo';
+import { createProject, markStep, projectInputOf, softDeleteProject, updateProject } from '@/data/projectsRepo';
 import { completeStop, createQuick } from '@/data/routeRepo';
 import { createSport, saveActivity, softDeleteActivity } from '@/data/sportsRepo';
 import { loadTasksConfig, toggleDone } from '@/data/tasksRepo';
@@ -31,7 +31,7 @@ import { LANGUAGE_PRESETS, quickWord } from '@/domain/languages';
 import { emptyPracticeInput, emptySongInput, GUITAR_PRESET } from '@/domain/music';
 import { parseSong } from '@/domain/songs';
 import { newBlock } from '@/domain/notes';
-import { nextColor, emptyProjectInput, isClosedProject } from '@/domain/projects';
+import { nextColor, emptyProjectInput, isClosedProject, nextStepOf } from '@/domain/projects';
 import { fold } from '@/domain/academyImport';
 import { loadHideValues } from '@/data/financeRepo';
 import { useQuickPrivacy } from '@/features/security/QuickPrivacy';
@@ -271,8 +271,10 @@ function TasksNow() {
   }, [today]);
   if (!d) return null;
   const next = d[0];
+  const late = d.filter((x) => x.dueDate! < today).length;
+  const sub = [late > 0 && t('now.tasks.late', { count: late }), d.length > late && t('now.tasks.count', { count: d.length - late })].filter(Boolean).join(t('now.tasks.and'));
   return (
-    <NowCard id="tasks" title={next ? next.title : t('now.tasks.clear')} sub={next ? t('now.tasks.count', { count: d.length }) : t('now.tasks.clearSub')}>
+    <NowCard id="tasks" title={next ? next.title : t('now.tasks.clear')} sub={next ? sub : t('now.tasks.clearSub')}>
       {next && (
         <Act icon={<Check className="h-5 w-5" strokeWidth={3} aria-hidden />} onClick={() => void toggleDone(next.id).then(() => saved(next.title, () => (next.recurrence ? Promise.resolve() : toggleDone(next.id)), 'done'))}>
           {t('now.finish')}
@@ -298,15 +300,13 @@ function TasksNow() {
 function ProjectsNow() {
   const { t } = useSettings();
   const saved = useSaved();
+  const focus = useFocus();
+  const navigate = useNavigate();
   const today = todayKey();
   const d = useLiveQuery(async () => (await getDb().projects.filter((p) => !p.deletedAt && !isClosedProject(p.status) && p.status !== 'paused').toArray()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), []);
   if (!d) return null;
   const p = d.find((x) => x.milestones.some((m) => !m.done)) ?? d[0];
-  const step = p?.milestones.find((m) => !m.done);
-  const setStep = async (id: string, stepId: string, done: boolean) => {
-    const cur = await getDb().projects.get(id);
-    if (cur) await updateProject(id, { ...projectInputOf(cur), milestones: cur.milestones.map((m) => (m.id === stepId ? { ...m, done, doneAt: done ? new Date().toISOString() : null } : m)) });
-  };
+  const step = p && nextStepOf(p.milestones);
   if (!p)
     return (
       <NowCard id="projects" title={t('now.projects.empty')} sub={t('now.projects.emptySub')}>
@@ -324,8 +324,21 @@ function ProjectsNow() {
   return (
     <NowCard id="projects" title={step ? step.title : t('now.projects.next', { name: p.name })} sub={step ? p.name : t('now.projects.nextSub')}>
       {step && (
-        <Act icon={<Check className="h-5 w-5" strokeWidth={3} aria-hidden />} onClick={() => void setStep(p.id, step.id, true).then(() => saved(step.title, () => setStep(p.id, step.id, false), 'done'))}>
+        <Act icon={<Check className="h-5 w-5" strokeWidth={3} aria-hidden />} onClick={() => void markStep(p.id, step.id, true).then(() => saved(step.title, () => markStep(p.id, step.id, false), 'done'))}>
           {t('now.finish')}
+        </Act>
+      )}
+      {step && !focus.timer && (
+        <Act
+          soft
+          icon={<Play className="h-5 w-5 fill-current" aria-hidden />}
+          onClick={() => {
+            playSfx('start');
+            focus.start({ mode: 'custom', kind: 'project', taskId: null, ref: { type: 'project', id: p.id }, environment: 'nature', sound: 'none', customMin: 25 });
+            navigate('/focus');
+          }}
+        >
+          {t('focusMore.start', { n: 25 })}
         </Act>
       )}
       <QuickLine

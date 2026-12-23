@@ -10,13 +10,12 @@ import { createTask } from '@/data/tasksRepo';
 import { formatDateKey, todayKey } from '@/domain/dates';
 import { newId } from '@/domain/ids';
 import { notePreview } from '@/domain/notes';
-import { positionOf, PROJECT_CATEGORIES, PROJECT_STATUSES, timelineRange, type Project, type ProjectInput, type ProjectStatus } from '@/domain/projects';
+import { isClosedProject, nextStepOf, positionOf, progressWords, PROJECT_CATEGORIES, PROJECT_STATUSES, timelineRange, type Project, type ProjectInput, type ProjectStatus } from '@/domain/projects';
 import { emptyTaskInput, normalizeTags, PRIORITIES, type Priority } from '@/domain/tasks';
 import { TaskRow } from '@/features/tasks/TaskRow';
 import { useTaskEditor } from '@/features/tasks/TaskEditor';
 import { useTaskActions } from '@/features/tasks/useTaskActions';
 import { BoardView, CalendarView } from '@/features/tasks/views';
-import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
 import { GroupTabs } from '@/ui/GroupTabs';
@@ -27,7 +26,10 @@ import { Surface } from '@/ui/Surface';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
-import { ColorPicker, ProjectCover, STATUS_TONE } from './ProjectsPage';
+import { forWhite, lookFor } from '@/features/today/routeLook';
+import { StartFocus } from '@/features/focus/StartFocus';
+import { iconFor } from '@/domain/routeIcons';
+import { ColorPicker, ProjectCover, StepBlocks } from './ProjectsPage';
 import { AutoTextarea } from '@/features/notes/BlockEditor';
 import { Steps } from './Steps';
 import { useProjectsData, type ProjectsData } from './useProjectsData';
@@ -70,7 +72,7 @@ function BackLink() {
 }
 
 function ProjectDetail({ project, data }: { project: Project; data: ProjectsData }) {
-  const { t } = useSettings();
+  const { t, settings } = useSettings();
   const toast = useToast();
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>('milestones');
@@ -126,50 +128,64 @@ function ProjectDetail({ project, data }: { project: Project; data: ProjectsData
   };
 
   const progress = data.progressOf({ ...project, ...draft });
+  const next = nextStepOf(draft.milestones);
+  const color = forWhite(draft.color);
+  const look = lookFor(draft.name, iconFor(draft.name, 'task'));
 
   return (
     <div className="flex flex-col gap-5">
       <BackLink />
-      <div className="overflow-hidden rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
-        <ProjectCover project={{ ...project, ...draft }} className="h-28 sm:h-36" />
-        <div className="flex flex-col gap-3 p-5 sm:p-6">
-          <div className="flex flex-wrap items-start gap-3">
+      <div className="overflow-hidden rounded-3xl text-white" style={{ backgroundColor: color }}>
+        {draft.coverFileId && <ProjectCover project={{ ...project, ...draft }} className="h-36 sm:h-48" />}
+        <div className="on-grid flex flex-col gap-4 p-5 sm:p-6">
+          <div className="flex items-start gap-3">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white" style={{ color }} aria-hidden>
+              <look.icon className="h-8 w-8" />
+            </span>
             <div className="min-w-0 flex-1">
               <AutoTextarea
                 value={draft.name}
                 maxLength={200}
                 aria-label={t('projects.fields.name')}
                 onChange={(e) => change({ name: e.target.value.replace(/\n/g, ' ') })}
-                className="rounded-xl px-1 text-2xl font-semibold tracking-tight text-fg focus:bg-surface-2 sm:text-3xl"
+                className="w-full rounded-xl bg-transparent px-1 font-display text-2xl font-bold tracking-tight text-white focus:bg-black/20 sm:text-3xl"
               />
+              <p className="px-1 font-medium">
+                {[t(`projects.status.${draft.status}`), draft.due && t('projects.dueIn', { date: formatDateKey(draft.due, settings.locale, { day: 'numeric', month: 'long' }) })].filter(Boolean).join(' · ')}
+              </p>
             </div>
-            <Badge tone={STATUS_TONE[draft.status]}>{t(`projects.status.${draft.status}`)}</Badge>
+            {progress.percent !== null && <span className="shrink-0 font-display text-3xl font-bold tabular">{progress.percent}%</span>}
           </div>
-          {progress.percent !== null ? (
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between text-sm text-muted">
-                <span>
-                  {t('projects.progress')}: {t('projects.progressDetail', { tasksDone: progress.tasksDone, tasksTotal: progress.tasksTotal, milestonesDone: progress.milestonesDone, milestonesTotal: progress.milestonesTotal })}
-                </span>
-                <span className="tabular text-lg font-semibold text-fg">{progress.percent}%</span>
-              </div>
-              <div className="h-2 overflow-hidden rounded-full bg-surface-3" aria-hidden>
-                <div className="h-full rounded-full transition-all" style={{ width: `${progress.percent}%`, background: draft.color }} />
-              </div>
+          {progress.percent !== null && (
+            <div className="flex flex-col gap-2">
+              <StepBlocks light done={progress.milestonesDone + progress.tasksDone} total={progress.milestonesTotal + progress.tasksTotal} color="#FFFFFF" />
+              <p className="text-sm font-medium">{progressWords(t, progress)}</p>
             </div>
-          ) : (
-            <p className="text-sm text-subtle">{t('projects.progressNone')}</p>
           )}
-          <div className="flex items-center gap-3 text-xs text-subtle">
-            <span aria-live="polite">{saved ? t('projects.saved') : ''}</span>
-            {error && (
-              <span role="alert" className="font-medium text-danger">
-                {error}
-              </span>
-            )}
-          </div>
+          {next && !isClosedProject(draft.status) && (
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-black/20 p-3 pl-4">
+              <p className="min-w-0 flex-1 basis-40">
+                <span className="block text-sm">{t('projects.now')}</span>
+                <span className="line-clamp-2 font-bold leading-snug">{next.title}</span>
+              </p>
+              <StartFocus refTo={{ type: 'project', id: project.id }} icon="code" variant="secondary" />
+            </div>
+          )}
         </div>
       </div>
+      {(saved || error) && (
+        <div className="-my-2 px-1 text-sm">
+          {error ? (
+            <span role="alert" className="font-medium text-danger">
+              {error}
+            </span>
+          ) : (
+            <span aria-live="polite" className="text-muted">
+              {t('projects.saved')}
+            </span>
+          )}
+        </div>
+      )}
 
       <GroupTabs
         label={draft.name}
@@ -360,9 +376,15 @@ function Work({ project, draft, change, data }: { project: Project; draft: Proje
             <li key={ph.id} className="flex flex-wrap items-center gap-2">
               <input type="checkbox" checked={ph.done} aria-label={`${t('projects.phaseDone')}: ${ph.name}`} onChange={() => change({ phases: draft.phases.map((x, j) => (j === i ? { ...x, done: !x.done } : x)) })} className="h-5 w-5 accent-[rgb(var(--accent))]" />
               <Input value={ph.name} aria-label={t('projects.phaseName')} onChange={(e) => change({ phases: draft.phases.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} className={cn('min-w-[10rem] flex-1', ph.done && 'text-subtle line-through')} />
-              <Input type="date" aria-label={t('projects.fields.start')} value={ph.start ?? ''} onChange={(e) => change({ phases: draft.phases.map((x, j) => (j === i ? { ...x, start: e.target.value || null } : x)) })} className="w-auto" />
-              <Input type="date" aria-label={t('projects.fields.due')} value={ph.end ?? ''} onChange={(e) => change({ phases: draft.phases.map((x, j) => (j === i ? { ...x, end: e.target.value || null } : x)) })} className="w-auto" />
               <IconButton size="sm" label={t('projects.removePhase', { name: ph.name })} icon={<X className="h-4 w-4" />} onClick={() => change({ phases: draft.phases.filter((_, j) => j !== i) })} />
+              <div className="grid w-full grid-cols-2 gap-2 pl-7">
+                {(['start', 'end'] as const).map((k) => (
+                  <label key={k} className="flex min-w-0 flex-col gap-1 text-sm font-medium text-muted">
+                    {t(k === 'start' ? 'projects.phaseStart' : 'projects.phaseEnd')}
+                    <Input type="date" className="px-2.5 text-sm" value={ph[k] ?? ''} onChange={(e) => change({ phases: draft.phases.map((x, j) => (j === i ? { ...x, [k]: e.target.value || null } : x)) })} />
+                  </label>
+                ))}
+              </div>
             </li>
           ))}
         </ul>

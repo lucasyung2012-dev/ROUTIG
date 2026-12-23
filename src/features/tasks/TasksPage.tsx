@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Columns3, Flag, FolderKanban, List, ListTodo, Plus, Search, Settings2, Shapes, SlidersHorizontal, Timer, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { createTask } from '@/data/tasksRepo';
+import { createTask, updateTask } from '@/data/tasksRepo';
 import { addDays, todayKey } from '@/domain/dates';
-import { compareTasks, EMPTY_FILTER, emptyTaskInput, isClosedKind, matchesFilter, PRIORITIES, statusKind, type Priority, type TaskFilter } from '@/domain/tasks';
+import { compareTasks, EMPTY_FILTER, emptyTaskInput, isClosedKind, matchesFilter, PRIORITIES, statusKind, type Priority, type Task, type TaskFilter } from '@/domain/tasks';
+import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Input } from '@/ui/Field';
@@ -111,6 +112,19 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
     }
   };
 
+  /** As atrasadas passam para hoje de uma vez; quem errou desfaz. */
+  const toToday = async (list: Task[]) => {
+    const today = todayKey();
+    const old = list.map((x) => ({ id: x.id, dueDate: x.dueDate }));
+    try {
+      for (const x of old) await updateTask(x.id, { dueDate: today });
+      playSfx('added');
+      toast.show(t('tasks.movedToday', { count: old.length }), 'success', { label: t('today.undo'), run: () => void Promise.all(old.map((x) => updateTask(x.id, { dueDate: x.dueDate }))).catch(actions.reportError) });
+    } catch (e) {
+      actions.reportError(e);
+    }
+  };
+
   const filtered =
     filter.text !== '' || filter.statusIds.length > 0 || filter.priorities.length > 0 || filter.listId !== null || filter.tag !== null || filter.category !== null;
 
@@ -140,6 +154,15 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
       {pills(t('tasks.filters.priority'), filter.priorities[0] ?? 'all', [['all', t('tasks.all')], ...PRIORITIES.filter((p) => p !== 'none').map((p): [Priority, string] => [p, t(`tasks.priority.${p}`)])] as Array<[Priority | 'all', string]>, (p) => setFilter({ ...filter, priorities: p === 'all' ? [] : [p] }))}
       {data.lists.length > 0 && pills(t('tasks.filters.list'), filter.listId ?? 'all', [['all', t('tasks.all')], ...data.lists.map((l): [string, string] => [l.id, l.name]), ['none', t('tasks.filters.noList')]], (v) => setFilter({ ...filter, listId: v === 'all' ? null : v }))}
       {data.tags.length > 0 && pills(t('tasks.filters.tag'), filter.tag ?? '', [['', t('tasks.all')], ...data.tags.map((x): [string, string] => [x, `#${x}`])], (v) => setFilter({ ...filter, tag: v || null }))}
+      <Button
+        icon={<Settings2 className="h-5 w-5" aria-hidden />}
+        onClick={() => {
+          setFiltersOpen(false);
+          setConfigOpen(true);
+        }}
+      >
+        {t('tasks.config.title')}
+      </Button>
     </div>
   );
 
@@ -156,7 +179,6 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
         actions={
           <>
             {data.trash.length > 0 && <IconButton label={t('tasks.trashButton')} icon={<Trash2 className="h-5 w-5" />} onClick={() => setTrashOpen(true)} />}
-            <IconButton label={t('tasks.configButton')} icon={<Settings2 className="h-5 w-5" />} onClick={() => setConfigOpen(true)} />
             <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => editor.newTask({ listId: filter.listId && filter.listId !== 'none' ? filter.listId : null })}>
               {t('tasks.newTask')}
             </Button>
@@ -255,7 +277,7 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
         ) : (
           <>
             <GroupedView
-              groups={view === 'priority' ? g.priority() : view === 'due' ? g.due() : view === 'project' ? g.project() : g.category()}
+              groups={view === 'priority' ? g.priority() : view === 'due' ? g.due().map((x) => (x.key === 'overdue' ? { ...x, action: { label: t('tasks.toToday'), run: () => void toToday(x.tasks) } } : x)) : view === 'project' ? g.project() : g.category()}
               data={data}
               onOpen={editor.openTask}
               onToggle={actions.toggle}

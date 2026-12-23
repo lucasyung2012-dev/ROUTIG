@@ -2,7 +2,7 @@ import { getDb, touch } from './db';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
 import { normalizeTags } from '@/domain/tasks';
-import { projectInputSchema, spreadColors, type Project, type ProjectInput } from '@/domain/projects';
+import { projectInputSchema, spreadColors, type Project, type ProjectInput, started } from '@/domain/projects';
 
 const ENTITY = 'project';
 
@@ -136,4 +136,12 @@ export async function mendProjectColors(): Promise<void> {
     if (p) await updateProject(id, { ...projectInputOf(p), color });
   }
   await db.kv.put({ key: SPREAD_KEY, value: true, updatedAt: nowIso() });
+}
+
+/** Marca ou desmarca um passo de qualquer tela. O primeiro passo feito põe o projeto em andamento. */
+export async function markStep(projectId: string, stepId: string, done: boolean): Promise<void> {
+  const cur = await getDb().projects.get(projectId);
+  if (!cur || cur.deletedAt) return;
+  const milestones = cur.milestones.map((m) => (m.id === stepId ? { ...m, done, doneAt: done ? new Date().toISOString() : null } : m));
+  await updateProject(projectId, { ...projectInputOf(cur), milestones, ...(done ? started(cur.status) : {}) });
 }

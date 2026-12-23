@@ -16,7 +16,7 @@ export const ENVIRONMENT_LOOK: Record<FocusEnvironment, { style: CSSProperties; 
   },
   library: {
     style: { background: 'radial-gradient(ellipse at 50% 18%, #6b4426 0%, #2b1a10 55%, #140c07 100%)' },
-    text: 'text-amber-50',
+    text: 'text-white',
     decor: (
       <>
         <div

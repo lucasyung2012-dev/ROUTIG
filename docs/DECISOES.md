@@ -158,3 +158,10 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 - Sono anda de 5 em 5 minutos (segurar corre) e o número abre o relógio do aparelho.
 - Presentes atrasados do parque abrem juntos. Lugar vazio ganha mato, que sai quando algo é plantado.
 - Desfazer o boletim só mexe no que ele criou ou mudou, e no que ninguém alterou depois.
+
+## Foco, Tarefas e Projetos (dezembro de 2026)
+
+- A sessão de foco usa a cor do módulo e três botões; "Pausar" para o relógio e "Descansar" vai para o descanso.
+- Foco num projeto pergunta, no fim, se o passo da vez terminou. O primeiro passo feito põe o projeto em andamento.
+- Prazo em palavras ("Amanhã", "Atrasada há 2 dias"); atrasadas passam para hoje de uma vez, com desfazer.
+- Criar projeto pede nome, primeiros passos, prazo e cor. Categoria e status ficam em Sobre.

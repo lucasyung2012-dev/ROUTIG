@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Coffee, Link2, Maximize2, Minimize2, Pause, Play, Plus, Settings2, Shapes, SkipForward, Square, Timer, Trash2, Volume2, X } from 'lucide-react';
+import { Check, Coffee, Link2, Maximize2, Minimize2, Pause, Play, Plus, Settings2, Shapes, SkipForward, Timer, Trash2, Volume2, X } from 'lucide-react';
 import { SquareTabs } from '@/ui/SquareTabs';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
@@ -49,6 +49,7 @@ import { endFocus } from './FocusEnd';
 import { dropLink, loadSetup, saveSetup } from './setup';
 import { useFocus } from './FocusProvider';
 import { ENVIRONMENT_LOOK, FOCUS_REF_TYPES, KIND_REF, parseRefKey, REF_PATH, refKeyOf, useFocusRefOptions, type FocusRefType } from './focusUi';
+import { playSfx } from '@/services/sfx';
 import { sound } from './sound';
 
 /** Focus (Parte 13): um lugar para se concentrar, com timer, ambientes e registro das sessões. */
@@ -102,7 +103,7 @@ function Records() {
     <>
       <Stats />
       <section>
-        <h2 className="text-lg font-bold tracking-tight text-fg">{t('focus.history')}</h2>
+        <h2 className="text-xl font-bold tracking-tight text-fg">{t('focus.history')}</h2>
         <div className="mt-3">
           <History />
         </div>
@@ -247,29 +248,13 @@ function Setup() {
           { id: 'place', label: t('focus.fields.environment'), icon: Volume2, filled: snd !== 'none', body: (
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold text-fg">{t('focus.fields.environment')}</h2>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
-          {FOCUS_ENVIRONMENTS.map((env) => {
-            const look = ENVIRONMENT_LOOK[env];
-            return (
-              <button
-                key={env}
-                type="button"
-                aria-pressed={environment === env}
-                onClick={() => {
-                  setEnvironment(env);
-                  setSnd(ENVIRONMENT_SOUND[env]);
-                }}
-                className={cn('relative h-20 overflow-hidden rounded-2xl text-left ring-2 transition', environment === env ? 'ring-accent' : 'ring-transparent hover:ring-line')}
-                style={look.style}
-              >
-                <span className="absolute inset-0 scale-[0.6] origin-top-left" aria-hidden>
-                  {look.decor}
-                </span>
-                <span className={cn('absolute bottom-2 left-3 text-sm font-semibold drop-shadow', look.text)}>{t(`focus.environments.${env}`)}</span>
-              </button>
-            );
-          })}
-        </div>
+        <Places
+          value={environment}
+          onChange={(env) => {
+            setEnvironment(env);
+            setSnd(ENVIRONMENT_SOUND[env]);
+          }}
+        />
         <SoundPicker value={snd} onChange={setSnd} />
       </section>
           ) },
@@ -284,19 +269,44 @@ function Setup() {
   );
 }
 
-function SoundPicker({ value, onChange, line }: { line?: boolean; value: FocusSound; onChange: (s: FocusSound) => void }) {
+/** Os cenários da tela cheia, cada um com a cara dele. */
+function Places({ value, onChange }: { value: FocusEnvironment; onChange: (e: FocusEnvironment) => void }) {
   const { t } = useSettings();
   return (
-    <div className={cn('flex w-full min-w-0 items-center gap-2', !line && 'flex-wrap')}>
-      <Volume2 className="h-5 w-5 shrink-0 text-muted" aria-hidden />
-      <Select line={line} aria-label={t('focus.fields.sound')} value={value} onChange={(e) => onChange(e.target.value as FocusSound)} className="h-9 w-auto">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+      {FOCUS_ENVIRONMENTS.map((env) => {
+        const look = ENVIRONMENT_LOOK[env];
+        return (
+          <button key={env} type="button" aria-pressed={value === env} onClick={() => onChange(env)} className={cn('relative h-20 overflow-hidden rounded-2xl text-left ring-2 transition active:scale-95', value === env ? 'ring-accent' : 'ring-transparent hover:ring-line')} style={look.style}>
+            <span className="absolute inset-0 origin-top-left scale-[0.6]" aria-hidden>
+              {look.decor}
+            </span>
+            <span className={"absolute bottom-2 left-3 text-sm font-semibold text-white drop-shadow"}>{t(`focus.environments.${env}`)}</span>
+            {value === env && (
+              <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-accent text-white">
+                <Check className="h-4 w-4" strokeWidth={3} aria-hidden />
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function SoundPicker({ value, onChange }: { value: FocusSound; onChange: (s: FocusSound) => void }) {
+  const { t } = useSettings();
+  return (
+    <div>
+      <h2 className="mb-2 font-bold text-fg">{t('focus.fields.sound')}</h2>
+      <Select aria-label={t('focus.fields.sound')} value={value} onChange={(e) => onChange(e.target.value as FocusSound)}>
         {FOCUS_SOUNDS.map((s) => (
           <option key={s} value={s}>
             {t(`focus.sounds.${s}`)}
           </option>
         ))}
       </Select>
-      {!sound.available && <span className="text-xs text-muted">{t('focus.noAudio')}</span>}
+      {!sound.available && <p className="mt-2 text-sm text-muted">{t('focus.noAudio')}</p>}
     </div>
   );
 }
@@ -326,54 +336,72 @@ function Ring({ progress, size = 240, children, light = false }: { progress: num
   );
 }
 
-function Controls({ onFinish, light = false }: { onFinish: () => void; light?: boolean }) {
+/** Os botões da sessão, sempre sobre cor. O do meio é o que mais se usa. */
+function Controls({ onFinish }: { onFinish: () => void }) {
   const { t } = useSettings();
   const focus = useFocus();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const timer = focus.timer;
   if (!timer) return null;
-  const variant = light ? 'ghost' : 'secondary';
-  const lightCls = light ? 'text-white ring-1 ring-white/30 hover:bg-white/10 hover:text-white' : '';
+  const waiting = timer.waiting && timer.mode === 'pomodoro';
+  const stopped = waiting || timer.runningSince === null;
+  const main = waiting ? t(timer.phase === 'focus' ? 'focus.startFocus' : 'focus.startBreak') : t(stopped ? 'focus.resume' : 'focus.pause');
+  const side = 'flex w-24 flex-col items-center gap-1.5 text-sm font-semibold transition active:scale-95 [&>span:first-child]:flex [&>span:first-child]:h-14 [&>span:first-child]:w-14 [&>span:first-child]:items-center [&>span:first-child]:justify-center [&>span:first-child]:rounded-full [&>span:first-child]:bg-black/25';
   return (
-    <div className="flex flex-wrap items-center justify-center gap-2">
-      {timer.waiting && timer.mode === 'pomodoro' ? (
-        <Button variant="primary" icon={<Play className="h-4 w-4" />} onClick={focus.startNext}>
-          {timer.phase === 'focus' ? t('focus.startFocus') : t('focus.startBreak')}
-        </Button>
-      ) : timer.runningSince === null ? (
-        <Button variant="primary" icon={<Play className="h-4 w-4" />} onClick={focus.resume}>
-          {t('focus.resume')}
-        </Button>
-      ) : (
-        <Button variant={variant} className={lightCls} icon={<Pause className="h-4 w-4" />} onClick={focus.pause}>
-          {t('focus.pause')}
-        </Button>
-      )}
+    <div className="flex flex-col items-center gap-4">
+      <div className="flex items-start justify-center gap-2">
+        {timer.mode === 'pomodoro' && !timer.waiting ? (
+          <button type="button" onClick={focus.skip} className={side}>
+            <span>{timer.phase === 'focus' ? <Coffee className="h-6 w-6" aria-hidden /> : <SkipForward className="h-6 w-6" aria-hidden />}</span>
+            {timer.phase === 'focus' ? t('focus.breakNow') : t('focus.skipBreak')}
+          </button>
+        ) : (
+          <button type="button" onClick={() => setConfirmDiscard(true)} className={side}>
+            <span>
+              <X className="h-6 w-6" strokeWidth={3} aria-hidden />
+            </span>
+            {t('focus.dropShort')}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            playSfx(stopped ? 'start' : 'pause');
+            if (waiting) focus.startNext();
+            else if (stopped) focus.resume();
+            else focus.pause();
+          }}
+          className="flex w-28 flex-col items-center gap-1.5 text-center text-base font-bold transition active:scale-95"
+        >
+          <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white text-[#33208F]">{stopped ? <Play className="ml-1 h-9 w-9 fill-current" aria-hidden /> : <Pause className="h-9 w-9 fill-current" aria-hidden />}</span>
+          {main}
+        </button>
+        <button type="button" onClick={onFinish} className={side}>
+          <span>
+            <Check className="h-6 w-6" strokeWidth={3} aria-hidden />
+          </span>
+          {t('focus.finish')}
+        </button>
+      </div>
       {timer.mode === 'pomodoro' && !timer.waiting && (
-        <Button variant={variant} className={lightCls} icon={timer.phase === 'focus' ? <Coffee className="h-4 w-4" /> : <SkipForward className="h-4 w-4" />} onClick={focus.skip}>
-          {timer.phase === 'focus' ? t('focus.breakNow') : t('focus.skipBreak')}
-        </Button>
+        <button type="button" onClick={() => setConfirmDiscard(true)} className="min-h-11 px-3 text-sm font-semibold underline decoration-white/40 underline-offset-4">
+          {t('focus.dropShort')}
+        </button>
       )}
-      <Button variant={variant} className={lightCls} icon={<Square className="h-4 w-4" />} onClick={onFinish}>
-        {t('focus.finish')}
-      </Button>
-      <Button variant="ghost" className={light ? 'text-white/70 hover:bg-white/10 hover:text-white' : ''} icon={<X className="h-4 w-4" />} onClick={() => setConfirmDiscard(true)}>
-        {t('focus.discard')}
-      </Button>
       <ConfirmDialog open={confirmDiscard} title={t('focus.discardTitle')} body={t('focus.discardBody')} confirmLabel={t('focus.discard')} cancelLabel={t('common.cancel')} danger onCancel={() => setConfirmDiscard(false)} onConfirm={() => (setConfirmDiscard(false), focus.discard())} />
     </div>
   );
 }
 
-function PhaseLabel({ light = false }: { light?: boolean }) {
+function PhaseLabel() {
   const { t } = useSettings();
   const { timer } = useFocus();
   if (!timer) return null;
-  const label = timer.waiting ? (timer.phase === 'focus' ? t('focus.nextFocus') : t('focus.nextBreak')) : timer.runningSince === null ? t('focus.paused') : t(`focus.phases.${timer.phase}`);
-  return <span className={cn('text-sm font-medium uppercase tracking-[0.18em]', light ? 'text-white/70' : 'text-subtle')}>{label}</span>;
+  return <span className="text-center text-lg font-semibold">{timer.waiting ? (timer.phase === 'focus' ? t('focus.nextFocus') : t('focus.nextBreak')) : timer.runningSince === null ? t('focus.paused') : t(`focus.phases.${timer.phase}`)}</span>;
 }
 
-function SessionInfo() {
+/** Em quê: o nome da coisa. O tipo ("Música") só aparece quando não há nome. */
+function SessionName() {
   const { t } = useSettings();
   const { timer } = useFocus();
   const task = useLiveQuery(() => (timer?.taskId ? getDb().tasks.get(timer.taskId) : undefined), [timer?.taskId]);
@@ -381,16 +409,18 @@ function SessionInfo() {
   if (!timer) return null;
   const refType = timer.ref?.type as FocusRefType | undefined;
   const refName = refType && options?.[refType]?.find((o) => o.id === timer.ref?.id)?.name;
+  const name = task?.title ?? refName ?? (timer.kind === 'free' ? '' : t(`focus.kinds.${timer.kind}`));
+  if (!name) return null;
   return (
-    <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-sm text-muted">
-      <span>{t(`focus.kinds.${timer.kind}`)}</span>
-      {task && <span>· {task.title}</span>}
-      {refType && refName && (
-        <Link to={`${REF_PATH[refType]}${timer.ref!.id}`} className="hover:text-accent">
-          · {refName}
+    <h2 className="line-clamp-2 text-balance text-center text-2xl font-bold tracking-tight">
+      {refType && refName && !task ? (
+        <Link to={`${REF_PATH[refType]}${timer.ref!.id}`} className="underline decoration-white/40 underline-offset-4">
+          {name}
         </Link>
+      ) : (
+        name
       )}
-    </div>
+    </h2>
   );
 }
 
@@ -400,30 +430,40 @@ function ActiveSession({ onImmersive, onFinish }: { onImmersive: () => void; onF
   const c = useClock();
   if (!c) return null;
   const { timer } = c;
+  const per = focus.config.cyclesBeforeLong;
+  const done = timer.cycles === 0 ? 0 : timer.cycles % per || (timer.phase === 'focus' ? 0 : per);
   return (
-    <Surface className="flex flex-col items-center gap-5 py-8">
-      <PhaseLabel />
-      <Ring progress={c.progress}>
-        <span className="text-6xl font-semibold tabular tracking-tight text-fg">{c.clock}</span>
-        <span className="mt-1 text-sm text-muted">{timer.mode === 'pomodoro' ? t('focus.cycles', { count: timer.cycles }) : timer.mode === 'continuous' ? t('focus.continuous') : t('focus.of', { min: timer.plannedMin ?? 0 })}</span>
-      </Ring>
-      <SessionInfo />
-      <p className="text-sm text-muted">{t('focus.focusSoFar', { min: c.focusMin })}</p>
-      <Controls onFinish={onFinish} />
-      <div className="flex w-full min-w-0 flex-wrap items-center justify-center gap-3">
-        <SoundPicker line value={timer.sound} onChange={focus.setSound} />
-        <Select line aria-label={t('focus.fields.environment')} value={timer.environment} onChange={(e) => focus.setEnvironment(e.target.value as FocusEnvironment)} className="h-9 w-auto">
-          {FOCUS_ENVIRONMENTS.map((env) => (
-            <option key={env} value={env}>
-              {t(`focus.environments.${env}`)}
-            </option>
-          ))}
-        </Select>
-        <Button size="sm" variant="secondary" icon={<Maximize2 className="h-4 w-4" />} onClick={onImmersive}>
-          {timer.environment === 'minimal' ? t('focus.minimalMode') : t('focus.immersiveMode')}
+    <>
+      <section aria-label={t('focus.phases.focus')} className="on-grid flex flex-col items-center gap-5 rounded-3xl px-4 py-7 text-white" style={{ backgroundColor: MODULE_COLORS.focus[1] }}>
+        <div className="flex flex-col items-center gap-1">
+          <SessionName />
+          <PhaseLabel />
+        </div>
+        <Ring progress={c.progress} size={250} light>
+          <span className="font-display text-6xl font-bold tabular tracking-tight">{c.clock}</span>
+          {timer.mode === 'pomodoro' ? (
+            <span className="mt-3 flex gap-2" role="img" aria-label={t('focus.cycles', { count: timer.cycles })}>
+              {Array.from({ length: per }, (_, i) => (
+                <span key={i} className={cn('h-3 w-3 rounded-full border-2 border-white', i < done && 'bg-white')} />
+              ))}
+            </span>
+          ) : (
+            <span className="mt-1">{timer.mode === 'continuous' ? t('focus.continuous') : t('focus.of', { min: timer.plannedMin ?? 0 })}</span>
+          )}
+        </Ring>
+        <Controls onFinish={onFinish} />
+      </section>
+      <section className="flex flex-col gap-4">
+        <SoundPicker value={timer.sound} onChange={focus.setSound} />
+        <div>
+          <h2 className="mb-2 font-bold text-fg">{t('focus.fields.environment')}</h2>
+          <Places value={timer.environment} onChange={focus.setEnvironment} />
+        </div>
+        <Button variant="secondary" icon={<Maximize2 className="h-5 w-5" />} onClick={onImmersive}>
+          {t('focus.immersiveMode')}
         </Button>
-      </div>
-    </Surface>
+      </section>
+    </>
   );
 }
 
@@ -454,7 +494,7 @@ function Immersive({ onClose, onFinish }: { onClose: () => void; onFinish: () =>
         <Minimize2 className="h-5 w-5" />
       </button>
       <div className="relative flex flex-col items-center gap-6">
-        <PhaseLabel light />
+        <PhaseLabel />
         {c.timer.environment === 'minimal' ? (
           <span className="text-[min(28vw,12rem)] font-light leading-none tabular tracking-tight">{c.clock}</span>
         ) : (
@@ -462,7 +502,7 @@ function Immersive({ onClose, onFinish }: { onClose: () => void; onFinish: () =>
             <span className="text-7xl font-light tabular tracking-tight">{c.clock}</span>
           </Ring>
         )}
-        <Controls onFinish={onFinish} light />
+        <Controls onFinish={onFinish} />
       </div>
     </div>
 ,
@@ -612,7 +652,7 @@ function Stats() {
     <div className="flex flex-col gap-8">
       <section>
         <h2 className="text-xl font-bold text-fg">{t('focusMore.week', { time: longTime(days.reduce((n, d) => n + d.n, 0)) })}</h2>
-        <p className="text-muted">{[t('focusMore.today', { time: longTime(days.at(-1)!.n) }), part && t(`focusMore.best.${part}`)].filter(Boolean).join('. ')}</p>
+        <p className="text-muted">{[days.at(-1)!.n > 0 ? t('focusMore.today', { time: longTime(days.at(-1)!.n) }) : t('focusMore.todayNone'), part && t(`focusMore.best.${part}`)].filter(Boolean).join('. ')}</p>
         <div className="mt-4">
           <WeekBars days={days} color={color} label={t('focusMore.perDay')} />
         </div>

@@ -4,7 +4,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { addDays, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { newId } from '@/domain/ids';
 import { parseDate, stripDateTime } from '@/domain/inbox';
-import type { Milestone, ProjectInput } from '@/domain/projects';
+import { nextStepOf, started, type Milestone, type ProjectInput } from '@/domain/projects';
 import { AutoTextarea } from '@/features/notes/BlockEditor';
 import { forWhite } from '@/features/today/routeLook';
 import { playSfx } from '@/services/sfx';
@@ -14,7 +14,7 @@ import { cn } from '@/ui/cn';
 import { useToast } from '@/ui/toast';
 
 /** Uma linha vira um passo; "comprar cartolina amanhã" já sai com o dia. */
-function stepsFrom(text: string, today: DateKey): Milestone[] {
+export function stepsFrom(text: string, today: DateKey): Milestone[] {
   return text
     .split('\n')
     .map((l) => l.replace(/^\s*(?:[-•*–]|\d+[.)]|\[[ x]?\])\s*/i, '').trim())
@@ -36,7 +36,7 @@ export function Steps({ draft, change }: { draft: ProjectInput; change: (p: Part
   const color = forWhite(draft.color);
   // Com dia primeiro, na ordem dos dias; os outros ficam na ordem em que foram escritos.
   const list = [...all].sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'));
-  const next = list.find((m) => !m.done)?.id;
+  const next = nextStepOf(all)?.id;
   const left = all.filter((m) => !m.done).length;
   const patch = (id: string, p: Partial<Milestone>) => change({ milestones: all.map((x) => (x.id === id ? { ...x, ...p } : x)) });
   const add = () => {
@@ -62,7 +62,7 @@ export function Steps({ draft, change }: { draft: ProjectInput; change: (p: Part
               aria-pressed={m.done}
               aria-label={`${t('projects.milestoneDone')}: ${m.title}`}
               onClick={() => {
-                patch(m.id, { done: !m.done });
+                change({ milestones: all.map((x) => (x.id === m.id ? { ...x, done: !m.done } : x)), ...(m.done ? {} : started(draft.status)) });
                 playSfx(m.done ? 'tap' : left === 1 ? 'finish' : 'done');
               }}
               className="flex h-12 w-12 shrink-0 items-center justify-center active:scale-90"

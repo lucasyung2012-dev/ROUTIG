@@ -817,6 +817,13 @@ export const en: Messages = {
     quickAddPlaceholder: 'Add a task and press Enter',
     quickAddDate: 'Quick task due date',
     added: 'Task created',
+    tabs: { open: 'To do', done: 'Done' },
+    organize: 'Organize',
+    groupBy: 'Group by',
+    all: 'All',
+    noneDone: 'Nothing done yet',
+    setAside: 'Cancelled and archived',
+    doneMore: 'Show {count} more',
     trashButton: 'Trash',
     configButton: 'Configure',
     views: {

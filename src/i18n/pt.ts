@@ -815,6 +815,13 @@ export const pt = {
     quickAddPlaceholder: 'Adicionar tarefa e apertar Enter',
     quickAddDate: 'Prazo da tarefa rápida',
     added: 'Tarefa criada',
+    tabs: { open: 'A fazer', done: 'Feitas' },
+    organize: 'Organizar',
+    groupBy: 'Separar por',
+    all: 'Todas',
+    noneDone: 'Nada feito ainda',
+    setAside: 'Canceladas e arquivadas',
+    doneMore: 'Ver mais {count}',
     trashButton: 'Lixeira',
     configButton: 'Configurar',
     views: {

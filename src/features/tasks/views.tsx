@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getDb } from '@/data/db';
-import { ArrowRight, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { updateTask } from '@/data/tasksRepo';
-import { addMonths, capitalizeFirst, formatDateKey, monthGrid, startOfMonth, todayKey, type DateKey } from '@/domain/dates';
+import { addDays, addMonths, capitalizeFirst, formatDateKey, monthGrid, startOfMonth, toDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { DUE_BUCKETS, dueBucket, PRIORITIES, isClosedKind, PRIORITY_RANK, type Task } from '@/domain/tasks';
 import { Button } from '@/ui/Button';
 import { IconButton } from '@/ui/IconButton';
@@ -91,6 +91,51 @@ export function useGroups(tasks: Task[], data: TasksData) {
     data,
   };
 }
+
+/* ---------- Feitas ---------- */
+
+/** O que já foi feito, por dia, do mais novo para o mais antigo. Uma linha cada; tocar no círculo reabre. */
+export function DoneView({ tasks, onOpen, onToggle }: Pick<ViewProps, 'tasks' | 'onOpen' | 'onToggle'>) {
+  const { t, settings } = useSettings();
+  const [all, setAll] = useState(false);
+  const today = todayKey();
+  const sorted = [...tasks].sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''));
+  const days = new Map<string, Task[]>();
+  for (const x of all ? sorted : sorted.slice(0, DONE_FIRST)) {
+    const d = x.completedAt ? toDateKey(new Date(x.completedAt)) : '';
+    days.set(d, [...(days.get(d) ?? []), x]);
+  }
+  const name = (d: string) => (!d ? t('tasks.setAside') : d === today ? t('tasks.due.today') : d === addDays(today, -1) ? t('dayTalk.yesterday') : formatDateKey(d, settings.locale, { weekday: 'long', day: 'numeric', month: 'short' }));
+  return (
+    <div className="flex flex-col gap-5">
+      {[...days].map(([d, items]) => (
+        <section key={d} aria-label={capitalizeFirst(name(d))}>
+          <h3 className="px-2 text-base font-bold text-fg">{capitalizeFirst(name(d))}</h3>
+          <ul>
+            {items.map((x) => (
+              <li key={x.id} className="flex items-center gap-1">
+                <button type="button" onClick={() => onToggle(x)} aria-pressed={!!x.completedAt} aria-label={t('tasks.reopen', { title: x.title })} className="flex h-11 w-11 shrink-0 items-center justify-center">
+                  <span className={cn('flex h-6 w-6 items-center justify-center rounded-full', x.completedAt ? 'bg-success text-white' : 'bg-surface-3 text-muted')}>
+                    <Check className="h-3.5 w-3.5" aria-hidden />
+                  </span>
+                </button>
+                <button type="button" onClick={() => onOpen(x.id)} className="min-h-11 min-w-0 flex-1 py-2 pr-2 text-left leading-snug text-muted">
+                  {x.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {!all && sorted.length > DONE_FIRST && (
+        <Button className="w-full" onClick={() => setAll(true)}>
+          {t('tasks.doneMore', { count: sorted.length - DONE_FIRST })}
+        </Button>
+      )}
+    </div>
+  );
+}
+const DONE_FIRST = 20;
 
 /* ---------- Quadro (Kanban por status) ---------- */
 

@@ -3,22 +3,21 @@ import { CalendarDays, Columns3, Flag, FolderKanban, List, ListTodo, Plus, Searc
 import { useSettings } from '@/app/SettingsProvider';
 import { createTask } from '@/data/tasksRepo';
 import { addDays, todayKey } from '@/domain/dates';
-import { compareTasks, EMPTY_FILTER, emptyTaskInput, matchesFilter, PRIORITIES, type Priority, type TaskFilter } from '@/domain/tasks';
+import { compareTasks, EMPTY_FILTER, emptyTaskInput, isClosedKind, matchesFilter, PRIORITIES, statusKind, type Priority, type TaskFilter } from '@/domain/tasks';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
-import { Input, Select } from '@/ui/Field';
+import { Input } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
-import { Switch } from '@/ui/Switch';
 import { useMedia } from '@/ui/useMedia';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { useTaskEditor } from './TaskEditor';
 import { useTaskActions } from './useTaskActions';
-import { useStatusName, useTasksData } from './useTasksData';
-import { BoardView, CalendarView, GroupedView, ListView, useGroups } from './views';
+import { useTasksData } from './useTasksData';
+import { BoardView, CalendarView, DoneView, GroupedView, ListView, useGroups } from './views';
 import { TasksConfigDialog, TrashDialog } from './TasksDialogs';
 
 const VIEWS = [
@@ -33,7 +32,9 @@ const VIEWS = [
 type ViewId = (typeof VIEWS)[number]['id'];
 export type TasksView = ViewId;
 
-const VIEW_KEY = 'routig.tasks.view.2';
+/** No celular o quadro e o calendário não cabem: o Calendário já é um módulo. */
+const SMALL: readonly ViewId[] = ['due', 'priority', 'project', 'category'];
+const VIEW_KEY = 'routig.tasks.view.3';
 
 function readView(): ViewId {
   try {
@@ -51,16 +52,17 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
   const data = useTasksData();
   const editor = useTaskEditor();
   const actions = useTaskActions(data);
-  const statusName = useStatusName();
-  const [view, setView] = useState<ViewId>(() => initialView ?? readView());
+  const [chosen, setView] = useState<ViewId>(() => initialView ?? readView());
   const [filter, setFilter] = useState<TaskFilter>(() => ({ ...EMPTY_FILTER, showClosed: !!closed }));
   const [quick, setQuick] = useState('');
   const [quickDue, setQuickDue] = useState<'' | 'today' | 'tomorrow'>('');
   const [trashOpen, setTrashOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const wide = useMedia('(min-width: 1280px)');
+  const tablet = useMedia('(min-width: 768px)');
+  const [tab, setTab] = useState<'open' | 'done'>(closed ? 'done' : 'open');
   const quickRef = useRef<HTMLInputElement>(null);
+  const view: ViewId = tablet || SMALL.includes(chosen) ? chosen : 'due';
 
   useEffect(() => {
     try {
@@ -90,6 +92,8 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
   }, [data, filter, showClosed]);
 
   const g = useGroups(visible, data);
+  const done = useMemo(() => data.active.filter((x) => matchesFilter(x, { ...filter, showClosed: true }, data.config) && isClosedKind(statusKind(data.config, x.statusId))), [data, filter]);
+  const left = useMemo(() => data.active.filter((x) => (!x.parentId || filter.text.trim() !== '') && matchesFilter(x, { ...filter, showClosed: false }, data.config)).length, [data, filter]);
 
   const addQuick = async () => {
     const title = quick.trim();
@@ -113,75 +117,30 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
   // Sem nenhuma tarefa, não há o que organizar.
   const nothing = !data.loading && data.active.length === 0 && !filtered;
 
-  const organize = (
-    <>
-      {/* Listas */}
-      <div className={cn('flex flex-wrap gap-2', nothing && 'hidden')} role="group" aria-label={t('tasks.filters.list')}>
-        <ListChip active={filter.listId === null} onClick={() => setFilter({ ...filter, listId: null })} label={t('tasks.filters.allLists')} />
-        <ListChip active={filter.listId === 'none'} onClick={() => setFilter({ ...filter, listId: 'none' })} label={t('tasks.filters.noList')} />
-        {data.lists.map((l) => (
-          <ListChip key={l.id} active={filter.listId === l.id} onClick={() => setFilter({ ...filter, listId: l.id })} label={l.name} color={l.color} />
+  const pills = <V extends string>(label: string, value: V, options: Array<[V, string]>, pick: (v: V) => void) => (
+    <section>
+      <h3 className="mb-2 font-semibold text-fg">{label}</h3>
+      <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+        {options.map(([v, name]) => (
+          <button key={v} type="button" aria-pressed={v === value} onClick={() => pick(v)} className={cn('min-h-11 rounded-full px-4 text-sm font-semibold transition active:scale-95', v === value ? 'bg-accent text-white' : 'bg-surface-2 text-fg')}>
+            {name}
+          </button>
         ))}
       </div>
-      <div className={cn('flex flex-col gap-3', nothing && 'hidden')}>
-        <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-          <div role="tablist" aria-label={t('tasks.viewLabel')} className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line sm:grid-cols-4 xl:inline-flex">
-            {VIEWS.map(({ id, icon: Icon }) => (
-              <button
-                key={id}
-                role="tab"
-                type="button"
-                aria-selected={view === id}
-                onClick={() => setView(id)}
-                className={cn('inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition', view === id ? 'bg-surface text-fg shadow-soft ring-1 ring-line' : 'text-muted hover:text-fg')}
-              >
-                <Icon className="h-4 w-4" aria-hidden />
-                {t(`tasks.views.${id}`)}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div id="task-filters" className={"grid gap-2 sm:grid-cols-2 xl:grid-cols-[1.6fr_1fr_1fr_1fr_auto] xl:items-center"}>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" aria-hidden />
-            <Input value={filter.text} onChange={(e) => setFilter({ ...filter, text: e.target.value })} placeholder={t('tasks.filters.search')} aria-label={t('tasks.filters.search')} className="pl-9" />
-          </div>
-          <Select aria-label={t('tasks.filters.status')} value={filter.statusIds[0] ?? ''} onChange={(e) => setFilter({ ...filter, statusIds: e.target.value ? [e.target.value] : [] })}>
-            <option value="">{t('tasks.filters.allStatuses')}</option>
-            {data.config.statuses.map((s) => (
-              <option key={s.id} value={s.id}>
-                {statusName(s)}
-              </option>
-            ))}
-          </Select>
-          <Select aria-label={t('tasks.filters.priority')} value={filter.priorities[0] ?? ''} onChange={(e) => setFilter({ ...filter, priorities: e.target.value ? [e.target.value as Priority] : [] })}>
-            <option value="">{t('tasks.filters.allPriorities')}</option>
-            {PRIORITIES.map((p) => (
-              <option key={p} value={p}>
-                {t(`tasks.priority.${p}`)}
-              </option>
-            ))}
-          </Select>
-          <Select aria-label={t('tasks.filters.tag')} value={filter.tag ?? ''} onChange={(e) => setFilter({ ...filter, tag: e.target.value || null })}>
-            <option value="">{t('tasks.filters.allTags')}</option>
-            {data.tags.map((tag) => (
-              <option key={tag} value={tag}>
-                #{tag}
-              </option>
-            ))}
-          </Select>
-          <div className="flex items-center gap-3">
-            {view !== 'board' && <Switch label={t('tasks.filters.showClosed')} checked={filter.showClosed} onChange={(showClosed) => setFilter({ ...filter, showClosed })} />}
-            {filtered && (
-              <Button size="sm" variant="ghost" onClick={() => setFilter({ ...EMPTY_FILTER, showClosed: filter.showClosed })}>
-                {t('tasks.filters.clear')}
-              </Button>
-            )}
-          </div>
-        </div>
+    </section>
+  );
+  // Só aparece o que existe: sem lista nem tag criada, não há o que escolher.
+  const sheet = (
+    <div className="flex flex-col gap-6 pb-2">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" aria-hidden />
+        <Input value={filter.text} onChange={(e) => setFilter({ ...filter, text: e.target.value })} placeholder={t('tasks.filters.search')} aria-label={t('tasks.filters.search')} className="pl-9" />
       </div>
-    </>
+      {tab === 'open' && pills(t('tasks.groupBy'), view, VIEWS.filter((v) => tablet || SMALL.includes(v.id)).map((v) => [v.id, t(`tasks.views.${v.id}`)]), setView)}
+      {pills(t('tasks.filters.priority'), filter.priorities[0] ?? 'all', [['all', t('tasks.all')], ...PRIORITIES.filter((p) => p !== 'none').map((p): [Priority, string] => [p, t(`tasks.priority.${p}`)])] as Array<[Priority | 'all', string]>, (p) => setFilter({ ...filter, priorities: p === 'all' ? [] : [p] }))}
+      {data.lists.length > 0 && pills(t('tasks.filters.list'), filter.listId ?? 'all', [['all', t('tasks.all')], ...data.lists.map((l): [string, string] => [l.id, l.name]), ['none', t('tasks.filters.noList')]], (v) => setFilter({ ...filter, listId: v === 'all' ? null : v }))}
+      {data.tags.length > 0 && pills(t('tasks.filters.tag'), filter.tag ?? '', [['', t('tasks.all')], ...data.tags.map((x): [string, string] => [x, `#${x}`])], (v) => setFilter({ ...filter, tag: v || null }))}
+    </div>
   );
 
   return (
@@ -237,36 +196,43 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
         </div>
       </div>
 
-      {/* No computador fica à vista; no celular e no iPad, numa folha só para isso. */}
-      {wide ? (
-        organize
-      ) : (
-        !nothing && (
-          <Button className="w-fit" icon={<SlidersHorizontal className="h-4 w-4" aria-hidden />} onClick={() => setFiltersOpen(true)}>
-            {t(`tasks.views.${view}`)}
-            {filtered && <span className="h-2 w-2 rounded-full bg-accent" aria-label={t('tasks.filters.toggle')} />}
-          </Button>
-        )
+      {!nothing && (
+          <div className="flex items-center gap-2">
+            <div role="tablist" aria-label={t('modules.tasks')} className="grid flex-1 grid-cols-2 gap-1 rounded-2xl bg-surface-2 p-1">
+              {(['open', 'done'] as const).map((k) => (
+                <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('min-h-11 rounded-xl text-sm font-semibold transition', tab === k ? 'bg-surface text-fg shadow-soft' : 'text-muted')}>
+                  {t(`tasks.tabs.${k}`)} <span className="ml-1 tabular text-muted">{k === 'open' ? left : done.length}</span>
+                </button>
+              ))}
+            </div>
+            <span className="relative">
+              <IconButton label={t('tasks.organize')} icon={<SlidersHorizontal className="h-5 w-5" />} onClick={() => setFiltersOpen(true)} />
+              {filtered && <span className="pointer-events-none absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-accent" aria-hidden />}
+            </span>
+          </div>
       )}
-      {!wide && (
         <Dialog
           open={filtersOpen}
           onClose={() => setFiltersOpen(false)}
           closeLabel={t('common.close')}
-          title={t('tasks.filters.toggle')}
+          title={t('tasks.organize')}
           footer={
-            <Button variant="primary" className="w-full" onClick={() => setFiltersOpen(false)}>
-              {t('common.done')}
-            </Button>
+            <>
+              {filtered && <Button onClick={() => setFilter(EMPTY_FILTER)}>{t('tasks.filters.clear')}</Button>}
+              <Button variant="primary" className="flex-1" onClick={() => setFiltersOpen(false)}>
+                {t('common.done')}
+              </Button>
+            </>
           }
         >
-          <div className="flex flex-col gap-5">{organize}</div>
+          {sheet}
         </Dialog>
-      )}
 
       <Surface padded={false} className="p-2 sm:p-3">
         {data.loading ? (
           <LoadingState label={t('common.loading')} lines={4} />
+        ) : tab === 'done' ? (
+          done.length ? <DoneView tasks={done} onOpen={editor.openTask} onToggle={actions.toggle} /> : <EmptyState icon={<ListTodo className="h-6 w-6" aria-hidden />} title={filtered ? t('tasks.empty.filtered') : t('tasks.noneDone')} />
         ) : visible.length === 0 && view !== 'calendar' && view !== 'board' ? (
           <EmptyState
             icon={<ListTodo className="h-6 w-6" aria-hidden />}
@@ -302,19 +268,5 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
       <TasksConfigDialog open={configOpen} onClose={() => setConfigOpen(false)} data={data} />
       {actions.dialogs}
     </div>
-  );
-}
-
-function ListChip({ active, onClick, label, color }: { active: boolean; onClick: () => void; label: string; color?: string }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn('inline-flex h-11 items-center gap-2 rounded-full px-3.5 text-sm font-medium ring-1 transition', active ? 'bg-fg text-bg ring-fg' : 'bg-surface text-muted ring-line hover:text-fg')}
-    >
-      {color && <span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} aria-hidden />}
-      {label}
-    </button>
   );
 }

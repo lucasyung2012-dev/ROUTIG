@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { MOOD, upOf, type MoodId } from '@/domain/moods';
 import { cn } from '@/ui/cn';
 
@@ -15,15 +16,28 @@ const mouth = (up: number) => {
   return `M6.4 ${12.8 - c * 0.35}Q10 ${12.8 + c} 13.6 ${12.8 - c * 0.35}`;
 };
 
-/** A carinha: com dois sentimentos, metade de cada cor. */
+/** A carinha: com dois sentimentos, metade de cada cor; com mais, uma faixa para cada um. */
 export function Face({ moods, className }: { moods: readonly MoodId[]; className?: string }) {
   const [a, b] = moods;
+  const clip = useId();
   if (!a) return null;
   const lips = a === 'anxious' && !b ? 'M6.2 13.200l1.300-1.100 1.300 1.100 1.300-1.100 1.300 1.100 1.300-1.100 1.100 1' : a === 'tired' && !b ? 'M8 13.300q2-1.300 4 0' : mouth(upOf(moods));
   return (
     <svg viewBox="0 0 20 20" className={className} aria-hidden>
       <rect x="1.5" y="1.5" width="17" height="17" rx="4.500" fill={MOOD[a].color} />
-      {b && <path d="M18.5 3v11a4.500 4.500 0 0 1-4.500 4.500H3z" fill={MOOD[b].color} />}
+      {moods.length > 2 && (
+        <>
+          <clipPath id={clip}>
+            <rect x="1.5" y="1.5" width="17" height="17" rx="4.500" />
+          </clipPath>
+          <g clipPath={`url(#${clip})`}>
+            {moods.map((m, i) => (
+              <rect key={m} x={1.5 + (17 / moods.length) * i} y="1.5" width={17 / moods.length + 0.2} height="17" fill={MOOD[m].color} />
+            ))}
+          </g>
+        </>
+      )}
+      {b && moods.length === 2 && <path d="M18.5 3v11a4.500 4.500 0 0 1-4.500 4.500H3z" fill={MOOD[b].color} />}
       <path className="jn-ink" stroke="#23233a" strokeWidth="1.4" d={`${EYES[a] ?? 'M7 7.6v.6M13 7.6v.6'}${lips}`} />
     </svg>
   );

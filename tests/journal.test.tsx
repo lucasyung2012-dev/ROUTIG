@@ -112,7 +112,13 @@ describe('caderno: telas', () => {
     await saveJournalDay(addDays(T, -40), { mood: 2 });
     window.location.hash = '#/journal';
     render(<App />);
+    // Tocar sem querer não guarda nada: só o Confirmar guarda.
     await user.click(await screen.findByRole('button', { name: 'Bem' }));
+    expect(await screen.findByText('Guardar Bem?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(await loadJournalDay(T)).toBeFalsy();
+    await user.click(screen.getByRole('button', { name: 'Bem' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
     await waitFor(async () => expect((await loadJournalDay(T))?.mood).toBe(3));
     // As palavras entram na carinha tocada agora; as que o app não conhece, a pessoa mostra uma vez.
     const how = screen.getByRole('textbox', { name: 'Como você está?' });
@@ -122,8 +128,14 @@ describe('caderno: telas', () => {
     await user.type(how, 'tô meio blé{Enter}');
     expect(await screen.findByText(/Qual carinha é "tô meio blé"/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Normal' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
     await waitFor(async () => expect((await loadJournalDay(T))?.feels?.at(-1)?.moods).toEqual(['ok']));
     await waitFor(() => expect(readMoods('blé')).toEqual(['ok']));
+    // Corrigir depois: três carinhas no humor que já estava guardado.
+    await user.click(await screen.findByRole('button', { name: 'Mudar "cansado, mas feliz"' }));
+    await user.click(screen.getByRole('button', { name: 'Calmo' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    await waitFor(async () => expect((await loadJournalDay(T))?.feels?.map((f) => f.moods)).toEqual([['tired', 'happy', 'calm'], ['ok']]));
     // Encostar não marca o hábito.
     await user.click(screen.getByRole('button', { name: 'Beber água' }));
     expect(await screen.findByText('Segure para marcar')).toBeInTheDocument();

@@ -58,7 +58,8 @@ export function NotificationBell() {
                     </h3>
                     <ul className="divide-y divide-line overflow-hidden rounded-3xl bg-surface-2">
                       {g.list.map((a) => {
-                        const [emoji, title] = split(n.textOf(a).title);
+                        const { title, body } = n.textOf(a);
+                        const [emoji, about] = split(body || title);
                         return (
                           <li key={a.key} className="flex items-stretch">
                             <button
@@ -72,7 +73,10 @@ export function NotificationBell() {
                               <span className="w-8 shrink-0 text-center text-2xl leading-none" aria-hidden>
                                 {emoji}
                               </span>
-                              <span className="min-w-0 flex-1 font-semibold leading-snug text-fg">{title}</span>
+                              <span className="min-w-0 flex-1 leading-snug">
+                                <span className="block font-semibold text-fg">{body ? title : about}</span>
+                                {body && <span className="block text-sm text-muted">{about}</span>}
+                              </span>
                               <span className="shrink-0 text-xs tabular text-muted">{time(a.at)}</span>
                             </button>
                             <button type="button" aria-label={`${t('notif.dismiss')}: ${title}`} onClick={() => n.dismiss(a.key)} className="flex w-12 shrink-0 items-center justify-center text-muted transition active:scale-90">

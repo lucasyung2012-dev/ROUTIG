@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
-import { ArrowUp, X } from 'lucide-react';
+import { ArrowUp, Check, Pencil, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { learnMood, removeFeel, sayDayMood, tapDayMood } from '@/data/journalRepo';
+import { learnMood, removeFeel, putDayMood, sayDayMood } from '@/data/journalRepo';
 import { todayKey, type DateKey } from '@/domain/dates';
 import { clock } from '@/domain/journal';
 import { currentFeel, FEEL_MAX, MOODS, readMoods, type Feel, type MoodId } from '@/domain/moods';
@@ -14,7 +14,7 @@ import { Label } from './pages';
 
 const minutesNow = () => new Date().getHours() * 60 + new Date().getMinutes();
 
-/** Como a pessoa está: com as palavras dela, ou tocando em até duas carinhas. */
+/** Como a pessoa está: com as palavras dela, ou tocando nas carinhas. Só muda depois de confirmar. */
 export function Mood({ date, feels, shown }: { date: DateKey; feels: Feel[]; shown: MoodId[] }) {
   const { t } = useSettings();
   const toast = useToast();
@@ -24,34 +24,69 @@ export function Mood({ date, feels, shown }: { date: DateKey; feels: Feel[]; sho
   /** Palavras que o app não conhece: esperam a pessoa mostrar a carinha. */
   const [ask, setAsk] = useState('');
   const [fresh, setFresh] = useState('');
+  /** As carinhas escolhidas que ainda esperam o Confirmar. `id`: o humor que está sendo corrigido. */
+  const [draft, setDraft] = useState<{ id: string | null; moods: MoodId[] } | null>(null);
+  const [erase, setErase] = useState('');
+  const faces = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLInputElement>(null);
   const fail = (e: unknown) => toast.show(t(failKey(e)), 'error');
   const cur = currentFeel(feels, now());
-  const on = cur?.moods ?? (feels.length ? [] : shown);
+  const saved = cur?.moods ?? (feels.length ? [] : shown);
+  const on = draft?.moods ?? saved;
+  const names = (l: readonly MoodId[]) => l.map((m) => t(`journal.moods.${m}`)).join(' + ');
+  // Folha antiga, de antes das palavras: a carinha dela também dá para mudar.
+  const rows: Feel[] = feels.length ? feels : shown.length ? [{ id: '', at: null, moods: shown, text: '' }] : [];
 
   const say = () => {
     const v = text.trim();
     if (!v) return;
-    const moods = readMoods(v);
+    const picked = draft && !draft.id ? draft.moods : [];
+    const moods = picked.length ? picked : readMoods(v);
     box.current?.blur();
     // Já tocou numa carinha agora há pouco: as palavras são dela.
     if (moods.length || (cur && !cur.text)) {
-      if (!moods.length && cur?.moods.length === 1) void learnMood(v, cur.moods[0]!);
+      const one = moods.length ? picked : cur!.moods;
+      if (one.length === 1 && !readMoods(v).length) void learnMood(v, one[0]!);
       setText('');
       setAsk('');
+      setDraft(null);
       playSfx('added');
       void sayDayMood(date, v, moods, now()).catch(fail);
-    } else setAsk(v);
+    } else {
+      setAsk(v);
+      setDraft({ id: null, moods: [] });
+    }
   };
   const tap = (m: MoodId) => {
     playSfx('tap');
     setFresh(m);
+    setErase('');
+    const d = draft ?? { id: cur?.id ?? null, moods: saved };
+    const moods = d.moods.includes(m) ? d.moods.filter((x) => x !== m) : [...d.moods, m];
+    // Voltou ao que já estava guardado: não há o que confirmar.
+    if (!ask && !draft?.id && moods.length === saved.length && moods.every((x) => saved.includes(x))) return setDraft(null);
+    setDraft({ ...d, moods });
+  };
+  const cancel = () => {
+    setDraft(null);
+    setAsk('');
+  };
+  const confirm = () => {
+    if (!draft?.moods.length) return;
+    playSfx('added');
     if (ask) {
-      void learnMood(ask, m);
-      void sayDayMood(date, ask, [m], now()).catch(fail);
-      setAsk('');
+      if (draft.moods.length === 1) void learnMood(ask, draft.moods[0]!);
+      void sayDayMood(date, ask, draft.moods, now()).catch(fail);
       setText('');
-    } else void tapDayMood(date, m, now()).catch(fail);
+    } else void putDayMood(date, draft.id, draft.moods, now()).catch(fail);
+    cancel();
+  };
+  const edit = (f: Feel) => {
+    playSfx('tap');
+    setAsk('');
+    setErase('');
+    setDraft({ id: f.id || null, moods: f.moods });
+    faces.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   };
 
   return (
@@ -87,7 +122,7 @@ export function Mood({ date, feels, shown }: { date: DateKey; feels: Feel[]; sho
       <p aria-live="polite" className={cn('px-4 pt-2 text-base leading-snug', ask ? 'animate-pop text-[#c22a50] dark:text-[#ff8fa8]' : 'text-[var(--jsoft)]')}>
         {ask ? t('journal.feelTeach', { words: ask }) : t('journal.feelTap')}
       </p>
-      <div role="group" aria-label={t('journal.faces')} className="grid grid-cols-5 gap-y-1 px-2 pt-1">
+      <div ref={faces} role="group" aria-label={t('journal.faces')} className="grid grid-cols-5 gap-y-1 px-2 pt-1">
         {MOODS.map((m) => (
           <button key={m} type="button" aria-pressed={on.includes(m)} onClick={() => tap(m)} className="flex flex-col items-center pb-1 text-[0.95rem] leading-tight transition active:scale-90">
             <span className="relative flex h-12 w-12 items-center justify-center">
@@ -98,20 +133,65 @@ export function Mood({ date, feels, shown }: { date: DateKey; feels: Feel[]; sho
           </button>
         ))}
       </div>
-      {feels.some((f) => f.text || feels.length > 1) && (
+      {draft && (
+        <div className="mx-4 mt-2 animate-pop rounded-2xl border-2 border-[var(--jpen)] bg-[var(--paper)] p-3" role="group" aria-label={t('journal.feelConfirm')}>
+          <p className="flex min-h-10 items-center gap-3 text-lg leading-snug" aria-live="polite">
+            {draft.moods.length > 0 && <Face moods={draft.moods} className="h-10 w-10 shrink-0" />}
+            <span>{draft.moods.length ? t(draft.id ? 'journal.feelTo' : 'journal.feelNew', { moods: names(draft.moods) }) : t('journal.feelPick')}</span>
+          </p>
+          <div className="mt-2 grid grid-cols-2 gap-2 text-lg">
+            <button type="button" onClick={cancel} className="min-h-12 rounded-xl border-2 border-[var(--jline)] transition active:scale-95">
+              {t('common.cancel')}
+            </button>
+            <button type="button" disabled={!draft.moods.length} onClick={confirm} className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[var(--jpen)] text-[var(--paper)] transition active:scale-95 disabled:opacity-40">
+              <Check className="h-5 w-5" strokeWidth={3} aria-hidden />
+              {t('journal.feelOk')}
+            </button>
+          </div>
+        </div>
+      )}
+      {rows.length > 0 && (
         <ul className="mt-2 px-4">
-          {feels.map((f) => (
-            <li key={f.id} className="flex min-h-11 items-center gap-3 text-lg leading-snug">
-              <Face moods={f.moods} className="h-8 w-8 shrink-0" />
-              <span className="min-w-0 flex-1 break-words py-1">
-                {f.text || f.moods.map((m) => t(`journal.moods.${m}`)).join(' + ')}
-                {f.at !== null && <span className="ml-2 whitespace-nowrap text-base text-[var(--jsoft)]">{clock(f.at)}</span>}
-              </span>
-              <button type="button" onClick={() => void removeFeel(date, f.id).catch(fail)} aria-label={t('journal.feelRemove', { words: f.text || t(`journal.moods.${f.moods[0]!}`) })} className="-mr-3 flex h-11 w-11 shrink-0 items-center justify-center text-[var(--jsoft)]">
-                <X className="h-5 w-5" aria-hidden />
-              </button>
-            </li>
-          ))}
+          {rows.map((f) => {
+            const words = f.text || names(f.moods);
+            if (f.id && erase === f.id)
+              return (
+                <li key={f.id} className="flex min-h-14 animate-pop flex-wrap items-center gap-2 text-lg leading-snug">
+                  <span className="min-w-0 flex-1">{t('journal.feelGone', { words })}</span>
+                  <button type="button" onClick={() => setErase('')} className="min-h-11 rounded-xl border-2 border-[var(--jline)] px-4 transition active:scale-95">
+                    {t('common.cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErase('');
+                      setDraft(null);
+                      void removeFeel(date, f.id).catch(fail);
+                    }}
+                    className="min-h-11 rounded-xl bg-[#c22a50] px-4 text-white transition active:scale-95"
+                  >
+                    {t('journal.feelDrop')}
+                  </button>
+                </li>
+              );
+            return (
+              <li key={f.id || 'old'} className="flex min-h-12 items-center text-lg leading-snug">
+                <button type="button" onClick={() => edit(f)} aria-label={t('journal.feelEdit', { words })} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left transition active:opacity-60">
+                  <Face moods={f.moods} className="h-8 w-8 shrink-0" />
+                  <span className="min-w-0 flex-1 break-words py-1">
+                    {words}
+                    {f.at !== null && <span className="ml-2 whitespace-nowrap text-base text-[var(--jsoft)]">{clock(f.at)}</span>}
+                  </span>
+                  <Pencil className="h-5 w-5 shrink-0 text-[var(--jpen)]" aria-hidden />
+                </button>
+                {f.id && (
+                  <button type="button" onClick={() => (setDraft(null), setErase(f.id))} aria-label={t('journal.feelRemove', { words })} className="-mr-3 flex h-12 w-12 shrink-0 items-center justify-center text-[var(--jsoft)]">
+                    <X className="h-5 w-5" aria-hidden />
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </>

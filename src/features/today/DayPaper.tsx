@@ -8,7 +8,6 @@ import { capitalizeFirst, formatDateKey, type DateKey } from '@/domain/dates';
 import { strokePath, strokeWidth, type Stroke } from '@/domain/notes';
 import { IconButton } from '@/ui/IconButton';
 import { LoadingState } from '@/ui/States';
-import { useMedia } from '@/ui/useMedia';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
@@ -22,33 +21,6 @@ const INKS = ['#1B1840', '#6C4DF2', '#D8436F', '#0E8F83'] as const;
 export function isTablet(): boolean {
   if (typeof window === 'undefined') return false;
   return (navigator.maxTouchPoints ?? 0) > 1 && Math.min(window.screen?.width ?? 0, window.screen?.height ?? 0) >= 700;
-}
-
-/** Com o iPad deitado a folha fica ao lado da rota; em pé, abre em tela cheia por um botão. */
-export function DayPaper({ date }: { date: DateKey }) {
-  const { t } = useSettings();
-  const beside = useMedia('(min-width: 1080px)');
-  const [open, setOpen] = useState(false);
-  if (beside)
-    return (
-      <aside aria-label={t('paper.title')} className="sticky top-4 h-[calc(100vh-7rem)] min-w-0">
-        <Sheet date={date} />
-      </aside>
-    );
-  return (
-    <>
-      <button type="button" onClick={() => setOpen(true)} className="mx-auto mt-4 flex w-full max-w-2xl items-center gap-4 rounded-3xl bg-surface p-4 text-left ring-1 ring-line/60 transition active:scale-[0.98]">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand text-white">
-          <PenLine className="h-6 w-6" aria-hidden />
-        </span>
-        <span>
-          <span className="block font-semibold text-fg">{t('paper.title')}</span>
-          <span className="block text-sm text-muted">{t('paper.hint')}</span>
-        </span>
-      </button>
-      {open && <PaperScreen date={date} onClose={() => setOpen(false)} />}
-    </>
-  );
 }
 
 /** A folha da caneta em tela cheia. O caderno abre a mesma folha do dia. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAll } from '@/domain/dayTalk';
-import { dayMoods, learnKey, learnMoods, readMoods, sayFeel, tapMood, type Feel } from '@/domain/moods';
+import { cleanFeels, dayMoods, learnKey, learnMoods, readMoods, putMood, sayFeel, type Feel } from '@/domain/moods';
 
 describe('humor nas palavras da pessoa', () => {
   it('entende um ou dois sentimentos', () => {
@@ -21,16 +21,16 @@ describe('humor nas palavras da pessoa', () => {
     expect(readMoods('acordei meio blé hoje, sei lá')).toEqual(['ok']);
     learnMoods(null);
   });
-  it('tocar: até duas carinhas; depois de meia hora é outro humor', () => {
-    let f: Feel[] = tapMood([], 'tired', 600, 'a');
-    f = tapMood(f, 'happy', 605, 'b');
-    expect(f).toEqual([{ id: 'a', at: 600, moods: ['tired', 'happy'], text: '' }]);
+  it('confirmar: quantas carinhas quiser, e dá para corrigir depois', () => {
+    let f: Feel[] = putMood([], null, ['calm', 'good', 'happy'], 600, 'a');
+    expect(cleanFeels(f)).toEqual([{ id: 'a', at: 600, moods: ['calm', 'good', 'happy'], text: '' }]);
     f = sayFeel(f, 'terminei tudo', [], 610, 'c');
-    expect(f).toHaveLength(1);
-    f = tapMood(f, 'calm', 900, 'd');
-    expect(f.map((x) => x.moods)).toEqual([['tired', 'happy'], ['calm']]);
-    expect(dayMoods({ mood: 3, feels: f })).toEqual(['calm']);
-    expect(tapMood(f, 'calm', 901, 'e')).toHaveLength(1);
+    f = putMood(f, null, ['tired'], 900, 'd');
+    // Corrigir um antigo mantém a hora, as palavras e a ordem.
+    f = putMood(f, 'a', ['sad'], 950, 'e');
+    expect(f).toEqual([{ id: 'a', at: 600, moods: ['sad'], text: 'terminei tudo' }, { id: 'd', at: 900, moods: ['tired'], text: '' }]);
+    expect(dayMoods({ mood: 3, feels: f })).toEqual(['tired']);
+    expect(putMood(f, 'a', [], 960, 'g')).toEqual(f);
     expect(dayMoods({ mood: 4 })).toEqual(['great']);
   });
   it('no "+", vai para o caderno sem atrapalhar o resto', () => {

@@ -2,7 +2,7 @@ import { plain } from './routeIcons';
 
 /**
  * O humor do caderno. A pessoa diz como está com as palavras dela ("cansado, mas feliz") ou toca numa carinha.
- * Cada vez é guardada com a hora, e pode ter dois sentimentos juntos.
+ * Cada vez é guardada com a hora, e pode ter vários sentimentos juntos.
  */
 export const MOODS = ['awful', 'sad', 'angry', 'anxious', 'tired', 'ok', 'calm', 'good', 'happy', 'great'] as const;
 export type MoodId = (typeof MOODS)[number];
@@ -34,7 +34,7 @@ const LIMIT = 24;
 
 const isMood = (m: unknown): m is MoodId => (MOODS as readonly unknown[]).includes(m);
 export const cleanFeels = (l: readonly Feel[]): Feel[] =>
-  l.map((f) => ({ id: f.id, at: f.at === null ? null : Math.min(1439, Math.max(0, Math.round(f.at))), moods: [...new Set(f.moods.filter(isMood))].slice(0, 2), text: f.text.trim().slice(0, FEEL_MAX) })).filter((f) => f.moods.length).slice(-LIMIT);
+  l.map((f) => ({ id: f.id, at: f.at === null ? null : Math.min(1439, Math.max(0, Math.round(f.at))), moods: [...new Set(f.moods.filter(isMood))], text: f.text.trim().slice(0, FEEL_MAX) })).filter((f) => f.moods.length).slice(-LIMIT);
 export const upOf = (moods: readonly MoodId[]) => moods.reduce((n, m) => n + MOOD[m].up, 0) / moods.length;
 
 /** Carinhas das folhas antigas, que só tinham cinco. */
@@ -50,12 +50,11 @@ export const currentFeel = (feels: readonly Feel[], now: number | null): Feel | 
   const last = feels.at(-1);
   return last && (now === null || last.at === null || (now >= last.at && now - last.at <= 30)) ? last : undefined;
 };
-/** Tocar liga e desliga. Cabem duas; a terceira entra no lugar da mais antiga. */
-export function tapMood(feels: readonly Feel[], mood: MoodId, now: number | null, id: string): Feel[] {
-  const cur = currentFeel(feels, now);
-  if (!cur) return [...feels, { id, at: now, moods: [mood], text: '' }];
-  const moods = cur.moods.includes(mood) ? cur.moods.filter((m) => m !== mood) : [...cur.moods, mood].slice(-2);
-  return moods.length ? feels.map((f) => (f === cur ? { ...f, moods } : f)) : feels.filter((f) => f !== cur);
+/** As carinhas confirmadas: corrige o humor `edit`, ou guarda um novo com a hora de agora. */
+export function putMood(feels: readonly Feel[], edit: string | null, moods: readonly MoodId[], now: number | null, id: string): Feel[] {
+  if (!moods.length) return [...feels];
+  if (edit && feels.some((f) => f.id === edit)) return feels.map((f) => (f.id === edit ? { ...f, moods: [...moods] } : f));
+  return [...feels, { id, at: now, moods: [...moods], text: '' }];
 }
 /** As palavras entram na carinha tocada há pouco, se ela ainda não tem nenhuma. */
 export function sayFeel(feels: readonly Feel[], text: string, moods: MoodId[], now: number | null, id: string): Feel[] {

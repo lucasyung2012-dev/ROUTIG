@@ -43,7 +43,6 @@ import { Confetti, StreakCelebration } from './Celebrate';
 import { FlameArt } from './FlameArt';
 import { StreakSheet } from './StreakSheet';
 import { AddStop } from './AddStop';
-import { DayPaper, isTablet } from './DayPaper';
 import { DrawButton, DrawIdea } from './DrawIdea';
 import { FocusJourney } from './FocusJourney';
 import { Missions } from './Missions';
@@ -54,6 +53,9 @@ import { isBedtime, isSleep, isWake, nightOf } from '@/domain/night';
 import { loadJournalDay } from '@/data/journalRepo';
 import { saveBed, saveWake } from '@/data/nightRepo';
 import { GoodNight } from './Night';
+import { NightReview } from './NightReview';
+import { SchoolWeek } from './SchoolWeek';
+import { closingDay, leftovers } from '@/data/closeDayRepo';
 import { GrowPop, type Grew } from './GrowPop';
 import { HabitRow } from './HabitRow';
 import { HOME_OF, StopSheet, useHold } from './StopSheet';
@@ -97,6 +99,7 @@ export function TodayPage() {
   const [grew, setGrew] = useState<Grew | null>(null);
   const slept = useLiveQuery(async () => (await loadJournalDay(nightOf(today, new Date().getHours() * 60 + new Date().getMinutes())))?.bed != null, [today]);
   const [night, setNight] = useState<{ bed: number; undo: () => void } | null>(null);
+  const [review, setReview] = useState(false);
   const navigate = useNavigate();
   const taskEditor = useTaskEditor();
   const eventEditor = useEventEditor();
@@ -334,20 +337,18 @@ export function TodayPage() {
   const clock = new Date().getHours() * 60 + new Date().getMinutes();
   // Um compromisso que já passou não conta mais no tempo que falta.
   const leftMin = day.stops.reduce((n, s) => n + (s.done || isSleep(s.title) || (s.source === 'event' && s.at !== null && s.at + s.minutes <= clock) ? 0 : s.minutes), 0);
-  // Das 21h em diante dá para dizer boa noite, mesmo sem "Dormir" na rota.
-  const canSleep = (clock >= 21 * 60 || clock < 4 * 60) && slept === false && !day.stops.some((s) => !s.done && s.source !== 'habit' && isSleep(s.title));
+  // Das 20h em diante dá para fechar o dia, mesmo sem "Dormir" na rota.
+  const canSleep = (clock >= 20 * 60 || clock < 4 * 60) && slept === false;
+  const sleepStop = day.stops.find((s) => !s.done && s.source !== 'habit' && isSleep(s.title));
   const goSleep = () => void saveBed(today, clock).then((undo) => setNight({ bed: clock, undo: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) }), () => toast.show(t('today.failed'), 'error'));
   const feast = feastOf(today);
   const tomorrow = next?.stops[0];
 
-  // iPad: a folha para a caneta. No celular ela não aparece.
-  const tablet = isTablet();
   return (
-    <div className={tablet ? 'min-[1080px]:grid min-[1080px]:grid-cols-2 min-[1080px]:items-start min-[1080px]:gap-6' : undefined}>
-    <div className="mx-auto w-full max-w-2xl">
+    <div className="mx-auto w-full max-w-2xl min-[1080px]:max-w-none">
       <section className="relative -mx-4 -mt-6 overflow-hidden rounded-b-3xl text-white sm:mx-0 sm:mt-0 sm:rounded-3xl">
         <Scenery period={period} park={park} className="absolute inset-0 h-full w-full" />
-        <div className="relative flex min-h-[13.5rem] flex-col p-5">
+        <div className="relative flex min-h-[13.5rem] flex-col p-5 min-[1080px]:min-h-[18rem]">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h1 className="animate-fade-up text-[2rem] font-bold leading-tight tracking-tight">{capitalizeFirst(formatDateKey(today, settings.locale, { weekday: 'long' }))}</h1>
@@ -387,6 +388,9 @@ export function TodayPage() {
         </div>
       </section>
 
+      {/* No iPad deitado, a rota fica à esquerda e o resto do dia à direita. A folha da caneta mora no Caderno. */}
+      <div className="min-[1080px]:grid min-[1080px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] min-[1080px]:items-start min-[1080px]:gap-10">
+      <div className="min-w-0">
       <HabitRow habits={day.habits} onToggle={toggleHabit} />
 
       {total === 0 && woke !== null ? (
@@ -412,21 +416,24 @@ export function TodayPage() {
             {t('today.addStop')}
           </button>
         </div>
-        <Route onPick={(s) => setChosen(s.key)} lit={firstOpen} stops={list} wakeMeta={rested} onWake={wakeUp} nextIndex={nextIndex} burst={burst} titleOf={titleOf} onMore={(s) => (s.key === WAKE ? navigate('/journal') : setPicked(s))} activeKey={running ? active!.stop.key : null} onComplete={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void complete(s))} onStart={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void begin(s))} tomorrow={tomorrow ? titleOf(tomorrow) : ''} />
+        <Route onPick={(s) => setChosen(s.key)} lit={firstOpen} stops={list} wakeMeta={rested} onWake={wakeUp} nextIndex={nextIndex} burst={burst} titleOf={titleOf} onMore={(s) => (s.key === WAKE ? navigate('/journal') : setPicked(s))} activeKey={running ? active!.stop.key : null} onComplete={(s) => (running && active!.stop.key === s.key ? setJourney(true) : isSleep(s.title) && canSleep && leftovers(day.stops).length ? setReview(true) : void complete(s))} onStart={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void begin(s))} tomorrow={tomorrow ? titleOf(tomorrow) : ''} />
         </>
       )}
 
+      </div>
+      <div className="min-w-0">
       {canSleep && (
-        <button type="button" onClick={goSleep} className="mt-6 flex w-full animate-fade-up items-center gap-4 rounded-3xl on-grid bg-[#4A2C86] p-4 text-left text-white transition active:scale-[0.98]">
+        <button type="button" onClick={() => setReview(true)} className="mt-6 flex w-full animate-fade-up items-center gap-4 rounded-3xl on-grid bg-[#4A2C86] p-4 text-left text-white transition active:scale-[0.98]">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15">
             <Moon className="h-7 w-7 fill-current" aria-hidden />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-lg font-bold leading-tight">{t('night.title')}</span>
-            <span className="block text-sm">{t('night.tap')}</span>
+            <span className="block text-lg font-bold leading-tight">{t('close.title')}</span>
+            <span className="block text-sm">{t('close.tap')}</span>
           </span>
         </button>
       )}
+      <SchoolWeek today={today} stops={day.stops} onStart={(s) => void begin(s)} />
       <JournalCard today={today} evening={period === 'night'} habits={day.habits} />
       <Missions today={today} onStart={(m) => void startMission(m)} />
       <div className="mt-5 grid grid-cols-2 gap-3">
@@ -436,6 +443,8 @@ export function TodayPage() {
       <WeekCard today={today} />
       <FilmCard today={today} />
       <NotifyCard />
+      </div>
+      </div>
 
       {sheet === 'mode' && (
         <ModeSheet
@@ -514,6 +523,20 @@ export function TodayPage() {
           </div>
         </Dialog>
       )}
+      {review && (
+        <NightReview
+          date={closingDay(today, new Date().getHours())}
+          today={today}
+          streak={streak}
+          titleOf={titleOf}
+          onClose={() => setReview(false)}
+          onSleep={() => {
+            setReview(false);
+            if (sleepStop) void complete(sleepStop);
+            else goSleep();
+          }}
+        />
+      )}
       {night && !party && (
         <GoodNight
           bed={night.bed}
@@ -527,8 +550,6 @@ export function TodayPage() {
       )}
       {grew && !party && !ended && <GrowPop key={`${grew.b.id}${grew.b.n}`} grew={grew} onClose={() => setGrew(null)} />}
       {party && <StreakCelebration streak={party} away={park?.away ?? 0} onClose={() => setParty(null)} />}
-    </div>
-    {tablet && <DayPaper date={today} />}
     </div>
   );
 }

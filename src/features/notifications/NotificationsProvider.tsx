@@ -72,7 +72,13 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const textOf = useCallback(
-    (a: Alert, forDevice = false) => (forDevice && config.hideContent ? { title: 'ROUTIG', body: t('notif.hidden') } : { title: t(a.title.key as 'notif.hidden', a.title.vars), body: '' }),
+    (a: Alert, forDevice = false) => {
+      if (forDevice && config.hideContent) return { title: 'ROUTIG', body: t('notif.hidden') };
+      // Chamada curta em cima, e embaixo o emoji com o que é.
+      const said = t(a.title.key as 'notif.hidden', a.title.vars);
+      const cut = said.indexOf(' | ');
+      return cut < 0 ? { title: said, body: '' } : { title: said.slice(0, cut), body: said.slice(cut + 3) };
+    },
     [config.hideContent, t],
   );
 

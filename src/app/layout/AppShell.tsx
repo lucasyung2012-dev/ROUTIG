@@ -142,7 +142,7 @@ function Shell() {
           >
             <Search className="h-4 w-4 shrink-0" aria-hidden />
             <span className="hidden truncate sm:inline">{t('search.placeholder')}</span>
-            <kbd className="ml-auto hidden rounded-md bg-surface px-1.5 py-0.5 text-[0.7rem] ring-1 ring-line md:block">{t('search.hint')}</kbd>
+            <kbd className="ml-auto hidden rounded-md bg-surface px-1.5 py-0.5 text-[0.7rem] ring-1 ring-line md:block [@media(pointer:coarse)]:!hidden">{t('search.hint')}</kbd>
           </button>
 
           <div className="flex items-center gap-1 sm:ml-auto">

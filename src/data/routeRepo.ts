@@ -1,3 +1,4 @@
+import { isWorkTitle, schoolWeek, type SchoolDay } from '@/domain/schoolWeek';
 import { getDb, touch } from './db';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
@@ -73,6 +74,27 @@ export async function loadExams(from: DateKey): Promise<Exam[]> {
   ]).sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** A semana da escola: provas, entregas e a parte do estudo de cada dia. */
+export async function loadSchoolWeek(today: DateKey): Promise<SchoolDay[]> {
+  const db = getDb();
+  const end = addDays(today, 6);
+  const [exams, cfg, tasks, tests, subjects, events, studied] = await Promise.all([
+    loadExams(today),
+    loadTasksConfig(),
+    db.tasks.filter((t) => !t.deletedAt && !!t.dueDate && t.dueDate >= today && t.dueDate <= end && !isExamTitle(t.title) && (!!t.subjectId || isWorkTitle(t.title))).toArray(),
+    db.assessments.filter((a) => !a.deletedAt && a.score === null && !!a.date && a.date >= today && a.date <= end && a.type !== 'test' && a.type !== 'quiz' && !isExamTitle(a.name)).toArray(),
+    db.subjects.toArray(),
+    db.events.filter((e) => !e.deletedAt && !e.recurrence && e.start >= today && e.start <= end && e.categoryId !== 'exam' && !isExamTitle(e.title) && isWorkTitle(e.title)).toArray(),
+    db.routeLogs.filter((l) => l.kind === 'done' && l.source === 'study' && !l.deletedAt && !!l.refId).toArray(),
+  ]);
+  const works = [
+    ...tests.map((a) => ({ key: `assess:${a.id}`, title: [a.name, subjects.find((s) => s.id === a.subjectId)?.name].filter(Boolean).join(' · '), date: a.date! })),
+    ...tasks.filter((t) => !isClosedKind(statusKind(cfg, t.statusId))).map((t) => ({ key: `task:${t.id}`, title: t.title, date: t.dueDate! })),
+    ...events.map((e) => ({ key: `event:${e.id}`, title: e.title, date: e.start })),
+  ];
+  return schoolWeek(exams, works, studied.map((l) => ({ key: l.refId!, date: l.date })), today);
+}
+
 /* ---------- O dia ---------- */
 
 export interface RouteDay {
@@ -118,6 +140,8 @@ export interface SpareGoal {
 /* ---------- Paradas a mais ---------- */
 
 const EXTRA_KEY = 'routeExtra';
+/** O que ficou de hoje para amanhã: guardado à parte, para não mexer na rota de hoje. */
+const NEXT_KEY = 'routeNext';
 const readExtra = (raw: unknown, date: DateKey): string[] => {
   const r = raw as { date?: unknown; ids?: unknown } | undefined;
   return r?.date === date && Array.isArray(r.ids) ? r.ids.filter((x): x is string => typeof x === 'string') : [];
@@ -144,11 +168,23 @@ export async function setRouteOrder(date: DateKey, keys: string[]): Promise<void
 export async function setExtraStop(goalId: string, date: DateKey, on: boolean, minutes?: number): Promise<void> {
   const db = getDb();
   await db.transaction('rw', db.kv, async () => {
+    const next = (await db.kv.get(NEXT_KEY))?.value;
+    if (!on && readExtra(next, date).includes(goalId)) await db.kv.put({ key: NEXT_KEY, value: { date, ids: readExtra(next, date).filter((x) => x !== goalId) }, updatedAt: nowIso() });
     const cur = (await db.kv.get(EXTRA_KEY))?.value;
     const ids = readExtra(cur, date).filter((x) => x !== goalId);
     await db.kv.put({ key: EXTRA_KEY, value: { date, ids: on ? [...ids, goalId] : ids, order: readOrder(cur, date), min: { ...readMinutes(cur, date), ...(minutes ? { [goalId]: minutes } : {}) } }, updatedAt: nowIso() });
   });
 }
+
+/** Fechando o dia: o objetivo que ficou entra na rota do dia seguinte. */
+export async function setNextStop(goalId: string, date: DateKey, on: boolean): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', db.kv, async () => {
+    const ids = readExtra((await db.kv.get(NEXT_KEY))?.value, date).filter((x) => x !== goalId);
+    await db.kv.put({ key: NEXT_KEY, value: { date, ids: on ? [...ids, goalId] : ids }, updatedAt: nowIso() });
+  });
+}
+const extrasOf = async (date: DateKey) => (await getDb().kv.bulkGet([EXTRA_KEY, NEXT_KEY])).flatMap((r) => readExtra(r?.value, date));
 
 /** Objetivo de ritmo conta uma vez por dia, por mais que se repita. Capítulos e passos contam todos. */
 export function oncePerDay<L extends { kind: string; source: string | null; refId: string | null; date: DateKey }>(logs: readonly L[], goals: ReadonlyArray<Pick<Goal, 'id' | 'name' | 'type' | 'milestones' | 'route'>>): L[] {
@@ -162,7 +198,7 @@ const allDayOf = (os: EventOccurrence[]) => os.filter((o) => o.allDay);
 export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 0 | 1, force?: DayMode, now = new Date().getHours()): Promise<RouteDay> {
   const db = getDb();
   const week = startOfWeek(date, weekStartsOn);
-  const [events, goals, logs, tasks, cfg, habits, habitLogs, dayRow, extraRow] = await Promise.all([
+  const [events, goals, logs, tasks, cfg, habits, habitLogs, dayRow, extraRow, nextRow] = await Promise.all([
     db.events.filter((e) => !e.deletedAt).toArray(),
     db.goals.filter((g) => !g.deletedAt && isOpenGoal(g)).toArray(),
     db.routeLogs.where('date').between(week, date, true, true).filter((l) => !l.deletedAt).toArray(),
@@ -172,8 +208,9 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     date === today ? db.habitLogs.where('date').between(addDays(today, -366), today, true, true).filter((l) => !l.deletedAt).toArray() : [],
     db.routeLogs.get(`rday-${date}`),
     db.kv.get(EXTRA_KEY),
+    db.kv.get(NEXT_KEY),
   ]);
-  const extra = readExtra(extraRow?.value, date);
+  const extra = [...new Set([...readExtra(extraRow?.value, date), ...readExtra(nextRow?.value, date)])];
   const occ = events.flatMap((e) => occurrencesInRange(e, date, date)).filter((o) => coversDay(o, date));
   const doneRefs = new Set(logs.filter((l) => l.kind === 'done' && l.date === date).flatMap((l) => [`${l.source}:${l.refId}`, l.of ?? '']));
   const base = { from: '', done: false, short: false };
@@ -454,7 +491,7 @@ export async function completeStop(stop: Stop, date: DateKey, minutes = stop.min
     if (!before) throw new Error('not_found');
     const r = routeOf(before);
     // Feita, a parada a mais sai da lista (senão voltaria logo em seguida).
-    if (readExtra((await db.kv.get(EXTRA_KEY))?.value, date).includes(before.id)) {
+    if ((await extrasOf(date)).includes(before.id)) {
       await setExtraStop(before.id, date, false);
       undo.push(() => setExtraStop(before.id, date, true));
     }

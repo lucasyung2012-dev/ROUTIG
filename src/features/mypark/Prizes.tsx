@@ -23,7 +23,7 @@ export function PrizeTrail({ best }: { best: number }) {
         const kind = PRIZES[i]!;
         const on = best >= m;
         return (
-          <li key={m} className={cn('relative flex min-w-0 flex-col items-center rounded-2xl px-1 pb-2 pt-1.5', on ? 'bg-[linear-gradient(160deg,#FFE3A3,#FFB877)] text-[#3B1500]' : i === next ? 'bg-surface ring-2 ring-[#FFC24B] text-fg' : 'bg-surface text-muted')} aria-label={`${t(on ? 'today.streak.markOn' : 'today.streak.markOff', { n: m })} ${t(`park2d.prizes.${kind}`)}`}>
+          <li key={m} className={cn('relative flex min-w-0 flex-col items-center rounded-2xl px-1 pb-2 pt-1.5', on ? 'bg-[#FFE3A3] text-[#3B1500]' : i === next ? 'bg-surface ring-2 ring-[#FFC24B] text-fg' : 'bg-surface text-muted')} aria-label={`${t(on ? 'today.streak.markOn' : 'today.streak.markOff', { n: m })} ${t(`park2d.prizes.${kind}`)}`}>
             <PrizeArt kind={kind} className={cn('h-14 w-14', !on && i !== next && 'opacity-35 grayscale')} />
             <span aria-hidden className="mt-0.5 flex items-center gap-1 text-sm font-extrabold tabular">
               {!on && i !== next && <Lock className="h-3 w-3" />}

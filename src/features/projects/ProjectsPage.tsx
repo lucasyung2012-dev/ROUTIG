@@ -151,8 +151,8 @@ export function ProjectCover({ project, className }: { project: Project; classNa
   const url = useObjectUrl(project.coverFileId);
   return (
     <div
-      className={cn('relative overflow-hidden', className)}
-      style={url ? undefined : { background: `linear-gradient(135deg, ${project.color}, ${project.color}66)` }}
+      className={cn('relative overflow-hidden', !url && 'on-grid', className)}
+      style={url ? undefined : { backgroundColor: `color-mix(in srgb, ${project.color} 78%, #14101f)` }}
       aria-hidden
     >
       {url ? <img src={url} alt="" className="h-full w-full object-cover" /> : <Drawing name={project.name} />}

@@ -213,15 +213,12 @@ export function CalendarPage({ initialView }: { initialView?: CalendarView } = {
         <MonthPlan anchor={anchor} selected={selected} items={items} events={cal.events} onSelect={select} onMonth={move} onOpen={handlers.onOpen} onAdd={addOn} />
       ) : view === 'month' ? (
         <MonthView anchor={anchor} items={items} handlers={handlers} />
-      ) : phone && (view === 'day' || view === 'week') ? (
-        view === 'day' ? <PhoneDay {...phoneView} /> : <PhoneWeek {...phoneView} />
+      ) : view === 'day' ? (
+        <PhoneDay {...phoneView} onFree={(m) => handlers.onNew(anchor, m)} />
+      ) : phone && view === 'week' ? (
+        <PhoneWeek {...phoneView} />
       ) : view === 'week' ? (
         <TimeGridView days={Array.from({ length: 7 }, (_, i) => addDays(range.from, i))} items={items} handlers={handlers} />
-      ) : view === 'day' ? (
-        <>
-          <TimeGridView days={[anchor]} items={items} handlers={handlers} />
-          {items.length === 0 && <p className="text-center text-sm text-muted">{t('calendar.noEvents')}</p>}
-        </>
       ) : view === 'year' ? (
         <YearView year={Number(anchor.slice(0, 4))} items={items} handlers={handlers} />
       ) : (

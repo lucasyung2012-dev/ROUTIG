@@ -4,7 +4,7 @@ import { createTask } from './tasksRepo';
 import { createEvent } from './eventsRepo';
 import { createNote, type NoteInput } from './notesRepo';
 import { newId, nowIso } from '@/domain/ids';
-import type { ChangeEntry } from '@/domain/entity';
+import type { ChangeEntry, EntityRef } from '@/domain/entity';
 import type { DateKey } from '@/domain/dates';
 import { MAX_FILE_BYTES, sha256Hex, type InboxItem, type InboxKind, type StoredFile } from '@/domain/inbox';
 import type { TaskInput } from '@/domain/tasks';
@@ -114,8 +114,10 @@ async function patch(id: string, change: Partial<InboxItem>, entry: Omit<ChangeE
 export const updateText = (id: string, text: string) => patch(id, { text: text.slice(0, 20_000) }, { action: 'update', fields: ['text'] });
 export const snooze = (id: string, until: DateKey) => patch(id, { snoozedUntil: until }, { action: 'update', fields: ['snoozedUntil'], note: until });
 export const unsnooze = (id: string) => patch(id, { snoozedUntil: null }, { action: 'update', fields: ['snoozedUntil'] });
+/** Foi para o módulo certo. */
+export const markSent = (id: string, to: EntityRef) => patch(id, { status: 'processed', processedTo: to, snoozedUntil: null }, { action: 'update', fields: ['status'], note: `${to.type}:${to.id}` });
 export const archive = (id: string) => patch(id, { status: 'archived' }, { action: 'update', fields: ['status'], note: 'archived' });
-export const reopen = (id: string) => patch(id, { status: 'open', snoozedUntil: null }, { action: 'update', fields: ['status'], note: 'open' });
+export const reopen = (id: string) => patch(id, { status: 'open', snoozedUntil: null, processedTo: null }, { action: 'update', fields: ['status'], note: 'open' });
 export const softDeleteItem = (id: string) => patch(id, { deletedAt: nowIso() }, { action: 'delete' });
 export const restoreItem = (id: string) => patch(id, { deletedAt: null }, { action: 'restore' });
 

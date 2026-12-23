@@ -38,10 +38,10 @@ export function ModulesPage() {
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {visibleModules(settings).map((id, i) => {
           const Icon = MODULES[id].icon;
-          const [a, b] = MODULE_COLORS[id];
+          const [, b] = MODULE_COLORS[id];
           return (
             <li key={id} className="animate-pop" style={{ animationDelay: `${i * 32}ms` }}>
-              <Link to={MODULES[id].path} className="group relative flex h-32 flex-col justify-end overflow-hidden rounded-3xl p-4 text-white transition duration-200 hover:-translate-y-0.5 active:scale-95" style={{ backgroundImage: `linear-gradient(150deg, ${a}, ${b})` }}>
+              <Link to={MODULES[id].path} className="on-grid group relative flex h-32 flex-col justify-end overflow-hidden rounded-3xl p-4 text-white transition duration-200 hover:-translate-y-0.5 active:scale-95" style={{ backgroundColor: b }}>
                 <Icon className="absolute -right-4 -top-4 h-24 w-24 rotate-12 opacity-25 transition duration-300 group-hover:rotate-0 group-hover:scale-110 group-active:rotate-0" strokeWidth={1.6} aria-hidden />
                 <span className="font-bold leading-tight">{t(`modules.${id}`)}</span>
                 <span className="text-sm leading-tight text-white/90">{t(`hub.lines.${id}`)}</span>

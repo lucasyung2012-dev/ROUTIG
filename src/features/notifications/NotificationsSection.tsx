@@ -70,7 +70,7 @@ export function NotificationsSection() {
           <li key={k}>
             <button type="button" aria-pressed={on} onClick={() => set({ enabled: { ...c.enabled, [k]: !on } })} className={cn('flex h-full min-h-[7rem] w-full flex-col items-start justify-between gap-3 rounded-3xl p-3.5 text-left ring-2 ring-inset transition active:scale-95', on ? 'bg-accent/10 ring-accent/50' : 'bg-surface-2 ring-transparent')}>
               <span className="flex w-full items-start justify-between">
-                <span style={on ? { backgroundImage: bg } : undefined} className={cn('flex h-11 w-11 items-center justify-center rounded-2xl', on ? 'text-white' : 'bg-surface-3 text-muted')}>
+                <span style={on ? { backgroundColor: bg } : undefined} className={cn('flex h-11 w-11 items-center justify-center rounded-2xl', on ? 'text-white' : 'bg-surface-3 text-muted')}>
                   <Icon className="h-5 w-5" aria-hidden />
                 </span>
                 {on && (

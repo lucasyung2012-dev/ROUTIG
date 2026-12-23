@@ -83,9 +83,9 @@ export function FactIcon({ fact }: { fact: DayFact }) {
       </span>
     );
   }
-  const [Icon, a, b] = fact.type === 'sleep' ? [Moon, '#4B3FD1', '#7C5CFF'] : fact.type === 'screen' ? [Smartphone, '#C2316B', '#E8609A'] : [Banknote, '#13805B', '#2FB787'];
+  const [Icon, a] = fact.type === 'sleep' ? [Moon, '#4B3FD1'] : fact.type === 'screen' ? [Smartphone, '#C2316B'] : [Banknote, '#13805B'];
   return (
-    <span style={{ backgroundImage: `linear-gradient(145deg, ${b}, ${a})` }} className={box}>
+    <span style={{ backgroundColor: a }} className={box}>
       <Icon className="h-6 w-6" aria-hidden />
     </span>
   );

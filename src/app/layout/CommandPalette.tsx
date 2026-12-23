@@ -246,10 +246,10 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                     {items.map((r) => {
                       const index = results.indexOf(r);
                       const Icon = r.icon;
-                      const [a, b] = MODULE_COLORS[r.key.slice(2) as NavModuleId] ?? ['#7C88A8', '#4B5673'];
+                      const [, b] = MODULE_COLORS[r.key.slice(2) as NavModuleId] ?? ['#7C88A8', '#4B5673'];
                       return (
                         <li key={r.key} id={`palette-${r.key}`} role="option" aria-selected={index === active} onMouseEnter={() => setActive(index)} onClick={() => go(r)} className="flex cursor-pointer flex-col items-center gap-1.5 text-center transition active:scale-90">
-                          <span className={cn('flex h-14 w-14 items-center justify-center rounded-2xl text-white', index === active && 'sm:ring-4 sm:ring-accent/30')} style={{ backgroundImage: `linear-gradient(140deg, ${a}, ${b})` }}>
+                          <span className={cn('flex h-14 w-14 items-center justify-center rounded-2xl text-white', index === active && 'sm:ring-4 sm:ring-accent/30')} style={{ backgroundColor: b }}>
                             <Icon className="h-7 w-7" />
                           </span>
                           <span className="text-[0.8125rem] font-semibold leading-tight text-fg">{r.label}</span>

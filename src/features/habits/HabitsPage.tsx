@@ -62,7 +62,7 @@ export function HabitsPage({ initialView }: { initialView?: HabitsView } = {}) {
         description={t('moduleSummary.habits')}
         icon={<Repeat className="h-7 w-7" aria-hidden />}
         actions={
-          <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setCreating({})}>
+          <Button variant="secondary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setCreating({})}>
             {t('habits.new')}
           </Button>
         }
@@ -176,12 +176,12 @@ function TodayView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Dat
     const logs = data.logsOf(h.id);
     const periodic = (f.period === 'week' || f.period === 'month' || f.period === 'year') && st.expected > 0;
     return (
-      <li key={h.id} className={cn('flex flex-col gap-3.5 rounded-3xl bg-surface p-4 shadow-soft ring-1 ring-line/70', paused && 'opacity-70')}>
+      <li key={h.id} className={cn('flex flex-col gap-3.5 rounded-3xl p-4', paused && 'opacity-70')} style={{ backgroundColor: `color-mix(in srgb, ${habitColor(h)} ${dayState(h, logs.get(today), today, today) === 'met' ? 26 : 10}%, rgb(var(--surface)))` }}>
         <div className="flex items-center gap-3">
           <Link to={`/habits/${h.id}`} className="flex min-w-0 flex-1 items-center gap-3">
             <HabitIcon name={h.name} />
             <span className="min-w-0">
-              <span className="line-clamp-2 font-semibold leading-snug text-fg">{h.name}</span>
+              <span className="line-clamp-2 text-lg font-bold leading-snug text-fg">{h.name}</span>
               <span className="mt-0.5 block text-sm text-muted">{[h.time, freq(f, h)].filter(Boolean).join(' · ')}</span>
             </span>
           </Link>

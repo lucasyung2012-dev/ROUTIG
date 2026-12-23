@@ -38,16 +38,14 @@ import { Segmented } from '@/ui/Segmented';
 import { LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
-import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { WeekBars } from '@/ui/WeekBars';
 import { MODULE_COLORS } from '@/app/moduleColors';
-import { focusResult } from '@/data/focusPicksRepo';
-import { bestPart, minutesByThing, type FocusResult } from '@/domain/focusFacts';
+import { bestPart, minutesByThing } from '@/domain/focusFacts';
 import { longTime } from '@/domain/route';
 import { perDay } from '@/domain/songs';
-import { FocusDone } from './FocusDone';
+import { endFocus } from './FocusEnd';
 import { dropLink, loadSetup, saveSetup } from './setup';
 import { useFocus } from './FocusProvider';
 import { ENVIRONMENT_LOOK, FOCUS_REF_TYPES, KIND_REF, parseRefKey, REF_PATH, refKeyOf, useFocusRefOptions, type FocusRefType } from './focusUi';
@@ -58,14 +56,9 @@ export function FocusPage() {
   const { t } = useSettings();
   const focus = useFocus();
   const [immersive, setImmersive] = useState(false);
-  const [finishing, setFinishing] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [manual, setManual] = useState(false);
-  const [result, setResult] = useState<FocusResult | null>(null);
 
-  useEffect(() => {
-    if (focus.ended) setFinishing(true);
-  }, [focus.ended]);
   useEffect(() => {
     if (!focus.timer) setImmersive(false);
   }, [focus.timer]);
@@ -89,13 +82,11 @@ export function FocusPage() {
         }
       />
 
-      {focus.timer ? <ActiveSession onImmersive={() => setImmersive(true)} onFinish={() => setFinishing(true)} /> : <Setup />}
+      {focus.timer ? <ActiveSession onImmersive={() => setImmersive(true)} onFinish={endFocus} /> : <Setup />}
 
       <Records />
 
-      {immersive && focus.timer && <Immersive onClose={() => setImmersive(false)} onFinish={() => setFinishing(true)} />}
-      {finishing && focus.timer && <FinishDialog onClose={() => setFinishing(false)} onSaved={setResult} />}
-      {result && <FocusDone result={result} onClose={() => setResult(null)} />}
+      {immersive && focus.timer && <Immersive onClose={() => setImmersive(false)} onFinish={endFocus} />}
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {manual && <ManualDialog onClose={() => setManual(false)} />}
     </div>
@@ -481,49 +472,6 @@ function Immersive({ onClose, onFinish }: { onClose: () => void; onFinish: () =>
 
 /* ---------- Encerrar e registrar (Parte 13.4) ---------- */
 
-function FinishDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (r: FocusResult) => void }) {
-  const { t, settings } = useSettings();
-  const toast = useToast();
-  const focus = useFocus();
-  const [notes, setNotes] = useState('');
-  const timer = focus.timer;
-  if (!timer) return null;
-  const min = Math.round(totalFocusMs(timer, focus.now) / 60_000);
-  const save = async () => {
-    try {
-      const saved = await focus.finish(notes, true);
-      onClose();
-      if (saved.actualMin > 0) onSaved(await focusResult(saved, settings.weekStartsOn));
-      else toast.show(t('focus.saved', { min }));
-    } catch (e) {
-      toast.show(t(failKey(e)), 'error');
-    }
-  };
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      closeLabel={t('common.close')}
-      title={t('focus.finishTitle')}
-      description={t('focus.finishSummary', { min, done: t('focus.cycles', { count: timer.cycles }) })}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            {focus.ended ? t('common.close') : t('focus.keepGoing')}
-          </Button>
-          <Button variant="primary" onClick={() => void save()}>
-            {t('focus.saveSession')}
-          </Button>
-        </>
-      }
-    >
-      <Field label={t('focus.fields.notes')} optionalLabel={t('common.optional')}>
-        {(id) => <Textarea id={id} rows={4} maxLength={4000} value={notes} placeholder={t('focus.notesPlaceholder')} onChange={(e) => setNotes(e.target.value)} />}
-      </Field>
-    </Dialog>
-  );
-}
-
 function ManualDialog({ onClose }: { onClose: () => void }) {
   const { t } = useSettings();
   const toast = useToast();
@@ -654,7 +602,9 @@ function Stats() {
   const today = todayKey();
   if (!sessions) return null;
   const days = perDay(sessions.map((s) => ({ date: s.date, n: s.actualMin })), today);
-  const things = minutesByThing(sessions, (s) => options?.[s.ref?.type as FocusRefType]?.find((o) => o.id === s.ref?.id)?.name ?? (s.taskId && tasks.byId.get(s.taskId)?.title) ?? t(`focus.kinds.${s.kind}`)).slice(0, 6);
+  // Só um instrumento: "Música" sem ligação é ele.
+  const lone = options?.instrument?.length === 1 ? options.instrument[0]!.name : undefined;
+  const things = minutesByThing(sessions, (s) => (!s.ref && !s.taskId && s.kind === 'music' && lone) || ( options?.[s.ref?.type as FocusRefType]?.find((o) => o.id === s.ref?.id)?.name ?? (s.taskId && tasks.byId.get(s.taskId)?.title) ?? t(`focus.kinds.${s.kind}`))).slice(0, 6);
   const top = things[0]?.min ?? 1;
   const part = bestPart(sessions);
   const color = MODULE_COLORS.focus[0];

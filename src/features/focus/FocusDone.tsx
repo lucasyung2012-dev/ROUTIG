@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -9,12 +9,13 @@ import { Confetti } from '@/features/today/Celebrate';
 import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
 
-/** O fim do foco: quanto foi, em quê, e quanto falta para a semana. */
-export function FocusDone({ result: r, onClose }: { result: FocusResult; onClose: () => void }) {
+/** O fim do foco: quanto foi, em quê, e quanto falta para a semana. Já está guardado; aqui só se completa. */
+export function FocusDone({ result: r, ask, onClose }: { result: FocusResult; ask: string | null; onClose: (o: { finished?: boolean; note: string; drop?: boolean }) => void }) {
   const { t } = useSettings();
   const button = useRef<HTMLButtonElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
+  const [note, setNote] = useState('');
+  const close = useRef(() => onClose({ note }));
+  close.current = () => onClose({ note });
   useEffect(() => {
     playSfx('finish');
     button.current?.focus();
@@ -48,9 +49,30 @@ export function FocusDone({ result: r, onClose }: { result: FocusResult; onClose
           </div>
         )}
       </div>
-      <button ref={button} type="button" onClick={onClose} className="mx-auto h-14 w-full max-w-md shrink-0 rounded-2xl bg-white text-lg font-bold text-[#33208F] transition active:scale-95">
-        {t('common.done')}
-      </button>
+      <div className="mx-auto flex w-full max-w-md shrink-0 flex-col gap-3">
+        <input aria-label={t('focusMore.note')} value={note} maxLength={4000} placeholder={t('focusMore.note')} onChange={(e) => setNote(e.target.value)} className="h-12 w-full rounded-2xl bg-black/25 px-4 text-base text-white outline-none placeholder:text-white/75 focus:bg-black/40" />
+        {ask ? (
+          <>
+            <p className="line-clamp-2 text-center text-lg font-semibold">{t('focusMore.ask', { title: ask })}</p>
+            <div className="flex gap-3">
+              <button type="button" onClick={() => onClose({ note, finished: false })} className="h-14 flex-1 rounded-2xl bg-black/25 text-lg font-bold transition active:scale-95">
+                {t('focusMore.notYet')}
+              </button>
+              <button ref={button} type="button" onClick={() => onClose({ note, finished: true })} className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-white text-lg font-bold text-[#33208F] transition active:scale-95">
+                <Check className="h-5 w-5" strokeWidth={3} aria-hidden />
+                {t('focusMore.finished')}
+              </button>
+            </div>
+          </>
+        ) : (
+          <button ref={button} type="button" onClick={() => onClose({ note })} className="h-14 w-full rounded-2xl bg-white text-lg font-bold text-[#33208F] transition active:scale-95">
+            {t('common.done')}
+          </button>
+        )}
+        <button type="button" onClick={() => onClose({ note, drop: true })} className="h-11 text-sm font-semibold text-white/85 transition active:scale-95">
+          {t('focusMore.drop')}
+        </button>
+      </div>
     </div>,
     document.body,
   );

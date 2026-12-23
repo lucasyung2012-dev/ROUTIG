@@ -1,3 +1,4 @@
+import { StartFocus } from '@/features/focus/StartFocus';
 import { useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
@@ -66,6 +67,7 @@ export function BookPage() {
       </header>
 
       {over && <Finished item={item} next={d.next} />}
+      {!over && s.goal && <StartFocus refTo={{ type: 'goal', id: s.goal.id }} icon="book" variant="secondary" />}
       {s.chapters ? <Chapters item={item} s={s} /> : !over && <HowMany item={item} />}
       {s.chapters > 0 && !over && <Pace item={item} s={s} />}
       <Diary item={item} />

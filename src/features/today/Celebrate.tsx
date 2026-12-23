@@ -85,7 +85,7 @@ export function StreakCelebration({ streak, away = 0, onClose }: { streak: Strea
   }, []);
   const title = t('today.celebrate.title', { count: streak.days });
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[65] flex animate-reveal flex-col items-center justify-center gap-7 overflow-hidden bg-[linear-gradient(170deg,#2A1A80,#7B3FF6_50%,#EE4B7A)] px-6 text-center text-white">
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[65] flex animate-reveal flex-col items-center justify-center gap-7 overflow-hidden on-grid bg-[#7B3FF6] px-6 text-center text-white">
       <span aria-hidden className="absolute left-1/2 top-[38%] h-[140vmax] w-[140vmax] -translate-x-1/2 -translate-y-1/2">
         <span className="block h-full w-full animate-spinslow bg-[repeating-conic-gradient(rgb(255_255_255/0.07)_0_12deg,transparent_12deg_24deg)]" />
       </span>

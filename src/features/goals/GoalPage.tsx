@@ -10,9 +10,10 @@ import { createNote, emptyNoteInput, linkNote, unlinkNote } from '@/data/notesRe
 import { updateTask } from '@/data/tasksRepo';
 import { formatDateKey, todayKey } from '@/domain/dates';
 import { goalsOf } from '@/domain/habitLink';
+import { goalPace } from '@/domain/goalPace';
 import { wayOf } from '@/domain/goalWay';
 import { GOAL_STATUSES, goalProgress, isGoalOverdue, isOpenGoal, looksReached, type Goal, type GoalRefType, type GoalStatus } from '@/domain/goals';
-import { currentBook, routeOf } from '@/domain/route';
+import { routeOf } from '@/domain/route';
 import { plain } from '@/domain/routeIcons';
 import { isClosedKind, statusKind } from '@/domain/tasks';
 import { TaskRow } from '@/features/tasks/TaskRow';
@@ -26,11 +27,12 @@ import { Input, Textarea } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
-import { WeekStrip } from '@/ui/WeekStrip';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { GoalDialog, GoalProgressView, StatusBadge } from './goalsUi';
+import { StartFocus } from '@/features/focus/StartFocus';
+import { GoalRhythm, PaceBar, useGoalLogs, usePaceText, WeekDots } from './GoalPace';
 import { GoalRouteCard } from './GoalRouteCard';
 import { useGoals, type GoalsData } from './useGoals';
 
@@ -39,6 +41,7 @@ export function GoalPage() {
   const { id } = useParams();
   const { t } = useSettings();
   const data = useGoals();
+  const logs = useGoalLogs() ?? [];
   if (data.loading) return <LoadingState label={t('common.loading')} lines={5} />;
   const goal = id ? data.byId.get(id) : undefined;
   if (!goal || goal.deletedAt)
@@ -57,6 +60,7 @@ export function GoalPage() {
       <Hero goal={goal} data={data} />
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
         <div className="flex flex-col gap-5">
+          <GoalRhythm goal={goal} logs={logs.filter((l) => l.refId === goal.id)} checkins={data.checkinsOf(goal.id)} />
           {stages && <Stages goal={goal} />}
           <HowItGoes goal={goal} data={data} />
           <Linked goal={goal} data={data} />
@@ -99,58 +103,75 @@ function Hero({ goal, data }: { goal: Goal; data: GoalsData }) {
   const open = isOpenGoal(goal);
   const checkins = data.checkinsOf(goal.id);
   const reached = open && looksReached(goalProgress(goal, checkins));
-  const book = r.kind === 'book' ? (currentBook(r) ?? r.books[r.books.length - 1]) : undefined;
-  const status = (s: GoalStatus) => void setGoalStatus(goal.id, s).then(() => (s === 'done' ? (toast.show(t('goals.statusChanged'), 'success', { label: t('today.undo'), run: () => void setGoalStatus(goal.id, goal.status).then(() => navigate(`/goals/${goal.id}`)) }), navigate(`/film/goal/${goal.id}`)) : toast.show(t('goals.statusChanged'))));
+  const pace = goalPace(goal, checkins, logs, todayKey());
+  const say = usePaceText();
+  const [sure, setSure] = useState(false);
+  const status = (s: GoalStatus) => void setGoalStatus(goal.id, s).then(() => (s === 'done' ? (toast.show(t('goals.pace.finished'), 'success', { label: t('today.undo'), run: () => void setGoalStatus(goal.id, goal.status).then(() => navigate(`/goals/${goal.id}`)) }), navigate(`/film/goal/${goal.id}`)) : toast.show(t(s === 'paused' ? 'goals.pace.paused' : 'goals.pace.back'))));
   const trash = async () => {
     await softDeleteGoal(goal.id);
     toast.show(t('goals.moved'), 'success', { label: t('notes.undo'), run: () => void restoreGoal(goal.id) });
     navigate('/goals');
   };
   return (
-    <section className="overflow-hidden rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
-      <div style={paint(look)} className="flex items-start gap-4 p-5 text-white">
-        <Icon className="mt-1 h-10 w-10 shrink-0" aria-hidden />
-        <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold tracking-tight">{goal.name}</h1>
-          {goal.deadline && (
-            <p className="mt-1 inline-flex items-center gap-1.5 text-sm">
-              <CalendarClock className="h-4 w-4" aria-hidden />
-              {overdue ? t('goals.overdue', { date: formatDateKey(goal.deadline, settings.locale) }) : t('goals.until', { date: formatDateKey(goal.deadline, settings.locale, { day: 'numeric', month: 'long' }) })}
-            </p>
-          )}
+    <section className="flex flex-col gap-4">
+      <div style={paint(look)} className="on-grid flex flex-col gap-5 rounded-3xl p-5 text-white sm:p-6">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <Icon className="mb-3 h-11 w-11" aria-hidden />
+            <h1 className="text-balance text-3xl font-bold leading-tight tracking-tight">{goal.name}</h1>
+            {goal.deadline && (
+              <p className="mt-1.5 inline-flex items-center gap-1.5 font-medium">
+                <CalendarClock className="h-4 w-4" aria-hidden />
+                {overdue ? t('goals.overdue', { date: formatDateKey(goal.deadline, settings.locale) }) : t('goals.until', { date: formatDateKey(goal.deadline, settings.locale, { day: 'numeric', month: 'long' }) })}
+              </p>
+            )}
+          </div>
+          <span className="-mr-2 -mt-2 flex shrink-0">
+            <IconButton label={t('goals.edit')} icon={<PenLine className="h-5 w-5" />} onClick={() => setEditing(true)} className="!text-white hover:!bg-black/20" />
+            <IconButton label={t('goals.moveToTrash')} icon={<Trash2 className="h-5 w-5" />} onClick={() => void trash()} className="!text-white hover:!bg-black/20" />
+          </span>
         </div>
-        <span className="-mr-2 -mt-2 flex shrink-0">
-          <IconButton label={t('goals.edit')} icon={<PenLine className="h-5 w-5" />} onClick={() => setEditing(true)} className="text-white hover:text-white" />
-          <IconButton label={t('goals.moveToTrash')} icon={<Trash2 className="h-5 w-5" />} onClick={() => void trash()} className="text-white hover:text-white" />
-        </span>
+        {pace ? (
+          <div className="flex flex-col gap-2">
+            {r.books.length > 1 ? (
+              r.books.map((b, n) => (
+                <div key={n} className="flex flex-col gap-1.5">
+                  <p className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 truncate font-semibold">{b.title}</span>
+                    <span className="shrink-0 text-sm">{t('goals.chapters', { read: b.read, total: b.chapters })}</span>
+                  </p>
+                  <PaceBar pace={{ ...pace, done: b.read, total: b.chapters }} />
+                </div>
+              ))
+            ) : (
+              <>
+                <p className="flex items-baseline justify-between gap-3">
+                  <span className="font-semibold">{pace.unit === 'chapters' ? t('goals.chapters', { read: pace.done, total: pace.total }) : say(pace, goal.deadline).left}</span>
+                  <span className="text-4xl font-bold leading-none tabular">{Math.round((pace.done / Math.max(1, pace.total)) * 100)}%</span>
+                </p>
+                <PaceBar pace={pace} />
+              </>
+            )}
+          </div>
+        ) : (
+          <WeekDots days={new Set(logs.map((l) => l.date))} target={r.perWeek} />
+        )}
       </div>
-      <div className="flex flex-col gap-4 p-5">
+      <div className="flex flex-col gap-4">
         {(!open || goal.status === 'paused') && (
           <span className="self-start">
             <StatusBadge status={goal.status} />
           </span>
         )}
         {goal.description && <p className="whitespace-pre-wrap text-fg">{goal.description}</p>}
-        {book ? (
-          <div>
-            <p className="flex items-baseline justify-between gap-2">
-              <span className="min-w-0 truncate font-semibold text-fg">{book.title}</span>
-              <span className="shrink-0 text-sm text-muted">{t('goals.chapters', { read: book.read, total: book.chapters })}</span>
-            </p>
-            <span className="mt-2 block h-3 overflow-hidden rounded-full bg-surface-3" aria-hidden>
-              <span className="block h-full rounded-full transition-[width] duration-700" style={{ width: `${(book.read / book.chapters) * 100}%`, ...paint(look) }} />
-            </span>
-          </div>
-        ) : (
-          goal.type !== 'qualitative' && <GoalProgressView goal={goal} checkins={checkins} />
-        )}
-        {(goal.type === 'qualitative' || logs.length > 0) && <WeekStrip days={new Set(logs.map((l) => l.date))} color={look.to} />}
+        {!pace && goal.type !== 'qualitative' && <GoalProgressView goal={goal} checkins={checkins} />}
         {reached && <p className="font-medium text-fg">{t('goals.reachedHint')}</p>}
         <div className="flex flex-wrap items-center gap-2">
           {open ? (
             <>
-              <Button variant={reached ? 'primary' : 'secondary'} icon={<Check className="h-4 w-4" />} onClick={() => status('done')}>
-                {t('goals.finish')}
+              <StartFocus refTo={{ type: 'goal', id: goal.id }} icon={r.icon} minutes={r.minutes} />
+              <Button variant={reached ? 'primary' : 'secondary'} icon={<Check className="h-4 w-4" />} onClick={() => (pace && pace.left > 0 && !sure ? setSure(true) : status('done'))}>
+                {sure && pace && pace.left > 0 ? t('goals.pace.sure', { left: say(pace, null).left }) : t('goals.finish')}
               </Button>
               <Button variant="secondary" icon={goal.status === 'paused' ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />} onClick={() => status(goal.status === 'paused' ? 'active' : 'paused')}>
                 {t(goal.status === 'paused' ? 'goals.resume' : 'goals.pause')}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Clapperboard, ChartLine, ChevronLeft, ChevronRight, FileText, Printer, Settings2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -28,6 +28,7 @@ import { HideButton, useHideToggle } from '@/features/finance/FinancePage';
 import { Money } from '@/features/finance/financeUi';
 import { HideContext } from '@/features/finance/useFinance';
 import { Button } from '@/ui/Button';
+import { Columns } from '@/ui/Columns';
 import { Dialog } from '@/ui/Dialog';
 import { Input, Select } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
@@ -197,46 +198,37 @@ export function InsightsPage({ initialModule }: { initialModule?: InsightsModule
 
 /* ---------- Visão geral ---------- */
 
-function Delta({ now, before, unit = '' }: { now: number; before: number | null; unit?: string }) {
-  const { t } = useSettings();
-  if (before === null) return null;
-  const d = Math.round((now - before) * 100) / 100;
-  return <span className={cn('text-xs', d > 0 ? 'text-success' : 'text-muted')}>{d === 0 ? t('insights.same') : t('insights.delta', { sign: d > 0 ? '+' : '−', n: Math.abs(d), unit })}</span>;
+/** Quanto mudou desde o período anterior, em palavras. */
+function useDelta() {
+  const { t, settings } = useSettings();
+  return (now: number, before: number | null | undefined, unit = '') => {
+    if (before === null || before === undefined || now === before) return '';
+    const d = Math.round((now - before) * 100) / 100;
+    return t('insights.delta', { sign: d > 0 ? '+' : '−', n: Math.abs(d).toLocaleString(settings.locale), unit }).trim();
+  };
 }
 
-function Card({ title, to, has, onOpen, children }: { title: string; to: string; has: boolean; onOpen: () => void; children: ReactNode }) {
+/** Um módulo no período: o número grande, o que mudou e as colunas na cor dele. */
+function Block({ mod, value, unit, sub, points, range, onOpen, hideBars }: { mod: Mod; value: ReactNode; unit: string; sub: string[]; points: Array<{ date: DateKey; value: number }>; range: Range; onOpen: () => void; hideBars?: boolean }) {
   const { t } = useSettings();
+  const Icon = DEFS[mod].icon;
   return (
-    <Surface className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <h3 className="min-w-0 flex-1 font-semibold text-fg">{title}</h3>
-        {has && (
-          <button type="button" className="text-xs font-medium text-accent hover:underline" onClick={onOpen}>
-            {t('insights.details')}
-          </button>
-        )}
-      </div>
-      {has ? (
-        children
-      ) : (
-        <p className="text-sm text-muted">
-          {t('insights.noData')}{' '}
-          <Link to={to} className="text-accent hover:underline">
-            {t('insights.openModule')}
-          </Link>
-        </p>
+    <button type="button" onClick={onOpen} className="flex w-full flex-col gap-3 border-t-4 pt-3 text-left transition active:scale-[0.99]" style={{ borderColor: MODULE_COLORS[mod][0] }}>
+      <span className="flex w-full items-center gap-2 font-semibold text-fg">
+        <Icon className="h-5 w-5 shrink-0" style={{ color: MODULE_COLORS[mod][0] }} aria-hidden />
+        <span className="flex-1">{t(`modules.${mod}`)}</span>
+        <ChevronRight className="h-4 w-4 text-muted" aria-hidden />
+      </span>
+      <span>
+        <span className="text-3xl font-bold tabular text-fg">{value}</span> <span className="font-medium text-muted">{unit}</span>
+        {sub.length > 0 && <span className="block text-sm text-muted">{sub.join(' · ')}</span>}
+      </span>
+      {!hideBars && (
+        <span className="block w-full">
+          <Bars points={points} range={range} color={MODULE_COLORS[mod][0]} className="h-24" />
+        </span>
       )}
-    </Surface>
-  );
-}
-
-function Big({ value, label, delta }: { value: ReactNode; label: string; delta?: ReactNode }) {
-  return (
-    <div className="flex flex-col">
-      <span className="text-2xl font-semibold tabular text-fg">{value}</span>
-      <span className="text-xs text-muted">{label}</span>
-      {delta}
-    </div>
+    </button>
   );
 }
 
@@ -244,111 +236,40 @@ function Big({ value, label, delta }: { value: ReactNode; label: string; delta?:
 const SOURCE_MOD: Partial<Record<string, Mod>> = { habit: 'habits', task: 'tasks', practice: 'music', sport: 'sports', language: 'languages', study: 'academy', studySession: 'academy', goal: 'goals' };
 
 function Overview({ now, before, modules, range, prev, kind, onOpen }: { kind: PeriodKind; prev: Range; now: Computed; before: Computed | null; modules: Mod[]; range: Range; onOpen: (m: Mod) => void }) {
-  const { t } = useSettings();
+  const { t, settings } = useSettings();
   const min = t('insights.unitMin');
   const history = useLiveQuery(() => loadHistory(), []);
-  const cards: Record<Mod, ReactNode> = {
-    focus: (
-      <Card title={t('modules.focus')} to="/focus" has={now.focus.has} onOpen={() => onOpen('focus')}>
-        <div className="grid grid-cols-2 gap-3">
-          <Big value={now.focus.minutes} label={t('insights.minutesFocus')} delta={<Delta now={now.focus.minutes} before={before?.focus.minutes ?? null} unit={min} />} />
-          <Big value={now.focus.sessions} label={t('insights.sessions')} delta={<Delta now={now.focus.sessions} before={before?.focus.sessions ?? null} />} />
-        </div>
-      </Card>
-    ),
-    habits: (
-      <Card title={t('modules.habits')} to="/habits" has={now.habits.has} onOpen={() => onOpen('habits')}>
-        <Big value={now.habits.logs} label={t('insights.habitLogs')} delta={<Delta now={now.habits.logs} before={before?.habits.logs ?? null} />} />
-      </Card>
-    ),
-    tasks: (
-      <Card title={t('modules.tasks')} to="/tasks" has={now.tasks.has} onOpen={() => onOpen('tasks')}>
-        <div className="grid grid-cols-2 gap-3">
-          <Big value={now.tasks.completed} label={t('insights.tasksDone')} delta={<Delta now={now.tasks.completed} before={before?.tasks.completed ?? null} />} />
-          <Big value={now.tasks.created} label={t('insights.tasksCreated')} />
-        </div>
-      </Card>
-    ),
-    academy: (
-      <Card title={t('modules.academy')} to="/academy" has={now.academy.has} onOpen={() => onOpen('academy')}>
-        <div className="grid grid-cols-2 gap-3">
-          <Big value={now.academy.assessments} label={t('insights.gradedAssessments')} />
-          <Big value={now.academy.studyMinutes} label={t('insights.studyMinutes')} delta={<Delta now={now.academy.studyMinutes} before={before?.academy.studyMinutes ?? null} unit={min} />} />
-        </div>
-      </Card>
-    ),
-    languages: (
-      <Card title={t('modules.languages')} to="/languages" has={now.languages.has} onOpen={() => onOpen('languages')}>
-        <div className="grid grid-cols-3 gap-3">
-          <Big value={now.languages.minutes} label={t('insights.minutesStudy')} delta={<Delta now={now.languages.minutes} before={before?.languages.minutes ?? null} unit={min} />} />
-          <Big value={now.languages.newWords} label={t('insights.newWords')} />
-          <Big value={now.languages.reviews} label={t('insights.reviews')} />
-        </div>
-      </Card>
-    ),
-    music: (
-      <Card title={t('modules.music')} to="/music" has={now.music.has} onOpen={() => onOpen('music')}>
-        <div className="grid grid-cols-2 gap-3">
-          <Big value={now.music.minutes} label={t('insights.practiceMinutes')} delta={<Delta now={now.music.minutes} before={before?.music.minutes ?? null} unit={min} />} />
-          <Big value={now.music.masteredInPeriod} label={t('insights.songsMastered')} />
-        </div>
-      </Card>
-    ),
-    sports: (
-      <Card title={t('modules.sports')} to="/sports" has={now.sports.has} onOpen={() => onOpen('sports')}>
-        <div className="grid grid-cols-2 gap-3">
-          <Big value={now.sports.activities} label={t('insights.activities')} delta={<Delta now={now.sports.activities} before={before?.sports.activities ?? null} />} />
-          <Big value={now.sports.activeDays} label={t('insights.activeDays')} />
-        </div>
-      </Card>
-    ),
-    projects: (
-      <Card title={t('modules.projects')} to="/projects" has={now.projects.has} onOpen={() => onOpen('projects')}>
-        <Big value={now.projects.milestones.length} label={t('insights.milestonesDone')} delta={<Delta now={now.projects.milestones.length} before={before?.projects.milestones.length ?? null} />} />
-      </Card>
-    ),
-    goals: (
-      <Card title={t('modules.goals')} to="/goals" has={now.goals.has} onOpen={() => onOpen('goals')}>
-        <div className="grid grid-cols-2 gap-3">
-          <Big value={now.goals.done.length} label={t('insights.goalsDone')} />
-          <Big value={now.goals.checkins} label={t('insights.checkins')} />
-        </div>
-      </Card>
-    ),
-    finance: (
-      <Card title={t('modules.finance')} to="/finance" has={now.finance.has} onOpen={() => onOpen('finance')}>
-        <div className="grid grid-cols-2 gap-3">
-          {(['spent', 'earned'] as const).map((k) => (
-            <span key={k} className="flex flex-col">
-              <Money value={now.finance[k]} currency="BRL" className="text-xl font-bold text-fg" />
-              <span className="text-xs text-muted">{t(`insights.${k}`)}</span>
-            </span>
-          ))}
-        </div>
-        <div className="flex flex-col gap-1">
-          {now.finance.byCurrency.filter((c) => c.income > 0).map((c) => (
-            <span key={c.currency} className="text-sm text-fg">
-              {t('insights.incomeIn')} <Money value={c.income} currency={c.currency} className="font-semibold" />
-            </span>
-          ))}
-          <span className="text-xs text-muted">{t('insights.txCount', { count: now.finance.transactions })}</span>
-        </div>
-      </Card>
-    ),
-  };
+  const hide = useContext(HideContext);
+  const delta = useDelta();
   if (!modules.length)
     return (
       <Surface tone="flat">
         <EmptyState title={t('insights.allHidden')} />
       </Surface>
     );
-  const active = modules.filter((m) => now[m].has);
-  const empty = modules.filter((m) => !now[m].has);
   // A mesma conta do cartão de cima, da Semana e dos filmes.
   const inside = (r: Range) => (history ?? []).filter((d) => d.date >= r.from && d.date <= r.to && (!SOURCE_MOD[d.source] || modules.includes(SOURCE_MOD[d.source]!)));
   const list = inside(range);
   const done = list.map((d) => ({ date: d.date, value: 1 }));
   const today = todayKey();
+  const goalPoints = list.filter((d) => d.source === 'goal').map((d) => ({ date: d.date, value: 1 }));
+  const sum = (p: Array<{ value: number }>) => Math.round(p.reduce((n, x) => n + x.value, 0));
+  const words = (m: Mod) => (m === 'goals' ? goalPoints : now[m].points);
+  /** Só entra em gráfico quem teve algo no período. O resto fica em fila, para abrir. */
+  const active = modules.filter((m) => sum(words(m)) > 0 || (m === 'academy' && now.academy.assessments > 0) || (m === 'finance' && now.finance.earned > 0));
+  const empty = modules.filter((m) => !active.includes(m));
+  const n = (x: number) => x.toLocaleString(settings.locale);
+  const c = (k: 'sessions' | 'words' | 'days' | 'graded' | 'created', count: number) => (count ? t(`insights.sub.${k}`, { count }) : '');
+  const block = (m: Mod) => {
+    const common = { mod: m, range, points: words(m), onOpen: () => onOpen(m) };
+    const total = sum(words(m));
+    const was = !before || m === 'goals' ? null : sum(before[m].points);
+    const inMinutes = m === 'focus' || m === 'academy' || m === 'languages' || m === 'music';
+    if (m === 'finance') return <Block {...common} hideBars={hide || !total} value={<Money value={now.finance.spent} currency="BRL" />} unit={t('insights.spent')} sub={[]} />;
+    if (m === 'academy' && !total) return <Block {...common} hideBars value={now.academy.assessments} unit={c('graded', now.academy.assessments).replace(/^\d+ /, '')} sub={[]} />;
+    const extra = m === 'focus' ? c('sessions', now.focus.sessions) : m === 'languages' ? c('words', now.languages.newWords) : m === 'academy' ? c('graded', now.academy.assessments) : m === 'sports' ? c('days', now.sports.activeDays) : m === 'tasks' ? c('created', now.tasks.created) : '';
+    return <Block {...common} value={n(total)} unit={inMinutes ? min : t(`insights.did.${m as 'habits'}`)} sub={[extra, delta(total, was, inMinutes ? min : '')].filter(Boolean)} />;
+  };
   const lines = insightLines(list, before ? inside(prev) : null, range, today);
   const than = t(`insightLines.${range.to > today ? 'soFar' : 'than'}.${kind === 'week' || kind === 'month' ? kind : 'other'}`);
   const say = (l: InsightLine) => {
@@ -367,10 +288,10 @@ function Overview({ now, before, modules, range, prev, kind, onOpen }: { kind: P
           <Bars points={done} range={range} />
         </Surface>
       )}
-      {active.length > 0 && <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">{active.map((m) => <div key={m}>{cards[m]}</div>)}</div>}
+      {active.length > 0 && <div className="grid grid-cols-1 gap-x-8 gap-y-9 sm:grid-cols-2 xl:grid-cols-3">{active.map((m) => <div key={m}>{block(m)}</div>)}</div>}
       {empty.length > 0 && (
         <section>
-          <h2 className="font-semibold text-fg">{t(active.length ? 'insights.startToo' : 'insights.startHere')}</h2>
+          <h2 className="font-semibold text-fg">{t(active.length ? 'insights.quiet' : 'insights.startHere')}</h2>
           <ul className="mt-3 flex flex-wrap gap-2">
             {empty.map((m) => {
               const Icon = DEFS[m].icon;
@@ -394,22 +315,20 @@ function Overview({ now, before, modules, range, prev, kind, onOpen }: { kind: P
 
 /* ---------- Análise por módulo ---------- */
 
-function Bars({ points, range }: { points: Array<{ date: DateKey; value: number }>; range: Range }) {
+function Bars({ points, range, color = MODULE_COLORS.focus[0], className }: { points: Array<{ date: DateKey; value: number }>; range: Range; color?: string; className?: string }) {
   const { settings, t } = useSettings();
   const s = series(points, range, settings.weekStartsOn);
-  const top = Math.max(1, ...s.map((x) => x.value));
+  const today = todayKey();
   if (s.every((x) => x.value === 0)) return <p className="text-sm text-muted">{t('insights.noneInPeriod')}</p>;
-  return (
-    <div className="flex h-40 items-end gap-1" role="img" aria-label={s.map((x) => `${formatDateKey(x.start, settings.locale)}: ${x.value}`).join('; ')}>
-      {s.map((x) => (
-        <div key={x.start} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
-          <span className="text-[0.625rem] tabular text-muted">{x.value || ''}</span>
-          <span className="w-full rounded-t bg-brand" style={{ height: `${(x.value / top) * 100}%`, minHeight: x.value ? 3 : 0 }} />
-          {s.length <= 14 && <span className="whitespace-nowrap text-center text-[0.6875rem] text-muted">{diffDays(range.to, range.from) < 31 ? Number(x.start.slice(8)) : formatDateKey(x.start, settings.locale, { month: 'narrow' })}</span>}
-        </div>
-      ))}
-    </div>
-  );
+  const days = diffDays(range.to, range.from) + 1;
+  const label = (d: DateKey, i: number) => {
+    if (days <= 7) return capitalizeFirst(formatDateKey(d, settings.locale, { weekday: 'short' }).replace('.', ''));
+    // No mês, um número a cada cinco dias: todos juntos viram um borrão.
+    if (days <= 31) return Number(d.slice(8)) === 1 || Number(d.slice(8)) % 5 === 0 ? String(Number(d.slice(8))) : '';
+    if (days <= 120) return i % 3 ? '' : `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
+    return formatDateKey(d, settings.locale, { month: 'narrow' });
+  };
+  return <Columns className={className ?? 'h-44'} color={color} format={(v) => Math.round(v).toLocaleString(settings.locale)} items={s.map((x, i) => ({ key: x.start, value: x.value, label: label(x.start, i), full: formatDateKey(x.start, settings.locale), now: x.start === today }))} />;
 }
 
 function Row({ label, value, sub }: { label: ReactNode; value: ReactNode; sub?: ReactNode }) {
@@ -453,7 +372,7 @@ function ModuleView({ mod, modules, setMod, now, before, range }: { mod: Mod; mo
           {chartPoints[mod] && (
             <Surface className="flex flex-col gap-2">
               <h3 className="font-semibold text-fg">{t(`insights.chartTitle.${mod as 'focus'}`)}</h3>
-              <Bars points={chartPoints[mod]!} range={range} />
+              <Bars points={chartPoints[mod]!} range={range} color={MODULE_COLORS[mod][0]} />
             </Surface>
           )}
           <Surface className="flex flex-col gap-1">

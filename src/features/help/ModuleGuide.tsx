@@ -8,10 +8,10 @@ const STEPS = ['a', 'b', 'c'] as const;
 export function ModuleGuide({ id }: { id: ModuleId }) {
   const { t } = useSettings();
   const Icon = MODULES[id].icon;
-  const [from, to] = id === 'profile' || id === 'settings' ? ['#8B7BFF', '#5B3FE0'] : MODULE_COLORS[id];
+  const [, to] = id === 'profile' || id === 'settings' ? ['#8B7BFF', '#5B3FE0'] : MODULE_COLORS[id];
   return (
     <div>
-      <div className="relative overflow-hidden rounded-2xl p-4 text-white" style={{ backgroundImage: `linear-gradient(140deg, ${from}, ${to})` }}>
+      <div className="on-grid relative overflow-hidden rounded-2xl p-4 text-white" style={{ backgroundColor: to }}>
         <Icon className="absolute -right-3 -top-3 h-20 w-20 rotate-12 animate-float opacity-25" strokeWidth={1.6} aria-hidden />
         <p className="relative max-w-[80%] text-lg font-bold leading-tight">{t(`tips.modules.${id}.title`)}</p>
       </div>

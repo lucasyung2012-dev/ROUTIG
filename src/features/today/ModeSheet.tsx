@@ -10,9 +10,9 @@ import { Dialog } from '@/ui/Dialog';
 import { lookFor, paint } from './routeLook';
 
 const LOOK: Record<DayMode, [LucideIcon, string]> = {
-  free: [Sun, 'linear-gradient(145deg,#FFC24B,#F0702F)'],
-  busy: [Timer, 'linear-gradient(145deg,#8B7BFF,#5B3FE0)'],
-  away: [Car, 'linear-gradient(145deg,#38BDF8,#2F6FCC)'],
+  free: [Sun, '#BC5824'],
+  busy: [Timer, '#5B3FE0'],
+  away: [Car, '#2F6FCC'],
 };
 
 /** "Quanto tempo você tem hoje?" Cada resposta mostra a rota que ela monta, com o nome das paradas. */
@@ -29,7 +29,7 @@ export function ModeSheet({ today, mode, chosen, titleOf, onPick, onClose }: { t
           return (
             <button key={m} type="button" aria-pressed={on} onClick={() => onPick(m)} style={{ animationDelay: `${i * 60}ms` }} className={cn('flex animate-fade-up flex-col gap-3 rounded-3xl p-4 text-left ring-2 ring-inset transition active:scale-[0.98]', on ? 'bg-accent/10 ring-accent' : 'bg-surface-2 ring-transparent')}>
               <span className="flex items-center gap-3">
-                <span style={{ backgroundImage: bg }} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white">
+                <span style={{ backgroundColor: bg }} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white">
                   <Icon className="h-6 w-6" aria-hidden />
                 </span>
                 <span className="min-w-0 flex-1">

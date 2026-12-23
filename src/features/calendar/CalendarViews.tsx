@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { AlertTriangle, Check, ListTodo, MapPin, Plus, Repeat } from 'lucide-react';
+import { AlertTriangle, Check, ListTodo, MapPin, Repeat } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { addDays, formatDateKey, monthGrid, todayKey, type DateKey } from '@/domain/dates';
-import { itemLook } from './PhoneViews';
+import { addDays, capitalizeFirst, diffDays, formatDateKey, monthGrid, todayKey, type DateKey } from '@/domain/dates';
+import { paint } from '@/features/today/routeLook';
+import { itemLook, nameOf } from './PhoneViews';
 import { fromMinutes, layoutColumns } from '@/domain/events';
 import { cn } from '@/ui/cn';
 import { toneLook, type CalendarItem } from './useCalendarData';
@@ -52,65 +53,85 @@ const approxMark = (i: CalendarItem) => (i.occurrence?.event.approx ? '≈ ' : '
 
 /* ---------- Mês ---------- */
 
+/** Viagem e férias viram uma faixa só, de ponta a ponta. Devolve em que linha cada uma cabe. */
+export function bandLanes(items: CalendarItem[], from: DateKey, to: DateKey): Array<{ item: CalendarItem; lane: number }> {
+  const ends: DateKey[] = [];
+  return items
+    .filter((i) => i.endDate > i.date && i.date <= to && i.endDate >= from)
+    .sort((a, b) => a.date.localeCompare(b.date) || b.endDate.localeCompare(a.endDate))
+    .map((item) => {
+      const free = ends.findIndex((e) => e < item.date);
+      const lane = free < 0 ? ends.length : free;
+      ends[lane] = item.endDate;
+      return { item, lane };
+    });
+}
+
 export function MonthView({ anchor, items, handlers }: { anchor: DateKey; items: CalendarItem[]; handlers: ViewHandlers }) {
   const { t, settings } = useSettings();
   const today = todayKey();
   const days = monthGrid(anchor, settings.weekStartsOn);
-  const labels = days.slice(0, 7).map((d) => formatDateKey(d, settings.locale, { weekday: 'short' }));
-  const forDay = (d: DateKey) => items.filter((i) => d >= i.date && d <= i.endDate);
+  const weeks = Array.from({ length: days.length / 7 }, (_, n) => days.slice(n * 7, n * 7 + 7));
 
   return (
-    <div className="overflow-x-auto">
-      <div className="grid min-w-[480px] grid-cols-7 overflow-hidden rounded-2xl ring-1 ring-line/70">
-        {labels.map((w, i) => (
-          <div key={i} className="bg-surface-2 px-2 py-2 text-center text-[0.7rem] font-semibold uppercase tracking-wider text-subtle">
-            {w}
+    <div className="overflow-hidden rounded-2xl ring-1 ring-line">
+      <div className="grid grid-cols-7 bg-surface-2">
+        {weeks[0]!.map((d) => (
+          <div key={d} className="py-2 text-center text-sm font-semibold text-muted">
+            {capitalizeFirst(formatDateKey(d, settings.locale, { weekday: 'short' }).replace('.', ''))}
           </div>
         ))}
-        {days.map((d) => {
-          const list = forDay(d);
-          const inMonth = d.slice(0, 7) === anchor.slice(0, 7);
-          return (
-            <div key={d} className={cn('group min-h-[7.25rem] border-t border-line/50 p-1.5 [&:not(:nth-child(7n+1))]:border-l', inMonth ? 'bg-surface' : 'bg-surface-2/40')}>
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => handlers.onPickDay(d)}
-                  aria-label={formatDateKey(d, settings.locale, { dateStyle: 'full' })}
-                  className={cn(
-                    'flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold tabular transition hover:bg-surface-3',
-                    d === today ? 'bg-brand text-white hover:bg-brand' : inMonth ? 'text-fg' : 'text-subtle',
-                  )}
-                >
-                  {Number(d.slice(8))}
-                </button>
-                <button
-                  type="button"
-                  aria-label={t('calendar.newEventOn', { date: formatDateKey(d, settings.locale, { dateStyle: 'long' }) })}
-                  onClick={() => handlers.onNew(d)}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg text-subtle opacity-0 transition hover:bg-surface-2 hover:text-fg focus:opacity-100 group-hover:opacity-100"
-                >
-                  <Plus className="h-4 w-4" aria-hidden />
-                </button>
-              </div>
-              <ul className="mt-1 flex flex-col gap-0.5">
-                {list.slice(0, 3).map((i) => (
-                  <li key={i.key}>
-                    <ItemChip item={i} onOpen={handlers.onOpen} />
-                  </li>
-                ))}
-                {list.length > 3 && (
-                  <li>
-                    <button type="button" onClick={() => handlers.onPickDay(d)} className="px-1.5 text-[0.7rem] font-medium text-accent hover:underline">
-                      {t('calendar.more', { count: list.length - 3 })}
-                    </button>
-                  </li>
-                )}
-              </ul>
-            </div>
-          );
-        })}
       </div>
+      {weeks.map((week) => {
+        const [from, to] = [week[0]!, week[6]!];
+        const bands = bandLanes(items, from, to);
+        const lanes = Math.max(0, ...bands.map((b) => b.lane + 1));
+        return (
+          <div key={from} className="grid grid-cols-7 border-t border-line" style={{ gridTemplateRows: `2.5rem ${lanes ? `repeat(${lanes}, 1.75rem) ` : ''}minmax(5rem, auto)` }}>
+            {week.map((d, n) => (
+              <button key={d} type="button" onClick={() => handlers.onNew(d)} aria-label={t('calendar.newEventOn', { date: formatDateKey(d, settings.locale, { dateStyle: 'long' }) })} style={{ gridColumn: n + 1, gridRow: '1 / -1' }} className={cn('border-line/60 transition hover:bg-surface-2', n > 0 && 'border-l', d.slice(0, 7) === anchor.slice(0, 7) ? 'bg-surface' : 'bg-surface-2')} />
+            ))}
+            {week.map((d, n) => (
+              <button key={d} type="button" onClick={() => handlers.onPickDay(d)} aria-label={formatDateKey(d, settings.locale, { dateStyle: 'full' })} style={{ gridColumn: n + 1, gridRow: 1 }} className={cn('m-1 flex h-8 w-8 items-center justify-center rounded-full text-base font-bold tabular transition', d === today ? 'bg-brand text-white' : d.slice(0, 7) === anchor.slice(0, 7) ? 'text-fg hover:bg-surface-3' : 'text-muted')}>
+                {Number(d.slice(8))}
+              </button>
+            ))}
+            {bands.map(({ item, lane }) => {
+              const a = item.date <= from ? 0 : diffDays(item.date, from);
+              const b = item.endDate >= to ? 6 : diffDays(item.endDate, from);
+              return (
+                <button key={item.key} type="button" onClick={() => handlers.onOpen(item)} style={{ ...paint(itemLook(item)), gridRow: lane + 2, gridColumn: `${a + 1} / ${b + 2}` }} className={cn('my-0.5 truncate px-3 text-left text-sm font-semibold text-white', item.date >= from && 'ml-1 rounded-l-lg', item.endDate <= to && 'mr-1 rounded-r-lg')}>
+                  {nameOf(item)}
+                </button>
+              );
+            })}
+            {week.map((d, n) => {
+              const list = items.filter((i) => i.date === d && i.endDate === d).sort((x, y) => (x.start ?? -1) - (y.start ?? -1));
+              return (
+                <ul key={d} style={{ gridColumn: n + 1, gridRow: lanes + 2 }} className="pointer-events-none flex min-w-0 flex-col gap-1 px-1 pb-2">
+                  {list.slice(0, 3).map((i) => (
+                    <li key={i.key} className="pointer-events-auto">
+                      <button type="button" onClick={() => handlers.onOpen(i)} title={nameOf(i)} style={paint(itemLook(i))} className={cn('w-full rounded-lg px-1.5 py-1 text-left text-[0.8125rem] font-semibold leading-tight text-white', i.done && 'line-through opacity-60')}>
+                        <span className="line-clamp-2 break-words">
+                          {i.start !== null && <span className="mr-1 hidden font-medium tabular xl:inline">{approxMark(i)}{fromMinutes(i.start)}</span>}
+                          {nameOf(i)}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                  {list.length > 3 && (
+                    <li className="pointer-events-auto">
+                      <button type="button" onClick={() => handlers.onPickDay(d)} className="min-h-8 px-1.5 text-sm font-semibold text-accent">
+                        {t('calendar.more', { count: list.length - 3 })}
+                      </button>
+                    </li>
+                  )}
+                </ul>
+              );
+            })}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -321,7 +342,8 @@ export function AgendaView({ from, items, handlers }: { from: DateKey; items: Ca
             </button>
             <ul className="flex flex-col gap-1.5">
               {list.map((i) => {
-                const look = toneLook(i.tone, itemLook(i).from);
+                const look = itemLook(i);
+                const Icon = look.icon;
                 return (
                   <li key={i.key}>
                     <button
@@ -329,11 +351,12 @@ export function AgendaView({ from, items, handlers }: { from: DateKey; items: Ca
                       onClick={() => handlers.onOpen(i)}
                       className="flex w-full items-start gap-3 rounded-xl bg-surface px-3 py-2.5 text-left ring-1 ring-line/70 transition hover:bg-surface-2"
                     >
-                      <span className={cn('mt-1 h-8 w-1 shrink-0 rounded-full', i.kind === 'task' ? 'bg-violet' : look.bar.className)} style={i.kind === 'task' ? undefined : look.bar.style} aria-hidden />
+                      <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white', i.done && 'opacity-60')} style={paint(look)} aria-hidden>
+                        <Icon className="h-5 w-5" />
+                      </span>
                       <span className="min-w-0 flex-1">
                         <span className={cn('flex items-center gap-1.5 font-medium text-fg', i.done && 'text-subtle line-through')}>
-                          {i.kind === 'task' && <ListTodo className="h-4 w-4 shrink-0 text-violet" aria-label={t('calendar.kindTask')} />}
-                          <span className="truncate">{i.title}</span>
+                          <span className="line-clamp-2">{nameOf(i)}</span>
                           {i.conflictWith.length > 0 && <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-label={t('calendar.conflict')} />}
                         </span>
                         <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted">

@@ -2,11 +2,14 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Archive, ChevronLeft, PenLine, Pause, Play, Trash2, X } from 'lucide-react';
-import { habitColor } from '@/features/today/routeLook';
+import { habitFacts } from '@/domain/habitFacts';
+import { iconFor } from '@/domain/routeIcons';
+import { habitColor, lookFor, paint } from '@/features/today/routeLook';
+import { Columns } from '@/ui/Columns';
 import { useSettings } from '@/app/SettingsProvider';
 import { addPause, habitHistory, pauseHabit, removePause, restoreHabit, resumeHabit, setHabitArchived, softDeleteHabit } from '@/data/habitsRepo';
 import { addDays, capitalizeFirst, formatDateKey, monthGrid, startOfMonth, todayKey, type DateKey } from '@/domain/dates';
-import { consistency, currentFrequency, dayState, habitBuckets, habitPeriods, openPause, todayStatus, type Habit, type HabitBucket } from '@/domain/habits';
+import { consistency, currentFrequency, dayState, habitBuckets, habitPeriods, openPause, type Habit, type HabitBucket } from '@/domain/habits';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
@@ -19,7 +22,7 @@ import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
-import { dayLook, HabitIcon, Heatmap, Legend, LogDialog, QuickLog, useFrequencyLabel, useValueLabel, useTapDay, useWeekdayNames } from './habitsUi';
+import { dayLook, Heatmap, Legend, LogDialog, QuickLog, useFrequencyLabel, useValueLabel, useTapDay, useWeekdayNames } from './habitsUi';
 import { HabitDialog } from './HabitForm';
 import { useHabits, type HabitsData } from './useHabits';
 import { LinkedGoals } from '@/features/goals/goalsUi';
@@ -29,7 +32,7 @@ type Tab = (typeof TABS)[number];
 
 export function HabitPage() {
   const { id } = useParams();
-  const { t } = useSettings();
+  const { t, settings } = useSettings();
   const toast = useToast();
   const navigate = useNavigate();
   const data = useHabits();
@@ -53,6 +56,8 @@ export function HabitPage() {
   const today = todayKey();
   const logs = data.logsOf(habit.id);
   const paused = openPause(habit);
+  const look = lookFor(habit.name, iconFor(habit.name, 'habit'));
+  const facts = habitFacts(habit, logs, today, settings.weekStartsOn);
   const categories = [...new Set([...data.habits, ...data.archived].map((h) => h.category).filter(Boolean))].sort();
 
   const trash = async () => {
@@ -64,22 +69,34 @@ export function HabitPage() {
   return (
     <div className="flex flex-col gap-5">
       <BackLink />
-      <div className="overflow-hidden rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
-        <div className="flex items-center gap-4 p-5 sm:p-6">
-          <HabitIcon name={habit.name} className="h-16 w-16 shrink-0 rounded-[1.25rem]" />
+      <section style={paint(look)} className="on-grid flex flex-col gap-5 rounded-3xl p-5 text-white sm:p-6">
+        <div className="flex items-start gap-4">
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-bold leading-tight tracking-tight text-fg sm:text-3xl">{habit.name}</h1>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-muted">
-              <span>{freq(currentFrequency(habit), habit)}</span>
-              {habit.category && <span>· {habit.category}</span>}
-              {paused && <Badge icon={<Pause className="h-3 w-3" />}>{t('habits.paused')}</Badge>}
-              {habit.archived && <Badge>{t('habits.archived')}</Badge>}
-            </div>
-            {habit.description && <p className="mt-2 max-w-2xl text-sm text-fg">{habit.description}</p>}
+            <look.icon className="mb-3 h-11 w-11" aria-hidden />
+            <h1 className="text-balance text-3xl font-bold leading-tight tracking-tight">{habit.name}</h1>
+            <p className="mt-1 font-medium">{[freq(currentFrequency(habit), habit), habit.time, habit.category].filter(Boolean).join(' · ')}</p>
+            {(paused || habit.archived) && <Badge icon={paused ? <Pause className="h-3 w-3" /> : undefined} className="mt-2 bg-surface text-fg">{t(paused ? 'habits.paused' : 'habits.archived')}</Badge>}
+            {habit.description && <p className="mt-2 max-w-2xl">{habit.description}</p>}
           </div>
-          {!habit.archived && !paused && today >= habit.startDate && <QuickLog round habit={habit} log={logs.get(today)} date={today} onOpen={() => setLogDate(today)} />}
+          {!habit.archived && !paused && today >= habit.startDate && (
+            <span className="rounded-3xl bg-surface p-1.5 text-fg">
+              <QuickLog round habit={habit} log={logs.get(today)} date={today} onOpen={() => setLogDate(today)} />
+            </span>
+          )}
         </div>
-      </div>
+        <dl className="grid grid-cols-3 gap-3">
+          {[
+            [facts.run, t(`habits.facts.${facts.unit}`, { count: facts.run })],
+            [facts.best, t('habits.facts.best')],
+            [facts.times, t('habits.facts.times', { count: facts.times })],
+          ].map(([v, l]) => (
+            <div key={l} className="flex flex-col-reverse justify-end">
+              <dt className="text-sm leading-tight">{l}</dt>
+              <dd className="text-3xl font-bold tabular">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
       <TabGrid label={habit.name} tabs={TABS} value={tab} onChange={setTab} name={(tb) => t(`habits.tabs.${tb}`)} />
 
@@ -147,16 +164,22 @@ function Overview({ habit, data }: { habit: Habit; data: HabitsData }) {
   const today = todayKey();
   const logs = data.logsOf(habit.id);
   const c30 = consistency(habitPeriods(habit, logs, addDays(today, -29), today, today, settings.weekStartsOn));
-  const st = todayStatus(habit, logs, today, settings.weekStartsOn);
+  const facts = habitFacts(habit, logs, today, settings.weekStartsOn);
+  const topDay = facts.weekdays.indexOf(Math.max(...facts.weekdays));
+  const names = useWeekdayNames();
   const [confirmPause, setConfirmPause] = useState<number | null>(null);
-  const ratio = (c: { met: number; total: number }) => (c.total ? t('habits.ratio', { met: c.met, total: c.total }) : '—');
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3">
-        <Stat label={t('habits.stats.last30')} value={ratio(c30)} />
-        <Stat label={t('habits.stats.thisPeriod')} value={st.expected ? t('habits.ratio', { met: Math.min(st.achieved, st.expected), total: st.expected }) : '—'} />
-      </div>
+      {facts.times > 0 && (
+        <section className="flex flex-col gap-3 py-2">
+          <h2 className="text-xl font-bold text-fg">{t('habits.facts.weekdays')}</h2>
+          <p className="text-lg leading-snug text-fg">
+            {[facts.times >= 5 && t('habits.facts.top', { day: formatDateKey(addDays('2026-11-01', topDay), settings.locale, { weekday: 'long' }) }), c30.total > 0 && t(facts.unit === 'day' ? 'habits.facts.last30' : 'habits.facts.last30Weeks', c30)].filter(Boolean).join(' ')}
+          </p>
+          <Columns className="h-28" color={habitColor(habit)} items={Array.from({ length: 7 }, (_, i) => (i + settings.weekStartsOn) % 7).map((d) => ({ key: String(d), value: facts.weekdays[d]!, label: capitalizeFirst(names[d]!), full: names[d]!, now: d === topDay }))} />
+        </section>
+      )}
       <LinkedGoals refType="habit" refId={habit.id} preset={{ area: 'personal' }} />
 
       {(habit.pauses.length > 0 || habit.notes) && (
@@ -268,21 +291,6 @@ function CalendarTab({ habit, data, onPick }: { habit: Habit; data: HabitsData; 
 
 /* ---------- Gráficos ---------- */
 
-function Bars({ buckets, habit, max, format, labelOf }: { buckets: HabitBucket[]; habit: Habit; max: number; format: (v: number) => string; labelOf: (b: HabitBucket) => string }) {
-  const top = Math.max(max, ...buckets.map((b) => b.value ?? 0), 1);
-  return (
-    <div className="flex h-44 items-end gap-1.5" role="img" aria-label={buckets.map((b) => `${labelOf(b)}: ${b.value === null ? '—' : format(b.value)}`).join('; ')}>
-      {buckets.map((b) => (
-        <div key={b.start} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
-          <span className="text-[0.625rem] tabular text-muted">{b.value ? format(b.value) : ''}</span>
-          <span className="w-full rounded-t-md" style={{ height: `${((b.value ?? 0) / top) * 100}%`, minHeight: b.value ? 3 : 0, background: habitColor(habit) }} />
-          <span className="w-full truncate text-center text-[0.625rem] text-subtle">{labelOf(b)}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function ChartsTab({ habit, data }: { habit: Habit; data: HabitsData }) {
   const { t, settings } = useSettings();
   const [unit, setUnit] = useState<'week' | 'month'>('week');
@@ -290,9 +298,8 @@ function ChartsTab({ habit, data }: { habit: Habit; data: HabitsData }) {
   const list = data.listOf(habit.id);
   const buckets = habitBuckets(habit.method, list, unit, 12, today, settings.weekStartsOn);
   const f = currentFrequency(habit);
-  const fmt = (v: number) => (habit.method === 'duration' ? t('habits.minutes', { min: v }) : String(v));
+  const fmt = (v: number) => (habit.method === 'duration' ? `${v}′` : String(v));
   const labelOf = (b: HabitBucket) => (unit === 'week' ? formatDateKey(b.start, settings.locale) : new Intl.DateTimeFormat(settings.locale, { month: 'short' }).format(new Date(`${b.start}T12:00`)));
-  const max = habit.method === 'scale' ? habit.scaleMax : habit.method === 'check' ? (unit === 'week' ? 7 : 31) : 0;
   const dist = habit.method === 'scale' ? Array.from({ length: habit.scaleMax }, (_, i) => list.filter((l) => l.value === i + 1).length) : [];
   const total = list.reduce((a, l) => a + l.value, 0);
 
@@ -309,7 +316,7 @@ function ChartsTab({ habit, data }: { habit: Habit; data: HabitsData }) {
           <h2 className="font-semibold text-fg">{t(`habits.charts.title.${habit.method}`, { unit: habit.unit })}</h2>
           <Segmented<'week' | 'month'> label={t('habits.charts.group')} value={unit} onChange={setUnit} options={[{ value: 'week', label: t('habits.charts.weeks') }, { value: 'month', label: t('habits.charts.months') }]} />
         </div>
-        <Bars buckets={buckets} habit={habit} max={max} format={fmt} labelOf={labelOf} />
+        <Columns className="h-44" color={habitColor(habit)} format={fmt} items={buckets.map((b, n) => ({ key: b.start, value: b.value ?? 0, label: unit === 'month' ? labelOf(b).replace('.', '') : (buckets.length - 1 - n) % 3 ? '' : `${Number(b.start.slice(8))}/${Number(b.start.slice(5, 7))}`, full: labelOf(b), now: n === buckets.length - 1 }))} />
         {f.period === 'week' && unit === 'week' && habit.method === 'check' && <p className="text-xs text-muted">{t('habits.charts.weekTarget', { times: f.times })}</p>}
       </Surface>
       <Surface className="flex flex-col gap-3">

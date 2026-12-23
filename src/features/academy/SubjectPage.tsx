@@ -1,3 +1,4 @@
+import { StartFocus } from '@/features/focus/StartFocus';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -105,6 +106,8 @@ function SubjectDetail({ subject, data }: { subject: Subject; data: AcademyData 
           </div>
         </div>
       </div>
+
+      <StartFocus refTo={{ type: 'subject', id: subject.id }} icon="study" />
 
       <TabGrid label={subject.name} tabs={TABS} value={tab} onChange={setTab} name={(id) => t(`academy.subject.groups.${id}`)} />
 

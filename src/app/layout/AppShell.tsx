@@ -20,6 +20,8 @@ import { TapSound } from '@/app/TapSound';
 import { BottomNav } from './BottomNav';
 import { QuickAddProvider, useQuickAdd } from '@/features/quick/QuickAdd';
 import { runAutoBackupIfDue } from '@/data/backupRepo';
+import { useActiveStop } from '@/features/focus/activeStop';
+import { FocusEnd } from '@/features/focus/FocusEnd';
 import { FocusProvider, useFocus } from '@/features/focus/FocusProvider';
 import { NotificationsProvider } from '@/features/notifications/NotificationsProvider';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
@@ -44,7 +46,10 @@ export function AppProviders({ children }: { children: ReactNode }) {
               <TapSound />
               <AppBadge />
               <AutoBackup />
-              <QuickAddProvider>{children}</QuickAddProvider>
+              <QuickAddProvider>
+                {children}
+                <FocusEnd />
+              </QuickAddProvider>
             </QuickPrivacyProvider>
           </NotificationsProvider>
         </FocusProvider>
@@ -201,8 +206,9 @@ function AddButton() {
 function FocusPill() {
   const { t } = useSettings();
   const { timer, now } = useFocus();
+  const active = useActiveStop();
   const location = useLocation();
-  if (!timer || location.pathname === '/focus' || location.pathname === '/') return null;
+  if (!timer || location.pathname === '/focus' || (location.pathname === '/' && active)) return null;
   const remaining = phaseRemaining(timer, now);
   const clock = formatClock(timer.waiting ? (timer.phaseMs ?? 0) : (remaining ?? phaseElapsed(timer, now)));
   const paused = timer.runningSince === null;

@@ -51,7 +51,7 @@ export function NotificationBell() {
                 return (
                   <section key={g.id} aria-labelledby={`notif-${g.id}`} style={{ animationDelay: `${k * 60}ms` }} className="animate-fade-up">
                     <h3 id={`notif-${g.id}`} className="mb-2 mt-1 flex items-center gap-2.5 text-lg font-bold text-fg">
-                      <span style={{ backgroundImage: bg }} className="flex h-8 w-8 items-center justify-center rounded-xl text-white">
+                      <span style={{ backgroundColor: bg }} className="flex h-8 w-8 items-center justify-center rounded-xl text-white">
                         <Icon className="h-[18px] w-[18px]" aria-hidden />
                       </span>
                       {t(`notif.groups.${g.id}`)}

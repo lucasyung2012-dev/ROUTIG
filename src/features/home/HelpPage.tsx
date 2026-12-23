@@ -14,9 +14,9 @@ import { usePeriod } from './period';
 import { ReplayIntro } from '@/features/onboarding/ReplayIntro';
 
 const START = [
-  { id: 'tell', icon: MessageCircle, bg: 'linear-gradient(145deg,#8B7BFF,#5B3FE0)' },
-  { id: 'go', icon: Play, bg: 'linear-gradient(145deg,#FB923C,#E5484D)' },
-  { id: 'arrive', icon: Flag, bg: 'linear-gradient(145deg,#2DD4BF,#0E8F83)' },
+  { id: 'tell', icon: MessageCircle, bg: '#5B3FE0' },
+  { id: 'go', icon: Play, bg: '#D34247' },
+  { id: 'arrive', icon: Flag, bg: '#0C8479' },
 ] as const;
 const QUESTIONS = ['miss', 'busy', 'holiday', 'smart', 'alerts', 'devices', 'erase', 'offline'] as const;
 const LINKS: Partial<Record<(typeof QUESTIONS)[number], { to: string; label: 'settings.sections.notifications' | 'settings.sections.account' | 'hub.settings' }>> = {
@@ -45,7 +45,7 @@ export function HelpPage() {
         <ol className="mt-3 grid gap-3 sm:grid-cols-3">
           {START.map(({ id, icon: Icon, bg }, i) => (
             <li key={id} className="flex animate-pop items-center gap-4 rounded-3xl bg-surface p-4 shadow-soft ring-1 ring-line/70 sm:flex-col sm:items-start" style={{ animationDelay: `${i * 90}ms` }}>
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-white" style={{ backgroundImage: bg }}>
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-white" style={{ backgroundColor: bg }}>
                 <Icon className="h-7 w-7" aria-hidden />
               </span>
               <span>
@@ -63,11 +63,11 @@ export function HelpPage() {
         <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
           {visibleModules(settings).map((id) => {
             const Icon = MODULES[id].icon;
-            const [a, b] = MODULE_COLORS[id];
+            const [, b] = MODULE_COLORS[id];
             return (
               <li key={id}>
                 <button type="button" onClick={() => setGuide(id)} className="flex h-24 w-full flex-col items-center justify-center gap-2 rounded-2xl bg-surface-2 px-1 text-sm font-semibold text-fg transition active:scale-95">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl text-white" style={{ backgroundImage: `linear-gradient(145deg, ${a}, ${b})` }}>
+                  <span className="flex h-11 w-11 items-center justify-center rounded-xl text-white" style={{ backgroundColor: b }}>
                     <Icon className="h-5 w-5" aria-hidden />
                   </span>
                   {t(`modules.${id}`)}

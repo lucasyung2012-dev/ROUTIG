@@ -370,7 +370,7 @@ export function MyParkPage() {
       </div>
 
       {mode === 'walk' && gifts.length > 0 && !prize && (
-        <button type="button" onClick={openGift} className="flex w-full animate-fade-up items-center gap-4 rounded-3xl bg-[linear-gradient(120deg,#FFC24B,#F0700F_60%,#EE4B7A)] p-4 text-left text-[#2B0F00] transition active:scale-[0.98]">
+        <button type="button" onClick={openGift} className="flex w-full animate-fade-up items-center gap-4 rounded-3xl bg-[#FFC24B] p-4 text-left text-[#2B0F00] transition active:scale-[0.98]">
           <Gift className="h-11 w-11 shrink-0 animate-hop [animation-iteration-count:infinite] [animation-duration:1.6s]" aria-hidden />
           <span className="min-w-0 flex-1">
             <span className="block text-lg font-extrabold leading-tight">{t('park2d.giftTitle', { count: giftDays(gifts[0]!) })}</span>

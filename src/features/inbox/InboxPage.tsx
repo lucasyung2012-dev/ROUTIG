@@ -1,21 +1,18 @@
 import { useMemo, useRef, useState } from 'react';
+import { MODULE_COLORS } from '@/app/moduleColors';
+import { MODULES, type NavModuleId as ModuleId } from '@/app/modules';
+import { deliveriesOf, sentPath, type Delivery, type Home } from '@/data/inboxSend';
+import { playSfx } from '@/services/sfx';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
-  Archive,
-  CalendarPlus,
+  ArrowRight,
   Clock,
   FileText,
-  Image as ImageIcon,
   Inbox as InboxIcon,
-  Library as LibraryIcon,
-  Link2,
-  ListTodo,
   Mic,
-  NotebookPen,
   Paperclip,
   RotateCcw,
   Square,
-  Trash2,
 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
@@ -47,7 +44,6 @@ import { useNavigate } from 'react-router-dom';
 import { textToBlocks, type Block } from '@/domain/notes';
 import { emptyNoteInput } from '@/data/notesRepo';
 import { formatBytes } from '@/services/storage';
-import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input } from '@/ui/Field';
@@ -93,7 +89,7 @@ export function InboxPage() {
       <CaptureBox />
 
       <div>
-        <div role="tablist" aria-label={t('modules.inbox')} className="grid grid-cols-2 gap-1 rounded-2xl bg-surface-2 p-1 sm:inline-flex ring-1 ring-inset ring-line">
+        <div role="tablist" aria-label={t('modules.inbox')} className="grid grid-cols-2 gap-1 rounded-2xl bg-surface-2 p-1 sm:inline-flex">
           {TABS.map((id) => (
             <button
               key={id}
@@ -115,7 +111,7 @@ export function InboxPage() {
       ) : shown.length === 0 ? (
         <EmptyState icon={<InboxIcon className="h-6 w-6" aria-hidden />} title={t(`inbox.empty.${tab}`)} body={tab === 'open' ? t('inbox.empty.openBody') : undefined} />
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className="flex flex-col gap-6">
           {shown.map((item) => (
             <li key={item.id}>
               <ItemCard item={item} openItems={groups.open} />
@@ -238,6 +234,11 @@ function CaptureBox() {
 
 /* ---------- Item ---------- */
 
+/** O que o app faria com isto, com a cara do módulo. */
+const HOME: Record<Home, ModuleId> = { finance: 'finance', languages: 'languages', sports: 'sports', academy: 'academy' };
+const PLAIN = { task: 'tasks', event: 'calendar', note: 'notes', library: 'library' } as const;
+type Plain = keyof typeof PLAIN;
+
 function ItemCard({ item, openItems }: { item: InboxItem; openItems: InboxItem[] }) {
   const { t, settings } = useSettings();
   const toast = useToast();
@@ -245,153 +246,127 @@ function ItemCard({ item, openItems }: { item: InboxItem; openItems: InboxItem[]
   const events = useEventEditor();
   const navigate = useNavigate();
   const fileUrl = useObjectUrl(item.fileId);
+  const today = todayKey();
   const s = useMemo(() => suggest(item), [item]);
+  const homes = useLiveQuery(() => (item.status === 'open' ? deliveriesOf(item, today) : Promise.resolve([])), [item, today]);
   const [converting, setConverting] = useState<'task' | 'event' | 'note' | null>(null);
-  const [snoozeOpen, setSnoozeOpen] = useState(false);
   const fmt = new Intl.DateTimeFormat(settings.locale, { dateStyle: 'medium', timeStyle: 'short' });
-  const KindIcon = item.kind === 'image' ? ImageIcon : item.kind === 'audio' ? Mic : item.kind === 'file' ? FileText : item.kind === 'link' ? Link2 : InboxIcon;
 
   const act = (p: Promise<unknown>, msg: string, undo?: () => Promise<unknown>) =>
     p.then(
       () => toast.show(msg, 'success', undo ? { label: t('inbox.undo'), run: () => void undo() } : undefined),
       (e: unknown) => toast.show(t(failKey(e)), 'error'),
     );
+  const library = () =>
+    void convertToLibrary(item.id).then(
+      (r) => toast.show(r.existed ? t('inbox.inLibraryAlready') : t('inbox.savedToLibrary'), 'success'),
+      (e: unknown) => toast.show(t(failKey(e)), 'error'),
+    );
+  const deliver = async (d: Delivery) => {
+    try {
+      const undo = await d.send((c) => t(`now.finance.cats.${c as 'food'}`));
+      playSfx('added');
+      toast.show(t('inbox.sent', { module: t(`modules.${HOME[d.to]}`) }), 'success', { label: t('inbox.undo'), run: () => void undo() });
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
+    }
+  };
+  const go = (k: Plain) => (k === 'library' ? library() : setConverting(k));
 
-  const reasons = s.reasons.map((r) => t(`inbox.reasons.${r}`)).join(', ');
+  const canLibrary = !!item.fileId || !!item.url || s.type === 'link';
+  const best: Plain = s.type === 'link' || (canLibrary && item.kind !== 'text') ? 'library' : s.type === 'idea' ? 'note' : s.type;
+  const smart = homes?.length ? homes : null;
+  const others = (['task', 'event', 'note', 'library'] as const).filter((k) => (k !== 'library' || canLibrary) && (smart || k !== best));
+  const day = (d: DateKey) => formatDateKey(d, settings.locale, { weekday: 'short', day: 'numeric', month: 'short' });
+  const verb = { task: t('inbox.toTask'), event: t('inbox.toEvent'), note: t('inbox.toNote'), library: t('inbox.toLibrary') };
+  const main = (id: ModuleId, label: string, sub: string, run: () => void, key: string) => {
+    const Icon = MODULES[id].icon;
+    return (
+      <button key={key} type="button" onClick={run} className="flex min-h-16 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-white transition active:scale-[0.98]" style={{ backgroundColor: MODULE_COLORS[id][1] }}>
+        <Icon className="h-7 w-7 shrink-0" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-bold leading-tight">{label}</span>
+          {sub && <span className="line-clamp-2 text-sm leading-snug">{sub}</span>}
+        </span>
+        <ArrowRight className="h-5 w-5 shrink-0" aria-hidden />
+      </button>
+    );
+  };
+  const small = 'inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold transition active:scale-95';
+  const waiting = !!item.snoozedUntil && item.snoozedUntil > today;
+  const sent = item.processedTo;
+  const sentTo: ModuleId = !sent ? 'tasks' : sent.type === 'event' ? 'calendar' : sent.type === 'note' ? 'notes' : sent.type === 'library' ? 'library' : sent.type === 'budgetEntry' ? 'finance' : sent.type === 'language' ? 'languages' : sent.type === 'sport' ? 'sports' : sent.type === 'subject' ? 'academy' : 'tasks';
 
   return (
-    <article className="rounded-2xl bg-surface p-4 shadow-soft ring-1 ring-line/70" aria-label={t('inbox.actions', { title: item.text.slice(0, 60) })}>
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-muted">
-          <KindIcon className="h-[18px] w-[18px]" aria-hidden />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="whitespace-pre-wrap break-words text-[0.9375rem] leading-relaxed text-fg">{item.text}</p>
-          {item.url && (
-            <a href={item.url} target="_blank" rel="noreferrer noopener" className="mt-1 block truncate text-sm text-accent hover:underline">
-              {item.url}
-            </a>
-          )}
-          {item.kind === 'image' && fileUrl && <img src={fileUrl} alt={item.fileName ?? ''} className="mt-3 max-h-64 rounded-xl object-contain ring-1 ring-line" />}
-          {item.kind === 'audio' && fileUrl && <audio controls src={fileUrl} className="mt-3 w-full max-w-md" />}
-          {item.kind === 'file' && fileUrl && (
-            <a href={fileUrl} download={item.fileName ?? undefined} className="mt-2 inline-flex items-center gap-2 text-sm text-accent hover:underline">
-              <FileText className="h-4 w-4" aria-hidden />
-              {item.fileName} · {formatBytes(item.size, settings.locale)}
-            </a>
-          )}
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-subtle">
-            <span>{t('inbox.capturedAt', { date: fmt.format(new Date(item.createdAt)) })}</span>
-            {item.snoozedUntil && item.status === 'open' && <span className="text-warning">{t('inbox.snoozeUntil', { date: formatDateKey(item.snoozedUntil, settings.locale) })}</span>}
-          </div>
-        </div>
+    <article className="flex flex-col gap-3 border-t border-line pt-5" aria-label={t('inbox.actions', { title: item.text.slice(0, 60) })}>
+      <div>
+        <p className="whitespace-pre-wrap break-words text-xl font-semibold leading-snug text-fg">{item.text}</p>
+        {item.url && item.url !== item.text.trim() && (
+          <a href={item.url} target="_blank" rel="noreferrer noopener" className="mt-1 block truncate text-sm text-accent hover:underline">
+            {item.url}
+          </a>
+        )}
+        {item.kind === 'image' && fileUrl && <img src={fileUrl} alt={item.fileName ?? ''} className="mt-3 max-h-64 rounded-xl object-contain ring-1 ring-line" />}
+        {item.kind === 'audio' && fileUrl && <audio controls src={fileUrl} className="mt-3 w-full max-w-md" />}
+        {item.kind === 'file' && fileUrl && (
+          <a href={fileUrl} download={item.fileName ?? undefined} className="mt-2 inline-flex items-center gap-2 text-sm text-accent hover:underline">
+            <FileText className="h-4 w-4" aria-hidden />
+            {item.fileName} · {formatBytes(item.size, settings.locale)}
+          </a>
+        )}
+        <p className="mt-1 text-sm text-muted">
+          {waiting ? t('inbox.snoozeUntil', { date: formatDateKey(item.snoozedUntil!, settings.locale) }) : fmt.format(new Date(item.createdAt))}
+        </p>
       </div>
 
-      {item.status === 'processed' && item.processedTo ? (
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/60 pt-3">
-          <Badge tone="success">{t('inbox.processedTo', { type: (item.processedTo.type === 'library' ? t('modules.library') : t(`inbox.types.${item.processedTo.type === 'event' ? 'event' : item.processedTo.type === 'note' ? 'note' : 'task'}`).toLocaleLowerCase(settings.locale)) })}</Badge>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              if (item.processedTo?.type === 'task') tasks.openTask(item.processedTo.id);
-              if (item.processedTo?.type === 'event') events.openEvent(item.processedTo.id, '');
-              if (item.processedTo?.type === 'note') navigate(`/notes/${item.processedTo.id}`);
-              if (item.processedTo?.type === 'library') navigate('/library');
-            }}
-          >
-            {t('inbox.open')}
-          </Button>
-        </div>
+      {item.status === 'processed' && sent ? (
+        main(sentTo, t('inbox.sent', { module: t(`modules.${sentTo}`) }), t('inbox.open'), () => {
+          if (sent.type === 'task') return tasks.openTask(sent.id);
+          if (sent.type === 'event') return events.openEvent(sent.id, '');
+          const to = sentPath(sent);
+          if (to) navigate(to);
+        }, 'sent')
+      ) : item.status === 'archived' ? (
+        <button type="button" onClick={() => void act(reopen(item.id), t('inbox.reopen'))} className={cn(small, 'self-start bg-surface-2 text-fg')}>
+          <RotateCcw className="h-4 w-4" aria-hidden />
+          {t('inbox.reopen')}
+        </button>
       ) : (
-        <div className="mt-3 flex flex-col gap-3 border-t border-line/60 pt-3">
-          {item.status === 'open' && (
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-medium text-muted">{t('inbox.suggestion')}:</span>
-              <Badge tone="accent">{t(`inbox.types.${s.type}`)}</Badge>
-              {s.date && <Badge>{formatDateKey(s.date, settings.locale, { weekday: 'short', day: 'numeric', month: 'short' })}</Badge>}
-              {s.time && <Badge>{s.time}</Badge>}
-              {s.tags.map((tag) => (
-                <Badge key={tag}>#{tag}</Badge>
-              ))}
-              {reasons && <span className="text-xs text-subtle">{t('inbox.because', { reasons })}</span>}
-            </div>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            {item.status === 'open' && (
-              <>
-                <Button size="sm" variant={s.type === 'task' ? 'primary' : 'secondary'} icon={<ListTodo className="h-4 w-4" aria-hidden />} onClick={() => setConverting('task')}>
-                  {t('inbox.toTask')}
-                </Button>
-                <Button size="sm" variant={s.type === 'event' ? 'primary' : 'secondary'} icon={<CalendarPlus className="h-4 w-4" aria-hidden />} onClick={() => setConverting('event')}>
-                  {t('inbox.toEvent')}
-                </Button>
-                <Button size="sm" variant={s.type === 'note' || s.type === 'idea' ? 'primary' : 'secondary'} icon={<NotebookPen className="h-4 w-4" aria-hidden />} onClick={() => setConverting('note')}>
-                  {t('inbox.toNote')}
-                </Button>
-                {(item.fileId || item.url || s.type === 'link') && (
-                  <Button
-                    size="sm"
-                    variant={s.type === 'link' || item.kind !== 'text' ? 'primary' : 'secondary'}
-                    icon={<LibraryIcon className="h-4 w-4" aria-hidden />}
-                    onClick={() =>
-                      void convertToLibrary(item.id).then(
-                        (r) => toast.show(r.existed ? t('inbox.inLibraryAlready') : t('inbox.savedToLibrary'), 'success'),
-                        (e: unknown) => toast.show(t(failKey(e)), 'error'),
-                      )
-                    }
-                  >
-                    {t('inbox.toLibrary')}
-                  </Button>
-                )}
-                {item.snoozedUntil && item.snoozedUntil > todayKey() ? (
-                  <Button size="sm" variant="ghost" icon={<RotateCcw className="h-4 w-4" aria-hidden />} onClick={() => void act(unsnooze(item.id), t('inbox.reopen'))}>
-                    {t('inbox.unsnooze')}
-                  </Button>
-                ) : (
-                  <div className="relative">
-                    <Button size="sm" variant="ghost" icon={<Clock className="h-4 w-4" aria-hidden />} aria-expanded={snoozeOpen} onClick={() => setSnoozeOpen((o) => !o)}>
-                      {t('inbox.snooze')}
-                    </Button>
-                    {snoozeOpen && (
-                      <div role="menu" className="absolute left-0 top-10 z-20 w-52 rounded-xl bg-surface p-1 shadow-lift ring-1 ring-line">
-                        {[
-                          { label: t('inbox.snoozeTomorrow'), date: addDays(todayKey(), 1) },
-                          { label: t('inbox.snoozeWeek'), date: addDays(todayKey(), 7) },
-                        ].map((o) => (
-                          <button
-                            key={o.date}
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setSnoozeOpen(false);
-                              void act(snooze(item.id, o.date), t('inbox.snoozed'), () => unsnooze(item.id));
-                            }}
-                            className="flex h-10 w-full items-center rounded-lg px-3 text-left text-sm text-fg hover:bg-surface-2"
-                          >
-                            {o.label}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-                <Button size="sm" variant="ghost" icon={<Archive className="h-4 w-4" aria-hidden />} onClick={() => void act(archive(item.id), t('inbox.archived'), () => reopen(item.id))}>
-                  {t('inbox.archive')}
-                </Button>
-              </>
-            )}
-            {item.status === 'archived' && (
-              <Button size="sm" variant="ghost" icon={<RotateCcw className="h-4 w-4" aria-hidden />} onClick={() => void act(reopen(item.id), t('inbox.reopen'))}>
-                {t('inbox.reopen')}
-              </Button>
-            )}
-            <Button size="sm" variant="ghost" className="ml-auto text-danger hover:text-danger" icon={<Trash2 className="h-4 w-4" aria-hidden />} onClick={() => void act(softDeleteItem(item.id), t('inbox.removed'), () => restoreItem(item.id))}>
-              {t('inbox.remove')}
-            </Button>
+        <>
+          {smart
+            ? smart.map((d) => main(HOME[d.to], t('inbox.sendTo', { module: d.to === 'languages' && smart.length > 1 ? d.detail : t(`modules.${HOME[d.to]}`) }), [d.title, d.money && `${d.money.income ? '+' : '−'}${new Intl.NumberFormat(settings.locale, { style: 'currency', currency: 'BRL' }).format(d.money.amount)}`, smart.length === 1 && d.detail, d.date && day(d.date)].filter(Boolean).join(' · '), () => void deliver(d), d.key))
+            : main(PLAIN[best], verb[best], [best !== 'library' && s.title !== item.text ? s.title : '', s.date && day(s.date), s.time, ...s.tags.map((x) => `#${x}`)].filter(Boolean).join(' · '), () => go(best), best)}
+          <div className="flex flex-wrap items-center gap-1">
+            {others.map((k) => (
+              <button key={k} type="button" onClick={() => go(k)} className={cn(small, 'bg-surface-2 text-fg')}>
+                {verb[k]}
+              </button>
+            ))}
           </div>
-        </div>
+        </>
       )}
+      <div className="-ml-3 flex flex-wrap items-center text-muted">
+        {item.status === 'open' &&
+          (waiting ? (
+            <button type="button" onClick={() => void act(unsnooze(item.id), t('inbox.reopen'))} className={small}>
+              <RotateCcw className="h-4 w-4" aria-hidden />
+              {t('inbox.unsnooze')}
+            </button>
+          ) : (
+            <>
+              <button type="button" onClick={() => void act(snooze(item.id, addDays(today, 1)), t('inbox.snoozed'), () => unsnooze(item.id))} className={small}>
+                <Clock className="h-4 w-4" aria-hidden />
+                {t('inbox.snoozeTomorrow')}
+              </button>
+              <button type="button" onClick={() => void act(archive(item.id), t('inbox.archived'), () => reopen(item.id))} className={small}>
+                {t('inbox.archive')}
+              </button>
+            </>
+          ))}
+        <button type="button" onClick={() => void act(softDeleteItem(item.id), t('inbox.removed'), () => restoreItem(item.id))} className={small}>
+          {t('inbox.remove')}
+        </button>
+      </div>
 
       {converting && <ConvertDialog item={item} suggestion={s} type={converting} openItems={openItems} onClose={() => setConverting(null)} />}
     </article>

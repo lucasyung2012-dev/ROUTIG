@@ -231,5 +231,5 @@ export function financeInsights(assets: FinAsset[], txs: FinTransaction[], quote
     row.income += mine.filter((t) => t.type === 'income' && inRange(t.date, r)).reduce((x, t) => x + t.amount, 0);
     byCur.set(a.currency, row);
   }
-  return { has: live.length > 0 || month.length > 0, spent: flow('expense'), earned: flow('income'), byCurrency: [...byCur.entries()].map(([currency, v]) => ({ currency, ...v })), transactions: liveTx.filter((t) => inRange(t.date, r)).length + month.filter((e) => inRange(e.date, r)).length };
+  return { has: live.length > 0 || month.length > 0, points: month.filter((e) => inRange(e.date, r) && kindOf.get(e.categoryId ?? '') === 'expense').map((e) => ({ date: e.date, value: e.amount ?? 0 })), spent: flow('expense'), earned: flow('income'), byCurrency: [...byCur.entries()].map(([currency, v]) => ({ currency, ...v })), transactions: liveTx.filter((t) => inRange(t.date, r)).length + month.filter((e) => inRange(e.date, r)).length };
 }

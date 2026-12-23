@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { BookOpen, Flag, Plus, Repeat, TrendingUp, X } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
 import { useSettings } from '@/app/SettingsProvider';
 import { addCheckin, createGoal, GoalRuleError, updateGoal } from '@/data/goalsRepo';
+import { getDb } from '@/data/db';
 import { todayKey } from '@/domain/dates';
+import { goalsOf } from '@/domain/habitLink';
 import type { EntityRef } from '@/domain/entity';
 import {
   emptyGoalInput,
@@ -333,7 +336,9 @@ export function LinkedGoals({ refType, refId, preset }: { refType: string; refId
   const { t } = useSettings();
   const data = useGoals();
   const [creating, setCreating] = useState(false);
-  const goals = data.goalsLinkedTo(refType, refId);
+  const byName = useLiveQuery(async () => (refType === 'habit' ? await getDb().habits.get(refId) : undefined), [refType, refId]);
+  const linked = data.goalsLinkedTo(refType, refId);
+  const goals = byName ? [...linked, ...goalsOf(byName, data.goals).map((g) => data.byId.get(g.id)!).filter((g) => g && !linked.includes(g))] : linked;
   return (
     <Surface className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">

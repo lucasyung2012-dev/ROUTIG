@@ -159,7 +159,7 @@ export function DrawIdea({ today, now, until, onClose, onStart, onLater }: { tod
 export function DrawButton({ onClick }: { onClick: () => void }) {
   const { t } = useSettings();
   return (
-    <button type="button" onClick={onClick} className="flex min-h-[10.5rem] flex-col items-start rounded-3xl bg-[linear-gradient(140deg,#FF8A3D,#EE4B7A_60%,#A045D8)] p-4 text-left text-white transition active:scale-[0.97]">
+    <button type="button" onClick={onClick} className="flex min-h-[10.5rem] flex-col items-start rounded-3xl on-grid bg-[#CA3F68] p-4 text-left text-white transition active:scale-[0.97]">
       <span className="flex h-14 w-14 animate-float items-center justify-center rounded-2xl bg-white/20">
         <Dices className="h-8 w-8" aria-hidden />
       </span>

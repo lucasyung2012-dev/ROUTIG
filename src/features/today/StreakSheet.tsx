@@ -21,7 +21,7 @@ export function StreakSheet({ streak, today, onClose }: { streak: Streak; today:
   return (
     <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('today.streak.title')} size="sm" brand>
       <div className="flex flex-col gap-4 pb-4">
-        <section className="relative overflow-hidden rounded-[2rem] bg-[linear-gradient(165deg,#2A1A80,#7B3FF6_55%,#EE4B7A)] px-5 pb-5 pt-4 text-white">
+        <section className="relative overflow-hidden rounded-[2rem] on-grid bg-[#7B3FF6] px-5 pb-5 pt-4 text-white">
           <span aria-hidden className="absolute left-24 top-20 h-[60rem] w-[60rem] -translate-x-1/2 -translate-y-1/2">
             <span className="block h-full w-full animate-spinslow bg-[repeating-conic-gradient(rgb(255_255_255/0.06)_0_12deg,transparent_12deg_24deg)]" />
           </span>
@@ -77,7 +77,7 @@ function Stat({ icon, value, label }: { icon: JSX.Element; value: number; label:
   return (
     <section className="rounded-3xl bg-surface-2 p-4">
       <span className="flex items-center gap-2 text-3xl font-extrabold tabular text-fg">
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[linear-gradient(145deg,#FFD36B,#F0700F)] text-[#3B1500] [&>svg]:h-5 [&>svg]:w-5">{icon}</span>
+        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#FFD36B] text-[#3B1500] [&>svg]:h-5 [&>svg]:w-5">{icon}</span>
         {value}
       </span>
       <span className="mt-2 block text-sm font-semibold leading-tight text-fg">{label}</span>
@@ -126,7 +126,7 @@ function Month({ days, today }: { days: ReadonlySet<DateKey>; today: DateKey }) 
           return (
             <li key={d} className="relative flex h-10 items-center justify-center" aria-label={`${formatDateKey(d, settings.locale, { day: 'numeric', month: 'long' })}: ${t(`today.streak.state.${on ? 'done' : rest ? 'rest' : d === today ? 'today' : d > today ? 'future' : 'none'}`)}`}>
               {(left || right) && <span aria-hidden className={cn('absolute inset-y-1 bg-[#F0700F]/25', left ? 'left-0' : 'left-1/2', right ? 'right-0' : 'right-1/2')} />}
-              <span aria-hidden className={cn('relative flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold tabular', on ? 'bg-[linear-gradient(145deg,#FFC24B,#F0700F)] text-[#3B1500]' : rest ? 'bg-accent text-white' : d > today ? 'text-subtle' : 'text-muted', d === today && 'ring-2 ring-[#EE4B7A] ring-offset-2 ring-offset-surface-2')}>
+              <span aria-hidden className={cn('relative flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold tabular', on ? 'bg-[#FFC24B] text-[#3B1500]' : rest ? 'bg-accent text-white' : d > today ? 'text-subtle' : 'text-muted', d === today && 'ring-2 ring-[#EE4B7A] ring-offset-2 ring-offset-surface-2')}>
                 {rest ? <Moon className="h-4 w-4 fill-current" /> : Number(d.slice(8))}
               </span>
             </li>

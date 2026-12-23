@@ -97,7 +97,7 @@ export function WeekPage() {
               <h1 className="text-3xl font-bold tracking-tight text-fg">{t('week.title')}</h1>
               <p className="mt-1 text-muted">{model.period}</p>
             </div>
-            <div className="rounded-3xl bg-[linear-gradient(150deg,#4A22C4,#A045D8_60%,#EE4B7A)] p-6 text-center text-white">
+            <div className="rounded-3xl on-grid bg-[#A045D8] p-6 text-center text-white">
               <p className="animate-pop text-6xl font-bold tracking-tight">{film.total}</p>
               <p className="mt-1 text-lg font-semibold">{t('week.done', { count: film.total })}</p>
               <ul className="mt-5 grid grid-cols-7 gap-1.5">

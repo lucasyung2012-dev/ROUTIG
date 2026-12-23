@@ -22,16 +22,16 @@ import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 
 const LOOK: Partial<Record<Act['type'], [LucideIcon, string]>> = {
-  habit: [Repeat, 'bg-[linear-gradient(140deg,#16B8A6,#0B7C74)]'],
-  note: [NotebookPen, 'bg-[linear-gradient(140deg,#F5A524,#C26A0A)]'],
-  phrase: [Quote, 'bg-[linear-gradient(140deg,#EC6695,#A8327A)]'],
-  lift: [Dumbbell, 'bg-[linear-gradient(140deg,#D2600F,#8A2F5C)]'],
-  list: [ListChecks, 'bg-[linear-gradient(140deg,#438BEA,#2456B0)]'],
-  remind: [BellRing, 'bg-[linear-gradient(140deg,#FF8A3D,#D9480F)]'],
-  remove: [Trash2, 'bg-[linear-gradient(140deg,#F0617A,#B3264A)]'],
+  habit: [Repeat, 'bg-[#0B7C74]'],
+  note: [NotebookPen, 'bg-[#AC5E0A]'],
+  phrase: [Quote, 'bg-[#A8327A]'],
+  lift: [Dumbbell, 'bg-[#8A2F5C]'],
+  list: [ListChecks, 'bg-[#2456B0]'],
+  remind: [BellRing, 'bg-[#D0450E]'],
+  remove: [Trash2, 'bg-[#B3264A]'],
 };
 export function ActIcon({ act }: { act: Act }) {
-  const [Icon, bg] = LOOK[act.type] ?? [ArrowRight, 'bg-[linear-gradient(140deg,#8B6BFF,#5B34D6)]'];
+  const [Icon, bg] = LOOK[act.type] ?? [ArrowRight, 'bg-[#5B34D6]'];
   return (
     <span className={cn('flex h-12 w-12 shrink-0 animate-pop items-center justify-center rounded-2xl text-white', bg)}>
       <Icon className="h-6 w-6" aria-hidden />
@@ -262,7 +262,7 @@ function FocusCard({ act: a, onClose }: { act: Extract<Act, { type: 'focus' }>; 
 
 function Answer({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
   return (
-    <li className="animate-fade-up rounded-3xl bg-[linear-gradient(140deg,#6C45F0,#B13A97)] p-4 text-white" role="status">
+    <li className="animate-fade-up rounded-3xl on-grid bg-[#B13A97] p-4 text-white" role="status">
       <p className="flex items-center gap-3 text-xl font-bold leading-tight">
         <Icon className="h-8 w-8 shrink-0" aria-hidden />
         {title}

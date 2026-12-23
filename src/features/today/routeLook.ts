@@ -54,7 +54,7 @@ export function visible(hex: string): string {
   return `#${c.map((v, i) => Math.round(v * 0.25 + [138, 143, 170][i]! * 0.75).toString(16).padStart(2, '0')).join('')}`;
 }
 /** A cor de um hábito: a escolhida ou, sem escolha, a do assunto. */
-export const habitColor = (h: { name: string }) => visible(lookFor(h.name, iconFor(h.name, 'habit')).from);
+export const habitColor = (h: { name: string }) => visible(lookFor(h.name, iconFor(h.name, 'habit')).to);
 /** Pelo nome e, se o nome não disser nada, pelo tipo. */
 function plainLook(title: string, icon: RouteIcon): Look {
   const base = ROUTE_LOOK[icon] ?? ROUTE_LOOK.star;
@@ -65,4 +65,12 @@ function plainLook(title: string, icon: RouteIcon): Look {
   const color = general ? GROUP[g.group] : undefined;
   return { icon: GLYPH_ICONS[g.name] ?? base.icon, from: color?.[0] ?? base.from, to: color?.[1] ?? base.to };
 }
-export const paint = (l: Look) => ({ backgroundColor: l.to, ...(l.ink ? { color: l.ink } : {}) });
+/** Escurece a cor só o bastante para a letra branca dar para ler em cima. */
+export function forWhite(hex: string): string {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return hex;
+  let c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const lum = () => c.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+  for (let i = 0; i < 40 && 1.05 / (lum() + 0.05) < 4.5; i++) c = c.map((v) => v * 0.96);
+  return `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+}
+export const paint = (l: Look) => ({ backgroundColor: l.ink ? l.to : forWhite(l.to), ...(l.ink ? { color: l.ink } : {}) });

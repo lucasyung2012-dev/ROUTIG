@@ -8,11 +8,12 @@ import { iconFor, plain, type RouteIcon } from '@/domain/routeIcons';
 import { isSeason } from '@/domain/seasons';
 import { dye, lookFor, paint, type Look } from '@/features/today/routeLook';
 import { cn } from '@/ui/cn';
+import { DayTimeline } from './DayTimeline';
 import type { CalendarItem } from './useCalendarData';
 
 const KIND_ICON: Partial<Record<CalendarItem['kind'], RouteIcon>> = { task: 'task', assessment: 'study', study: 'study', habit: 'habit', sport: 'sport', language: 'language', music: 'music', milestone: 'code', goal: 'star', focus: 'star' };
 /** Sinais que o calendário grande põe na frente do nome ("↻ Kumon"): aqui o desenho já diz o que é. */
-const nameOf = (i: CalendarItem) => i.title.replace(/^[↻✎◎◇]\s*/, '');
+export const nameOf = (i: CalendarItem) => i.title.replace(/^[↻✎◎◇◆]\s*/, '');
 
 /** O mesmo desenho e a mesma cor da rota. Categoria, disciplina e esporte com cor própria mantêm a deles. */
 export function itemLook(i: CalendarItem): Look {
@@ -107,7 +108,7 @@ interface Props {
 }
 
 /** Um dia: a semana em cima para pular de um para o outro, e a lista curta embaixo. */
-export function PhoneDay({ date, items, events, onOpen, onDay, onAdd, onMove }: Props) {
+export function PhoneDay({ date, items, events, onOpen, onDay, onAdd, onMove, onFree }: Props & { onFree: (start: number) => void }) {
   const { settings } = useSettings();
   const from = startOfWeek(date, settings.weekStartsOn);
   const today = todayKey();
@@ -123,7 +124,7 @@ export function PhoneDay({ date, items, events, onOpen, onDay, onAdd, onMove }: 
       </div>
       <section key={date} className="animate-fade-up">
         <DayHead date={date} onAdd={onAdd} />
-        <DayRows items={itemsOn(items, events, date)} onOpen={onOpen} />
+        <DayTimeline date={date} items={itemsOn(items, events, date)} onOpen={onOpen} onFree={onFree} />
       </section>
     </div>
   );

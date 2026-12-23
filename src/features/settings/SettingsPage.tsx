@@ -65,7 +65,7 @@ export function SettingsIndexPage() {
                 return (
                   <li key={x} className="border-b border-line/60 last:border-0">
                     <Link to={`/settings/${x}`} className="group flex min-h-[4rem] items-center gap-3.5 px-4 py-2.5 transition hover:bg-surface-2/70 active:bg-surface-2">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white transition-transform group-active:scale-90" style={{ backgroundImage: color }}>
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white transition-transform group-active:scale-90" style={{ backgroundColor: color }}>
                         <Icon className="h-5 w-5" aria-hidden />
                       </span>
                       <span className="min-w-0 flex-1">

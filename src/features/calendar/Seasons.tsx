@@ -23,7 +23,7 @@ export const SEASON_LOOK: Record<SeasonKind, { icon: LucideIcon; from: string; t
   exam: { icon: PencilLine, from: '#DB4A86', to: '#96285A' },
   travel: { icon: Plane, from: '#2F8FDB', to: '#2457A8' },
 };
-const bg = (k: SeasonKind) => ({ backgroundImage: `linear-gradient(135deg, ${SEASON_LOOK[k].from}, ${SEASON_LOOK[k].to})` });
+const bg = (k: SeasonKind) => ({ backgroundColor: SEASON_LOOK[k].to });
 
 type Draft = { event?: CalendarEvent; kind: SeasonKind; title: string; start: DateKey; endDate: DateKey; load: DayMode; yearly: boolean };
 

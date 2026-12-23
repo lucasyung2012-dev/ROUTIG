@@ -26,6 +26,7 @@ import { emptyTaskInput } from '@/domain/tasks';
 import type { StudyStep } from '@/domain/study';
 import { reportWeek } from '@/domain/weeklyReport';
 import type { RouteIcon } from '@/domain/routeIcons';
+import { useActiveStop, writeActive } from '@/features/focus/activeStop';
 import { useFocus } from '@/features/focus/FocusProvider';
 import { usePeriod } from '@/features/home/period';
 import { useNotifications } from '@/features/notifications/NotificationsProvider';
@@ -60,22 +61,12 @@ import { JournalCard } from '@/features/journal/JournalCard';
 import { lookFor, paint } from './routeLook';
 import { Scenery } from './Scenery';
 
-const ACTIVE_KEY = 'routig.route.active';
 const NOTIFY_KEY = 'routig.route.notifyLater';
 const PARTY_KEY = 'routig.route.party';
 const FOCUS_KIND: Partial<Record<RouteIcon, FocusKind>> = { book: 'reading', music: 'music', language: 'languages', study: 'study', game: 'project', code: 'project', task: 'work' };
 
 /** O começo do dia: não é tarefa nem objetivo, a hora mora no caderno. */
 const WAKE = 'wake';
-
-/** A parada do foco em andamento fica guardada: fechar e abrir o app não perde a ligação. */
-function readActive(): { stop: Stop; date: DateKey } | null {
-  try {
-    return JSON.parse(localStorage.getItem(ACTIVE_KEY) ?? 'null') as { stop: Stop; date: DateKey } | null;
-  } catch {
-    return null;
-  }
-}
 
 /** Já comemorou a sequência hoje? Guarda que sim. */
 function partied(today: DateKey): boolean {
@@ -110,7 +101,7 @@ export function TodayPage() {
   const [picked, setPicked] = useState<Stop | null>(null);
   const [drawing, setDrawing] = useState(false);
   const [ended, setEnded] = useState<{ id: string; name: string } | null>(null);
-  const [active, setActive] = useState(readActive);
+  const active = useActiveStop();
   const [journey, setJourney] = useState(false);
   const [sheet, setSheet] = useState<'mode' | 'streak' | 'add' | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -158,16 +149,6 @@ export function TodayPage() {
     return chapter ? t('today.chapter', { book: s.title, n: chapter[1]! }) : s.title;
   };
   const running = !!focus.timer && !!active;
-  const remember = (a: { stop: Stop; date: DateKey } | null) => {
-    setActive(a);
-    try {
-      if (a) localStorage.setItem(ACTIVE_KEY, JSON.stringify(a));
-      else localStorage.removeItem(ACTIVE_KEY);
-    } catch {
-      /* sem armazenamento: só não lembra depois de fechar */
-    }
-  };
-
   const complete = async (stop: Stop, minutes?: number, date = today) => {
     if (busy.current) return;
     busy.current = true;
@@ -242,14 +223,14 @@ export function TodayPage() {
     // Já havia um foco aberto em outra coisa: guarda o tempo dele antes de começar este.
     if (focus.timer) await focus.finish('');
     focus.start({ mode: 'custom', kind: FOCUS_KIND[stop.icon] ?? 'free', taskId: stop.source === 'task' ? stop.refId : null, ref: stop.source === 'goal' ? { type: 'goal', id: stop.refId } : stop.goal ? { type: 'goal', id: stop.goal.id } : null, environment: 'nature', sound: 'none', customMin: stop.minutes });
-    remember({ stop, date: today });
+    writeActive({ stop: { ...stop, title: titleOf(stop) }, date: today });
     setJourney(true);
   };
   const finish = async (minutes: number) => {
     if (!active) return;
     const { stop, date } = active;
     setJourney(false);
-    remember(null);
+    writeActive(null);
     if (focus.timer) await focus.finish('');
     await complete(stop, minutes, date);
   };
@@ -317,7 +298,7 @@ export function TodayPage() {
   const dropActive = async (s: Stop) => {
     if (!active || active.stop.key !== s.key) return;
     setJourney(false);
-    remember(null);
+    writeActive(null);
     if (focus.timer) await focus.finish('');
   };
   const edit = (s: Stop) => {
@@ -434,7 +415,7 @@ export function TodayPage() {
       )}
 
       {canSleep && (
-        <button type="button" onClick={goSleep} className="mt-6 flex w-full animate-fade-up items-center gap-4 rounded-3xl bg-[linear-gradient(120deg,#1B1B5E,#4A2C86)] p-4 text-left text-white transition active:scale-[0.98]">
+        <button type="button" onClick={goSleep} className="mt-6 flex w-full animate-fade-up items-center gap-4 rounded-3xl on-grid bg-[#4A2C86] p-4 text-left text-white transition active:scale-[0.98]">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15">
             <Moon className="h-7 w-7 fill-current" aria-hidden />
           </span>
@@ -502,12 +483,12 @@ export function TodayPage() {
       )}
       {journey && running && (
         <FocusJourney
-          stop={{ ...active!.stop, title: titleOf(active!.stop) }}
+          stop={{ ...active!.stop, title: active!.stop.title }}
           onFinish={(m) => void finish(m)}
           onMinimize={() => setJourney(false)}
           onLeave={() => {
             setJourney(false);
-            remember(null);
+            writeActive(null);
             focus.discard();
           }}
         />
@@ -516,7 +497,7 @@ export function TodayPage() {
       {ended && !party && (
         <Dialog open onClose={() => setEnded(null)} closeLabel={t('common.close')} title={t('film.goalTitle')} size="sm">
           <div className="flex flex-col items-center gap-4 pb-6 text-center">
-            <span className="relative flex h-24 w-24 animate-pop items-center justify-center rounded-full bg-[linear-gradient(145deg,#FFC24B,#EE4B7A)] text-white">
+            <span className="relative flex h-24 w-24 animate-pop items-center justify-center rounded-full bg-[#CA3F68] text-white">
               <Confetti count={36} reach={200} />
               <Clapperboard className="h-12 w-12" aria-hidden />
             </span>
@@ -682,7 +663,7 @@ function Route({ wakeMeta, onWake, onPick, lit: litTo, stops, nextIndex, burst, 
         </span>
       )}
       <div className="relative flex items-center pl-[104px]" style={{ height: END_ROW }}>
-        <span className={cn('absolute flex h-14 w-14 items-center justify-center rounded-2xl border-4 border-bg', arrived ? 'animate-hop bg-[linear-gradient(145deg,#FFC24B,#EE4B7A)] text-white' : 'bg-surface-3 text-muted')} style={{ left: end.x - 28, top: END_ROW / 2 - 28 }} aria-hidden>
+        <span className={cn('absolute flex h-14 w-14 items-center justify-center rounded-2xl border-4 border-bg', arrived ? 'animate-hop bg-[#CA3F68] text-white' : 'bg-surface-3 text-muted')} style={{ left: end.x - 28, top: END_ROW / 2 - 28 }} aria-hidden>
           <Flag className={cn('h-6 w-6', arrived && 'fill-current')} />
         </span>
         <div className="min-w-0">
@@ -706,7 +687,7 @@ function ParkCard({ park }: { park: Town }) {
   const b = news ?? nearest(park.town);
   const seeds = park.seeds;
   return (
-    <Link to="/my-park" className={cn(tileClass, 'bg-[linear-gradient(140deg,#0E7F6B,#2F6FCC)]')}>
+    <Link to="/my-park" className={cn(tileClass, 'on-grid bg-[#0E7F6B]')}>
       <span className="flex w-full items-start justify-between">
         {b ? <BuildingArt b={b} className="-ml-2 -mt-3 h-20 w-20" /> : <Sprout className="h-12 w-12" aria-hidden />}
         {park.gifts.length > 0 ? (
@@ -737,7 +718,7 @@ function WeekCard({ today }: { today: DateKey }) {
   const any = useLiveQuery(async () => (await loadHistory()).length > 0, []);
   if (!plan || !any || ![5, 6, 0].includes(weekday(today)) || plan.closed === reportWeek(today).to) return null;
   return (
-    <Link to="/week" className={cn(cardClass, 'bg-[linear-gradient(120deg,#0E8F83,#2F6FCC)]')}>
+    <Link to="/week" className={cn(cardClass, 'on-grid bg-[#2F6FCC]')}>
       <CalendarHeart className="h-9 w-9 shrink-0 animate-float" aria-hidden />
       <span>
         <span className="block text-lg font-bold leading-tight">{t('week.card')}</span>
@@ -776,7 +757,7 @@ function FilmCard({ today }: { today: DateKey }) {
   };
   return (
     <div className="relative">
-      <Link to={`/film/season/${season.id}`} onClick={hide} className={cn(cardClass, 'bg-[linear-gradient(120deg,#4A22C4,#C93D6E)] pr-14')}>
+      <Link to={`/film/season/${season.id}`} onClick={hide} className={cn(cardClass, 'on-grid bg-[#C93D6E] pr-14')}>
         <Clapperboard className="h-9 w-9 shrink-0 animate-float" aria-hidden />
         <span>
           <span className="block text-lg font-bold leading-tight">{t('film.card', { name: season.title })}</span>

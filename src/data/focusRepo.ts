@@ -1,6 +1,7 @@
 import { linkSession, unlinkSession } from './routeRepo';
 import { getDb, touchById } from './db';
 import { routeOf } from '@/domain/route';
+import type { RouteIcon } from '@/domain/routeIcons';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
 import { focusConfigSchema, focusSessionSchema, migrateFocusConfig, type FocusConfig, type FocusSession, type FocusSessionInput, type FocusTimer } from '@/domain/focus';
@@ -59,7 +60,7 @@ export async function saveFocusSession(input: FocusSessionInput, countGoal = fal
   return saved;
 }
 
-/** Foco no violão ou no alemão também conta em Música, em Idiomas e no objetivo do dia. */
+/** Foco no violão, no alemão, numa matéria ou num projeto também conta no hábito e no objetivo do mesmo assunto. */
 async function linkFocus(s: FocusSession, countGoal = false): Promise<void> {
   // Escolhido em "Em quê?": o tempo cumpre o objetivo de ritmo. Pelo Hoje quem conclui é a própria parada.
   if (countGoal && s.actualMin >= 5 && s.ref?.type === 'goal') {
@@ -67,10 +68,18 @@ async function linkFocus(s: FocusSession, countGoal = false): Promise<void> {
     if (g && !g.deletedAt) await linkSession(s.id, g.name, routeOf(g).icon, s.date, s.actualMin, g.id);
     return;
   }
-  if (s.actualMin < 5 || (s.ref?.type !== 'instrument' && s.ref?.type !== 'language')) return;
-  const music = s.ref.type === 'instrument';
-  const of = music ? await getDb().instruments.get(s.ref.id) : await getDb().languages.get(s.ref.id);
-  if (of && !of.deletedAt) await linkSession(s.id, of.name, music ? 'music' : 'language', s.date, s.actualMin);
+  if (s.actualMin < 5 || !s.ref) return;
+  const db = getDb();
+  const id = s.ref.id;
+  const [of, icon] = ((): [Promise<{ name: string; deletedAt: string | null } | undefined>, RouteIcon | null] | [] => {
+    if (s.ref.type === 'instrument') return [db.instruments.get(id), 'music'];
+    if (s.ref.type === 'language') return [db.languages.get(id), 'language'];
+    if (s.ref.type === 'subject') return [db.subjects.get(id), 'study'];
+    if (s.ref.type === 'project') return [db.projects.get(id), 'code'];
+    return [];
+  })();
+  const row = await of;
+  if (row && icon && !row.deletedAt) await linkSession(s.id, row.name, icon, s.date, s.actualMin);
 }
 /** Minutos de Foco ligados a um instrumento ou idioma, para somar no módulo. */
 export async function focusMinutes(type: 'instrument' | 'language', id: string | null, from: string): Promise<number> {

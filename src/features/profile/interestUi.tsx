@@ -63,7 +63,7 @@ export function InterestCover({ interest, className }: { interest: Pick<Interest
   const url = useObjectUrl(interest.coverFileId);
   const Icon = INTEREST_ICON[interest.icon];
   return (
-    <div className={cn('relative overflow-hidden', className)} style={url ? undefined : { background: `linear-gradient(135deg, ${interest.color}, ${interest.color}55)` }} aria-hidden>
+    <div className={cn('relative overflow-hidden', !url && 'on-grid', className)} style={url ? undefined : { backgroundColor: `color-mix(in srgb, ${interest.color} 78%, #14101f)` }} aria-hidden>
       {url ? <img src={url} alt="" className="h-full w-full object-cover" /> : <Icon className="absolute -bottom-3 right-3 h-20 w-20 text-white/25" />}
     </div>
   );

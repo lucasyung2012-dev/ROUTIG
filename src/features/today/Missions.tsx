@@ -82,7 +82,7 @@ export function Missions({ today, onStart }: { today: DateKey; onStart: (m: Miss
   };
   return (
     <section className="mt-8" aria-labelledby="missions-title">
-      <div className={cn('relative flex items-center gap-4 rounded-t-[2rem] p-5 text-white', all ? 'bg-[linear-gradient(120deg,#F0702F,#EE4B7A)]' : 'bg-[linear-gradient(120deg,#4A22C4,#A045D8)]')}>
+      <div className={cn('relative flex items-center gap-4 rounded-t-[2rem] p-5 text-white', all ? 'on-grid bg-[#CA3F68]' : 'on-grid bg-[#A045D8]')}>
         {fresh.length > 0 && (
           <span className="absolute left-1/2 top-1/2">
             <Confetti count={34} reach={200} />

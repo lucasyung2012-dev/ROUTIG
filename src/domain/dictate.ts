@@ -1,5 +1,4 @@
 import { wordsToNumber } from './heard';
-import { toPast } from './retell';
 import { plain } from './routeIcons';
 
 /**
@@ -88,10 +87,10 @@ function line(input: string, now: Date): string {
   s = s.replace(/^(?:ah+[\s,]+)?(?:eu )?esqueci[\s,]+(?:de (?:falar|dizer|marcar|colocar)[\s,]+)?(?:que )?(?=(?:ontem|hoje|anteontem|eu)\b)/i, '');
   s = s.replace(/\b(quero|vou|preciso) [ée] (?=[a-zà-ú]+r\b)/gi, '$1 ').replace(/\btipo[\s,]+(?=(?:umas?|uns|[àa]s|l[áa] pelas)\b)/gi, '').replace(/\b(?:h[ãa]|ahn|[ée]{2,}|hmm+)\b[\s,]*/gi, '');
   const clock = `${now.getHours()}:${two(now.getMinutes())}`;
-  // "Acabei de acordar", "acordei agora": é a hora de agora.
-  s = swap(s, /\bacabei de ([a-z]+[aeio]r)\b(?: agora)?/, (m) => (m[1] === 'acordar' ? 'acordei agora' : m[1] === 'ler' ? null : toPast(m[1]!)));
+  // "Acabei de acordar", "acordei agora": é a hora de agora. Os outros "acabei de…" ganham a hora em dayTalk.
+  s = swap(s, /\bacabei(?: agora)? de (?:acordar|dormir|levantar)\b(?: agora)?/, () => 'acordei agora');
   s = swap(s, new RegExp(`\\bacordei agora(?: pouco| ha pouco)?(?:,? (?:sao|as|ja sao) (${HOUR}|\\d{1,2})(?: e (meia|${MIN}))?)?(?![a-z\\d:])`), (m) => `acordei às ${m[1] ? `${H[m[1]] ?? m[1]}:${two(!m[2] ? 0 : m[2] === 'meia' ? 30 : val(m[2]))}` : clock}`);
-  s = s.replace(/\s+agora (?:h[áa] )?pou(?:co|quinho)\b/gi, '');
+  s = s.replace(/\s+agora (?:h[áa] )?pou(?:co|quinho)\b/gi, ' há pouco');
   if (now.getHours() >= 20 || now.getHours() < 5) s = swap(s, /^(?:eu )?(?:ja )?(?:vou|to indo) dormir(?: agora| ja)?[.!]?$/, () => `fui dormir às ${clock}`);
   s = swap(s, /^acorda (?=as? )/, () => 'acordar ');
   s = swap(s, new RegExp(`^(me (?:lembr|avis)[a-z]*) (?:em|dentro de) (${NUM}) (?=min|hora)`), (m) => `${m[1]} daqui a ${val(m[2]!)} `);
@@ -131,7 +130,7 @@ function line(input: string, now: Date): string {
   s = swap(s, /(?<!\b(?:as|das|ate|por|a|meia|e|de) )\b(uma|1|duas|2|tres|3) horas?(?: e (meia))? de (?=[a-z]{4})(?!(?:almoco|atraso|duracao|viagem)\b)([a-z]+(?: [a-z]+)?)(?=$|[,.]| (?:e|depois|hoje|amanha)\b)/, (m, own) => (/\b(?:manha|tarde|noite)\b/.test(m[3]!) ? null : `${own.slice(own.length - m[3]!.length)} por ${(H[m[1]!] ?? Number(m[1])) * 60 + (m[2] ? 30 : 0)} minutos`));
 
   // "Terminei o capítulo sete e comecei o oito": está no 7.
-  s = swap(s, new RegExp(`\\b(?:terminei|acabei)(?: de ler)? o capitulo (\\d+)(?:(?: e|,)? (?:ja )?comecei o (?:capitulo )?${NUM})?`), (m) => `li até o capítulo ${m[1]}`);
+  s = swap(s, new RegExp(`\\b(?:terminei|acabei)(?: de ler)? o capitulo (\\d+)(?:(?: e|,)? (?:ja )?comecei o (?:capitulo )?${NUM})?`), (m) => `${/^acabei de/.test(m[0]) ? 'acabei de ler' : 'li'} até o capítulo ${m[1]}`);
 
   // Todos os preços da frase, e não só o primeiro.
   if (/\b(?:gastei|paguei|comprei|ganhei|recebi)\b/.test(flat(s))) s = swap(s, new RegExp(`(\\S+(?:,| e| mais)) (${NUM}) (?=(?:no|na|em|com|de|do|da) [a-z])`), (m, own) => (/^\d/.test(m[2]!) || wordsToNumber(m[1]!) ? null : `${own.slice(0, m[1]!.length)} ${val(m[2]!)} `));

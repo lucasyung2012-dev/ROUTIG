@@ -65,7 +65,7 @@ describe('caderno em primeira pessoa', () => {
     const r = read('bom dia então ontem eu fui dormir umas onze e meia e acordei sete da manhã aí tomei café e depois fiquei mexido no celular até umas nove');
     expect(r.plans).toEqual([]);
     expect(r.facts).toMatchObject([{ type: 'sleep', date: T, bed: 1410, wake: 420 }, { title: 'Tomei café', date: T, at: 420 }, { title: 'Fiquei mexendo no celular', at: 450, minutes: 90 }]);
-    expect(did('acabei de almoçar agora vou estudar alemão 30 minutos')).toEqual([['Almocei', null, 0, false]]);
+    expect(did('acabei de almoçar agora vou estudar alemão 30 minutos')).toEqual([['Almocei', 585, 30, false]]);
     expect(did('eu tava programado o jogo até agora')).toEqual([['Fiquei programando o jogo', null, 0, false]]);
     expect(read('antes do almoço quero ler 2 capítulos').plans).toMatchObject([{ title: 'Ler antes do almoço', chapters: 2 }]);
     expect(read('depois quero lavar o carro').plans[0]!.title).toBe('Lavar o carro');

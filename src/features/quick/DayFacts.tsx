@@ -13,6 +13,7 @@ import { iconFor } from '@/domain/routeIcons';
 import { shortName } from '@/domain/route';
 import type { Goal } from '@/domain/goals';
 import { matchGoal, matchTask, sameThing } from '@/domain/habitLink';
+import { TitleBox } from './TitleBox';
 import { clock, hoursText } from '@/domain/journal';
 import { Face } from '@/features/journal/ink';
 import { lookFor, paint } from '@/features/today/routeLook';
@@ -119,13 +120,7 @@ export function DayFacts({ facts, fixed, onEdit, goals, today, sleepOf, onSleep,
             <div className="min-w-0 flex-1">
               {did.type === 'did' ? (
                 <>
-                  <input
-                    aria-label={t('dayTalk.nameOf', { title: (f as typeof did).title })}
-                    defaultValue={did.title}
-                    maxLength={160}
-                    onBlur={(e) => e.target.value !== did.title && onEdit(f, { title: e.target.value })}
-                    className="w-full truncate rounded-lg bg-transparent py-0.5 font-semibold text-fg outline-none focus:bg-surface focus:px-2"
-                  />
+                  <TitleBox label={t('dayTalk.nameOf', { title: (f as typeof did).title })} title={did.title} onDone={(title) => onEdit(f, { title })} />
                   <p className="flex items-center gap-1 text-sm text-muted">
                     {day && <span>{day},</span>}
                     {did.approx && did.at !== null && '≈'}

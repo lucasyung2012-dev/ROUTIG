@@ -26,11 +26,113 @@ export interface DayTalk {
 }
 
 const DID =
-  /^(?:fomos|fizemos|jogamos|ganhamos|perdemos|empatamos|vencemos|assistimos|vimos|comemos|almocamos|jantamos|saimos|treinamos|fiz|fui|li|vi|comi|bebi|corri|escrevi|dormi|sai|assisti|tive|estive|aprendi|usei|conclui|vendi|venci|cumpri|decidi|resolvi|consegui|conheci|recebi|subi|abri|perdi|desci|sofri|tirei|comprei|virei|entrei|parei|esperei|encontrei|melhorei|demorei|preparei|adorei|paguei|did|went|woke|slept|played|studied|worked|watched|spent|finished|started|practiced|trained|[a-z]{2,}[^raeio\s]ei)$/;
+  /^(?:fomos|fizemos|jogamos|ganhamos|perdemos|empatamos|vencemos|assistimos|vimos|comemos|almocamos|jantamos|saimos|treinamos|fiz|fui|li|vi|comi|bebi|corri|escrevi|dormi|sai|assisti|tive|estive|aprendi|usei|conclui|vendi|venci|cumpri|decidi|resolvi|consegui|conheci|recebi|subi|abri|perdi|desci|sofri|tirei|comprei|virei|entrei|parei|esperei|encontrei|melhorei|demorei|preparei|adorei|paguei|did|went|woke|slept|played|studied|worked|watched|spent|finished|started|practiced|trained|[a-z]{2,}[^raeio\s]ei|[a-z]{2,}(?:e|i|o)ei)$/;
 const NOT_DID = new Set(['sei', 'lei', 'rei', 'hei']);
 const words = (s: string) => plain(s).split(/[^a-z0-9]+/).filter(Boolean);
 /** O verbo no passado aparece logo no começo do pedaço. */
 const isPast = (s: string) => words(s).slice(0, 5).some((w) => DID.test(w) && !NOT_DID.has(w) && !isFuture(w));
+
+/* ---------- "Acabei de…", "faz 20 minutos": a hora é dita sem número ---------- */
+
+/** O verbo já no passado e há quantos minutos aquilo terminou. */
+interface Just {
+  verb: string;
+  ago: number;
+  /** Quanto durou, quando foi dito ("tô programando há 2 horas"). */
+  len?: number;
+}
+/** Acontecem num instante: não têm começo e fim. */
+const INSTANT = /^(?:cheguei|sai|entrei|voltei|entreguei|mandei|enviei|liguei|paguei|recebi|desliguei|perdi|encontrei|ganhei|marquei)$/;
+const SLEEPY = /^(?:acordei|dormi|deitei|levantei)$/;
+const AGO = /\s*,?\s*\b(?:(?:agora )?(?:ha|faz) (?:uns |umas |mais ou menos |cerca de )*(?:(\d{1,3}) ?min(?:utos?)?|(\d|uma|meia|duas) ?h(?:oras?)?(?: e (meia))?|pouco(?: tempo)?|pouquinho)(?: atras)?|(\d{1,3}) min(?:utos?)? atras|(meia|\d|uma|duas) horas? atras|agora pouco|agora mesmo|agorinha(?: mesmo)?|ainda agora|agora(?=\s*(?:[,.;!\n]|e |$)))(?![a-z])/;
+const clockSaid = (verb: string, min: number) => {
+  const m = ((min % 1440) + 1440) % 1440;
+  return `${verb} às ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}${m >= 60 && m < 720 ? ' da manhã' : ''}`;
+};
+function justNow(input: string, now: number): { text: string; marks: Just[] } {
+  const marks: Just[] = [];
+  let s = input;
+  const yesterday = (i: number) => /\b(?:ante)?ontem\b[^.;\n]*$/.test(flat(s.slice(0, i)));
+  const DONE = /\b(?:acabei(?: agora(?: mesmo)?| agorinha)? de|terminei (?:agora(?: mesmo)?|agorinha) (?:de )?)\s*([a-z]+[aeio]r)\b/g;
+  for (let m = DONE.exec(flat(s)); m; m = DONE.exec(flat(s))) {
+    const verb = /^(?:dormir|acordar|levantar)$/.test(m[1]!) ? clockSaid('acordei', now) : toPast(m[1]!);
+    if (!verb) continue;
+    s = `${s.slice(0, m.index)}${verb}${s.slice(m.index + m[0].length)}`;
+    let last = verb;
+    // "Acabei de lavar a louça, arrumar a cama e levar o lixo": tudo já foi.
+    const rest = m.index + verb.length;
+    const stop = /[.;!\n]|\b(?:agora|depois|vou|quero|preciso|tenho|amanha|daqui)\b/.exec(flat(s).slice(rest));
+    const list = s.slice(rest, stop ? rest + stop.index : undefined);
+    const told = list.replace(/(,\s*(?:e\s+)?|\s+e\s+)([a-zç]+[aeio]r)(?=\s|$)/gi, (all, gap: string, inf: string) => {
+      const v = toPast(plain(inf));
+      if (!v) return all;
+      last = v;
+      return `${gap}${v}`;
+    });
+    s = `${s.slice(0, rest)}${told}${s.slice(rest + list.length)}`;
+    if (!last.includes(' ') && !yesterday(m.index)) marks.push({ verb: plain(last), ago: 0 });
+    DONE.lastIndex = rest;
+  }
+  for (let i = 0, from = 0; i < 6; i++) {
+    const m = AGO.exec(flat(s).slice(from));
+    if (!m) break;
+    const at = from + m.index;
+    from = at + m[0].length;
+    if (yesterday(at)) continue;
+    // O verbo está antes ("levei o cachorro faz 20 minutos") ou logo depois ("agora há pouco levei").
+    const before = words(s.slice(0, at).split(/[,.;!\n]/).at(-1)!);
+    const after = words(s.slice(from).split(/[,.;!\n]/)[0]!).slice(0, 3);
+    const past = (w: string) => DID.test(w) && !NOT_DID.has(w) && !isFuture(w);
+    const verb = before.filter(past).at(-1) ?? after.find(past);
+    const said = m[2] ?? m[5];
+    const hours = said ? ({ uma: 1, meia: 0.5, duas: 2 }[said] ?? Number(said)) : 0;
+    const ago = m[1] || m[4] ? Number(m[1] ?? m[4]) : hours ? hours * 60 + (m[3] ? 30 : 0) : /pouc/.test(m[0]) ? 10 : 0;
+    const doing = /\b(?:to|tou|estou) ([a-z]+?)(ando|endo|indo)\b[^,.;!\n]*$/.exec(flat(s.slice(0, at)));
+    if (doing && ago) {
+      const v = toPast(doing[1]! + { ando: 'ar', endo: 'er', indo: 'ir' }[doing[2]!]!);
+      const start = doing.index;
+      const tail = s.slice(start, at).replace(/^\S+\s+\S+/, '');
+      s = `${s.slice(0, start)}${v}${tail} ${s.slice(from).trimStart()}`;
+      marks.push({ verb: plain(v), ago: 0, len: ago });
+      from = start + v.length + tail.length;
+      continue;
+    }
+    if (!verb) {
+      // Sem nada no passado, "há pouco" não diz nada: só sai do nome.
+      if (/pouc/.test(m[0]) && before.length) (s = `${s.slice(0, at)}${s.slice(from)}`), (from = at);
+      continue;
+    }
+    if (SLEEPY.test(verb) || before.includes('dormir') || before.includes('deitar')) {
+      if (!ago) continue;
+      const text = clockSaid('', now - ago);
+      s = `${s.slice(0, at)}${text}${s.slice(from)}`;
+      from = at + text.length;
+      continue;
+    }
+    const had = marks.find((x) => x.verb === verb);
+    if (had) had.ago = ago;
+    else marks.push({ verb, ago });
+    s = `${s.slice(0, at)} ${s.slice(from).trimStart()}`.trimStart();
+    from = at;
+  }
+  return { text: s, marks };
+}
+/** Põe a hora no que acabou de acontecer: termina agora e começa a duração dita antes, ou uma meia hora. */
+function placeJust(facts: DayFact[], marks: readonly Just[], today: DateKey, now: number): void {
+  // O mais antigo primeiro: o seguinte começa quando ele acaba.
+  for (const { verb, ago, len: told } of [...marks].sort((a, b) => b.ago - a.ago)) {
+    const f = facts.find((x) => x.type === 'did' && x.date === today && (x.at === null || x.approx) && !x.until && words(x.title).slice(0, 3).includes(verb));
+    if (f?.type !== 'did') continue;
+    const end = now - ago;
+    if (told) f.minutes = told;
+    if (end < 0) continue;
+    const prev = facts.slice(0, facts.indexOf(f)).reduce((n, x) => Math.max(n, x.date !== today ? 0 : x.type === 'did' && x.at !== null && x !== f ? x.at + x.minutes : x.type === 'sleep' ? (x.wake ?? 0) : 0), 0);
+    const len = INSTANT.test(verb) ? 0 : f.minutes || 30;
+    f.at = f.minutes ? Math.max(0, end - len) : Math.min(end, Math.max(0, prev < end ? prev : 0, end - len));
+    f.minutes = end - f.at;
+    f.approx = true;
+  }
+}
 
 const WANT = /^(?:(?:eu|ja|tambem|so) )*(?:quero|vou|irei|preciso|pretendo|espero|queria|falta|tenho que|tenho de|gostaria de|i want to|i will|i need to|going to)\b(?: (?:comecar a|so|ja|logo)(?![a-z]))*/;
 const INF = '[a-z]+(?:ar|er|ir)';
@@ -549,6 +651,8 @@ function ownWhen(l: string, today: DateKey): QuickItem[] | null {
 }
 
 export function parseAll(input: string, today: DateKey, date: DateKey = today, now = new Date().getHours() * 60 + new Date().getMinutes(), known: readonly Known[] = []): DayTalk {
+  const just = date === today ? justNow(input, now) : { text: input, marks: [] };
+  input = just.text;
   const out: DayTalk = { facts: [], plans: [] };
   // "Capítulo 5, 6 e 7": a vírgula separa números, não coisas.
   input = input.replace(/(cap[íi]tulos? \d{1,3})(?:\s*,\s*\d{1,3}(?![\dh:]))+(?:\s*,?\s*e\s*\d{1,3}(?![\dh:]))?/gi, (all, head: string) => `${head} a ${/(\d+)$/.exec(all)![1]}`);
@@ -621,6 +725,7 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
       q.time = `${String(Math.floor(at / 60) + 12).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`;
     }
   }
+  placeJust(out.facts, just.marks, today, now);
   return { facts: out.facts.slice(0, 40), plans: kept.slice(0, 30) };
 }
 

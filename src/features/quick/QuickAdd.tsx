@@ -1,3 +1,4 @@
+import { TitleBox } from './TitleBox';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -434,13 +435,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                       <Icon className="h-6 w-6" aria-hidden />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <input
-                        aria-label={t('dayTalk.nameOf', { title: parsed[n]!.title })}
-                        defaultValue={i.title}
-                        maxLength={160}
-                        onBlur={(e) => e.target.value !== i.title && setEdits((x) => ({ ...x, [keyOf(parsed[n]!)]: { ...x[keyOf(parsed[n]!)], title: e.target.value } }))}
-                        className="w-full truncate rounded-lg bg-transparent py-0.5 font-semibold text-fg outline-none focus:bg-surface focus:px-2"
-                      />
+                      <TitleBox label={t('dayTalk.nameOf', { title: parsed[n]!.title })} title={i.title} onDone={(title) => setEdits((x) => ({ ...x, [keyOf(parsed[n]!)]: { ...x[keyOf(parsed[n]!)], title } }))} />
                       {i.kind === 'event' && i.time && !i.repeat.length ? (
                         <>
                         <p className="flex flex-wrap items-center gap-1 text-sm text-muted">

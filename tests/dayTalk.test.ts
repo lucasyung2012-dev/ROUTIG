@@ -1,3 +1,4 @@
+import { spokenFix } from '@/domain/quickTitle';
 import { isFuture, spokenHours } from '@/domain/spoken';
 import { describe, expect, it } from 'vitest';
 import { fillSleep, parseAll, parseTalk } from '@/domain/dayTalk';
@@ -204,5 +205,30 @@ describe('hora por extenso, como o ditador escreve', () => {
     expect(facts('acordei às 7h depois tirei foto')).toHaveLength(2);
     expect(isFuture('arrumarei')).toBe(true);
     expect(['comprei', 'tirei', 'parei', 'esperei', 'virei'].some(isFuture)).toBe(false);
+  });
+});
+
+describe('acabei de… e faz 20 minutos já dizem a hora', () => {
+  const T = '2026-12-23';
+  const did = (s: string) => parseAll(spokenFix(s).text, T, T, 11 * 60 + 37).facts.map((f) => (f.type === 'did' ? [f.title, f.at, f.minutes] : f));
+  it('termina agora, com meia hora ou a duração dita', () => {
+    expect(did('Acabei de levar meu cachorro para passear')).toEqual([['Levei meu cachorro para passear', 667, 30]]);
+    expect(did('Acabei de tocar violão por 40 minutos')).toEqual([['Toquei violão', 657, 40]]);
+    expect(did('terminei agora de estudar alemão')).toEqual([['Estudei alemão', 667, 30]]);
+    expect(did('almocei agora e vou dormir')[0]).toEqual(['Almocei', 667, 30]);
+    expect(did('acabei de chegar da escola')).toEqual([['Cheguei da escola', 697, 0]]);
+    expect(did('tô programando há 2 horas')).toEqual([['Programei', 577, 120]]);
+  });
+  it('faz um tempo: termina antes', () => {
+    expect(did('levei o cachorro para passear faz 20 minutos')).toEqual([['Levei o cachorro para passear', 647, 30]]);
+    expect(did('Agora há pouco levei o cachorro para passear')).toEqual([['Levei o cachorro para passear', 657, 30]]);
+    expect(did('levei o cachorro para passear faz 20 minutos e acabei de tomar banho')).toEqual([['Levei o cachorro para passear', 647, 30], ['Tomei banho', 677, 20]]);
+    expect(did('passeei com o cachorro meia hora atrás')).toEqual([['Passeei com o cachorro', 637, 30]]);
+  });
+  it('uma lista depois de "acabei de" já foi feita inteira, e a hora dita manda', () => {
+    expect(did('acabei de lavar a louça, arrumar a cama e levar o lixo').map((x) => (x as unknown[])[0])).toEqual(['Lavei a louça', 'Arrumei a cama', 'Levei o lixo']);
+    expect(did('acabei de passear com o cachorro das 9 às 10')).toEqual([['Passeei com o cachorro', 540, 60]]);
+    expect(did('ontem acabei de ler o livro')).toEqual([['Li o livro', null, 0]]);
+    expect(parseAll('fui dormir há 1 hora', T, T, 697).facts).toMatchObject([{ type: 'sleep', bed: 637 }]);
   });
 });

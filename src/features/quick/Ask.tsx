@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { CalendarClock, CopyX, TriangleAlert } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { addDays, capitalizeFirst, formatDateKey, type DateKey } from '@/domain/dates';
@@ -30,16 +30,20 @@ export function AskTime({ title, guess, onPick }: { title: string; guess: string
 }
 
 /** Falta o dia, ou a hora dita já passou hoje. */
-export function AskDay({ title, today, past, onPick }: { title: string; today: DateKey; past: string | null; onPick: (date: DateKey) => void }) {
+export function AskDay({ title, today, past, later, nudge, onPick }: { title: string; today: DateKey; past: string | null; /** A mesma hora, à noite: "às 9" dito à tarde. */ later: string | null; nudge: number; onPick: (date: DateKey, time?: string) => void }) {
   const { t, settings } = useSettings();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (nudge) box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }, [nudge]);
   const days = Array.from({ length: past ? 2 : 8 }, (_, i) => addDays(today, i));
   return (
-    <div role="group" aria-label={t('quickAsk.dayOf', { title })} className="w-full animate-fade-up pr-2">
+    <div key={nudge} ref={box} role="group" aria-label={t('quickAsk.dayOf', { title })} className={cn('mr-2 w-full rounded-2xl', nudge ? 'animate-shake bg-accent/15 p-3' : 'animate-fade-up')}>
       <p className="mb-1.5 font-semibold text-fg">{past ? t('quickAsk.past', { time: past }) : t('quickAsk.day')}</p>
       <div className={cn('grid gap-1.5', past ? 'grid-cols-2' : 'grid-cols-4')}>
         {days.map((d, i) => (
-          <Chip key={d} onClick={() => onPick(d)} label={formatDateKey(d, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' })}>
-            {capitalizeFirst(i === 0 ? t('quickAdd.today') : i === 1 ? t('quickAdd.tomorrow') : formatDateKey(d, settings.locale, { weekday: 'short', day: 'numeric' }).replace('.', ''))}
+          <Chip key={d} onClick={() => (past && i === 0 && later ? onPick(d, later) : onPick(d))} label={formatDateKey(d, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' })}>
+            {past ? `${t(i ? 'quickAdd.tomorrow' : 'quickAdd.today').replace(/^./, (c) => c.toLocaleUpperCase())}, ${i === 0 && later ? later : past}` : capitalizeFirst(i === 0 ? t('quickAdd.today') : i === 1 ? t('quickAdd.tomorrow') : formatDateKey(d, settings.locale, { weekday: 'short', day: 'numeric' }).replace('.', ''))}
           </Chip>
         ))}
       </div>

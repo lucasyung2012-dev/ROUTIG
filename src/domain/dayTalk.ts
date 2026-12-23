@@ -1,6 +1,7 @@
 import { addDays, weekday, type DateKey } from './dates';
 import { iconFor, plain, type RouteIcon } from './routeIcons';
 import { readMoods, saysMood, type MoodId } from './moods';
+import { tidyHeard } from './heard';
 import { splitDates } from './manyDates';
 import { parseMoney, parseMonies, type QuickMoney } from './quickMoney';
 import { parseQuick, type QuickItem } from './quickParse';
@@ -51,7 +52,7 @@ function bare(s: string): string {
 }
 
 const BREAK = new RegExp(
-  `\\s*[.;!]\\s+|,\\s+|\\s+(?=(?:e )?(?:ai|dai|entao|em seguida|a seguir|por ultimo|por fim|apos isso|logo apos|logo depois|agora|depois(?! d[aeo]s? ))(?:[\\s,]|$))|\\s+e\\s+(?=(?:eu |ja )?(?:(?:ler|ir|ver|${INF})\\b|(?:[a-z]+ei|fiz|fui|li|vi|comi|corri|dormi|sai)\\b))|(?<!\\bentre (?:as )?\\S+)\\s+e\\s+(?=(?:as|la pelas|umas) \\d{1,2}(?::\\d\\d|\\s?h(?:oras?)?(?:\\d\\d)?)?(?: da (?:manha|tarde|noite))? [a-z]{3,})|\\s+e\\s+(?=(?:a|de|pela) (?:manha|tarde|noite) [a-z]{3,})|\\s+(?:and )?then\\s+|\\s+and\\s+(?=i )`,
+  `\\s*[.;!]\\s+|,\\s+|\\s+(?=(?:e )?(?:ai|dai|entao|em seguida|a seguir|por ultimo|por fim|apos isso|logo apos|logo depois|agora|depois(?! d[aeo]s? ))(?:[\\s,]|$))|\\s+e\\s+(?=(?:eu |ja )?(?:(?:ler|ir|ver|${INF})\\b|(?:[a-z]+ei|fiz|fui|li|vi|comi|corri|dormi|sai)\\b))|(?<!\\bentre (?:as )?\\S+)\\s+e\\s+(?=(?:as|la pelas|umas) \\d{1,2}(?::\\d\\d|\\s?h(?:oras?)?(?:\\d\\d)?)?(?: da (?:manha|tarde|noite))? [a-z]{3,})|\\s+e\\s+(?=(?:a|de|pela) (?:manha|tarde|noite) [a-z]{3,})|\\s+e\\s+(?=(?:amanha|depois de amanha|hoje|ontem) (?:(?:eu|ja) )*(?:tenho|tem|vou|vai|quero|preciso|fui|fiz|${INF})\\b)|\\s+e\\s+(?=(?:eu )?(?:to|tou|estou) [a-z])|\\s+(?:and )?then\\s+|\\s+and\\s+(?=i )`,
 );
 function pieces(s: string): string[] {
   const out: string[] = [];
@@ -194,7 +195,7 @@ function pastFact(raw: string, date: DateKey, today: DateKey): DayFact | null {
   const til = new RegExp(`\\bate ${T_PRE}(${T_ONE})(?=$|\\s)`).exec(flat(raw));
   const end = til && !new RegExp(`(?:das?|do|as|de|desde|partir d[aeo]s?) ${T_ONE} ate`).test(flat(raw)) ? parseQuick(`x às ${til[1]}`, today)?.time : null;
   if (til && end) raw = `${raw.slice(0, til.index)}${raw.slice(til.index + til[0].length)}`;
-  if (/\b(?:gastei|paguei|ganhei|recebi|comprei)\b/.test(p)) {
+  if (/\b(?:gastei|paguei|ganhei|recebi|comprei)\b/.test(p) || (/^(?:comi|bebi|tomei|almocei|lanchei|jantei)\b/.test(p.trim()) && /\d (?:reais|conto)\b|r\$/.test(p))) {
     const money = parseMoney(raw);
     if (money) return { type: 'money', date, money };
   }
@@ -250,7 +251,7 @@ export function parseTalk(input: string, today: DateKey, date: DateKey = today, 
       felt.moods = [...new Set([...felt.moods, ...readMoods(c)])].slice(0, 2);
       continue;
     }
-    if (/\bnao dormi (?:nada |muito |tao )*bem\b|\bdormi (?:muito |super )?mal\b/.test(low)) {
+    if (/\bnao dormi (?:(?:nada |muito |tao )*bem|quase nada|nada|direito)\b|\bdormi (?:muito |super )?mal\b/.test(low)) {
       out.facts.push({ type: 'mood', date: day, moods: ['tired'], text: capital(c.trim()) });
       continue;
     }
@@ -280,7 +281,7 @@ export function parseTalk(input: string, today: DateKey, date: DateKey = today, 
       }
       continue;
     }
-    if (!over) past = did && !will ? true : now || will || WANT.test(plain(c)) || isInf(c) ? false : past;
+    if (!over) past = did && !will ? true : now || will || WANT.test(plain(c)) || isInf(c) || (!did && /\bamanha\b/.test(low)) ? false : past;
     // "Não fui na academia" não conta como feito.
     if (past && /^(?:(?:eu|hoje|ainda|mas) )*nao /.test(plain(c)) && !saysMood(c).length && !/\bdormi\b/.test(plain(c))) continue;
     if (past) {
@@ -417,6 +418,11 @@ function byClock(l: string): string[] | null {
   return out.every((x) => flat(x).replace(new RegExp(T, 'g'), '').replace(/[^a-z]/g, '').length > 2) ? out : null;
 }
 
+/** Sobras de ditado nunca viram nome de nada. */
+const EMPTY = /^(?:(?:nao|opa|pera|perai|espera|alias|quer dizer|ou melhor|digo|errei|na verdade|e|ao?|as|de|do|da|que|tipo|ne|entao|ai)(?:\s+|$))+$/;
+/** Coisas de horário comercial: "reunião às 9" dita à tarde é pergunta, não 21h. */
+const MORNING = /\b(?:dentista|medic[oa]|consulta|exame|reuniao|prova|aula|escola|vacina|simulado|trabalho|banco|acordar|levantar)\b/;
+
 /** Jeitos de começar que não mudam o assunto, e atalhos como "tela 3h" e "sono 8h". */
 const loose = (input: string) =>
   input
@@ -470,7 +476,7 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
   const out: DayTalk = { facts: [], plans: [] };
   // "Capítulo 5, 6 e 7": a vírgula separa números, não coisas.
   input = input.replace(/(cap[íi]tulos? \d{1,3})(?:\s*,\s*\d{1,3}(?![\dh:]))+(?:\s*,?\s*e\s*\d{1,3}(?![\dh:]))?/gi, (all, head: string) => `${head} a ${/(\d+)$/.exec(all)![1]}`);
-  input = loose(fromNow(input, today, now));
+  input = tidyHeard(loose(fromNow(input, today, now)), today);
   for (const l of input.split(/\n+/).filter((x) => x.trim()).map(spokenHours)) {
     const own = date === today ? ownWhen(l, today) : null;
     if (own) {
@@ -485,7 +491,7 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
     }
     // "Gastei 20 no lanche e 15 no uber", "o lanche custou 18 reais", "meu pai me deu 50 reais".
     const paid = flat(l).trim();
-    const cash = (/^(?:(?:hoje|ontem|eu) )*(?:gastei|paguei|ganhei|recebi|vendi)\b/.test(paid) && !/\b(?:depois|acordei|almocei|agora)\b/.test(paid)) || /^(?:minha )?(?:mesada|salario) (?:de )?(?:r\$ ?)?\d/.test(paid) || /^(?:[oa]s? |meu |minha )?.{2,40} (?:custou|custaram|me (?:deu|deram|pagou|mandou)) (?:r\$ ?)?(?:\d|[a-z ]+ reais)/.test(paid) ? parseMonies(l) : [];
+    const cash = (/^(?:(?:hoje|ontem|eu) )*(?:gastei|paguei|ganhei|recebi|vendi|comprei|comi|tomei)\b/.test(paid) && !/\b(?:depois|acordei|almocei|agora)\b/.test(paid)) || /^(?:minha )?(?:mesada|salario) (?:de )?(?:r\$ ?)?\d/.test(paid) || /^(?:[oa]s? |meu |minha )?.{2,40} (?:custou|custaram|me (?:deu|deram|pagou|mandou)) (?:r\$ ?)?(?:\d|[a-z ]+ reais)/.test(paid) ? parseMonies(l) : [];
     if (cash.length) {
       const d = date === today && /\bontem\b/.test(paid) ? addDays(today, -1) : date;
       out.facts.push(...cash.map((money): DayFact => ({ type: 'money', date: d, money: { ...money, title: money.title.replace(/\s*\bontem\b\s*/i, ' ').trim() } })));
@@ -517,7 +523,29 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
       out.plans.push(...l2.map((q) => (l2.length > 1 && q.kind === 'goal' && q.perWeek === null && !q.chapters && !q.untilSeason && !q.deadline && !/objetivo|meta/i.test(l) ? { ...q, kind: 'task' as const } : q)));
     }
   }
-  return { facts: out.facts.slice(0, 40), plans: out.plans.slice(0, 30) };
+  const kept = out.plans.filter((q) => !EMPTY.test(plain(q.title).trim()));
+  // Dito às 16h: "fiz academia das 6 às 7" foi de manhã, e "ligar às 7" é hoje à noite.
+  const p = flat(input);
+  const am = SAID_AM.test(p) || /\b0\d(?::|h)/.test(p);
+  if (date === today) {
+    for (const f of out.facts) {
+      if (f.type !== 'did' || f.date !== today || f.at === null || f.at <= now || f.at < 780 || f.at - 720 > now || /\b(?:tarde|noite|1[3-9]|2[0-3])\b|\b(?:1[3-9]|2[0-3])(?::|h)/.test(p)) continue;
+      f.at -= 720;
+      if (f.until && f.until >= 720) f.until -= 720;
+    }
+    for (const q of kept) {
+      // O que se repete e já passou hoje começa na próxima vez.
+      if (q.time && q.repeat.length && q.date === today && minutesIn(q.time) + q.durationMin <= now) {
+        const next = Array.from({ length: 7 }, (_, i) => addDays(today, i + 1)).find((d) => q.repeat.includes(weekday(d)))!;
+        Object.assign(q, { date: next, endDate: next });
+      }
+      if (!q.time || q.date !== today || q.repeat.length || am || q.kind === 'habit') continue;
+      const at = minutesIn(q.time);
+      if (at < 60 || at >= 720 || at + q.durationMin > now || at + 720 <= now || MORNING.test(plain(q.title))) continue;
+      q.time = `${String(Math.floor(at / 60) + 12).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`;
+    }
+  }
+  return { facts: out.facts.slice(0, 40), plans: kept.slice(0, 30) };
 }
 
 /** A que horas dormiu, quando só se sabe a que horas acordou: o costume, se fizer sentido; senão, 8 horas antes. */

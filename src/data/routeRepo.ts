@@ -544,7 +544,7 @@ function categoryOf(i: QuickItem): string {
 
 /** Cria no módulo certo o que a frase pediu. Devolve onde ficou e como desfazer. */
 export async function createQuick(i: QuickItem): Promise<{ id: string; path: string; undo: () => Promise<unknown> }> {
-  const recurrence = i.yearly ? { ...weekly([]), freq: 'yearly' as const } : i.repeat.length ? weekly(i.repeat) : null;
+  const recurrence = i.yearly ? { ...weekly([]), freq: 'yearly' as const } : i.repeat.length ? { ...weekly(i.repeat), until: i.last ?? null } : null;
   if (i.kind === 'goal') {
     // "até o fim das férias": o prazo sai das férias que já estão no Calendar.
     const deadline = i.deadline ?? (i.untilSeason ? await vacationEnd() : null);

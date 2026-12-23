@@ -8,7 +8,7 @@ const RULES: Array<[RegExp, string]> = [
   [new RegExp(`^(?:conseguir|tentar|poder|ficar de|dar um jeito de) ${VERB}`, 'i'), ''],
   [/^(?:terminar|acabar|finalizar) de (?:ler|escutar|assistir|ver) /i, 'Terminar '],
   [/^(?:terminar|acabar|finalizar) de (?:fazer|desenvolver|criar|programar|construir|montar) /i, 'Terminar '],
-  [/^(ler|terminar) (?:o |um )?livro (?=\S{2})(?!de\b|da\b|do\b|com\b|que\b|inteiro\b)/i, '$1 '],
+  [/^(ler|terminar) (?:o |um )?livro (?=\S{2})(?!de\b|por\b|da\b|do\b|com\b|que\b|inteiro\b)/i, '$1 '],
 ];
 const VOLTAR = /^(?:voltar|come[çc]ar|passar) a (?:tocar|falar|jogar|cantar) /i;
 
@@ -24,6 +24,7 @@ export function shortTitle(raw: string): { title: string; note?: string } {
   // "Começar a tocar violão" é tocar; "aprender a tocar" é aprender.
   if (VOLTAR.test(s)) s = s.replace(/^\S+ a /i, '');
   else for (const [re, by] of RULES) s = s.replace(re, by);
+  s = s.replace(/^(fiz|estudei|pratiquei|treinei|joguei|li|toquei|assisti) (?:de|por) (?=[a-zà-ú]{3})/i, '$1 ').replace(/\s+(?:mas|por[ée]m)$/i, '');
   s = s.replace(/[\s,;:.-]+$/, '').trim() || raw;
   return { title: s.charAt(0).toLocaleUpperCase() + s.slice(1), ...(note ? { note: note.charAt(0).toLocaleUpperCase() + note.slice(1) } : {}) };
 }

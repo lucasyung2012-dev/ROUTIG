@@ -2,6 +2,7 @@ import { addDays, parseDateKey, type DateKey } from './dates';
 import { iconFor, plain, type RouteIcon } from './routeIcons';
 import { parseQuick } from './quickParse';
 import { spokenHours } from './spoken';
+import { tidyHeard } from './heard';
 
 /* O "+" também obedece: mudar, apagar, anotar, perguntar, focar e criar hábito. O resto da frase segue o caminho de sempre. */
 
@@ -18,7 +19,7 @@ export type Act = { raw: string } & (
   | { type: 'focus'; minutes: number | null; until?: number; about: string; icon: RouteIcon }
   | { type: 'day'; date: DateKey }
   | { type: 'when'; q: string }
-  | { type: 'spent'; from: DateKey; to: DateKey; span: 'today' | 'week' | 'month'; q: string }
+  | { type: 'spent'; from: DateKey; to: DateKey; span: 'yesterday' | 'today' | 'week' | 'month'; q: string }
   | { type: 'did'; date: DateKey }
   | { type: 'next' }
   | { type: 'until'; q: string; date: DateKey | null }
@@ -38,7 +39,7 @@ const cap = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
 const tidy = (s: string) => s.replace(/^[\s:,.-]+|[\s:,.;!?-]+$/g, '').trim();
 
 const REMOVE = /^(?:(?:pode|por favor|quero|preciso) )*(apag(?:ar?|ue)|desmar(?:car?|que)|cancel(?:ar?|e)|exclu(?:ir?|a)|delet(?:ar?|e)|tir(?:a|e)|remov(?:er?|a)|delete|cancel|remove) (?:[oa]s? |the |my |meu |minha )?/;
-const MOVE = /^(?:(?:pode|por favor|quero|preciso) )*(?:mud(?:ar?|e)|pass(?:ar?|e)|adi(?:ar?|e)|remar(?:car?|que)|tro(?:car?|que)|mov(?:er?|a)|antecip(?:ar?|e)|transf(?:erir|ere|ira)|move|reschedule) (?:[oa]s? |the |my |meu |minha )?(.+?) (?:para|pra|pro|to) (.+)$/;
+const MOVE = /^(?:(?:pode|por favor|quero|preciso) )*(?:mud(?:ar?|e)|pass(?:ar?|e)|adi(?:ar?|e)|remar(?:car?|que)|tro(?:car?|que)|mov(?:er?|a)|antecip(?:ar?|e)|adiant(?:ar?|e)|jog(?:ar?|ue)|transf(?:erir|ere|ira)|move|reschedule) (?:[oa]s? |the |my |meu |minha )?(.+?) (?:para|pra|pro|to) (.+)$/;
 const FIX = /^(?:(?:pode|por favor|quero|preciso) )*(arrum(?:ar?|e)|ajust(?:ar?|e)|alter(?:ar?|e)|corrig(?:ir?|e)|corrija|coloc(?:ar?|que)|bot(?:ar?|e)|por|poe) (?:[oa]s? |meu |minha )?(.+?) (?:para|pra|pro) (.+)$/;
 const KIND = /^(?:objetivo|compromisso|tarefa|evento|h[áa]bito|parada) (?:d[aeo]s? )?/i;
 const FREQ = '(?:tod[oa]s? (?:os )?dias?|diariamente|every day|(?:por|ao|a) dia|\\d (?:x|vezes|dias) (?:por|na) semana|tod[oa]s? )';
@@ -93,7 +94,7 @@ function readAct(input: string, today: DateKey): Act | null {
   if (/^(?:o )?que (?:eu )?(?:tenho|vou fazer|falta|tem)(?! que\b)\b(?!.*\bcomprar\b)|^(?:como (?:ta|esta|e) )(?:o )?meu dia|^what do i have|^whats? (?:on|next)/.test(p)) return { raw, type: 'day', date: parseQuick(`x ${s.replace(/[?]/g, '')}`, today)?.date ?? today };
   if (/^o que (?:eu )?(?:ja )?(?:fiz|foi que eu fiz)|^what did i do/.test(p)) return { raw, type: 'did', date: /\banteontem\b/.test(p) ? addDays(today, -2) : /\bontem\b|yesterday/.test(p) ? addDays(today, -1) : today };
   if (/^(?:qual (?:e |que e )?)?(?:o |a )?(?:meu |minha )?(?:proxim[oa]) (?:compromisso|coisa|evento|parada|tarefa|aula)\b|^o que (?:vem|tem) (?:agora|depois|a seguir)|^o que (?:eu )?faco agora/.test(p)) return { raw, type: 'next' };
-  if ((m = /^(?:quantos dias|quanto tempo|how many days|how long) (?:ainda )?(?:falta[mn]?|until|to|till)\s?(?:para|pra|pro)? ?(?:acabar(?:em)? |chegar |comecar(?:em)? |o fim d[aeo]s? )?(?:[oa]s? |my |the )?(.+)$/.exec(p))) {
+  if ((m = /^(?:quantos dias|quanto(?: tempo)?|how many days|how long) (?:ainda )?(?:falta[mn]?|until|to|till)\s?(?:para|pra|pro)? ?(?:acabar(?:em)? |chegar |comecar(?:em)? |o fim d[aeo]s? )?(?:[oa]s? |my |the )?(.+)$/.exec(p))) {
     const name = tidy(s.slice(s.length - m[1]!.length));
     const q = /^(?:natal|christmas)/.test(m[1]!) ? parseQuick('dia 25/12 x', today) : /^(?:ano[- ]novo|reveillon|new year)/.test(m[1]!) ? parseQuick('dia 1/1 x', today) : parseQuick(`x ${name}`, today);
     return { raw, type: 'until', q: cap(name), date: q?.hasDate ? q.date : null };
@@ -101,18 +102,25 @@ function readAct(input: string, today: DateKey): Act | null {
   if (/^(?:quantas horas|quanto(?: tempo)?|como) (?:eu )?(?:tenho |estou |to )?(?:dormi|dormindo|dormido)\b/.test(p)) return { raw, type: 'time', q: '', sleep: true, from: addDays(today, -6) };
   if ((m = /^(?:quanto tempo|quantas horas|quantas vezes|how long|how many times) (?:eu |did i |have i )?(?:ja )?(.+?)(?: (?:hoje|essa semana|esta semana|na semana|esse mes|este mes|no mes|this week|this month|today))?\??$/.exec(p)) && !/\b(?:falta|leva|demora)/.test(p))
     return { raw, type: 'time', q: m[1]!, sleep: false, from: /\bhoje\b|today/.test(p) ? today : /\bmes\b|month/.test(p) ? `${today.slice(0, 7)}-01` : addDays(today, -6) };
-  if ((m = /^quantos capitulos (?:ainda )?(?:falta[m]?|tem)(?: (?:d[eo]|para|pra|no|em)(?: (?:terminar|acabar))?)? ?(?:o )?(.*)$/.exec(p))) return { raw, type: 'chapters', q: tidy(m[1]!) };
+  if ((m = /^quantos capitulos (?:ainda )?(?:falta[m]?|tem)(?: (?:d[eo]|para|pra|no|em)(?: (?:eu )?(?:terminar|acabar))?)? ?(?:o )?(.*)$/.exec(p))) return { raw, type: 'chapters', q: tidy(m[1]!) };
   const sum = calc(p, (d) => cap(formatNumber(d)));
   if (sum) return { raw, type: 'say', text: sum };
   if (/^que dia (?:e|é) hoje/.test(p)) return { raw, type: 'say', text: cap(new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).format(parseDateKey(today))) };
-  if (/^que horas (?:sao|e)\b/.test(p)) return { raw, type: 'say', text: new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date()) };
-  if ((m = /^(?:abr(?:ir?|e|a)|mostr(?:ar?|e)|ver|vai (?:para|pra|no|na)|(?:quero )?ir (?:para|pra) (?=[oa] (?:parque$|caderno|calendario))|open|show|go to) (?:me )?(?:[oa]s? |meus? |minhas? |the |my )?([a-z ]+)$/.exec(p))) {
+  if (/^(?:a )?que horas (?:eu )?(?:dormi|acordei|fui dormir)\b/.test(p)) return { raw, type: 'did', date: /\bontem\b/.test(p) ? addDays(today, -1) : today };
+  if (/^(?:que horas|quando) (?:e|vai ser|tem) (?:[oa] )?(?:meu |minha )?proxim[oa] (?:compromisso|coisa|evento|parada|tarefa|aula)\b/.test(p)) return { raw, type: 'next' };
+  if (/^(?:eu )?(?:tenho|tem|vou ter) (?:alguma coisa|algo|algum compromisso|compromisso)\b|^(?:eu )?(?:to|tou|estou|vou estar|fico) (?:livre|ocupad[oa])\b/.test(p)) return { raw, type: 'day', date: parseQuick(`x ${s.replace(/[?]/g, '')}`, today)?.date ?? today };
+  if (/^quanto (?:dinheiro )?(?:eu )?(?:tenho|sobrou)(?: de dinheiro| guardado)?\??$|^quanto dinheiro\b/.test(p)) return { raw, type: 'go', to: '/finance', name: 'Finanças' };
+  if (/^qual (?:e |que e |foi )?(?:a )?(?:minha )?(?:nota|media)\b/.test(p)) return { raw, type: 'go', to: '/academy', name: 'Academy' };
+  if (/^(?:hoje )?(?:choveu|nevou|fez (?:muito )?(?:sol|frio|calor))\b|^(?:hoje )?(?:eu )?(?:acordei (?:muito |bem )?(?:cedo|tarde))(?: hoje)?$/.test(p)) return { raw, type: 'phrase', text: cap(tidy(s)) };
+  if (/^que horas (?:sao|e agora)\b/.test(p)) return { raw, type: 'say', text: new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date()) };
+  if ((m = /^(?:me )?(?:abr(?:ir?|e|a)|mostr(?:ar?|e)|ver|vai (?:para|pra|no|na)|(?:quero )?ir (?:para|pra) (?=[oa] (?:parque$|caderno|calendario))|open|show|go to) (?:me )?(?:[oa]s? |meus? |minhas? |the |my )?([a-z ]+)$/.exec(p))) {
     const to = PAGES.find(([re]) => re.test(m![1]!));
     if (to) return { raw, type: 'go', to: to[1], name: cap(tidy(s.slice(s.length - m[1]!.length))) };
   }
   // O que já foi feito se desmarca no caderno, onde dá para ver tudo.
   if (/^(?:apag\w+|desmar\w+|tir[ae]r?) (?:o )?que (?:eu )?(?:fiz|fui|li|toquei|estudei|joguei|treinei)\b/.test(p)) return { raw, type: 'go', to: '/journal', name: 'Caderno' };
   if ((m = /^(?:mud|troc|alter)(?:ar?|e|a|ue) o nome d[aeo]s? (.+?) (?:para|pra|por) (.+)$/.exec(p))) return { raw, type: 'rename', q: cap(tidy(s.slice(p.indexOf(m[1]!), p.indexOf(m[1]!) + m[1]!.length))), title: cap(tidy(s.slice(s.length - m[2]!.length))) };
+  if ((m = /^renome(?:ar|ia|ie) (?:[oa] )?(.+?) (?:para|pra|por|como) (.+)$/.exec(p))) return { raw, type: 'rename', q: cap(tidy(s.slice(p.indexOf(m[1]!), p.indexOf(m[1]!) + m[1]!.length))), title: cap(tidy(s.slice(s.length - m[2]!.length))) };
   if (/^(?:vai|sera que vai|tem previsao)\b.*\b(?:chover|chuva|sol|frio|calor)\b|^(?:como (?:ta|esta|vai estar) o tempo|previsao do tempo)|^(?:mud|troc)\w+ a cor\b|^(?:toca|poe|coloca|bota) (?:uma |a )?musica\b/.test(p)) return { raw, type: 'dunno' };
   if ((m = /^(.{3,40}?) (?:hoje )?nao(?: hoje)?$/.exec(p)) && /hoje/.test(p) && !PAST.test(m[1]!.split(' ')[0]!)) return { raw, type: 'remove', q: cap(tidy(s.slice(0, m[1]!.length))), date: today, soft: false, not: true };
   if (/^(?:cara ou coroa|joga uma moeda|flip a coin)/.test(p)) return { raw, type: 'say', text: Math.random() < 0.5 ? 'Cara' : 'Coroa' };
@@ -120,9 +128,10 @@ function readAct(input: string, today: DateKey): Act | null {
   if (!/[a-z0-9]/.test(p)) return { raw, type: 'dunno' };
   if ((m = /^(?:quando|que (?:dia|horas?)|when)(?: (?:e|vai ser|sera|(?:eu )?tenho|vai ter|is))? (?:[oa]s? |meu |minha |my |the )?(.+?)\??$/.exec(p)) && !/\b(?:vou|irei|quero)\b|,/.test(p) && /\?$|^(?:quando|que (?:dia|horas?)) (?:e|vai ser|sera|(?:eu )?tenho|vai ter)\b|^when/.test(p)) return { raw, type: 'when', q: tidy(s.slice(m.index + m[0].length - m[1]!.length - (p.endsWith('?') ? 1 : 0))) };
   if (/^quanto (?:eu )?(?:ja )?gastei|^how much (?:did|have) i spen/.test(p)) {
-    const span = /\bhoje\b|today/.test(p) ? 'today' : /\bsemana\b|week/.test(p) ? 'week' : 'month';
-    const of = /\b(?:com|no|na|em|de|on) (?:[oa]s? )?(?!(?:semana|mes|hoje|dezembro)\b)([a-z]+(?: [a-z]+)?)/.exec(p.replace(/ (?:hoje|(?:n?ess[ae]|n?est[ae]|na|no) (?:semana|mes)).*$/, ''));
-    return { raw, type: 'spent', q: of ? of[1]! : '', span, to: today, from: span === 'today' ? today : span === 'week' ? addDays(today, -6) : `${today.slice(0, 7)}-01` };
+    const eve = /\bontem\b|yesterday/.test(p);
+    const span = eve ? 'yesterday' : /\bhoje\b|today/.test(p) ? 'today' : /\bsemana\b|week/.test(p) ? 'week' : 'month';
+    const of = /\b(?:com|no|na|em|de|on) (?:[oa]s? )?(?!(?:semana|mes|hoje|ontem|dezembro)\b)([a-z]+(?: [a-z]+)?)/.exec(p.replace(/ (?:hoje|ontem|(?:n?ess[ae]|n?est[ae]|na|no) (?:semana|mes)).*$/, ''));
+    return { raw, type: 'spent', q: of ? of[1]! : '', span, to: eve ? addDays(today, -1) : today, from: eve ? addDays(today, -1) : span === 'today' ? today : span === 'week' ? addDays(today, -6) : `${today.slice(0, 7)}-01` };
   }
   if (/\b(?:nada|sem nada) (?:para|pra) fazer\b|^o que (?:eu )?(?:posso|devo) fazer|^(?:me )?(?:da|de|sugere|sugira|sorteia) (?:uma |alguma |para mim|pra mim)|\bnothing to do\b|^(?:to|estou|tava) (?:entediad[oa]|no tedio)/.test(p)) return { raw, type: 'idea' };
 
@@ -135,7 +144,7 @@ function readAct(input: string, today: DateKey): Act | null {
     const text = cap(tidy(s.slice(m[0].length)));
     if (text) return { raw, type: 'note', title: text.length > 60 ? `${text.slice(0, 57).trimEnd()}…` : text, text };
   }
-  if ((m = /^(?:(?:tive )?uma )?(?:ideia|idea)(?: (?:para|pra|pro|de|do|da|for) ([^:]+?))?\s*:\s*/.exec(p))) {
+  if ((m = /^(?:(?:tive )?uma )?(?:ideia|idea)(?: (?:para|pra|pro|de|do|da|for) ([^:]+?))?\s*:\s*/.exec(p) ?? /^ideia (?=[a-z]+(?:ar|er|ir) )/.exec(p))) {
     const text = cap(tidy(s.slice(m[0].length)));
     if (text) return { raw, type: 'note', title: cap(tidy(s.slice(0, m[0].length))), text };
   }
@@ -144,6 +153,11 @@ function readAct(input: string, today: DateKey): Act | null {
   if ((m = /^(?:lista (?:de |para |pra )?([^:]+)|(?:shopping )?list)\s*:\s*/.exec(p))) {
     const l = items(s.slice(m[0].length));
     if (l.length) return { raw, type: 'list', title: cap(tidy(s.slice(0, m[0].length))), items: l.map(cap), date: null };
+  }
+  if ((m = /^(?:lista de compras|comprar na feira) ([^:]+)$/.exec(p)) && !/\b(?:amanha|hoje|as \d)\b/.test(p)) {
+    const said = s.slice(s.length - m[1]!.length);
+    const l = /,/.test(said) ? items(said) : said.split(/\s+e\s+|\s+/).map(tidy).filter(Boolean);
+    if (l.length > 1) return { raw, type: 'list', title: 'Lista de compras', items: l.map(cap), date: null };
   }
   if ((m = /^(?:adicion(?:ar?|e)|coloc(?:ar?|a|que)|bot(?:ar?|a)|poe|inclu(?:ir?|i)|add) (.+) (?:na|a|to the|to my) (lista(?: de [a-z]+)?|(?:shopping )?list)$/.exec(p))) {
     const at = p.indexOf(m[1]!);
@@ -158,7 +172,7 @@ function readAct(input: string, today: DateKey): Act | null {
   }
 
   /* ---------- Foco agora ---------- */
-  if (/^(?:(?:quero|vou|pode) )?(?:(?:comecar?|inici(?:ar?|e)|lig(?:ar?|ue)|coloc(?:ar?|a)|botar?|start) )?(?:um |uma |o |a )?(?:\d{1,3} ?(?:min(?:utos?)?|minutes) (?:de |of )?)?(?:foco|focar|timer|pomodoro|cronometro|focus)\b/.test(p) && !/\b(?:amanha|as \d|segunda|terca|quarta|quinta|sexta|sabado|domingo|todo)\b/.test(p)) {
+  if (/^(?:(?:quero|vou|pode|bora|vamos) )?(?:(?:comecar?|inici(?:ar?|e)|lig(?:ar?|ue)|coloc(?:ar?|a)|botar?|start) )?(?:um |uma |o |a )?(?:\d{1,3} ?(?:min(?:utos?)?|minutes|h(?:oras?)?) (?:de |of )?)?(?:foco|focar|timer|pomodoro|cronometro|focus)\b/.test(p) && !/\b(?:amanha|as \d|segunda|terca|quarta|quinta|sexta|sabado|domingo|todo)\b/.test(p)) {
     // "Foco até 23h35 no objetivo de ler Hunger Games": a hora de acabar sai antes, para não virar duração.
     const end = /\s(?:ate|until) (?:as |a )?(\d{1,2})(?:(?:h|:| horas?(?: e)? ?)(\d{2})?)?(?: e (meia))?(?![\d])/.exec(p);
     if (end && Number(end[1]) < 25) {
@@ -194,6 +208,22 @@ function readAct(input: string, today: DateKey): Act | null {
   }
 
   /* ---------- Mudar e apagar ---------- */
+  if (/^(?:desfaz|desfazer|apaga|cancela|exclui|deleta|socorro|teste|sei la|nada)$|^apag\w* (?:ess[ea]|isso|o ultimo|a ultima|est[ea])\b/.test(p)) return { raw, type: 'dunno' };
+  if (/^(?:hoje )?nao (?:quero|vou) fazer nada\b/.test(p)) return { raw, type: 'dunno' };
+  if ((m = /^troc\w* (?:[oa] )?(.+?) por ([a-z].+)$/.exec(p))) {
+    const what = parseQuick(s.slice(p.indexOf(m[1]!), p.indexOf(m[1]!) + m[1]!.length), today);
+    if (what) return { raw, type: 'rename', q: what.title, title: cap(tidy(s.slice(s.length - m[2]!.length))) };
+  }
+  // "De 8 em 8 horas", "a cada dois dias": acontece sempre, é hábito.
+  if (/ de (\d{1,2}) em \1 horas$/.test(p)) return { raw, type: 'habit', title: cap(tidy(s)), icon: iconFor(s), times: null, weekdays: [], time: null };
+  if ((m = /(?:^| )a cada (dois|2|tres|3) dias(?: |$)/.exec(p))) return { raw, type: 'habit', title: cap(tidy(`${s.slice(0, m.index)} ${s.slice(m.index + m[0].length)}`.replace(/\s+/g, ' '))), icon: iconFor(s), times: /dois|2/.test(m[1]!) ? 4 : 2, weekdays: [], time: null };
+  // "O jogo foi cancelado", "cancelaram o jogo".
+  if ((m = /^(?:[oa]s? |meu |minha )(.+?) (?:foi |ta |esta )?(?:cancelad[oa]|desmarcad[oa])s?$/.exec(p) ?? /^(?:cancelaram|desmarcaram) (?:[oa]s? |meu |minha )?(.+)$/.exec(p))) {
+    const what = parseQuick(s.slice(p.indexOf(m[1]!), p.indexOf(m[1]!) + m[1]!.length), today);
+    if (what) return { raw, type: 'remove', q: what.title, date: what.hasDate ? what.date : null, soft: false };
+  }
+  if (/^(?:apag|exclu|delet|remov|tir)\w* (?:[oa]s? |meu |minha )?(?:gastos?|entradas?|compras?)\b/.test(p)) return { raw, type: 'go', to: '/finance', name: 'Finanças' };
+  if (/^apag\w* tudo$/.test(p)) return { raw, type: 'remove', q: '', date: today, soft: false, all: true };
   const cut = (x: string) => x.replace(/\s+(?:porque|pq|que eu vou|ja que|because)\s.*$/i, '');
   // "Adia o jantar em 1 hora", "atrasa a academia 30 minutos".
   if ((m = /^(?:(?:pode|quero|preciso) )*(adi(?:ar?|e)|atras(?:ar?|e)|empurr(?:ar?|e)|antecip(?:ar?|e)|adiant(?:ar?|e)) (?:[oa]s? |meu |minha )?(.+?) (?:em |por |mais )?(\d{1,3}|uma?|duas|dois|meia) ?(min(?:utos?)?|h(?:oras?)?|dias?)$/.exec(p))) {
@@ -243,7 +273,7 @@ function readAct(input: string, today: DateKey): Act | null {
     if (what) return { raw, type: 'remove', q: what.title, date: what.hasDate ? what.date : null, soft: false, not: true };
   }
   if ((m = REMOVE.exec(p))) {
-    const said = cut(s.slice(m[0].length));
+    const said = cut(s.slice(m[0].length)).replace(KIND, '');
     const any = /^(?:tudo|todos? (?:os )?(?:compromissos|eventos|tarefas)|(?:aquel[ae]s?|ess[ae]s?|est[ae]s?)? ?(?:eventos?|compromissos?|coisas?|tarefas?))\b/.exec(flat(said));
     if (any) {
       const q = parseQuick(`x ${said.slice(any[0].length)}`, today);
@@ -260,7 +290,7 @@ function readAct(input: string, today: DateKey): Act | null {
 export function takeActs(input: string, today: DateKey): { acts: Act[]; rest: string } {
   const acts: Act[] = [];
   const rest: string[] = [];
-  for (const line of input.split(/\n+/)) {
+  for (const line of tidyHeard(input, today).split(/\n+/)) {
     const keep: string[] = [];
     const parts = splitOrders(line);
     for (const part of parts) {

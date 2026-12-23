@@ -2335,7 +2335,7 @@ export const pt = {
     day: '{day}: {count} coisas',
     day_one: '{day}: 1 coisa',
     dayFree: '{day}: livre!',
-    spent: { today: 'gastos hoje', week: 'gastos nos últimos 7 dias', month: 'gastos neste mês' },
+    spent: { yesterday: 'gastos ontem', today: 'gastos hoje', week: 'gastos nos últimos 7 dias', month: 'gastos neste mês' },
     do: 'Guardar',
     doMove: 'Mudar',
     doRemove: 'Apagar',

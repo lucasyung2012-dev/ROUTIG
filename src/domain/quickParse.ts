@@ -47,6 +47,8 @@ export interface QuickItem {
   when?: DayPart;
   /** A pessoa disse quanto dura ou até que horas. */
   ends?: boolean;
+  /** Último dia do que se repete: "toda quarta até março". */
+  last?: DateKey;
   /** Volta todo ano (aniversários). */
   yearly?: boolean;
   /** Dito em sequência ("depois…, depois…"): entra na rota nessa ordem. */
@@ -140,6 +142,12 @@ const dm = (d: DateKey) => `${+d.slice(8)}/${+d.slice(5, 7)}`;
 const PRACTICE = /^\s*(?:(?:tocar|praticar|treinar) |(?:estudar|aprender|falar) (?:alemao|chines|mandarim|ingles|espanhol|frances|japones|coreano|italiano)|(?:ir (?:na|a|pra|para a) |fazer )?(?:academia|kumon|musculacao|yoga|natacao|esportes?|exercicios?)\b|correr\b|meditar\b|(?:practice|play the|play guitar|work out|study german|study chinese)\b)/;
 
 export function parseQuick(input: string, today: DateKey): QuickItem | null {
+  // "Capítulos 5 a 10" não é das 5 às 10.
+  const caps = /\b(?:os )?(?:cap[íi]tulos?|p[áa]ginas?) \d{1,3} (?:a|ao|at[ée]|e) (?:o )?\d{1,3}\b/i.exec(input);
+  if (caps) {
+    const q = parseQuick(input.replace(caps[0], 'qqcap').replace(/\s+(?:n?essa|n?esta|na) semana\b/i, ''), today);
+    return q && { ...q, title: q.title.replace(/qqcap/i, caps[0].replace(/^os /i, '')), icon: iconFor(input) };
+  }
   const x = new Text(` ${input.replace(/\s+/g, ' ').trim()} `);
   if (!x.s.trim()) return null;
   const seasonSaid = x.take(/,?\s(?:ate|antes d[oe]|until|by) (?:o |the )?(?:fim|final|end) (?:d[ae]s? |of (?:the |my )?)(?:minhas )?(?:ferias|vacation|holidays)/);
@@ -291,9 +299,9 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   if (wantsGoal && (repeat.length === 7 || less) && start === null && perWeek === null) perWeek = repeat.length;
   for (let i = 0; i < 4; i++)
     title = title
-      .replace(/^(?:(?:meu |novo )?(?:objetivo|meta|goal)(?: [ée])?:?|(?:eu )?(?:tenho|preciso) (?:que|de)(?= [a-zà-ú]+r\b)|eu (?:tenho|vou ter|quero)|tenho|vou ter|quero|(?:eu )?(?:vou|irei|preciso|pretendo)(?= [a-zà-ú]+r\b)|adicion(?:ar?|e)|coloc(?:ar?|que)|bota(?:r)?|marc(?:ar?|que)|(?:me |eu )?lembr(?:ar|a|e)(?: eu| me)? (?:de|que)|(?:um )?(?:lembrete|alarme|aviso) (?:para|pra|de)(?= [a-zà-ú]+r\b)|bora|remind me to)\s+/i, '')
+      .replace(/^(?:(?:meu |novo )?(?:objetivo|meta|goal)(?: [ée])?:?|(?:eu )?(?:tenho|preciso) (?:que|de)(?= [a-zà-ú]+r\b)|eu (?:tenho|vou ter|quero)|tenho|tem(?= [a-zà-ú]{4})|vou ter|quero|(?:eu )?(?:vou|irei|preciso|pretendo)(?= [a-zà-ú]+r\b)|adicion(?:ar?|e)|coloc(?:ar?|que)|bota(?:r)?|marc(?:ar?|que)|(?:me |eu )?lembr(?:ar|a|e)(?: eu| me)? (?:de|que)|(?:um )?(?:lembrete|alarme|aviso) (?:para|pra|de)(?= [a-zà-ú]+r\b)|bora|remind me to)\s+/i, '')
       .replace(/^(?:[,.;:-]|(?:e|de|do|da|no|na|às|as|em|um|uma)(?=\s))\s*/i, '')
-      .replace(/(?:[\s,.;:-]+(?:e|de|do|da|no|na|às|as|em|até|a|o|das|dos|por|para|pra|pro|at|on))$|[\s,.;:-]+$/i, '')
+      .replace(/(?:[\s,.;:-]+(?:e|de|do|da|no|na|às|as|em|até|ao|aos|a|o|das|dos|por|para|pra|pro|at|on))$|[\s,.;:-]+$/i, '')
       .trim();
   // "Comemoração à noite dia 24": sem hora dita, vale uma aproximada.
   if (date && !endDate && start === null && !wantsGoal) {
@@ -317,7 +325,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   title = short.title;
   const isGoal = wantsGoal && start === null && !date;
   // Fora de um objetivo, "até sexta" é o dia da tarefa.
-  if (due && !isGoal) date = due;
+  if (due && !isGoal && !repeat.length) date = due;
 
   const icon = iconFor(input);
   const vacation = /\b(ferias|vacation|holidays)\b/.test(all);
@@ -331,7 +339,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     start = likely;
     approx = true;
   }
-  const noDay = kind === 'task' && !date && !repeat.length && start === null && appointment;
+  const noDay = kind === 'task' && !date && !repeat.length && start === null && (appointment || /^(?:prova|simulado|recuperacao|aula|trabalho)(?: de [a-z]+)?$/.test(all.trim()));
   // Num objetivo, "à noite" é quando combina mais, não um horário.
   let when: DayPart | undefined;
   if (kind === 'goal')
@@ -356,10 +364,10 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     chapters,
     steps: chapters === null && /\b(terminar|finalizar|acabar|concluir|desenvolver|lancar|construir|montar|criar|finish|build)\b/.test(all),
     ...(untilSeason ? { untilSeason } : {}),
-    ...(due && isGoal ? { deadline: due } : due && kind === 'task' ? { due: true } : {}),
+    ...(due && isGoal ? { deadline: due } : due && repeat.length ? { last: due } : due && kind === 'task' ? { due: true } : {}),
     ...(short.note ? { note: short.note } : {}),
     ...(yearly && date && !endDate ? { yearly } : {}),
-    ...(blind || noDay ? { guess: fromMinutes(blind ? start! : likely) } : {}),
+    ...(blind || (noDay && appointment) ? { guess: fromMinutes(blind ? start! : likely) } : {}),
     ...(noDay ? { noDay } : {}),
     ...(when ? { when } : {}),
     ...(duration !== null ? { ends: true } : {}),

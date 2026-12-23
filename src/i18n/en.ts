@@ -2337,7 +2337,7 @@ export const en: Messages = {
     day: '{day}: {count} things',
     day_one: '{day}: 1 thing',
     dayFree: '{day}: free!',
-    spent: { today: 'spent today', week: 'spent in the last 7 days', month: 'spent this month' },
+    spent: { yesterday: 'spent yesterday', today: 'spent today', week: 'spent in the last 7 days', month: 'spent this month' },
     do: 'Save',
     doMove: 'Move',
     doRemove: 'Delete',

@@ -1,4 +1,5 @@
-import { toDateKey } from '@/domain/dates';
+import { addDays, toDateKey } from '@/domain/dates';
+import { isSleep } from '@/domain/night';
 import { setHabitLog } from './habitsRepo';
 import { mendLines, mendTitle } from '@/domain/mendLines';
 import { getDb } from './db';
@@ -41,13 +42,15 @@ export async function loadJournalMonth(month: string, today: DateKey): Promise<J
   const db = getDb();
   const dates = monthDays(month);
   const [from, to] = [dates[0]!, dates[dates.length - 1]!];
-  const [entries, history, habits, goals, events] = await Promise.all([
+  const [entries, history, habits, goals, events, logs] = await Promise.all([
     db.journalDays.filter((d) => !d.deletedAt).toArray(),
     loadHistory(true),
     db.habits.filter((h) => !h.deletedAt).sortBy('order'),
     db.goals.filter((g) => !g.deletedAt).toArray(),
     db.events.filter((e) => !e.deletedAt).toArray(),
+    db.routeLogs.where('date').between(from, to, true, true).toArray(),
   ]);
+  const markedAt = new Map(logs.map((l) => [l.id, new Date(l.createdAt).getHours()]));
   const inMonth = history.filter((d) => d.date >= from && d.date <= to);
   const used = new Set(inMonth.filter((d) => d.source === 'habit').map((d) => d.refId));
   // Hábito apagado não conta mais: senão a folha dizia "4 de 3".
@@ -85,6 +88,18 @@ export async function loadJournalMonth(month: string, today: DateKey): Promise<J
         const i = x.time ? told.findIndex((y) => y.time && y.time > x.time!) : -1;
         if (i < 0) told.push(x);
         else told.splice(i, 0, x);
+      }
+      // "Dormir" marcado na rota vem sem hora. A hora certa está no sono: a noite que passou abre a folha, a que vem fecha.
+      const bedOf = (d: DateKey) => entries.find((e) => e.date === d)?.bed ?? null;
+      const [dawn, night] = [bedOf(date), bedOf(addDays(date, 1))];
+      const bed = told.find((x) => x.done && !x.time && isSleep(x.title));
+      const closes = night !== null && (dawn === null || (markedAt.get(bed?.from?.id ?? '') ?? 0) >= 18);
+      const early = dawn !== null && !closes;
+      if (bed && (early || closes)) {
+        told.splice(told.indexOf(bed), 1);
+        bed.time = fromMinutes(early ? dawn : night!);
+        if (early) told.unshift(bed);
+        else told.push(bed);
       }
       things.push(...told);
       const mine = [...new Set(done.filter((d) => d.source === 'habit').map((d) => d.refId))];

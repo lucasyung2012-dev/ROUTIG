@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { getDb, RoutigDB, setDbForTests } from '@/data/db';
 import { createGoal } from '@/data/goalsRepo';
 import { createHabit, softDeleteHabit } from '@/data/habitsRepo';
-import { loadJournalDay, loadJournalMonth, toggleHabitOn } from '@/data/journalRepo';
+import { addLine, loadJournalDay, loadJournalMonth, saveJournalDay, toggleHabitOn } from '@/data/journalRepo';
 import { chapterIn, saveBed } from '@/data/nightRepo';
 import { completeStop, countedDays, loadRouteDay, setGoalRoute } from '@/data/routeRepo';
 import { createTask } from '@/data/tasksRepo';
@@ -54,6 +54,20 @@ describe('boa noite depois da meia-noite', () => {
 });
 
 describe('caderno', () => {
+  it('"Dormir" abre a folha quando foi a noite que passou, e fecha quando é a que vem', async () => {
+    const D = addDays(T, -2);
+    await createTask(emptyTaskInput({ title: 'Dormir', dueDate: D }));
+    await completeStop((await loadRouteDay(D, T, 1)).stops.find((s) => s.title === 'Dormir')!, D);
+    const marked = (h: number) => getDb().routeLogs.toCollection().modify({ createdAt: new Date(new Date().setHours(h, 28)).toISOString() });
+    await marked(0);
+    await addLine(D, { id: 'jl_9', text: 'Falei com meu pai', icon: 'star', at: 406, approx: false, minutes: 30 });
+    await saveJournalDay(D, { bed: 28, wake: 390 });
+    const rows = async () => (await loadJournalMonth(D.slice(0, 7), T)).days.find((d) => d.date === D)!.things.map((x) => [x.title, x.time]);
+    expect(await rows()).toEqual([['Dormir', '00:28'], ['Falei com meu pai', '06:46']]);
+    await marked(23);
+    await saveJournalDay(addDays(D, 1), { bed: 1390 });
+    expect(await rows()).toEqual([['Falei com meu pai', '06:46'], ['Dormir', '23:10']]);
+  });
   it('hábito apagado não conta: nunca "4 de 3"', async () => {
     const hs = [];
     for (const name of ['Violão', 'Correr', 'Meditar']) hs.push(await createHabit(emptyHabitInput(T, { name })));

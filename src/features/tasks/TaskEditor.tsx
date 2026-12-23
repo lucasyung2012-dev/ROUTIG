@@ -213,6 +213,7 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
   return (
     <Dialog
       open
+      ownGuard={!isNew}
       module="tasks"
       size="lg"
       onClose={close}

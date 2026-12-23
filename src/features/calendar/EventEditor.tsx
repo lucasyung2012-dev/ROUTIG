@@ -227,6 +227,7 @@ function EventEditorForm({ target, onClose, cal }: { target: EditorTarget; onClo
     <>
       <Dialog
         open
+        ownGuard
         module="calendar"
         size="lg"
         onClose={tryClose}

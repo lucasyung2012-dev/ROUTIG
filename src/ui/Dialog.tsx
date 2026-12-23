@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { Sparkles, X } from 'lucide-react';
 import { MODULE_COLORS } from '@/app/moduleColors';
 import { MODULES, type NavModuleId } from '@/app/modules';
+import { useSettings } from '@/app/SettingsProvider';
+import { Button } from './Button';
 import { IconButton } from './IconButton';
 import { cn } from './cn';
 
@@ -21,6 +23,8 @@ interface DialogProps {
   plain?: boolean;
   /** Topo nas cores do ROUTIG (o "+"). */
   brand?: boolean;
+  /** Quem chama já cuida de perguntar antes de perder o que foi escrito. */
+  ownGuard?: boolean;
 }
 
 /** O módulo da tela aberta agora (o app usa o endereço depois do #). */
@@ -33,11 +37,25 @@ function moduleHere(): NavModuleId | undefined {
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 /** Janela modal acessível: foco preso, Esc fecha, foco volta ao elemento de origem. */
-export function Dialog({ open, onClose, title, description, children, footer, closeLabel, size = 'md', module, plain, brand }: DialogProps) {
+export function Dialog({ open, onClose, title, description, children, footer, closeLabel, size = 'md', module, plain, brand, ownGuard }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const { t } = useSettings();
+  const typed = useRef(new Set<HTMLInputElement | HTMLTextAreaElement>());
+  const [asking, setAsking] = useState(false);
+  // X, fundo e Esc: se é um formulário (Cancelar + Salvar) com algo escrito, pergunta antes de jogar fora.
+  const leave = () => {
+    const form = !ownGuard && !brand && (panel.current?.querySelectorAll('.dialog-footer button').length ?? 0) > 1;
+    if (form && !asking && [...typed.current].some((el) => el.isConnected && el.value.trim())) setAsking(true);
+    else onClose();
+  };
+  onCloseRef.current = leave;
+  useEffect(() => {
+    if (open) return;
+    typed.current.clear();
+    setAsking(false);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -86,13 +104,17 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
 
   return createPortal(
     <div className="screen-fill fixed inset-x-0 top-0 z-50 flex items-end justify-center p-0 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:items-center sm:p-6">
-      <div className="absolute inset-0 animate-[fade_200ms_ease-out_both] bg-bg/70 backdrop-blur-sm" onClick={onClose} aria-hidden />
+      <div className="absolute inset-0 animate-[fade_200ms_ease-out_both] bg-bg/70 backdrop-blur-sm" onClick={leave} aria-hidden />
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
+        onInput={(e) => {
+          const el = e.target;
+          if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type === 'text')) typed.current.add(el);
+        }}
         className={cn(
           'relative flex max-h-full w-full animate-sheet flex-col overflow-hidden rounded-t-3xl bg-surface shadow-lift ring-1 ring-line sm:rounded-3xl',
           size === 'sm' && 'sm:max-w-md',
@@ -115,10 +137,21 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
             </h2>
             {description && <div className={cn('mt-1 text-sm leading-relaxed', color ? 'text-white' : 'text-muted')}>{description}</div>}
           </div>
-          <IconButton label={closeLabel} icon={<X className="h-5 w-5" />} onClick={onClose} className={cn('relative', color && 'bg-black/20 text-white hover:bg-black/30 hover:text-white')} />
+          <IconButton label={closeLabel} icon={<X className="h-5 w-5" />} onClick={leave} className={cn('relative', color && 'bg-black/20 text-white hover:bg-black/30 hover:text-white')} />
         </div>
         {children && <div className="dialog-body overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">{children}</div>}
-        {footer && <div className="dialog-footer flex shrink-0 flex-wrap justify-end gap-2 border-t border-line/70 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-6">{footer}</div>}
+        {asking && (
+          <div role="alert" className="flex shrink-0 animate-fade-up flex-wrap items-center justify-end gap-2 border-t border-line/70 bg-surface-2 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-6">
+            <p className="w-full font-semibold text-fg">{t('common.unsaved')}</p>
+            <Button variant="ghost" onClick={onClose}>
+              {t('common.leaveAnyway')}
+            </Button>
+            <Button variant="primary" onClick={() => setAsking(false)}>
+              {t('common.keepWriting')}
+            </Button>
+          </div>
+        )}
+        {footer && <div hidden={asking} className={cn('dialog-footer shrink-0 flex-wrap justify-end gap-2 border-t border-line/70 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-6', asking ? 'hidden' : 'flex')}>{footer}</div>}
       </div>
     </div>,
     document.body,

@@ -192,7 +192,10 @@ function goalsLines(d: ReportData, o: ReportOptions, t: Translate): string[] {
         now.current === null
           ? t('weeklyReport.goals.levelNone', { name: g.name })
           : t('weeklyReport.goals.level', { name: g.name, level: now.current, max: now.max, change: was.kind === 'level' && was.current !== null ? delta(now.current - was.current, t) : t('weeklyReport.goals.firstLevel') });
-    else line = t('weeklyReport.goals.qualitative', { name: g.name });
+    else {
+      const book = g.route?.kind === 'book' ? (g.route.books.find((b) => b.read < b.chapters) ?? g.route.books.at(-1)) : undefined;
+      line = book ? t('weeklyReport.goals.book', { name: g.name, done: book.read, total: book.chapters }) : g.name;
+    }
     const extra: string[] = [];
     if (doneHere && doneDay) extra.push(t('weeklyReport.goals.doneOn', { date: formatDateKey(doneDay, o.locale) }));
     else if (g.status === 'paused') extra.push(t('weeklyReport.goals.paused'));

@@ -4,6 +4,7 @@ import { iconFor, plain, type RouteIcon } from './routeIcons';
 import { parseQuick } from './quickParse';
 import { parseLift, type GymExercise } from './gym';
 import { saidDay } from './saidDay';
+import { readFocusOrder, type FocusOrder } from './focusTalk';
 import { readShift, type ShiftSaid } from './shiftTalk';
 import { spokenHours } from './spoken';
 import { tidyHeard } from './heard';
@@ -23,6 +24,8 @@ export type Act = { raw: string } & (
   | { type: 'list'; title: string; items: string[]; date: DateKey | null }
   /** `minutes` nulo: a pessoa não disse quanto. `until`: "até 23h35", em minutos do dia. */
   | { type: 'focus'; minutes: number | null; until?: number; /** "Começou às 16h": o que já correu conta. */ since?: number; about: string; icon: RouteIcon }
+  /** "Pausa o foco", "mais 20 minutos de foco". */
+  | { type: 'timer'; order: FocusOrder }
   /** "Adia tudo em 50 minutos", "tô atrasado meia hora". */
   | ({ type: 'shift' } & ShiftSaid)
   | { type: 'day'; date: DateKey }
@@ -126,6 +129,7 @@ function focusSaid(said: string): { minutes: number | null; about: string } {
   const total = long ? n(long[1]) * 60 + n(long[2]) : half ? 30 : min ? Number(min[1]) : null;
   const rest = hit ? `${said.slice(0, hit.index)} ${said.slice(hit.index + hit[0].length)}` : said;
   const at = /\b(?:foco|focar|timer|pomodoro|cronometro|focus)\b[\s,.:]*/.exec(flat(rest));
+  if (/\bsem (?:tempo|limite|hora)\b/.test(flat(rest))) return { minutes: total, about: '' };
   const name = (at ? rest.slice(at.index + at[0].length) : '').replace(/^(?:(?:n[oa]s?|em|de|d[oa]|para|pra|on|livre|agora|por|e)(?=\s|$)[\s,]*)+/i, '').replace(/[\s,]+(?:agora|de|por|em|n[oa])$/i, '').replace(KIND, '');
   return { minutes: total ? Math.min(240, Math.max(1, total)) : null, about: /^\d|^$/.test(name.trim()) ? '' : cap(tidy(name)) };
 }
@@ -264,6 +268,8 @@ function readOrder(input: string, today: DateKey): Act | null {
   }
 
   /* ---------- Foco agora ---------- */
+  const order = readFocusOrder(s);
+  if (order) return { raw, type: 'timer', order };
   // "Foco tocar violão, começou 16:00 e vai acabar 17:30": as horas saem antes, e o resto é um foco comum.
   if (/^(?:[a-z]+ ){0,3}(?:foco|focar|focus)\b/.test(p)) {
     const H = '(?:as |a |desde as |la pelas |umas )?(\\d{1,2})(?::(\\d{2})|h(\\d{2})?(?![a-z])| ?h e (\\d{2})| horas?(?: e (\\d{2}))?)?( e meia)?(?![\\d:])';
@@ -336,6 +342,8 @@ function readOrder(input: string, today: DateKey): Act | null {
   if (/^(?:apag|exclu|delet|remov|tir)\w* (?:[oa]s? |meu |minha )?(?:gastos?|entradas?|compras?)\b/.test(p)) return { raw, type: 'go', to: '/finance', name: 'Finanças' };
   if (/^apag\w* tudo$/.test(p)) return { raw, type: 'remove', q: '', date: today, soft: false, all: true };
   const cut = (x: string) => x.replace(/\s+(?:porque|pq|que eu vou|ja que|because)\s.*$/i, '');
+  const lasts = /^dura[cç][aã]o de (.+): (\d{1,3}) minutos$/i.exec(s);
+  if (lasts) return { raw, type: 'move', q: cap(lasts[1]!), from: null, date: null, time: null, minutes: Math.min(600, Number(lasts[2])), soft: true, alt: `${cap(lasts[1]!)} por ${lasts[2]} minutos` };
   const moved = readShift(s);
   if (moved) {
     const day = moved.to ? parseQuick(`qq ${moved.to}`, today) : null;

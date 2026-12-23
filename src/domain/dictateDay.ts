@@ -1,3 +1,4 @@
+import { focusTalk } from './focusTalk';
 import { flat, swap } from './swap';
 
 /** O jeito de falar do dia a dia, passado para a forma que o "+" já entende. */
@@ -12,7 +13,7 @@ const two = (n: number) => String(n).padStart(2, '0');
 const infinitive = (w: string) => w.replace(/(a|e|i)ndo$/i, '$1r');
 
 export function everyday(input: string, now: Date): string {
-  let s = input;
+  let s = focusTalk(input, now);
 
   /* ---------- O que não é para fazer ---------- */
   if (/^(?:eu )?nao sei (?:o )?que (?:eu )?(?:fazer|faco|faca)(?: (?:agora|hoje))?[.!?]?$/.test(flat(s))) return 'o que eu faço agora';

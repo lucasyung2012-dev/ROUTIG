@@ -2277,6 +2277,7 @@ export const en: Messages = {
     ideas: { water: 'Drink water', bed: 'Make the bed', sleep: 'Go to bed early', phone: 'Less phone' },
   },
   today: {
+    span: '{from} to {to}',
     countsFor: 'counts for {name}',
     routeTitle: 'Your route',
     anyOrder: '{time} left · in any order',
@@ -2470,6 +2471,11 @@ export const en: Messages = {
     only: 'Only {day}',
     repeat: 'Applies to',
     focusFree: 'Free focus',
+    lasts: 'Will take {time}',
+    timerNone: 'No focus running now.',
+    timerLeft: '{time} left',
+    timerSet: 'Change to {time}',
+    timerDo: { pause: 'Pause', resume: 'Resume', finish: 'Finish' },
     focusRan: '{count} min already done',
     focusEnds: 'until {time}',
     focusHow: 'How long',
@@ -5407,6 +5413,8 @@ export const en: Messages = {
     },
   },
   focusMore: {
+    more: 'Want more time?',
+    plus: '+{count} min',
     start: 'Focus {n} min',
     short: 'Under 1 minute: not counted',
     note: 'Add a note? (optional)',

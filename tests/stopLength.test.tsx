@@ -62,3 +62,19 @@ it('no foco dá para trocar para 1h30, e a parada guarda', async () => {
   await waitFor(() => expect(box.getByRole('timer')).toHaveTextContent('1:30:00'));
   await waitFor(async () => expect((await getDb().tasks.get(id))!.minutes).toBe(90));
 });
+
+it('acabou o tempo: pergunta se quer mais e volta a correr; a rota mostra a hora do fim', async () => {
+  await add('programar hoje das 13h às 13h30');
+  render(<App />);
+  expect(await screen.findByText(/13:00 até 13:30/, {}, { timeout: 4000 })).toBeInTheDocument();
+  const li = (await screen.findByText(/13:00 até 13:30/)).closest('li[data-stop]') as HTMLElement;
+  if (!within(li).queryByRole('button', { name: /^Começar/ })) fireEvent.click(within(li).getByText('Programar'));
+  fireEvent.click(await within(li).findByRole('button', { name: /^Começar/ }));
+  await screen.findByRole('dialog', { name: 'Programar' });
+  vi.setSystemTime(new Date(2026, 11, 23, 13, 31));
+  const end = within(await screen.findByRole('dialog', { name: 'Foco concluído' }, { timeout: 3000 }));
+  expect(await getDb().focusSessions.filter((x) => !x.deletedAt).count()).toBe(1);
+  fireEvent.click(end.getByRole('button', { name: '+15 min' }));
+  await waitFor(async () => expect(await getDb().focusSessions.filter((x) => !x.deletedAt).count()).toBe(0));
+  await waitFor(() => expect(within(screen.getByRole('dialog', { name: 'Programar' })).getByRole('timer')).toHaveTextContent(/^1[45]:/));
+});

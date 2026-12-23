@@ -10,7 +10,7 @@ import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
 
 /** O fim do foco: quanto foi, em quê, e quanto falta para a semana. Já está guardado; aqui só se completa. */
-export function FocusDone({ result: r, ask, onClose }: { result: FocusResult; ask: string | null; onClose: (o: { finished?: boolean; note: string; drop?: boolean }) => void }) {
+export function FocusDone({ result: r, ask, onMore, onClose }: { onMore: (minutes: number) => void; result: FocusResult; ask: string | null; onClose: (o: { finished?: boolean; note: string; drop?: boolean }) => void }) {
   const { t } = useSettings();
   const button = useRef<HTMLButtonElement>(null);
   const [note, setNote] = useState('');
@@ -69,6 +69,14 @@ export function FocusDone({ result: r, ask, onClose }: { result: FocusResult; as
             {t('common.done')}
           </button>
         )}
+        <div role="group" aria-label={t('focusMore.more')} className="grid grid-cols-3 gap-2 pt-1">
+          <span className="col-span-3 text-center font-semibold">{t('focusMore.more')}</span>
+          {[5, 15, 30].map((n) => (
+            <button key={n} type="button" onClick={() => onMore(n)} className="h-11 whitespace-nowrap rounded-xl bg-black/25 font-bold transition active:scale-95">
+              {t('focusMore.plus', { count: n })}
+            </button>
+          ))}
+        </div>
         <button type="button" onClick={() => onClose({ note, drop: true })} className="h-11 text-sm font-semibold text-white/85 transition active:scale-95">
           {t('focusMore.drop')}
         </button>

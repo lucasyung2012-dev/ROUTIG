@@ -94,6 +94,8 @@ export interface Stop {
   /** Minutos do dia; null = sem hora marcada. */
   at: number | null;
   approx: boolean;
+  /** Ninguém disse quanto leva: não dá para mostrar a hora do fim. */
+  guess?: true;
   done: boolean;
   /** Versão curta (dia corrido ou fora): não avança capítulo nem passo. */
   short: boolean;

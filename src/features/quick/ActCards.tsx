@@ -17,7 +17,9 @@ import { findThings, type Act } from '@/domain/talkAct';
 import { useFocus } from '@/features/focus/FocusProvider';
 import { clashOf, type Busy } from '@/domain/clash';
 import { Clash } from './Ask';
+import { TimerCard } from './TimerCard';
 import { DayCard, ShiftCard } from './ShiftCard';
+import { short } from '@/features/today/LengthPills';
 import { lookFor, paint } from '@/features/today/routeLook';
 import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
@@ -111,7 +113,7 @@ export function useActText(today: DateKey) {
       case 'list':
         return { title: a.title, sub: a.items.join(', ') };
       case 'move':
-        return { title: thing ? shortName(thing.title) : capitalizeFirst(a.q), sub: thing ? t('acts.move', { from: when(thing.date, thing.time) || t('acts.noDay'), to: when(movedTo(thing, a)[0], movedTo(thing, a)[1] ?? thing.time) }) : t('acts.lost') };
+        return { title: thing ? shortName(thing.title) : capitalizeFirst(a.q), sub: thing && a.minutes && !a.time && !a.date && !a.shift ? t('acts.lasts', { time: short(a.minutes) }) : thing ? t('acts.move', { from: when(thing.date, thing.time) || t('acts.noDay'), to: when(movedTo(thing, a)[0], movedTo(thing, a)[1] ?? thing.time) }) : t('acts.lost') };
       case 'rename':
         return { title: thing ? a.title : capitalizeFirst(a.q), sub: thing ? t('acts.rename', { from: shortName(thing.title) }) : t('acts.lost') };
       case 'remind':
@@ -191,6 +193,7 @@ export function ActCards({ acts, found, chosen, onChoose, onRemove, onAdd, onClo
         if (a.type === 'focus') {
           return <FocusCard key={a.raw} act={a} before={before} onClose={onClose} />;
         }
+        if (a.type === 'timer') return <TimerCard key={a.raw} act={a} before={before} onClose={onClose} />;
         if (a.type === 'shift' && a.to) return <DayCard key={a.raw} act={a} to={a.to} today={today} before={before} onClose={onClose} />;
         if (a.type === 'shift') return <ShiftCard key={a.raw} act={a} today={today} before={before} onClose={onClose} />;
         const thing = picked(a);
@@ -266,7 +269,7 @@ function FocusCard({ act: a, before, onClose }: { act: Extract<Act, { type: 'foc
   const ran = gone < 360 ? gone : 0;
   const left = end === undefined ? null : wait(end);
   const late = left !== null && (left === 0 || left > 240);
-  const minutes = picked ?? (late || left === null ? null : left + ran) ?? a.minutes ?? (goal ? routeOf(goal).minutes : 25);
+  const minutes = picked ?? (late || left === null ? null : left + ran) ?? a.minutes ?? Math.max(goal ? routeOf(goal).minutes : 25, ran ? ran + 5 : 0);
   const look = lookFor(a.about, a.icon);
   const Icon = a.about ? look.icon : Play;
   const book = goal && routeOf(goal).kind === 'book' ? currentBook(routeOf(goal)) : undefined;

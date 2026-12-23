@@ -8,13 +8,13 @@ import { softDeleteFocusSession, updateFocusSession } from '@/data/focusRepo';
 import { markStep } from '@/data/projectsRepo';
 import { completeStop, linkSession } from '@/data/routeRepo';
 import type { DateKey } from '@/domain/dates';
-import { totalFocusMs, type FocusSession } from '@/domain/focus';
+import { totalFocusMs, type FocusSession, type FocusTimer } from '@/domain/focus';
 import { nextStepOf } from '@/domain/projects';
 import type { FocusResult } from '@/domain/focusFacts';
 import { nextStep, routeOf, shortName, type Stop } from '@/domain/route';
 import { iconFor } from '@/domain/routeIcons';
 import { useToast } from '@/ui/toast';
-import { readActive, writeActive } from './activeStop';
+import { readActive, writeActive, type ActiveStop } from './activeStop';
 import { FocusDone } from './FocusDone';
 import { useFocus } from './FocusProvider';
 
@@ -31,6 +31,9 @@ interface Over {
   step?: { project: string; id: string; title: string };
   date: DateKey;
   undo?: () => Promise<unknown>;
+  /** Para continuar de onde parou. */
+  timer: FocusTimer;
+  active: ActiveStop | null;
 }
 
 /** A tarefa, o capítulo ou o passo em que esta sessão andou, para perguntar se terminou. */
@@ -84,7 +87,7 @@ export function FocusEnd() {
         else ask = active.stop;
       } else ask = await stopOf(session);
       const result = await focusResult(session, settings.weekStartsOn);
-      setOver({ session, result: { ...result, name: result.name || (active ? shortName(active.stop.title) : '') }, ask, step: ask || active ? undefined : await projectStep(session), date, undo });
+      setOver({ session, result: { ...result, name: result.name || (active ? shortName(active.stop.title) : '') }, ask, step: ask || active ? undefined : await projectStep(session), date, undo, timer, active });
     } catch {
       toast.show(t('today.failed'), 'error');
     } finally {
@@ -124,6 +127,20 @@ export function FocusEnd() {
       toast.show(t('today.failed'), 'error');
     }
   };
+  /** Mais tempo: o fim é desfeito e o mesmo foco segue, com o que já correu. */
+  const more = async (n: number) => {
+    setOver(null);
+    try {
+      await over.undo?.();
+      await softDeleteFocusSession(session.id);
+      const { kind, taskId, ref, environment, sound } = over.timer;
+      const total = session.actualMin + n;
+      focus.start({ mode: 'custom', kind, taskId, ref, environment, sound, customMin: total, ranMin: session.actualMin });
+      if (over.active) writeActive({ ...over.active, stop: { ...over.active.stop, minutes: total } });
+    } catch {
+      toast.show(t('today.failed'), 'error');
+    }
+  };
   const chapter = ask && readMark(ask.from);
-  return <FocusDone result={over.result} ask={ask ? (chapter ? chapterName(t, ask.title, chapter.n, chapter.unit) : ask.title) : (step?.title ?? null)} onClose={(o) => void close(o)} />;
+  return <FocusDone result={over.result} ask={ask ? (chapter ? chapterName(t, ask.title, chapter.n, chapter.unit) : ask.title) : (step?.title ?? null)} onMore={(n) => void more(n)} onClose={(o) => void close(o)} />;
 }

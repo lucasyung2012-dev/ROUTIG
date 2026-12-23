@@ -96,6 +96,10 @@ export async function moveThing(x: Thing, a: Extract<Act, { type: 'move' }>): Pr
   const db = getDb();
   if (x.kind === 'task') {
     const before = (await db.tasks.get(x.id))!;
+    if (a.minutes && !a.date && !a.time && !a.shift) {
+      await updateTask(x.id, { minutes: a.minutes });
+      return () => updateTask(x.id, { minutes: before.minutes ?? null });
+    }
     const [date, time] = movedTo(x, a);
     if (time) return setTaskTime(x.id, date, time, !!a.always);
     await updateTask(x.id, { dueDate: date });

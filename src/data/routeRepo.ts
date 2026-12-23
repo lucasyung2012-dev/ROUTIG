@@ -233,7 +233,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   const withTime = open.filter((t) => t.dueTime && t.dueDate === date);
   const loose = open.filter((t) => !withTime.includes(t));
   for (const t of [...withTime, ...loose.filter((t) => t.dueDate === date), ...loose.filter((t) => t.dueDate !== date).slice(0, 3)])
-    fixed.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: t.minutes ?? 15, at: withTime.includes(t) ? nightAt(t.title, toMinutes(t.dueTime!)) : null, approx: false });
+    fixed.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: t.minutes ?? 15, ...(t.minutes ? {} : { guess: true as const }), at: withTime.includes(t) ? nightAt(t.title, toMinutes(t.dueTime!)) : null, approx: false });
   const byHabit = new Map<string, Map<DateKey, { value: number }>>();
   for (const l of habitLogs) byHabit.set(l.habitId, (byHabit.get(l.habitId) ?? new Map<DateKey, { value: number }>()).set(l.date, l));
   const dayHabits: DayHabit[] = [];

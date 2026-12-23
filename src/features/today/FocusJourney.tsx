@@ -37,6 +37,12 @@ export function FocusJourney({ stop, onFinish, onMinimize, onLeave, onLength }: 
   const done = Math.min(1, 1 - left / total);
   const elapsed = focus.ended ? total : phaseElapsed(timer, now);
   const label = focus.ended ? t('today.focus.ended') : paused ? t('today.focus.paused') : done > 0.8 ? t('today.focus.cheer') : t('today.focus.running');
+  const planned = timer.plannedMin ?? stop.minutes;
+  const length = (n: number) => {
+    playSfx('tap');
+    focus.resize(n);
+    onLength(n);
+  };
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={stop.title} className="fixed inset-0 z-[60] animate-reveal overflow-hidden bg-[#0B1030] text-white">
       {/* Noite por trás; o amanhecer aparece aos poucos por cima. */}
@@ -73,15 +79,7 @@ export function FocusJourney({ stop, onFinish, onMinimize, onLeave, onLength }: 
           )}
         </div>
         <div className="mt-auto flex flex-col gap-3">
-          <LengthPills
-            dark
-            value={timer.plannedMin ?? stop.minutes}
-            onChange={(n) => {
-              playSfx('tap');
-              focus.resize(n);
-              onLength(n);
-            }}
-          />
+          <LengthPills dark value={planned} onChange={length} />
           <button ref={main} type="button" onClick={() => onFinish(Math.round(elapsed / 60_000))} className={cn('flex h-14 items-center justify-center gap-2 rounded-2xl bg-white text-lg font-bold text-[#4A22C4] transition active:scale-95', focus.ended && 'animate-halo')}>
             <Check className="h-6 w-6" strokeWidth={3} aria-hidden />
             {t('today.focus.finish')}

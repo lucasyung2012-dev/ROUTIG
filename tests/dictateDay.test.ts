@@ -123,4 +123,21 @@ describe('o jeito de falar do dia a dia', () => {
     expect(run('terminar o app, leva 2 horas').plans).toMatchObject([{ title: 'Terminar o app', durationMin: 120 }]);
     expect(run('levar o cachorro pra passear às 5').plans).toMatchObject([{ time: '17:00' }]);
   });
+
+  it('foco: cada jeito de dizer o tempo', () => {
+    const f = (x: string) => run(x).acts;
+    expect(f('foco violão das 16 às 17:30')).toMatchObject([{ about: 'Violão', since: 960, until: 1050 }]);
+    expect(run('foco violão das 18 às 19').plans).toMatchObject([{ title: 'Violão', time: '18:00', durationMin: 60 }]);
+    expect(f('tô tocando violão desde as 4 e vou até 5 e meia')).toMatchObject([{ about: 'Tocar violão', since: 240, until: 330 }]);
+    expect(f('comecei violão faz 20 minutos')).toMatchObject([{ about: 'Violão', since: 960 }]);
+    expect(f('quero tocar violão agora por 1 hora e meia')).toMatchObject([{ about: 'Tocar violão', minutes: 90 }]);
+    for (const [x, about, minutes] of [['foco violão uns 40 minutos', 'Violão', 40], ['foco meia horinha de violão', 'Violão', 30], ['timer 3 minutos pro ovo', 'Ovo', 3], ['foco sem tempo', '', null], ['foco de estudo 50 minutos com pausa de 10', 'Estudo', 50]] as const) expect(f(x), x).toMatchObject([{ about, minutes }]);
+    expect(run('comecei a estudar às 3 e terminei às 4').facts).toMatchObject([{ title: 'Estudei', at: 900, minutes: 60 }]);
+    expect(run('comecei a ler ontem às 16h').facts).toHaveLength(1);
+  });
+  it('mandar no foco que está correndo, e dizer quanto uma parada leva', () => {
+    const o = (x: string) => run(x).acts.map((a) => (a.type === 'timer' ? a.order : a.type));
+    expect(['pausa o foco', 'continua o foco', 'terminei o foco', 'mais 20 minutos de foco', 'aumenta o foco em 20 minutos', 'muda o foco pra 1 hora e meia'].flatMap(o)).toEqual([{ do: 'pause' }, { do: 'resume' }, { do: 'finish' }, { do: 'more', minutes: 20 }, { do: 'more', minutes: 20 }, { do: 'set', minutes: 90 }]);
+    for (const x of ['o violão vai demorar 1h30', 'violão dura 90 minutos', 'muda a duração do violão pra 1 hora e meia']) expect(run(x).acts, x).toMatchObject([{ type: 'move', q: 'Violão', minutes: 90, time: null, soft: true }]);
+  });
 });

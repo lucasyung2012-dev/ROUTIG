@@ -34,6 +34,8 @@ export interface QuickItem {
   when?: DayPart;
   /** A pessoa disse quanto dura ou até que horas. */
   ends?: boolean;
+  /** Volta todo ano (aniversários). */
+  yearly?: boolean;
   /** Dito em sequência ("depois…, depois…"): entra na rota nessa ordem. */
   queue?: boolean;
 }
@@ -102,12 +104,23 @@ const E = '(?=$|[\\s,.;!?])';
 const word = (w: string) => new RegExp(`${B}(?:${w})${E}`);
 
 /** Coisas que se praticam sempre, sem fim marcado: sem dia nem hora, viram objetivo e não tarefa. */
+const dm = (d: DateKey) => `${+d.slice(8)}/${+d.slice(5, 7)}`;
 const PRACTICE = /^\s*(?:(?:tocar|praticar|treinar) |(?:estudar|aprender|falar) (?:alemao|chines|mandarim|ingles|espanhol|frances|japones|coreano|italiano)|(?:ir (?:na|a|pra|para a) |fazer )?(?:academia|kumon|musculacao|yoga|natacao|esportes?|exercicios?)\b|correr\b|meditar\b|(?:practice|play the|play guitar|work out|study german|study chinese)\b)/;
 
 export function parseQuick(input: string, today: DateKey): QuickItem | null {
   const x = new Text(` ${input.replace(/\s+/g, ' ').trim()} `);
   if (!x.s.trim()) return null;
   const untilSeason = !!x.take(/,?\s(?:ate|antes d[oe]|until|by) (?:o |the )?(?:fim|final|end) (?:d[ae]s? |of (?:the |my )?)(?:minhas )?(?:ferias|vacation|holidays)/);
+  // "Todo dia menos domingo", "de segunda a sexta", "dia sim, dia não".
+  const less = x.take(new RegExp(`${B}(?:menos|exceto|except) (?:n?[ao]s? |de )?((?:${ANY_DAY})(?:(?:,? e |, ?)(?:n?[ao]s? )?(?:${ANY_DAY}))*)${E}`));
+  const weekdays = !!x.take(new RegExp(`${B}(?:de |toda )?segunda(?:-feira)? (?:a|ate) sexta(?:-feira)?${E}`)) || !!x.take(word('(?:tod[oa]s? (?:os )?)?dias? (?:de semana|uteis)|weekdays'));
+  const alternate = !!x.take(word('(?:um )?dia sim,? (?:e )?(?:outro |um )?dia nao|every other day'));
+  x.swap(/ (?:na |a )?(?:semana que vem|proxima semana|next week)(?![a-z])/, () => ` dia ${dm(addDays(today, (8 - weekday(today)) % 7 || 7))} `);
+  x.swap(/ (?:no |o )?(?:mes que vem|proximo mes|next month)(?![a-z])/, () => ` dia ${dm(`${addMonths(`${today.slice(0, 7)}-01`, 1)}`)} `);
+  x.swap(/ (?:n?[oe]ss?t?e |no |este |esse )?(?:fim de semana|final de semana|weekend)(?![a-z])/, () => ` dia ${dm(addDays(today, (6 - weekday(today) + 7) % 7))} `);
+  x.swap(/ (?:ate|antes d[oe]) (?:o )?natal(?![a-z])/, () => ' dia 24/12 ');
+  if (/^\s*(?!r\$)[a-z]/.test(x.p)) x.swap(/ (?:por|ao) dia(?![a-z])/, () => ' todo dia ');
+  const yearly = !!x.take(word('tod[oa]s? (?:os )?anos?|every year')) || /\b(?:aniversario|niver|birthday)\b/.test(x.p);
   const all = plain(x.s);
   const evening = /\b(jantar|noite|dinner|tonight)/.test(all);
 
@@ -144,6 +157,12 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     if (rep) repeat = WEEKDAYS.flatMap((w, i) => (new RegExp(`(?:^|\\s)(?:${w})(?=$|[\\s,])`).test(rep[1]!.replace(/,/g, ' ')) ? [i] : []));
   }
 
+  if (weekdays) repeat = [1, 2, 3, 4, 5];
+  if (less) {
+    const out = less[1]!.replace(/,/g, ' ');
+    repeat = (repeat.length ? repeat : [0, 1, 2, 3, 4, 5, 6]).filter((i) => !new RegExp(`(?:^|\\s)(?:${WEEKDAYS[i]})(?=$|\\s)`).test(out));
+  }
+  if (alternate) perWeek ??= 4;
   // "Academia segunda, quarta e sexta": três dias ou mais (ou um treino) são toda semana.
   if (!repeat.length) {
     const several = new RegExp(`${B}(?:(?:n?[ao]s?|de) )?((?:${ANY_DAY})(?:(?:,? e |, ?)(?:n?[ao]s? )?(?:${ANY_DAY}))+)${E}`);
@@ -217,18 +236,26 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     if (one) start = minutesOf(one.slice(1, 6), evening);
   }
 
+  // "De tarde estudar alemão": o período dito antes.
+  const lead = start === null ? /^\s*(?:e\s+)?(?:de|pela|a|in the) (manha|tarde|noite|morning|afternoon|evening)\s+(?=[a-z]{3,})/.exec(x.p) : null;
+  if (lead) {
+    x.take(/^\s*(?:e\s+)?(?:de|pela|a|in the) (?:manha|tarde|noite|morning|afternoon|evening)\s+/);
+    start = /^m/.test(lead[1]!) ? 9 * 60 : /^[ta]/.test(lead[1]!) ? 15 * 60 : 20 * 60;
+    approx = true;
+  }
+
   /* ---------- Nome ---------- */
   let title = x.s
     .replace(/\s+([,.;!?])/g, '$1')
     .replace(/[,.;]+(?=[,.;])/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-  const wantsGoal = /^\s*(?:(?:meu |novo )?(?:objetivo|meta|goal)\b|(?:eu )?quero (?:aprender|terminar|comecar|ler|virar|melhorar)|aprender )/.test(all) || perWeek !== null || chapters !== null || untilSeason || (start === null && !date && (!repeat.length || repeat.length === 7) && PRACTICE.test(all));
+  const wantsGoal = /^\s*(?:(?:meu |novo )?(?:objetivo|meta|goal)\b|(?:eu )?quero (?:aprender|terminar|comecar|ler|virar|melhorar)|aprender )/.test(all) || perWeek !== null || chapters !== null || untilSeason || (start === null && !date && (!repeat.length || repeat.length === 7 || less) && PRACTICE.test(all)) || (start === null && !date && repeat.length === 7 && /^\s*(?:quero |vou )?(?:ler|escrever|desenhar|read)\b/.test(all));
   // "Tocar violão todo dia" é um objetivo de 7 vezes por semana.
-  if (wantsGoal && repeat.length === 7 && start === null && perWeek === null) perWeek = 7;
+  if (wantsGoal && (repeat.length === 7 || less) && start === null && perWeek === null) perWeek = repeat.length;
   for (let i = 0; i < 4; i++)
     title = title
-      .replace(/^(?:(?:meu |novo )?(?:objetivo|meta|goal)(?: [ée])?:?|(?:eu )?(?:tenho|preciso) (?:que|de)(?= [a-zà-ú]+r\b)|eu (?:tenho|vou ter|quero)|tenho|vou ter|quero|(?:eu )?(?:vou|irei|preciso|pretendo)(?= [a-zà-ú]+r\b)|adicion(?:ar?|e)|coloc(?:ar?|que)|bota(?:r)?|marc(?:ar?|que)|me lembr(?:a|e|ar) (?:de|que)|lembr(?:ar|a|e) (?:de|que)|remind me to)\s+/i, '')
+      .replace(/^(?:(?:meu |novo )?(?:objetivo|meta|goal)(?: [ée])?:?|(?:eu )?(?:tenho|preciso) (?:que|de)(?= [a-zà-ú]+r\b)|eu (?:tenho|vou ter|quero)|tenho|vou ter|quero|(?:eu )?(?:vou|irei|preciso|pretendo)(?= [a-zà-ú]+r\b)|adicion(?:ar?|e)|coloc(?:ar?|que)|bota(?:r)?|marc(?:ar?|que)|(?:me |eu )?lembr(?:ar|a|e)(?: eu| me)? (?:de|que)|(?:um )?(?:lembrete|alarme|aviso) (?:para|pra|de)(?= [a-zà-ú]+r\b)|bora|remind me to)\s+/i, '')
       .replace(/^(?:[,.;:-]|(?:e|de|do|da|no|na|às|as|em|um|uma)(?=\s))\s*/i, '')
       .replace(/(?:[\s,.;:-]+(?:e|de|do|da|no|na|às|as|em|até|a|o|das|dos|por|para|pra|pro|at|on))$|[\s,.;:-]+$/i, '')
       .trim();
@@ -241,14 +268,20 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
       approx = true;
     }
   }
+  title = title
+    .replace(/^me acord(?:a|e|ar)\b/i, 'Acordar')
+    .replace(/^vou (?=(?:para|pra|na|no|ao|à|a) )/i, 'Ir ')
+    .replace(/\s+(?:para|pra|de|em|que tem)\s+(?=(?:com|no|na|em|para|pra)\s|$)/gi, ' ')
+    .replace(/\s+que (?:tem|é|vai ser|será|começa)$/i, '')
+    .trim();
   title = title.charAt(0).toLocaleUpperCase() + title.slice(1);
   if (!title) return null;
 
   const icon = iconFor(input);
   const vacation = /\b(ferias|vacation|holidays)\b/.test(all);
-  const away = vacation || icon === 'trip' || /\b(feriado|natal|ano novo|ano-novo|reveillon)\b/.test(all);
-  const social = icon === 'food' || icon === 'party' || icon === 'health';
-  const kind: QuickKind = wantsGoal && start === null && !date ? 'goal' : endDate || (away && start === null && date) ? 'span' : start !== null || (social && !!date) ? 'event' : 'task';
+  const away = vacation || (icon === 'trip' && !/^\s*(?!viajar|ir\b)[a-z]+(?:ar|er|ir)\b/.test(all)) || /\b(feriado|natal|ano novo|ano-novo|reveillon)\b/.test(all);
+  const social = !/^\s*(?:quero |vou )?(?:comprar|levar|arrumar|lavar|buscar|fazer)\b/.test(all) && (icon === 'food' || icon === 'party' || icon === 'health');
+  const kind: QuickKind = wantsGoal && start === null && !date ? 'goal' : endDate || (yearly && start === null && date) || (away && start === null && date) ? 'span' : start !== null || (social && !!date) ? 'event' : 'task';
   if (kind === 'event' && start === null) start = icon === 'health' ? 9 * 60 : evening ? 20 * 60 : /almoco|lunch/.test(all) ? 12 * 60 + 30 : 15 * 60;
   // Num objetivo, "à noite" é quando combina mais, não um horário.
   let when: DayPart | undefined;
@@ -266,7 +299,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     date: first,
     endDate: endDate ?? first,
     time: start === null ? null : fromMinutes(start),
-    durationMin: Math.min(24 * 60, Math.max(5, duration ?? (kind === 'goal' ? 25 : icon === 'food' || icon === 'party' ? 120 : 60))),
+    durationMin: Math.min(24 * 60, Math.max(5, duration ?? (kind === 'goal' ? 25 : (icon === 'food' || icon === 'party') && kind !== 'task' ? 120 : 60))),
     approx: approx && start !== null,
     repeat,
     hasDate: !!date || repeat.length > 0,
@@ -274,6 +307,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     chapters,
     steps: chapters === null && /\b(terminar|finalizar|acabar|concluir|desenvolver|lancar|construir|montar|criar|finish|build)\b/.test(all),
     ...(untilSeason ? { untilSeason } : {}),
+    ...(yearly && date && !endDate ? { yearly } : {}),
     ...(when ? { when } : {}),
     ...(duration !== null ? { ends: true } : {}),
   };

@@ -4,7 +4,7 @@ import { App } from '@/App';
 import { getDb, RoutigDB, setDbForTests } from '@/data/db';
 import { createQuick } from '@/data/routeRepo';
 import { loadSettings, saveSettings } from '@/data/settingsRepo';
-import { loadThings, moveThing, removeThing } from '@/data/talkActRepo';
+import { loadThings, moveThing, remindThing, removeThing, saveAct } from '@/data/talkActRepo';
 import { addDays, todayKey } from '@/domain/dates';
 import { parseAll } from '@/domain/dayTalk';
 import { parseQuick } from '@/domain/quickParse';
@@ -53,6 +53,47 @@ describe('ordens e perguntas no "+"', () => {
   });
 });
 
+describe('ditado do dia a dia', () => {
+  const plans = (s: string) => parseAll(takeActs(s, T).rest, T, T, 14 * 60).plans.map((p) => [p.title, p.date === T ? '' : p.date, p.time]);
+  const cash = (s: string) => parseAll(s, T).facts.map((f) => (f.type === 'money' ? [f.money.title, f.money.amount, f.money.kind] : f.type));
+  it('dinheiro: dois gastos, por extenso, com centavos e o que entrou', () => {
+    expect(cash('gastei 20 no lanche e 15 no uber')).toEqual([['Lanche', 20, 'expense'], ['Uber', 15, 'expense']]);
+    expect(cash('gastei vinte e cinco reais no lanche')).toEqual([['Lanche', 25, 'expense']]);
+    expect(cash('paguei 12 e 50 no açaí')).toEqual([['Açaí', 12.5, 'expense']]);
+    expect(cash('meu pai me deu 50 reais')).toMatchObject([[expect.any(String), 50, 'income']]);
+    expect(cash('o lanche custou 18 reais')).toEqual([['Lanche', 18, 'expense']]);
+  });
+  it('"até as 4" termina às 4, e o resto segue', () => {
+    expect(plans('acordei meio-dia e agora vou programar até as 4 depois ler um pouco e às 19h jantar com meus pais')).toEqual([['Programar', '', '14:00'], ['Ler um pouco', '', '16:00'], ['Jantar com meus pais', '', '19:00']]);
+  });
+  it('sem vírgula: separa pelo verbo e pela hora', () => {
+    expect(plans('eu tenho que fazer kumon estudar alemão e tocar violão hoje').map((p) => p[0])).toEqual(['Fazer kumon', 'Estudar alemão', 'Tocar violão']);
+    expect(plans('almoço 13h kumon 14h academia 18h')).toEqual([['Almoço', '', '13:00'], ['Kumon', '', '14:00'], ['Academia', '', '18:00']]);
+    expect(plans('às 3 da tarde kumon às 4 violão às 5 academia').map((p) => p[2])).toEqual(['15:00', '16:00', '17:00']);
+    expect(plans('amanhã tenho dentista às 15h depois kumon e à noite cinema')).toMatchObject([['Dentista', '2026-12-24', '15:00'], ['Kumon', '2026-12-24', '16:00'], ['Cinema', '2026-12-24', '20:00']]);
+    for (const s of ['festa sábado das 19h às 23h', 'aula das 14h até as 16h', 'fazer jantar para ler depois do banho', 'mandar mensagem para o João comprar pão']) expect([s, plans(s).length]).toEqual([s, 1]);
+  });
+  it('datas faladas e repetições', () => {
+    expect(plans('semana que vem estudar chinês')).toEqual([['Estudar chinês', '2026-12-28', null]]);
+    expect(parseAll('kumon às 14h todo dia menos domingo', T).plans[0]!.repeat).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(parseAll('de segunda a sexta acordar às 7h', T).plans[0]).toMatchObject({ title: 'Acordar', repeat: [1, 2, 3, 4, 5] });
+    expect(parseAll('treino segunda e quarta 18h', T).plans[0]).toMatchObject({ title: 'Treino', time: '18:00', repeat: [1, 3] });
+    expect(parseAll('vou viajar dia 26 e volto dia 30', T).plans).toMatchObject([{ date: '2026-12-26', endDate: '2026-12-30' }]);
+    expect(parseAll('aniversário da vó 12 de abril', T).plans).toMatchObject([{ kind: 'span', date: '2027-04-12', yearly: true }]);
+  });
+  it('adiar, corrigir, desistir, perguntar e calcular', () => {
+    expect(act('adia o jantar em 1 hora')).toMatchObject({ type: 'move', q: 'Jantar', shift: 60 });
+    expect(act('na verdade o cinema é às 21h')).toMatchObject({ type: 'move', q: 'Cinema', time: '21:00' });
+    expect(act('não vou mais no cinema sábado')).toMatchObject({ type: 'remove', q: 'Cinema', date: '2026-12-26', not: true });
+    expect(act('me avisa 1 hora antes do dentista')).toMatchObject({ type: 'remind', q: 'dentista', before: 60 });
+    expect(act('quantos dias faltam para o Natal')).toMatchObject({ type: 'until', date: '2026-12-25' });
+    expect(act('15% de 80')).toMatchObject({ type: 'say', text: '12' });
+    expect(act('quanto é 10 mais 2 vezes 3')).toMatchObject({ type: 'say', text: '16' });
+    expect(takeActs('apaga o dentista e a academia', T).acts).toMatchObject([{ q: 'Dentista' }, { q: 'Academia' }]);
+    for (const s of ['oi', 'obrigado']) expect(act(s)).toMatchObject({ type: 'hello' });
+  });
+});
+
 describe('mexer no que já existe', () => {
   const today = todayKey();
   const list = async (q: string) => findThings(await loadThings(today), q, null);
@@ -81,6 +122,24 @@ describe('mexer no que já existe', () => {
       await undo();
       expect(await list(q)).toHaveLength(1);
     }
+  });
+
+  it('adia em horas, avisa antes, soma na lista e o aniversário volta todo ano', async () => {
+    await createQuick(parseQuick('jantar amanhã 23:30', today)!);
+    const [j] = await list('jantar');
+    await moveThing(j!, { raw: '', type: 'move', q: '', from: null, date: null, time: null, minutes: null, shift: 60 });
+    expect(await list('jantar')).toMatchObject([{ date: addDays(today, 2), time: '00:30' }]);
+    await remindThing((await list('jantar'))[0]!, 60);
+    expect((await getDb().events.toArray())[0]!.reminders).toContain(60);
+    await saveAct({ raw: '', type: 'list', title: 'Compras', items: ['Leite', 'Pão'], date: null }, today);
+    const undo = await saveAct({ raw: '', type: 'list', title: 'Lista de compras', items: ['Ovo', 'Leite'], date: null }, today);
+    const items = async () => (await getDb().tasks.filter((t) => !t.deletedAt).toArray()).map((t) => t.checklist.map((c) => c.text));
+    expect(await items()).toEqual([['Leite', 'Pão', 'Ovo']]);
+    await undo();
+    expect(await items()).toEqual([['Leite', 'Pão']]);
+    const day = addDays(today, 5);
+    await createQuick(parseQuick(`aniversário da vó dia ${+day.slice(8)}/${+day.slice(5, 7)}`, today)!);
+    expect((await getDb().events.toArray()).at(-1)!.title && (await getDb().events.toArray()).find((e) => /vó/.test(e.title))).toMatchObject({ allDay: true, recurrence: { freq: 'yearly' } });
   });
 
   it('na tela: mostra antes e depois, muda e responde', async () => {

@@ -524,7 +524,7 @@ function categoryOf(i: QuickItem): string {
 
 /** Cria no módulo certo o que a frase pediu. Devolve onde ficou e como desfazer. */
 export async function createQuick(i: QuickItem): Promise<{ id: string; path: string; undo: () => Promise<unknown> }> {
-  const recurrence = i.repeat.length ? weekly(i.repeat) : null;
+  const recurrence = i.yearly ? { ...weekly([]), freq: 'yearly' as const } : i.repeat.length ? weekly(i.repeat) : null;
   if (i.kind === 'goal') {
     // "até o fim das férias": o prazo sai das férias que já estão no Calendar.
     const vacation = i.untilSeason ? (await getDb().events.filter((e) => isSeason(e) && seasonKind(e) === 'vacation' && e.endDate >= todayKey()).sortBy('start'))[0] : undefined;
@@ -552,7 +552,7 @@ export async function createQuick(i: QuickItem): Promise<{ id: string; path: str
       endDate: span ? i.endDate : i.date,
       startTime: span ? null : (i.time ?? '09:00'),
       durationMin: i.durationMin,
-      recurrence: span ? null : recurrence,
+      recurrence: span && !i.yearly ? null : recurrence,
       reminders: span ? [] : QUICK_REMINDERS,
       ...(i.approx ? { approx: true } : {}),
       ...season,

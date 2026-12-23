@@ -204,6 +204,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const dayName = (d: DateKey) => (d === today ? t('quickAdd.today') : d === addDays(today, 1) ? t('quickAdd.tomorrow') : formatDateKey(d, settings.locale, { weekday: 'long', day: 'numeric', month: 'short' }));
   const describe = (i: QuickItem): string => {
     const short = (d: DateKey) => formatDateKey(d, settings.locale, { day: 'numeric', month: 'short' });
+    if (i.yearly) return [`${dayName(i.date)}${i.time ? `, ${i.time}` : ''}`, t('acts.yearly')].join(' · ');
     if (i.kind === 'span') return i.endDate > i.date ? t('quickAdd.until', { from: short(i.date), to: short(i.endDate) }) : dayName(i.date);
     if (i.kind === 'goal') return [t('quickAdd.perWeek', { count: i.perWeek ?? (i.repeat.length || (i.chapters ? 5 : 3)) }), t('quickAdd.minutes', { count: i.durationMin }), i.chapters ? t('quickAdd.chapters', { count: i.chapters }) : i.steps ? t('quickAdd.steps') : '', i.untilSeason ? t('quickAdd.untilSeason') : ''].filter(Boolean).join(' · ');
     const names = i.repeat.map((d) => new Intl.DateTimeFormat(settings.locale, { weekday: 'short' }).format(new Date(2026, 0, 4 + d, 12)));

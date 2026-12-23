@@ -67,7 +67,7 @@ export function sayFeel(feels: readonly Feel[], text: string, moods: MoodId[], n
 
 const WORDS: Array<[RegExp, MoodId]> = [
   [/^(?:pessim[oa]|horrivel|terrivel|arrasad[oa]|destruid[oa]|acabad[oa]|no fundo do poco|awful|terrible|horrible|miserable)\b/, 'awful'],
-  [/^(?:triste\w*|mal|ruim|chatead[oa]|magoad[oa]|desanimad[oa]|decepcionad[oa]|sozinh[oa]|solitari[oa]|pra baixo|para baixo|deprimid[oa]|com saudades?|frustrad[oa]|chorando|sad|down|lonely|disappointed|bad|upset)\b/, 'sad'],
+  [/^(?:triste\w*|mal|ruim|chatead[oa]|magoad[oa]|desanimad[oa]|decepcionad[oa]|sozinh[oa]|solitari[oa]|pra baixo|para baixo|deprimid[oa]|com saudades?|frustrad[oa]|chorando|chat[oa](?![a-z])|sad|down|lonely|disappointed|bad|upset)\b/, 'sad'],
   [/^(?:brav[oa]|irritad[oa]|com raiva|raiva|put[oa]|estressad[oa]|nervos[oa]|furios[oa]|indignad[oa]|de saco cheio|angry|mad|annoyed|stressed|pissed)\b/, 'angry'],
   [/^(?:ansios[oa]|preocupad[oa]|com medo|assustad[oa]|apreensiv[oa]|tens[oa]|insegur[oa]|agitad[oa]|perdid[oa]|sobrecarregad[oa]|anxious|worried|scared|afraid|overwhelmed)\b/, 'anxious'],
   [/^(?:cansad[oa]|cansativ[oa]|exaust[oa]|com sono|sono|sonolent[oa]|mort[oa]|esgotad[oa]|com preguica|preguica|quebrad[oa]|doente|tired|exhausted|sleepy|sick)\b/, 'tired'],
@@ -126,6 +126,7 @@ export function saysMood(text: string): MoodId[] {
   const said = /^(?:(?:hoje|agora|eu|mas|ainda|e) )*(?:to|tou|estou|ando|estava|tava|fiquei|me sinto|me senti|acordei|i'?m|i am|i feel|i felt)\b ?/.exec(p);
   if (!said) return [];
   const rest = p.slice(said[0].length).replace(/^nao (?:to|estou|me sinto) /, 'nao ').replace(FILL, '');
+  if (/^(?:(?:muito|super|bastante|tudo|meio) )*bem[!. ]*$/.test(p.slice(said[0].length))) return ['good'];
   const near = WORDS.some(([re]) => re.test(rest)) || /^nao /.test(rest) || [...learned.keys()].some((k) => rest.startsWith(k));
   return near ? readMoods(text) : [];
 }

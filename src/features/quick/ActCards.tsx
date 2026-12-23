@@ -1,14 +1,15 @@
 import { useMemo, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowRight, CalendarSearch, Dices, Lightbulb, ListChecks, NotebookPen, Play, Quote, Repeat, SearchX, Shuffle, Sun, Trash2, Wallet, X, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BellRing, BookOpen, CalendarSearch, Hand, HelpCircle, Hourglass, Moon, NotebookText, Dices, Lightbulb, ListChecks, NotebookPen, Play, Quote, Repeat, SearchX, Shuffle, Sun, Trash2, Wallet, X, type LucideIcon } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { loadThings, moveThing, removeThing, saveAct, spentBetween, type Thing } from '@/data/talkActRepo';
+import { booksLeft, linesOf, loadThings, movedTo, moveThing, remindThing, removeThing, renameThing, saveAct, sleptSince, spentBetween, timeOn, vacationEnd, type Thing } from '@/data/talkActRepo';
 import { loadRouteDay } from '@/data/routeRepo';
-import { addDays, capitalizeFirst, formatDateKey, type DateKey } from '@/domain/dates';
+import { addDays, capitalizeFirst, diffDays, formatDateKey, type DateKey } from '@/domain/dates';
 import { formatMoney } from '@/domain/finance';
 import { fromMinutes } from '@/domain/events';
 import { shortName } from '@/domain/route';
+import { hoursText } from '@/domain/journal';
 import { findThings, type Act } from '@/domain/talkAct';
 import { useFocus } from '@/features/focus/FocusProvider';
 import { lookFor, paint } from '@/features/today/routeLook';
@@ -20,6 +21,7 @@ const LOOK: Partial<Record<Act['type'], [LucideIcon, string]>> = {
   note: [NotebookPen, 'bg-[linear-gradient(140deg,#F5A524,#C26A0A)]'],
   phrase: [Quote, 'bg-[linear-gradient(140deg,#EC6695,#A8327A)]'],
   list: [ListChecks, 'bg-[linear-gradient(140deg,#438BEA,#2456B0)]'],
+  remind: [BellRing, 'bg-[linear-gradient(140deg,#FF8A3D,#D9480F)]'],
   remove: [Trash2, 'bg-[linear-gradient(140deg,#F0617A,#B3264A)]'],
 };
 export function ActIcon({ act }: { act: Act }) {
@@ -37,13 +39,24 @@ export function useActs(acts: Act[], today: DateKey) {
   return useMemo(() => {
     const found = new Map<string, Thing[]>();
     const back: string[] = [];
-    const list = acts.filter((a) => {
-      if (a.type !== 'move' && a.type !== 'remove' && a.type !== 'when') return true;
+    // "Apaga tudo de amanhã": um cartão para cada coisa, e dá para salvar alguma no X.
+    const wide = acts.flatMap((a): Act[] => {
+      if (a.type !== 'remove' || !a.all || !things) return [a];
+      const day = findThings(things, '', a.date);
+      return day.length ? day.map((x) => ({ ...a, raw: `${a.raw}#${x.key}`, key: x.key })) : [a];
+    });
+    const list = wide.filter((a) => {
+      if (a.type === 'remove' && a.key) {
+        found.set(a.raw, (things ?? []).filter((x) => x.key === a.key));
+        return true;
+      }
+      if (a.type !== 'move' && a.type !== 'remove' && a.type !== 'when' && a.type !== 'remind' && a.type !== 'rename' && a.type !== 'until') return true;
       // Uma série aparece uma vez só: a próxima.
-      const all = findThings(things ?? [], a.q, a.type === 'when' ? null : a.type === 'move' ? a.from : a.date);
+      const pool = (things ?? []).filter((x) => a.type !== 'remind' || (x.kind === 'event' && x.time));
+      const all = a.type === 'until' && a.date ? [] : findThings(pool, a.q, a.type === 'move' ? a.from : a.type === 'remove' ? a.date : null);
       const seen = new Set<string>();
       const f = all.filter((x) => (seen.has(x.id) ? false : !!seen.add(x.id))).slice(0, 4);
-      if (things && !f.length && a.type === 'remove' && a.soft) {
+      if (things && !f.length && ((a.type === 'remove' && a.soft) || (a.type === 'move' && a.soft))) {
         back.push(a.raw);
         return false;
       }
@@ -54,11 +67,13 @@ export function useActs(acts: Act[], today: DateKey) {
   }, [acts, things]);
 }
 
-export const savable = (a: Act, found: Map<string, Thing[]>) => a.type === 'habit' || a.type === 'note' || a.type === 'list' || a.type === 'phrase' || ((a.type === 'move' || a.type === 'remove') && !!found.get(a.raw)?.length);
+export const savable = (a: Act, found: Map<string, Thing[]>) => a.type === 'habit' || a.type === 'note' || a.type === 'list' || a.type === 'phrase' || ((a.type === 'move' || a.type === 'remove' || a.type === 'remind' || a.type === 'rename') && !!found.get(a.raw)?.length);
 
 export async function runAct(a: Act, thing: Thing | undefined, today: DateKey): Promise<(() => Promise<unknown>) | null> {
   if (a.type === 'habit' || a.type === 'note' || a.type === 'list' || a.type === 'phrase') return saveAct(a, today);
   if (a.type === 'move' && thing) return moveThing(thing, a);
+  if (a.type === 'rename' && thing) return renameThing(thing, a.title);
+  if (a.type === 'remind' && thing) return remindThing(thing, a.before);
   if (a.type === 'remove' && thing) return removeThing(thing);
   return null;
 }
@@ -80,9 +95,13 @@ export function useActText(today: DateKey) {
       case 'list':
         return { title: a.title, sub: a.items.join(', ') };
       case 'move':
-        return { title: thing ? shortName(thing.title) : capitalizeFirst(a.q), sub: thing ? t('acts.move', { from: when(thing.date, thing.time) || t('acts.noDay'), to: when(a.date ?? thing.date, a.time ?? thing.time) }) : t('acts.lost') };
+        return { title: thing ? shortName(thing.title) : capitalizeFirst(a.q), sub: thing ? t('acts.move', { from: when(thing.date, thing.time) || t('acts.noDay'), to: when(movedTo(thing, a)[0], movedTo(thing, a)[1] ?? thing.time) }) : t('acts.lost') };
+      case 'rename':
+        return { title: thing ? a.title : capitalizeFirst(a.q), sub: thing ? t('acts.rename', { from: shortName(thing.title) }) : t('acts.lost') };
+      case 'remind':
+        return { title: thing ? shortName(thing.title) : capitalizeFirst(a.q), sub: thing ? [t(a.before >= 1440 ? 'acts.remindDays' : 'acts.remind', { time: a.before >= 1440 ? a.before / 1440 : hoursText(a.before / 60) }), when(thing.date, thing.time)].join(' · ') : t('acts.lost') };
       case 'remove':
-        return { title: thing ? shortName(thing.title) : capitalizeFirst(a.q), sub: thing ? [t('acts.remove'), when(thing.date, thing.time)].filter(Boolean).join(' · ') : t('acts.lost') };
+        return { title: thing ? shortName(thing.title) : a.not ? capitalizeFirst(a.raw) : capitalizeFirst(a.q || when(a.date, null)), sub: thing ? [t('acts.remove'), when(thing.date, thing.time)].filter(Boolean).join(' · ') : t(a.not ? 'acts.not' : a.q ? 'acts.lost' : 'acts.empty') };
       default:
         return { title: '', sub: '' };
     }
@@ -108,10 +127,19 @@ export function ActCards({ acts, found, chosen, onChoose, onRemove, onClose, tod
         const list = found.get(a.raw) ?? [];
         if (a.type === 'day') return <DayAnswer key={a.raw} date={a.date} today={today} />;
         if (a.type === 'spent') return <SpentAnswer key={a.raw} act={a} />;
+        if (a.type === 'did' || a.type === 'next' || a.type === 'until' || a.type === 'time' || a.type === 'chapters' || a.type === 'say' || a.type === 'hello' || a.type === 'dunno') return <MoreAnswer key={a.raw} act={a} thing={list[0]} today={today} />;
         if (a.type === 'when')
           return (
             <Answer key={a.raw} icon={list.length ? CalendarSearch : SearchX} title={list.length ? capitalizeFirst(when(list[0]!.date, list[0]!.time) || t('acts.noDay')) : t('acts.lostTitle', { name: a.q })}>
               {list.length ? list.map((l) => <Row key={l.key} left={shortName(l.title)} right={when(l.date, l.time) || t('acts.noDay')} />) : <p className="text-sm text-white">{t('acts.lost')}</p>}
+            </Answer>
+          );
+        if (a.type === 'go')
+          return (
+            <Answer key={a.raw} icon={ArrowRight} title={a.name}>
+              <Button size="lg" className="w-full" icon={<ArrowRight className="h-5 w-5" aria-hidden />} onClick={() => (onClose(), navigate(a.to))}>
+                {t('acts.open')}
+              </Button>
             </Answer>
           );
         if (a.type === 'idea')
@@ -220,15 +248,69 @@ function DayAnswer({ date, today }: { date: DateKey; today: DateKey }) {
 
 function SpentAnswer({ act }: { act: Extract<Act, { type: 'spent' }> }) {
   const { t, settings } = useSettings();
-  const r = useLiveQuery(() => spentBetween(act.from, act.to), [act.from, act.to]);
+  const r = useLiveQuery(() => spentBetween(act.from, act.to, act.q), [act.from, act.to, act.q]);
   if (!r) return null;
   const money = (v: number) => formatMoney(v, 'BRL', settings.locale);
   return (
     <Answer icon={Wallet} title={money(r.total)}>
-      <p className="text-sm">{t(`acts.spent.${act.span}`)}</p>
+      <p className="text-sm">{[t(`acts.spent.${act.span}`), act.q].filter(Boolean).join(' · ')}</p>
       {r.top.map((c) => (
         <Row key={c.name} left={c.name} right={money(c.amount)} />
       ))}
+    </Answer>
+  );
+}
+
+type More = Extract<Act, { type: 'did' | 'next' | 'until' | 'time' | 'chapters' | 'say' | 'hello' | 'dunno' }>;
+/** As outras respostas. Tudo sai do que já está no app. */
+function MoreAnswer({ act, thing, today }: { act: More; thing?: Thing; today: DateKey }) {
+  const { t, settings } = useSettings();
+  const { when, dayName } = useActText(today);
+  const r = useLiveQuery(async (): Promise<{ icon: LucideIcon; title: string; rows?: Array<[string, string]>; note?: string }> => {
+    switch (act.type) {
+      case 'did': {
+        const l = await linesOf(act.date);
+        return { icon: NotebookText, title: l.length ? t('acts.didTitle', { count: l.length }) : t('acts.didNone'), rows: l.slice(0, 10).map((x) => [x, '']) };
+      }
+      case 'next': {
+        const now = new Date().getHours() * 60 + new Date().getMinutes();
+        const s = (await loadRouteDay(today, today, settings.weekStartsOn)).stops.filter((x) => !x.done && (x.at === null || x.at + x.minutes >= now))[0];
+        if (s) return { icon: Sun, title: shortName(s.title), note: s.at !== null ? when(today, fromMinutes(s.at)) : t('quickAdd.minutes', { count: s.minutes }) };
+        const later = (await loadThings(today)).filter((x) => x.date && x.date > today).sort((a, b) => a.date!.localeCompare(b.date!))[0];
+        return later ? { icon: Sun, title: shortName(later.title), note: capitalizeFirst(when(later.date, later.time)) } : { icon: Sun, title: t('acts.nothing') };
+      }
+      case 'until': {
+        const date = act.date ?? (/f[eé]rias|vacation/i.test(act.q) ? await vacationEnd(today) : (thing?.date ?? null));
+        if (!date) return { icon: SearchX, title: t('acts.lostTitle', { name: act.q }), note: t('acts.lost') };
+        const n = diffDays(date, today);
+        return { icon: Hourglass, title: n < 1 ? t('acts.isToday') : t('acts.days', { count: n }), note: `${act.q} · ${dayName(date)}` };
+      }
+      case 'time': {
+        if (act.sleep) {
+          const l = await sleptSince(act.from, today);
+          if (!l.length) return { icon: Moon, title: t('acts.noSleep') };
+          return { icon: Moon, title: t('acts.sleep', { time: hoursText(l.reduce((n, d) => n + d.minutes, 0) / l.length / 60) }), rows: l.map((d) => [capitalizeFirst(dayName(d.date)), hoursText(d.minutes / 60)]) };
+        }
+        const s = await timeOn(act.q, act.from, today);
+        return s.count ? { icon: Hourglass, title: s.minutes ? hoursText(s.minutes / 60) : t('acts.times', { count: s.count }), note: t('acts.timeNote', { count: s.days, times: t('acts.times', { count: s.count }) }) } : { icon: SearchX, title: t('acts.noTime') };
+      }
+      case 'chapters': {
+        const l = await booksLeft(act.q);
+        return l.length ? { icon: BookOpen, title: t('acts.chapters', { count: l[0]!.left }), rows: l.map((b) => [b.title, t('park2d.of', { n: b.chapters - b.left, total: b.chapters })]) } : { icon: SearchX, title: t('acts.noBook') };
+      }
+      case 'say':
+        return { icon: Lightbulb, title: act.text };
+      case 'hello':
+        return { icon: Hand, title: t('acts.hello'), note: t('acts.can') };
+      default:
+        return { icon: HelpCircle, title: t('acts.dunno'), note: t('acts.can') };
+    }
+  }, [act, thing, today]);
+  if (!r) return null;
+  return (
+    <Answer icon={r.icon} title={r.title}>
+      {r.note && <p className="text-[0.9375rem] leading-snug">{r.note}</p>}
+      {r.rows?.map(([a, b], i) => <Row key={`${i}${a}`} left={a} right={b} />)}
     </Answer>
   );
 }

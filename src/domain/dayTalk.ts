@@ -2,7 +2,7 @@ import { addDays, weekday, type DateKey } from './dates';
 import { iconFor, plain, type RouteIcon } from './routeIcons';
 import { readMoods, saysMood, type MoodId } from './moods';
 import { splitDates } from './manyDates';
-import { parseMoney, type QuickMoney } from './quickMoney';
+import { parseMoney, parseMonies, type QuickMoney } from './quickMoney';
 import { parseQuick, type QuickItem } from './quickParse';
 import { dropWhen, futureToPlan, isFuture, spokenHours } from './spoken';
 
@@ -23,7 +23,7 @@ export interface DayTalk {
 }
 
 const DID =
-  /^(?:fiz|fui|li|vi|comi|bebi|corri|escrevi|dormi|sai|assisti|tive|estive|aprendi|resolvi|consegui|conheci|recebi|subi|abri|perdi|desci|sofri|tirei|comprei|virei|entrei|parei|esperei|encontrei|melhorei|demorei|preparei|adorei|paguei|did|went|woke|slept|played|studied|worked|watched|spent|finished|started|practiced|trained|[a-z]{2,}[^raeio\s]ei)$/;
+  /^(?:fiz|fui|li|vi|comi|bebi|corri|escrevi|dormi|sai|assisti|tive|estive|aprendi|usei|conclui|vendi|venci|cumpri|decidi|resolvi|consegui|conheci|recebi|subi|abri|perdi|desci|sofri|tirei|comprei|virei|entrei|parei|esperei|encontrei|melhorei|demorei|preparei|adorei|paguei|did|went|woke|slept|played|studied|worked|watched|spent|finished|started|practiced|trained|[a-z]{2,}[^raeio\s]ei)$/;
 const NOT_DID = new Set(['sei', 'lei', 'rei', 'hei']);
 const words = (s: string) => plain(s).split(/[^a-z0-9]+/).filter(Boolean);
 /** O verbo no passado aparece logo no começo do pedaço. */
@@ -51,7 +51,7 @@ function bare(s: string): string {
 }
 
 const BREAK = new RegExp(
-  `\\s*[.;!]\\s+|,\\s+|\\s+(?=(?:e )?(?:ai|dai|entao|em seguida|a seguir|por ultimo|por fim|apos isso|logo apos|logo depois|agora|depois(?! d[aeo]s? ))(?:[\\s,]|$))|\\s+e\\s+(?=(?:eu |ja )?(?:(?:ler|ir|ver|${INF})\\b|(?:[a-z]+ei|fiz|fui|li|vi|comi|corri|dormi|sai)\\b))|\\s+(?:and )?then\\s+|\\s+and\\s+(?=i )`,
+  `\\s*[.;!]\\s+|,\\s+|\\s+(?=(?:e )?(?:ai|dai|entao|em seguida|a seguir|por ultimo|por fim|apos isso|logo apos|logo depois|agora|depois(?! d[aeo]s? ))(?:[\\s,]|$))|\\s+e\\s+(?=(?:eu |ja )?(?:(?:ler|ir|ver|${INF})\\b|(?:[a-z]+ei|fiz|fui|li|vi|comi|corri|dormi|sai)\\b))|(?<!\\bentre (?:as )?\\S+)\\s+e\\s+(?=(?:as|la pelas|umas) \\d{1,2}(?::\\d\\d|\\s?h(?:oras?)?(?:\\d\\d)?)?(?: da (?:manha|tarde|noite))? [a-z]{3,})|\\s+e\\s+(?=(?:a|de|pela) (?:manha|tarde|noite) [a-z]{3,})|\\s+(?:and )?then\\s+|\\s+and\\s+(?=i )`,
 );
 function pieces(s: string): string[] {
   const out: string[] = [];
@@ -141,7 +141,7 @@ const NUM: Record<string, string> = { uma: '1', duas: '2', tres: '3', quatro: '4
 /** Números falados e meio-dia/meia-noite viram algarismos. */
 const digits = (s: string) =>
   flat(s)
-    .replace(/\bmeio[- ]dia(?: e meia)?/g, (m) => (/meia/.test(m) ? '12:30 da tarde' : '12:00 da tarde'))
+    .replace(/\bmeio[- ]dia(?: e (?:meia|[0-5]?\d)(?!\d|h|:))?/g, (m) => (/meia/.test(m) ? '12:30 da tarde' : `12:${(/\d+$/.exec(m)?.[0] ?? '0').padStart(2, '0')} da tarde`))
     .replace(/\bmeia[- ]noite(?: e meia)?/g, (m) => (/ e meia/.test(m) ? '0:30 da madrugada' : '0:00 da madrugada'))
     .replace(new RegExp(`\\b(${Object.keys(NUM).join('|')})\\b(?= h| e meia|$| da | horas?)`, 'g'), (m) => NUM[m]!);
 const CLOCK = /(\d{1,2})(?:(?::|\s?h(?:oras?)?\s?)([0-5]\d))?(?:\s?h(?:oras?)?)?(?: e (meia|[0-5]?\d))?(?: da (manha|tarde|noite|madrugada))?/;
@@ -225,7 +225,7 @@ const ONLY_TIME = /^(?:(?:mais ou menos|por volta d[aeo]s?|umas|uns|la pelas|as|
  * Uma linha. Devolve null quando não é um dia contado: aí vale a leitura de sempre.
  * `date` é o dia da folha; num dia que já passou, tudo o que for dito é passado.
  */
-export function parseTalk(input: string, today: DateKey, date: DateKey = today): DayTalk | null {
+export function parseTalk(input: string, today: DateKey, date: DateKey = today, clockNow = new Date().getHours() * 60 + new Date().getMinutes()): DayTalk | null {
   const line = spokenHours(input);
   const parts = clauses(line);
   const over = date < today;
@@ -233,7 +233,7 @@ export function parseTalk(input: string, today: DateKey, date: DateKey = today):
   const chain = (flat(line).match(/\bdepois\b(?! d[aeo]s? )/g) ?? []).length > 0 && parts.length > 1;
   const single = /^(?:o |meu )?(?:dia|hoje) (?:foi|ta|esta)\b/.test(plain(line).trim());
   const feels = parts.some((c) => saysMood(c).length > 0);
-  if (!over && !parts.some((c) => isPast(bare(timeLast(bare(c))))) && !single && !feels && !(/^agora\b/.test(starts) && parts.length > 0) && !chain && parts.filter((c) => WANT.test(plain(timeLast(bare(c))))).length < 2) return null;
+  if (!over && !parts.some((c) => isPast(bare(timeLast(bare(c))))) && !single && !feels && !(/^agora\b/.test(starts) && parts.length > 0) && !chain && !(parts.length > 1 && parts.slice(1).some((c) => /^(?:a|de|pela) (?:manha|tarde|noite) /.test(flat(c)))) && parts.filter((c) => WANT.test(plain(timeLast(bare(c))))).length < 2) return null;
 
   const out: DayTalk = { facts: [], plans: [] };
   let nowAt: number | null = null;
@@ -308,8 +308,17 @@ export function parseTalk(input: string, today: DateKey, date: DateKey = today):
     c = bare(cut(c, WANT));
     // "Vou voltar e tomar banho": o que conta é o banho.
     c = c.replace(/^voltar (?:e |de |para |pra |a )?(?:casa )?(?:e |para |pra )?(?=[a-z]+[aei]r\b)/i, '');
-    const q = c ? parseQuick(c, today) : null;
+    // "Agora vou programar até as 4": começa já (ou quando acaba o de antes).
+    const til = new RegExp(`\\bate ${T_PRE}(${T_ONE})(?=$|\\s|,)`).exec(flat(c));
+    const stop = til && !hasTime(flat(c).slice(0, til.index)) && !/\b(?:cap|pagina|dia|livro)/.test(til[0]) ? parseQuick(`x às ${til[1]}`, today)?.time : null;
+    const q = c ? parseQuick(til && stop ? `${c.slice(0, til.index)}${c.slice(til.index + til[0].length)}` : c, today) : null;
     if (!q) continue;
+    if (stop && !q.time) {
+      const prev = out.plans.at(-1);
+      const from = prev?.time ? minutesIn(prev.time) + prev.durationMin : clockNow;
+      const len = minutesIn(stop) - from;
+      if (len >= 5) Object.assign(q, { time: `${String(Math.floor(from / 60)).padStart(2, '0')}:${String(from % 60).padStart(2, '0')}`, durationMin: len, ends: true, approx: true, kind: q.kind === 'goal' ? 'event' : q.kind === 'task' ? 'event' : q.kind });
+    }
     const goal = q.kind === 'goal' && (q.perWeek !== null || q.chapters !== null || !!q.untilSeason || /\b(?:objetivo|meta|goal)\b/.test(plain(c)));
     if (q.hasDate) planDate = q.date;
     // Depois das 19h, "às 7h40" é da noite.
@@ -348,7 +357,8 @@ function flowPast(facts: DayFact[], now: number | null, today: DateKey): void {
     const next = facts.slice(i + 1).find((x) => x.type === 'did');
     const stop = f.until ?? (next?.type === 'did' && next.date === f.date ? next.at : !next && f.date === today ? now : null);
     if (f.at === null && cursor !== null) {
-      if (f.minutes || (stop !== null && stop > cursor)) Object.assign(f, { at: cursor, approx: true, minutes: f.minutes || stop! - cursor });
+      if (f.icon === 'food' && !f.minutes && !f.until) Object.assign(f, { at: cursor, approx: true });
+      else if (f.minutes || (stop !== null && stop > cursor)) Object.assign(f, { at: cursor, approx: true, minutes: f.minutes || stop! - cursor });
     } else if (f.at !== null && f.until && !f.minutes && f.until > f.at) f.minutes = f.until - f.at;
     // Uma refeição sem fim dito leva uma meia hora.
     cursor = f.at === null ? (f.until ?? null) : f.minutes ? f.at + f.minutes : f.icon === 'food' ? f.at + 30 : null;
@@ -377,9 +387,50 @@ function flowNext(plans: QuickItem[]): void {
 
 /** "Comprar pão, estudar alemão e tocar violão": cada verbo é uma coisa. */
 function chores(s: string): string[] {
-  const l = s.split(/\s*,\s*(?:e\s+)?|\s+e\s+/).map((x) => x.trim()).filter(Boolean);
-  return s.includes(',') && l.length > 1 && l.every(isInf) ? l : [s];
+  const from = new RegExp(`^${'(?:(?:hoje|amanha) )?(?:eu )?(?:quero|vou|preciso|tenho que|tenho de)'} `).exec(flat(s.trim()));
+  const day = /^(?:hoje|amanha) /.exec(flat(s.trim()))?.[0] ?? '';
+  let t = from ? s.trim().slice(from[0].length) : s.trim();
+  // Sem vírgula, quem separa é o verbo: "fazer Kumon estudar alemão e tocar violão".
+  const cuts: number[] = [];
+  const p = flat(t);
+  // "Pedir pra mamãe comprar pão": o segundo verbo é o recado para a outra pessoa.
+  const told = /\b(?:pedir|lembrar|avisar|falar|mandar|dizer|ajudar|ensinar|convidar|chamar|levar)\b(?![^,]*\be )/.test(p);
+  if (!told) for (const m of p.matchAll(new RegExp(`(?<=([a-z0-9]+) )(?:${VERBS})(?= )`, 'g'))) if (!/^(?:o|a|os|as|um|uma|de|do|da|e|em|no|na|para|pra|pro|por|sem|que|com|ate|ao|vou|quero|preciso|nao|so|meu|minha)$/.test(m[1]!) && !new RegExp(`^${INF}$`).test(m[1]!)) cuts.push(m.index);
+  for (const c of cuts.reverse()) t = `${t.slice(0, c).trimEnd()}, ${t.slice(c)}`;
+  const l = t.split(/\s*,\s*(?:e\s+)?|\s+e\s+/).map((x) => x.trim()).filter(Boolean);
+  return t.includes(',') && l.length > 1 && l.every(isInf) ? l.map((x, i) => (i ? x : `${s.trim().slice(0, day.length)}${x}`)) : [s];
 }
+const VERBS = 'fazer|estudar|tocar|ler|jogar|tomar|ir|lavar|arrumar|comprar|terminar|correr|treinar|jantar|almocar|assistir|programar|dormir|acordar|escrever|limpar|ligar|praticar|desenhar|pagar|mandar|levar|buscar|passear|cozinhar';
+
+/** "Almoço 13h Kumon 14h academia 18h": sem vírgula nem verbo, quem separa é a hora. */
+function byClock(l: string): string[] | null {
+  const p = flat(l);
+  if (clauses(l).some((c) => isPast(bare(c)))) return null;
+  const T = '(?:(?:as|la pelas|umas) \\d{1,2}(?::\\d\\d|\\s?h(?:\\d\\d)?)?|(?:[01]?\\d|2[0-3])(?::\\d\\d|\\s?h(?:\\d\\d)?)|(?:ao )?meio[- ]dia)(?: e meia)?(?: da (?:manha|tarde|noite))?(?![a-z\\d:])';
+  const hits = [...p.matchAll(new RegExp(`(?<![a-z0-9:/])${T}`, 'g'))].filter((m) => !/\b(?:por|durante|dura|de|do|da|das|ate|ate as|entre|e as|a|as|umas)\s+$/.test(p.slice(0, m.index)));
+  if (hits.length < 2 || /\b(?:das?|de|entre|desde) (?:as )?\d{1,2}(?::\d\d|h\d*)? (?:as|ate|a|e) |\bate\b/.test(p)) return null;
+  const first = !p.slice(0, hits[0]!.index).replace(/^(?:hoje|amanha|(?:no |na )?(?:domingo|segunda|terca|quarta|quinta|sexta|sabado))\b/, '').trim();
+  const at = first ? hits.slice(1).map((m) => m.index) : hits.slice(0, -1).map((m) => m.index + m[0].length);
+  const out = [0, ...at].map((c, i) => l.slice(c, at[i]).replace(/^\s*(?:[,.;]|e\s|depois\s|a[ií]\s)+\s*|[\s,.;]+(?:e|depois|a[ií])?\s*$/gi, '').trim());
+  // Cada pedaço precisa ter um nome além da hora; o que sobra no fim volta para o último.
+  if (!first && l.slice(hits.at(-1)!.index + hits.at(-1)![0].length).trim() && /^\s*(?:,|e )/.test(p.slice(hits.at(-1)!.index + hits.at(-1)![0].length))) return null;
+  return out.every((x) => flat(x).replace(new RegExp(T, 'g'), '').replace(/[^a-z]/g, '').length > 2) ? out : null;
+}
+
+/** Jeitos de começar que não mudam o assunto, e atalhos como "tela 3h" e "sono 8h". */
+const loose = (input: string) =>
+  input
+    .split('\n')
+    .map((l) =>
+      l
+        .replace(/^\s*(?:(?:eu )?(?:esqueci|faltou|lembrei) (?:de )?(?:marcar|colocar|anotar|falar|dizer)(?: que)?|(?:eu )?acho que|talvez|provavelmente)\s+(?:eu\s+)?/i, '')
+        .replace(/\s+e\s+(?:volto|volta|voltamos|voltar)\s+(?:no )?(?=dia \d)/i, ' até ')
+        .replace(/^\s*(?:tempo de )?tela:?\s+(\d.*)$/i, 'fiquei $1 no celular')
+        .replace(/^\s*sono:?\s+(\d{1,2}(?:h\d*| horas?.*))$/i, 'dormi $1')
+        .replace(/^\s*mud(?:a|ar|e) (?:o )?meu humor (?:para|pra)\s+/i, 'estou ')
+        .replace(/^\s*(?:marc(?:a|ar|que)|coloca) (?:o |a )?(.+?) como (?:feit[oa]|conclu[íi]d[oa]|pront[oa])\s*$/i, 'fiz $1'),
+    )
+    .join('\n');
 
 /** "Daqui a 2 horas", "daqui a 3 dias" viram a hora e o dia certos. */
 function fromNow(input: string, today: DateKey, now: number): string {
@@ -405,23 +456,46 @@ function fromNow(input: string, today: DateKey, now: number): string {
 /** Tudo o que foi escrito no "+": cada linha é um dia contado ou uma coisa só. */
 export function parseAll(input: string, today: DateKey, date: DateKey = today, now = new Date().getHours() * 60 + new Date().getMinutes()): DayTalk {
   const out: DayTalk = { facts: [], plans: [] };
-  input = fromNow(input, today, now);
-  for (const line of input.split(/\n+/)) {
-    if (!line.trim()) continue;
-    const l = spokenHours(line);
+  input = loose(fromNow(input, today, now));
+  for (const l of input.split(/\n+/).filter((x) => x.trim()).map(spokenHours)) {
     // Várias datas de uma vez viram várias coisas, cada uma no seu dia.
-    const many = date < today || clauses(l).some((c) => isPast(bare(c))) ? null : splitDates(l);
+    const many = date < today || clauses(l).some((c) => isPast(bare(c))) || (parseQuick(l, today)?.repeat.length ?? 0) > 1 ? null : splitDates(l);
     if (many) {
       out.plans.push(...many.map((s) => parseQuick(s, today)).filter((q): q is QuickItem => !!q));
       continue;
     }
-    const talk = parseTalk(l, today, date);
+    // "Gastei 20 no lanche e 15 no uber", "o lanche custou 18 reais", "meu pai me deu 50 reais".
+    const paid = flat(l).trim();
+    const cash = (/^(?:(?:hoje|ontem|eu) )*(?:gastei|paguei|ganhei|recebi|vendi)\b/.test(paid) && !/\b(?:depois|acordei|almocei|agora)\b/.test(paid)) || /^(?:minha )?(?:mesada|salario) (?:de )?(?:r\$ ?)?\d/.test(paid) || /^(?:[oa]s? |meu |minha )?.{2,40} (?:custou|custaram|me (?:deu|deram|pagou|mandou)) (?:r\$ ?)?(?:\d|[a-z ]+ reais)/.test(paid) ? parseMonies(l) : [];
+    if (cash.length) {
+      const d = date === today && /\bontem\b/.test(paid) ? addDays(today, -1) : date;
+      out.facts.push(...cash.map((money): DayFact => ({ type: 'money', date: d, money: { ...money, title: money.title.replace(/\s*\bontem\b\s*/i, ' ').trim() } })));
+      continue;
+    }
+    const talk = parseTalk(l, today, date, now);
+    const timed = !talk && date === today ? byClock(l) : null;
+    if (timed) {
+      let last: DateKey | null = null;
+      for (const s of timed) {
+        const q = parseQuick(s, today);
+        if (!q) continue;
+        if (q.hasDate) last = q.date;
+        else if (last) Object.assign(q, { date: last, endDate: last, hasDate: true });
+        out.plans.push(q);
+      }
+      flowNext(out.plans);
+      continue;
+    }
     if (talk) {
       out.facts.push(...talk.facts);
       out.plans.push(...talk.plans);
-    } else for (const s of l.split(';').flatMap(chores)) {
-      const q = parseQuick(s, today);
-      if (q) out.plans.push(q);
+    } else for (const s of l.split(';')) {
+      const l2 = chores(s).map((x) => parseQuick(x, today)).filter((q): q is QuickItem => !!q);
+      // O dia dito uma vez vale para todas.
+      const dated = l2.filter((q) => q.hasDate);
+      if (l2.length > 1 && dated.length === 1 && !dated[0]!.repeat.length) for (const q of l2) if (!q.hasDate) Object.assign(q, { date: dated[0]!.date, endDate: dated[0]!.date, hasDate: true, kind: q.kind === 'goal' ? 'task' : q.kind });
+      // Várias coisas para fazer são paradas do dia; objetivo novo se diz sozinho ou com o ritmo.
+      out.plans.push(...l2.map((q) => (l2.length > 1 && q.kind === 'goal' && q.perWeek === null && !q.chapters && !q.untilSeason && !/objetivo|meta/i.test(l) ? { ...q, kind: 'task' as const } : q)));
     }
   }
   return { facts: out.facts.slice(0, 40), plans: out.plans.slice(0, 30) };

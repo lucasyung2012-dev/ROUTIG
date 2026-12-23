@@ -19,7 +19,24 @@ const CATS: Array<[QuickMoney['category'], RegExp]> = [
   ['gift', /presente|gift/],
 ];
 
+const WORD: Record<string, number> = { um: 1, dois: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19, vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90, cem: 100, cento: 100, duzentos: 200, trezentos: 300, quinhentos: 500, mil: 1000 };
+const W = Object.keys(WORD).join('|');
+/** "Vinte e cinco reais" → "25 reais"; "12 e 50" → "12,50". */
+const spelled = (s: string) =>
+  s
+    .replace(new RegExp(`(?<![a-zà-ú])((?:${W})(?: e (?:${W}))*)(?= (?:reais|real|conto|pila))`, 'gi'), (m) => String(m.toLowerCase().split(' e ').reduce((n, w) => n + (WORD[w] ?? 0), 0)))
+    .replace(/(\d{1,4})(?: reais)? e (\d{2})(?: centavos)?(?!\d| (?:reais|no |na ))/g, '$1,$2')
+    .replace(/(\d{1,4})(?: reais)? e (\d{2})(?= (?:no|na) )/g, '$1,$2');
+
+/** "20 no lanche e 15 no uber" são dois gastos. */
+export function parseMonies(input: string): QuickMoney[] {
+  const parts = input.split(/(?<!\d|reais|r\$)\s*(?:,|\s+e|\s+mais)\s+(?=(?:r\$\s*)?\d+(?:[.,]\d{1,2})?(?: reais)? (?:no|na|com|de|em|para|pra) )/i);
+  const verb = /^(?:eu )?(?:gastei|paguei|comprei|ganhei|recebi)/i.exec(input)?.[0] ?? '';
+  return parts.map((x, i) => parseMoney(i ? `${verb} ${x}` : x)).filter((m): m is QuickMoney => !!m);
+}
+
 export function parseMoney(input: string): QuickMoney | null {
+  input = spelled(input.replace(/^(?:hoje |eu |ontem )+/i, ''));
   const m = /([+-])?\s*(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:reais|real|conto|pila|r\$))?(?!\d)/i.exec(input);
   if (!m) return null;
   const raw = m[2]!;
@@ -27,8 +44,8 @@ export function parseMoney(input: string): QuickMoney | null {
   if (!(amount > 0) || amount > 10_000_000) return null;
   const rest = `${input.slice(0, m.index)} ${input.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim();
   const f = fold(input);
-  const kind = m[1] === '+' || (m[1] !== '-' && /mesada|salario|ganhei|recebi|vendi|\bpix de\b|allowance|salary|earned|received|sold/.test(f)) ? 'income' : 'expense';
-  const title = rest.replace(/^(?:gastei|paguei|comprei|ganhei|recebi|spent|paid|bought)\s+/i, '').replace(/^(?:do|da|dos|das|de|no|na|com|em|um|uma|on|for|from)\s+(?:(?:meu|minha|my)\s+)?/i, '').replace(/\s+(?:de|por|no|na|com|em|for|on)$/i, '').trim();
+  const kind = m[1] === '+' || (m[1] !== '-' && /mesada|salario|ganhei|\bme (?:deu|deram|pagou|mandou)\b|recebi|vendi|\bpix de\b|allowance|salary|earned|received|sold/.test(f)) ? 'income' : 'expense';
+  const title = rest.replace(/\s+(?:custou|custaram|foi|deu|me deu|me deram|me pagou|me mandou)$/i, '').replace(/^(?:gastei|paguei|vendi|comprei|ganhei|recebi|spent|paid|bought)\s+/i, '').replace(/^(?:do|da|dos|das|de|no|na|com|em|um|uma|on|for|from)\s+(?:(?:meu|minha|my)\s+)?|^(?:o|a|meu|minha)\s+/i, '').replace(/^(?:meu|minha)\s+/i, '').replace(/\s+(?:de|por|no|na|com|em|for|on)$/i, '').trim();
   const name = title.charAt(0).toLocaleUpperCase() + title.slice(1);
   return { title: name.slice(0, 200), amount, kind, category: kind === 'income' ? 'income' : (CATS.find(([, r]) => r.test(f))?.[0] ?? 'other') };
 }

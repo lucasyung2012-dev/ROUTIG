@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { AlertTriangle, Check, ListTodo, MapPin, Plus, Repeat } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { addDays, formatDateKey, monthGrid, todayKey, type DateKey } from '@/domain/dates';
+import { itemLook } from './PhoneViews';
 import { fromMinutes, layoutColumns } from '@/domain/events';
 import { cn } from '@/ui/cn';
 import { toneLook, type CalendarItem } from './useCalendarData';
@@ -215,7 +216,7 @@ export function TimeGridView({ days, items, handlers }: { days: DateKey[]; items
                             width: `calc(${100 / pos.cols}% - 4px)`,
                           }}
                         >
-                          <span className={cn('absolute inset-y-0 left-0 w-1', i.kind === 'task' ? 'bg-violet' : look.bar.className)} style={i.kind === 'task' ? undefined : look.bar.style} aria-hidden />
+                          <span className={cn('absolute inset-y-0 left-0 w-1', '')} style={{ background: itemLook(i).from }} aria-hidden />
                           <span className={cn('flex items-center gap-1 truncate font-semibold text-fg', i.done && 'line-through')}>
                             {i.kind === 'task' && <ListTodo className="h-3 w-3 shrink-0 text-violet" aria-hidden />}
                             {i.occurrence?.event.recurrence && <Repeat className="h-3 w-3 shrink-0 text-muted" aria-hidden />}
@@ -249,6 +250,9 @@ export function TimeGridView({ days, items, handlers }: { days: DateKey[]; items
 export function YearView({ year, items, handlers }: { year: number; items: CalendarItem[]; handlers: ViewHandlers }) {
   const { settings } = useSettings();
   const today = todayKey();
+  const here = useRef<HTMLElement>(null);
+  // Abre no mês de agora, e não em janeiro.
+  useEffect(() => here.current?.scrollIntoView?.({ block: 'start' }), [year]);
   const busy = new Map<string, number>();
   for (const i of items) for (let d = i.date; d <= i.endDate; d = addDays(d, 1)) busy.set(d, (busy.get(d) ?? 0) + 1);
 
@@ -258,11 +262,11 @@ export function YearView({ year, items, handlers }: { year: number; items: Calen
         const anchor = `${year}-${String(m + 1).padStart(2, '0')}-01`;
         const days = monthGrid(anchor, settings.weekStartsOn);
         return (
-          <section key={m} className="rounded-2xl bg-surface p-3 ring-1 ring-line/70">
+          <section key={m} ref={anchor.slice(0, 7) === today.slice(0, 7) ? here : undefined} className="scroll-mt-24 rounded-2xl bg-surface p-3 ring-1 ring-line/70">
             <h3 className="mb-2 px-1 text-sm font-semibold inline-block first-letter:uppercase text-fg">{formatDateKey(anchor, settings.locale, { month: 'long' })}</h3>
             <div className="grid grid-cols-7 gap-0.5">
               {days.slice(0, 7).map((d) => (
-                <span key={d} className="text-center text-[0.6rem] font-semibold uppercase text-subtle">
+                <span key={d} className="text-center text-xs font-semibold uppercase text-muted">
                   {formatDateKey(d, settings.locale, { weekday: 'narrow' })}
                 </span>
               ))}
@@ -277,7 +281,7 @@ export function YearView({ year, items, handlers }: { year: number; items: Calen
                     onClick={() => handlers.onPickDay(d)}
                     aria-label={inMonth ? formatDateKey(d, settings.locale, { dateStyle: 'full' }) : undefined}
                     className={cn(
-                      'relative flex h-7 items-center justify-center rounded-md text-[0.7rem] tabular transition',
+                      'relative flex h-11 items-center justify-center rounded-lg text-sm sm:h-8 sm:text-xs tabular transition',
                       !inMonth && 'invisible',
                       d === today ? 'bg-brand font-semibold text-white' : n > 0 ? 'bg-accent/15 font-semibold text-fg hover:bg-accent/25' : 'text-muted hover:bg-surface-2',
                     )}

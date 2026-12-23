@@ -191,6 +191,8 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   if (ch) chapters = Number(ch[1]);
 
   /* ---------- Repetição ---------- */
+  // "Regar as plantas toda semana quinta".
+  x.swap(new RegExp(` (?:toda semana|every week),? (?:n?[ao]s? |on )?(${ANY_DAY})(?![a-z])`), (m) => ` toda ${m[1]} `);
   let repeat: number[] = [];
   if (x.take(word('tod[oa]s? (?:os )?(?:santo )?dias?(?: da semana)?|diariamente|every day(?: of the week)?'))) repeat = [0, 1, 2, 3, 4, 5, 6];
   else {
@@ -221,7 +223,8 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   let due: DateKey | null = null;
   // "As férias vão até dia 28/1": o período começa hoje.
   const until = /\b(ferias|viagem|vacation|holidays|trip)\b/.test(all) && !/\d.*\b(?:ate|until)\b/.test(all) ? x.take(/(?:vao |vai |go |last )?(?:ate|until)(?: o| a)?(?: dia)? (\d{1,2})(?:\/(\d{1,2}))?(?!\d|\s?h|:)/) : null;
-  const range = x.take(/(?:de |do |dia )*(\d{1,2})(?:\/(\d{1,2}))? (?:a|ate|to)(?: o)?(?: dia)? (\d{1,2})(?:\/(\d{1,2}))(?!\d)/) ?? x.take(/(?:de |do )?dia (\d{1,2})(?:\/(\d{1,2}))? (?:a|ate)(?: o)?(?: dia)? (\d{1,2})(?:\/(\d{1,2}))?(?!\d|\s?h|:)/);
+  // "Passar com 9 até 20 de março": o 9 é a nota.
+  const range = x.take(/(?<!\b(?:com|nota|tirar|tirando|media|de) )(?<!\d)(?:de |do |dia )*(?<!\b(?:com|nota|tirar|tirando|media) )(\d{1,2})(?:\/(\d{1,2}))? (?:a|ate|to)(?: o)?(?: dia)? (\d{1,2})(?:\/(\d{1,2}))(?!\d)/) ?? x.take(/(?:de |do )?dia (\d{1,2})(?:\/(\d{1,2}))? (?:a|ate)(?: o)?(?: dia)? (\d{1,2})(?:\/(\d{1,2}))?(?!\d|\s?h|:)/);
   if (until) {
     endDate = dayOf(Number(until[1]), Number(until[2] ?? 0), today);
     date = endDate && today;

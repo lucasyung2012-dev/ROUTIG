@@ -143,7 +143,7 @@ export function AcademyPage() {
       {subjectDialog && <SubjectDialog data={data} subject={null} onClose={() => setSubjectDialog(false)} />}
       {teachersOpen && <TeachersDialog data={data} onClose={() => setTeachersOpen(false)} />}
       {importing && <ImportDialog data={data} onClose={() => setImporting(false)} />}
-      {newAssessment && data.subjects[0] && <AssessmentDialog data={data} assessment={null} subjectId={data.subjects[0].id} periodId={currentPeriodId(year)} onClose={() => setNewAssessment(false)} />}
+      {newAssessment && data.subjects[0] && <AssessmentDialog data={data} assessment={null} subjectId={data.subjects[0].id} periodId={year ? openPeriodId(year, data.assessments) : null} onClose={() => setNewAssessment(false)} />}
     </div>
   );
 }

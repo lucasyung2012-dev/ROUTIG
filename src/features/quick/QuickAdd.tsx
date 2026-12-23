@@ -378,7 +378,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     );
 
   return (
-    <Dialog open brand onClose={onClose} closeLabel={t('common.close')} title={t('quickAdd.title')} description={day ? capitalizeFirst(formatDateKey(day, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' })) : t('quickAdd.hint')}>
+    <Dialog open brand onClose={onClose} closeLabel={t('common.close')} title={t(day && day <= today ? 'quickAdd.titleDid' : 'quickAdd.title')} description={day ? capitalizeFirst(formatDateKey(day, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' })) : t('quickAdd.hint')}>
       <div className="flex flex-col gap-4 pb-4">
         <textarea
           ref={area}

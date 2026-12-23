@@ -2008,6 +2008,7 @@ export const en: Messages = {
     home: 'Go to Today',
   },
   night: {
+    tap: 'Tap when you go to bed. Your sleep goes to the notebook.',
     title: 'Good night',
     body: 'Saved in the notebook: asleep at {bed}. If you wake at {wake}, that is {time} of sleep.',
     close: 'See you tomorrow',
@@ -2264,6 +2265,7 @@ export const en: Messages = {
     },
   },
   dayTalk: {
+    closes: 'completes the task “{name}”',
     mended: 'Fixed {count} lines in your notebook.',
     mended_one: 'Fixed 1 line in your notebook.',
     addTime: 'add a time',
@@ -2301,6 +2303,10 @@ export const en: Messages = {
     empty: 'Nothing is planned for this day.',
     remind: 'Alert {time} before',
     remindDays: 'Alert {time} day before',
+    noExam: 'No exam scheduled',
+    nightTitle: 'Slept at {bed}, woke at {wake}',
+    screen: 'Average of {time} of screen',
+    noScreen: 'No screen time written down',
     didTitle: 'You did {count} things',
     didTitle_one: 'You did 1 thing',
     didNone: 'Nothing written for that day',
@@ -2358,6 +2364,7 @@ export const en: Messages = {
     drop: 'Skip it',
   },
   quickAdd: {
+    titleDid: 'What did you do?',
     untilSeason: 'until the end of the break',
     removed: 'Taken off the route.',
     remove: 'Delete {title}',

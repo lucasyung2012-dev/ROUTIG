@@ -7,7 +7,6 @@ import { MODULES, type NavModuleId } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { saveMoney, softDeleteBudgetEntry } from '@/data/financePlanRepo';
-import { createHabit, softDeleteHabit } from '@/data/habitsRepo';
 import { createLanguage, createVocab, softDeleteVocab } from '@/data/languagesRepo';
 import { loadHistory } from '@/data/historyRepo';
 import { createItem, softDeleteItem } from '@/data/libraryRepo';
@@ -20,7 +19,7 @@ import { loadTasksConfig, toggleDone } from '@/data/tasksRepo';
 import { addDays, formatDateKey, startOfWeek, todayKey } from '@/domain/dates';
 import type { FocusKind } from '@/domain/focus';
 import { isOpenGoal } from '@/domain/goals';
-import { emptyHabitInput } from '@/domain/habits';
+
 import { emptyVocabInput, LANGUAGE_PRESETS } from '@/domain/languages';
 import { emptyPracticeInput, GUITAR_PRESET } from '@/domain/music';
 import { newBlock } from '@/domain/notes';
@@ -28,6 +27,7 @@ import { emptyProjectInput, isClosedProject } from '@/domain/projects';
 import { fold } from '@/domain/academyImport';
 import { parseMoney } from '@/domain/quickMoney';
 import { parseQuick } from '@/domain/quickParse';
+import { saveAct } from '@/data/talkActRepo';
 import { saidDay } from '@/domain/saidDay';
 import { currentBook, routeOf } from '@/domain/route';
 import { emptyActivityInput } from '@/domain/sports';
@@ -267,9 +267,11 @@ function TasksNow() {
         label={t('now.tasks.add')}
         placeholder={t('now.tasks.ph')}
         run={async (text) => {
-          const q = parseQuick(text, today);
+          // "Comprar leite ontem" já nasce atrasada, e não com "ontem" no nome.
+          const old = /(?<![\p{L}])(?:ante)?ontem(?![\p{L}])/iu.test(text) ? saidDay(text, today) : null;
+          const q = parseQuick(old?.text ?? text, today);
           if (!q) return false;
-          const r = await createQuick({ ...q, kind: 'task' });
+          const r = await createQuick({ ...q, kind: 'task', ...(old ? { date: old.date, endDate: old.date, hasDate: true } : {}) });
           saved(q.title, r.undo);
           return true;
         }}
@@ -436,9 +438,12 @@ function HabitsNow() {
         label={t('now.habits.title')}
         placeholder={t('now.habits.ph')}
         run={async (text) => {
-          const name = text.charAt(0).toLocaleUpperCase() + text.slice(1);
-          const h = await createHabit(emptyHabitInput(today, { name: name.slice(0, 80) }));
-          saved(name, () => softDeleteHabit(h.id));
+          // "Nadar segunda e quarta", "correr 3x por semana", "beber água todo dia": os dias não são parte do nome.
+          const q = parseQuick(text.replace(/(?<!tod[ao]s? (?:[ao]s )?)(?<![\p{L}])(?=(?:(?:domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado)s?(?:-feira)?(?:,| e|$)))/iu, 'toda '), today);
+          const often = q && (q.repeat.length > 0 || q.perWeek !== null);
+          const name = often ? q.title : text.charAt(0).toLocaleUpperCase() + text.slice(1);
+          const undo = await saveAct({ type: 'habit', raw: text, title: name.slice(0, 80), icon: 'habit', times: q?.perWeek && q.perWeek < 7 ? q.perWeek : null, weekdays: !q || q.repeat.length === 7 ? [] : q.repeat, time: often ? q.time : null }, today);
+          saved(name, undo);
           return true;
         }}
       />

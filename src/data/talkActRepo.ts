@@ -67,7 +67,7 @@ export async function removeThing(x: Thing): Promise<Undo> {
 /** O dia e a hora novos. "Em 1 hora" soma no que já estava marcado e pode passar da meia-noite. */
 export function movedTo(x: Pick<Thing, 'date' | 'time'>, a: Extract<Act, { type: 'move' }>): [DateKey, string | null] {
   const date = a.date ?? x.date ?? todayKey();
-  if (!a.shift) return [date, a.time ?? null];
+  if (!a.shift) return [date, a.half && a.time && x.time && toMinutes(x.time) >= 720 ? fromMinutes(toMinutes(a.time) + 720) : (a.time ?? null)];
   if (!x.time) return [addDays(date, Math.trunc(a.shift / 1440)), null];
   const at = toMinutes(x.time) + a.shift;
   return [addDays(date, Math.floor(at / 1440)), fromMinutes(((at % 1440) + 1440) % 1440)];
@@ -144,6 +144,15 @@ export async function timeOn(q: string, from: DateKey, to: DateKey): Promise<{ m
 export async function sleptSince(from: DateKey, to: DateKey): Promise<Array<{ date: DateKey; minutes: number }>> {
   const days = await getDb().journalDays.where('date').between(from, to, true, true).toArray();
   return days.filter((d) => !d.deletedAt && d.bed !== null && d.wake !== null).map((d) => ({ date: d.date, minutes: (d.wake! - d.bed! + 1440) % 1440 }));
+}
+export async function screenSince(from: DateKey, to: DateKey): Promise<Array<{ date: DateKey; hours: number }>> {
+  const days = await getDb().journalDays.where('date').between(from, to, true, true).toArray();
+  return days.filter((d) => !d.deletedAt && d.screen !== null && d.screen !== undefined).map((d) => ({ date: d.date, hours: d.screen! }));
+}
+/** A que horas dormiu e acordou, da noite mais nova para a mais velha. */
+export async function nightsBefore(today: DateKey): Promise<Array<{ date: DateKey; bed: number; wake: number }>> {
+  const days = await getDb().journalDays.where('date').between(addDays(today, -6), today, true, true).toArray();
+  return days.filter((d) => !d.deletedAt && d.bed !== null && d.wake !== null).map((d) => ({ date: d.date, bed: d.bed!, wake: d.wake! })).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
 }
 export async function linesOf(date: DateKey): Promise<string[]> {
   const db = getDb();

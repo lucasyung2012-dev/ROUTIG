@@ -68,7 +68,9 @@ export function sayFeel(feels: readonly Feel[], text: string, moods: MoodId[], n
 const WORDS: Array<[RegExp, MoodId]> = [
   [/^(?:pessim[oa]|horrivel|terrivel|arrasad[oa]|destruid[oa]|acabad[oa]|no fundo do poco|awful|terrible|horrible|miserable)\b/, 'awful'],
   [/^(?:triste\w*|mal|ruim|chatead[oa]|magoad[oa]|desanimad[oa]|decepcionad[oa]|sozinh[oa]|solitari[oa]|pra baixo|para baixo|deprimid[oa]|com saudades?|frustrad[oa]|chorando|chat[oa](?![a-z])|sad|down|lonely|disappointed|bad|upset)\b/, 'sad'],
-  [/^(?:brav[oa]|irritad[oa]|com raiva|raiva|put[oa]|estressad[oa]|nervos[oa]|furios[oa]|indignad[oa]|de saco cheio|angry|mad|annoyed|stressed|pissed)\b/, 'angry'],
+  [/^nervos[oa] com (?:raiva|meu|minha|ele|ela|voce|o meu|a minha)\b/, 'angry'],
+  [/^(?:nervos[oa]|com frio na barriga|nervous)\b/, 'anxious'],
+  [/^(?:brav[oa]|irritad[oa]|com raiva|raiva|put[oa]|estressad[oa]|furios[oa]|indignad[oa]|de saco cheio|angry|mad|annoyed|stressed|pissed)\b/, 'angry'],
   [/^(?:ansios[oa]|preocupad[oa]|com medo|assustad[oa]|apreensiv[oa]|tens[oa]|insegur[oa]|agitad[oa]|perdid[oa]|sobrecarregad[oa]|anxious|worried|scared|afraid|overwhelmed)\b/, 'anxious'],
   [/^(?:cansad[oa]|cansativ[oa]|exaust[oa]|com sono|sono|sonolent[oa]|mort[oa]|esgotad[oa]|com preguica|preguica|quebrad[oa]|doente|tired|exhausted|sleepy|sick)\b/, 'tired'],
   [/^(?:normal|mais ou menos|ok|okay|tanto faz|entediad[oa]|com tedio|tedio|neutr[oa]|indiferente|nem bem nem mal|so-so|bored|meh)\b/, 'ok'],

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Archive, ChevronLeft, PenLine, Pause, Play, Plus, Trash2, X } from 'lucide-react';
+import { Archive, ChevronLeft, PenLine, Pause, Play, Trash2, X } from 'lucide-react';
 import { habitColor } from '@/features/today/routeLook';
 import { useSettings } from '@/app/SettingsProvider';
 import { addPause, habitHistory, pauseHabit, removePause, restoreHabit, resumeHabit, setHabitArchived, softDeleteHabit } from '@/data/habitsRepo';
@@ -13,17 +13,18 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
+import { TabGrid } from '@/ui/TabGrid';
 import { Segmented } from '@/ui/Segmented';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
-import { dayLook, Heatmap, Legend, LogDialog, QuickLog, useFrequencyLabel, useValueLabel, useWeekdayNames } from './habitsUi';
+import { dayLook, HabitIcon, Heatmap, Legend, LogDialog, QuickLog, useFrequencyLabel, useValueLabel, useTapDay, useWeekdayNames } from './habitsUi';
 import { HabitDialog } from './HabitForm';
 import { useHabits, type HabitsData } from './useHabits';
 import { LinkedGoals } from '@/features/goals/goalsUi';
 
-const TABS = ['overview', 'calendar', 'charts', 'history'] as const;
+const TABS = ['overview', 'charts', 'history'] as const;
 type Tab = (typeof TABS)[number];
 
 export function HabitPage() {
@@ -37,6 +38,7 @@ export function HabitPage() {
   const [logDate, setLogDate] = useState<DateKey | null>(null);
   const [pausing, setPausing] = useState(false);
   const freq = useFrequencyLabel();
+  const tap = useTapDay((_, d) => setLogDate(d));
   if (data.loading) return <LoadingState label={t('common.loading')} lines={5} />;
   const habit = id ? data.byId.get(id) : undefined;
   if (!habit || habit.deletedAt)
@@ -63,53 +65,50 @@ export function HabitPage() {
     <div className="flex flex-col gap-5">
       <BackLink />
       <div className="overflow-hidden rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
-        <div className="h-2" style={{ background: habitColor(habit) }} aria-hidden />
-        <div className="flex flex-wrap items-center gap-3 p-5 sm:p-6">
-          <div className="min-w-0 flex-1 basis-56">
-            <h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">{habit.name}</h1>
+        <div className="flex items-center gap-4 p-5 sm:p-6">
+          <HabitIcon name={habit.name} className="h-16 w-16 shrink-0 rounded-[1.25rem]" />
+          <div className="min-w-0 flex-1">
+            <h1 className="text-2xl font-bold leading-tight tracking-tight text-fg sm:text-3xl">{habit.name}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-muted">
-              <span>{t(`habits.methods.${habit.method}`)}</span>
-              <span>· {freq(currentFrequency(habit), habit)}</span>
+              <span>{freq(currentFrequency(habit), habit)}</span>
               {habit.category && <span>· {habit.category}</span>}
               {paused && <Badge icon={<Pause className="h-3 w-3" />}>{t('habits.paused')}</Badge>}
               {habit.archived && <Badge>{t('habits.archived')}</Badge>}
             </div>
             {habit.description && <p className="mt-2 max-w-2xl text-sm text-fg">{habit.description}</p>}
           </div>
-          {!habit.archived && !paused && today >= habit.startDate && <QuickLog habit={habit} log={logs.get(today)} date={today} onOpen={() => setLogDate(today)} />}
-          <div className="flex items-center gap-1">
-            <IconButton label={t('habits.logDay')} icon={<Plus className="h-4 w-4" />} onClick={() => setLogDate(today >= habit.startDate ? today : habit.startDate)} disabled={today < habit.startDate} />
-            <IconButton label={t('habits.edit')} icon={<PenLine className="h-4 w-4" />} onClick={() => setEditing(true)} />
+          {!habit.archived && !paused && today >= habit.startDate && <QuickLog round habit={habit} log={logs.get(today)} date={today} onOpen={() => setLogDate(today)} />}
+        </div>
+      </div>
+
+      <TabGrid label={habit.name} tabs={TABS} value={tab} onChange={setTab} name={(tb) => t(`habits.tabs.${tb}`)} />
+
+      {tab === 'overview' && (
+        <>
+          <CalendarTab habit={habit} data={data} onPick={(d) => tap(habit, d, logs.get(d))} />
+          <Overview habit={habit} data={data} />
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Button icon={<PenLine className="h-4 w-4" aria-hidden />} onClick={() => setEditing(true)}>
+              {t('habits.edit')}
+            </Button>
             {paused ? (
-              <IconButton label={t('habits.resume')} icon={<Play className="h-4 w-4" />} onClick={() => void resumeHabit(habit.id).then(() => toast.show(t('habits.resumed')))} />
+              <Button icon={<Play className="h-4 w-4" aria-hidden />} onClick={() => void resumeHabit(habit.id).then(() => toast.show(t('habits.resumed')))}>
+                {t('habits.resume')}
+              </Button>
             ) : (
-              <IconButton label={t('habits.pause')} icon={<Pause className="h-4 w-4" />} onClick={() => setPausing(true)} />
+              <Button icon={<Pause className="h-4 w-4" aria-hidden />} onClick={() => setPausing(true)}>
+                {t('habits.pause')}
+              </Button>
             )}
-            <IconButton label={habit.archived ? t('habits.unarchive') : t('habits.archive')} icon={<Archive className="h-4 w-4" />} onClick={() => void setHabitArchived(habit.id, !habit.archived)} />
-            <IconButton label={t('habits.moveToTrash')} icon={<Trash2 className="h-4 w-4" />} onClick={() => void trash()} />
+            <Button icon={<Archive className="h-4 w-4" aria-hidden />} onClick={() => void setHabitArchived(habit.id, !habit.archived)}>
+              {habit.archived ? t('habits.unarchive') : t('habits.archive')}
+            </Button>
+            <Button className="text-danger" icon={<Trash2 className="h-4 w-4" aria-hidden />} onClick={() => void trash()}>
+              {t('habits.moveToTrash')}
+            </Button>
           </div>
-        </div>
-      </div>
-
-      <div className="-mx-1 overflow-x-auto px-1">
-        <div role="tablist" aria-label={habit.name} className="inline-flex gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line">
-          {TABS.map((tb) => (
-            <button
-              key={tb}
-              type="button"
-              role="tab"
-              aria-selected={tab === tb}
-              onClick={() => setTab(tb)}
-              className={cn('h-9 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition', tab === tb ? 'bg-surface text-fg shadow-soft ring-1 ring-line' : 'text-muted hover:text-fg')}
-            >
-              {t(`habits.tabs.${tb}`)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {tab === 'overview' && <Overview habit={habit} data={data} onPick={setLogDate} />}
-      {tab === 'calendar' && <CalendarTab habit={habit} data={data} onPick={setLogDate} />}
+        </>
+      )}
       {tab === 'charts' && <ChartsTab habit={habit} data={data} />}
       {tab === 'history' && <HistoryTab habit={habit} data={data} onPick={setLogDate} />}
 
@@ -142,33 +141,22 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   );
 }
 
-function Overview({ habit, data, onPick }: { habit: Habit; data: HabitsData; onPick: (d: DateKey) => void }) {
+function Overview({ habit, data }: { habit: Habit; data: HabitsData }) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const today = todayKey();
   const logs = data.logsOf(habit.id);
   const c30 = consistency(habitPeriods(habit, logs, addDays(today, -29), today, today, settings.weekStartsOn));
-  const c90 = consistency(habitPeriods(habit, logs, addDays(today, -89), today, today, settings.weekStartsOn));
   const st = todayStatus(habit, logs, today, settings.weekStartsOn);
-  const f = currentFrequency(habit);
   const [confirmPause, setConfirmPause] = useState<number | null>(null);
   const ratio = (c: { met: number; total: number }) => (c.total ? t('habits.ratio', { met: c.met, total: c.total }) : '—');
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label={t('habits.stats.last30')} value={ratio(c30)} hint={t(`habits.stats.unit.${f.period === 'day' || f.period === 'interval' ? 'days' : f.period}`)} />
-        <Stat label={t('habits.stats.last90')} value={ratio(c90)} />
-        <Stat label={t('habits.stats.logs')} value={String(logs.size)} />
+      <div className="grid grid-cols-2 gap-3">
+        <Stat label={t('habits.stats.last30')} value={ratio(c30)} />
         <Stat label={t('habits.stats.thisPeriod')} value={st.expected ? t('habits.ratio', { met: Math.min(st.achieved, st.expected), total: st.expected }) : '—'} />
       </div>
-      <p className="text-sm text-muted">{t('habits.consistencyHint')}</p>
-
-      <Surface className="flex flex-col gap-3">
-        <h2 className="font-semibold text-fg">{t('habits.consistencyTitle')}</h2>
-        <Heatmap habit={habit} logs={logs} from={addDays(today, -7 * 26 + 1)} to={today} onPick={onPick} />
-        <Legend />
-      </Surface>
       <LinkedGoals refType="habit" refId={habit.id} preset={{ area: 'personal' }} />
 
       {(habit.pauses.length > 0 || habit.notes) && (
@@ -273,7 +261,7 @@ function CalendarTab({ habit, data, onPick }: { habit: Habit; data: HabitsData; 
           );
         })}
       </div>
-      <Legend />
+      <Legend color={habitColor(habit)} />
     </Surface>
   );
 }
@@ -323,6 +311,10 @@ function ChartsTab({ habit, data }: { habit: Habit; data: HabitsData }) {
         </div>
         <Bars buckets={buckets} habit={habit} max={max} format={fmt} labelOf={labelOf} />
         {f.period === 'week' && unit === 'week' && habit.method === 'check' && <p className="text-xs text-muted">{t('habits.charts.weekTarget', { times: f.times })}</p>}
+      </Surface>
+      <Surface className="flex flex-col gap-3">
+        <h2 className="font-semibold text-fg">{t('habits.consistencyTitle')}</h2>
+        <Heatmap habit={habit} logs={data.logsOf(habit.id)} from={addDays(today, -7 * 26 + 1)} to={today} />
       </Surface>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {habit.method === 'scale' ? (

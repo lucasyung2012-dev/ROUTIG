@@ -43,7 +43,7 @@ export function ToastProvider({ children, closeLabel }: { children: ReactNode; c
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 p-4 pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] sm:items-end sm:p-6 sm:pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:pb-6"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-[90] flex flex-col items-center gap-2 p-4 [body:has([aria-modal=true])_&]:bottom-auto [body:has([aria-modal=true])_&]:top-0 [body:has([aria-modal=true])_&]:pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] sm:items-end sm:p-6 sm:pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:pb-6"
       >
         {items.map((t) => (
           <div

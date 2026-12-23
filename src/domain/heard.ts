@@ -72,7 +72,7 @@ function fixes(s: string): string {
 }
 
 /** Assuntos que se repetem toda semana quando a pessoa diz dois dias: "violão terça e quinta". */
-const WEEKLY = /\b(?:aulas?|treinos?|treinar|academia|kumon|violao|piano|guitarra|bateria|futebol|volei|basquete|natacao|judo|jiu|danca|ballet|yoga|ingles|alemao|chines|espanhol|frances|terapia|ensaios?|curso|reforco|class)\b/;
+const WEEKLY = /\b(?:aulas?|treinos?|treinar|academia|kumon|violao|piano|guitarra|bateria|futebol|futsal|handebol|capoeira|karate|crossfit|pilates|teatro|coral|catequese|volei|basquete|natacao|judo|jiu|danca|ballet|yoga|ingles|alemao|chines|espanhol|frances|terapia|ensaios?|curso|reforco|class)\b/;
 
 function days(s: string): string {
   // "segunda quarta e sexta" → "segunda, quarta e sexta".
@@ -89,9 +89,32 @@ function days(s: string): string {
     const [d1, d2] = [pair[1]!, pair[2]!].map((d) => DAYS[dayIndex(d.replace(/^n?[ao]s? /, ''))]!);
     const lone = !/(?:tod[oa]s?(?: [oa]s)?|menos|exceto|de|,| e) $/.test(before) && !new RegExp(`^(?:,| e) (?:n?[ao]s? )?${DAY}`).test(after) && !new RegExp(`(?<![a-z])${DAY}(?![a-z])`).test(before + after);
     const many = /s(?:[- ]feiras)?$/.test(pair[1]!);
+    // "Reunião terça e sexta às 6": sem ser aula ou treino, são dois compromissos.
+    if (lone && d1 !== d2 && !many && !WEEKLY.test(p) && before.trim() && !/,| e |\b(?:ate|entre|viaj\w+|viagem|ferias)\b/.test(before + after)) return [pair[1]!.length, 0].map((_, i) => `${s.slice(0, pair.index)}${i ? s.slice(pair.index + pair[0].length - pair[2]!.length, pair.index + pair[0].length) : s.slice(pair.index, pair.index + pair[1]!.length)}${s.slice(pair.index + pair[0].length)}`).join('\n');
     if (lone && d1 !== d2 && (many || WEEKLY.test(p))) s = `${s.slice(0, pair.index)}toda ${d1} e ${d2}${s.slice(pair.index + pair[0].length)}`;
   }
   return s;
+}
+
+const MONTH_NAMES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+/** "Na primeira segunda de fevereiro", "na última sexta do mês". */
+function nthDay(nth: string, day: string, month: string, today: DateKey): DateKey {
+  const w = dayIndex(day);
+  const pick = (first: DateKey): DateKey => {
+    if (nth.startsWith('ultim')) {
+      const last = addDays(addMonths(first, 1), -1);
+      return addDays(last, -((weekday(last) - w + 7) % 7));
+    }
+    return addDays(first, ((w - weekday(first) + 7) % 7) + 7 * ['prim', 'segu', 'terc', 'quar'].findIndex((x) => nth.startsWith(x)));
+  };
+  const now = `${today.slice(0, 7)}-01`;
+  const i = MONTH_NAMES.findIndex((x) => month.startsWith(x));
+  if (i >= 0) {
+    const here = `${today.slice(0, 4)}-${String(i + 1).padStart(2, '0')}-01`;
+    return pick(here) >= today ? pick(here) : pick(addMonths(here, 12));
+  }
+  if (/que vem|proximo/.test(month)) return pick(addMonths(now, 1));
+  return pick(now) >= today ? pick(now) : pick(addMonths(now, 1));
 }
 
 const dm = (d: DateKey) => `${+d.slice(8)}/${+d.slice(5, 7)}`;
@@ -100,6 +123,7 @@ function dates(s: string, today: DateKey): string {
   // "dia vinte e oito".
   s = swap(s, new RegExp(`\\bdia (${MANY})(?![a-z])`), (m) => (wordsToNumber(m[1]!) <= 31 ? `dia ${wordsToNumber(m[1]!)}` : null));
   s = swap(s, /\b(?:d[oe] )?dia (\d{1,2}) (?:ao?|ate)(?: o)? dia (\d{1,2})(?!\d)/, (m) => `dia ${m[1]} a ${m[2]}`);
+  s = swap(s, new RegExp(`(?<![a-z])(?:n?[ao] |todo |toda )?(primeir[ao]|segund[ao]|terceir[ao]|quart[ao]|ultim[ao]) (${DAY}) d[eo] ((?:${MONTH_NAMES.join('|')})|mes que vem|proximo mes|mes)(?![a-z])`), (m) => `dia ${dm(nthDay(m[1]!, m[2]!, m[3]!, today))}`);
   // "mês que vem dia 10", "dia 10 do mês que vem".
   const month = +addMonths(`${today.slice(0, 7)}-01`, 1).slice(5, 7);
   s = swap(s, /\b(?:no )?(?:mes que vem|proximo mes),? (?:no )?dia (\d{1,2})(?![\d/])/, (m) => `dia ${m[1]}/${month}`);
@@ -183,6 +207,20 @@ function clean(line: string, today: DateKey): string {
     .trim();
   s = s.replace(/^(?:ser[áa] que )?(?:d[áa]|daria|posso|pode|d[áa] pra) (?:pra |para )?(?:eu )?(?=(?:marcar|colocar|adicionar|ir|fazer)\b)/i, '').replace(/^ser[áa] que (?=(?:marcar|colocar)\b)/i, '');
   s = s.replace(/^(marc\S*|coloca\S*|bota\S*|p[õo]e|adiciona\S*) a[íi]\s+/i, '$1 ').replace(/\bdaqui a pouco\b/i, 'hoje').replace(/\b(?:n[ãa]o (?:posso )?esque(?:cer|[çc]a)|n[ãa]o me deixa esquecer) (?:de |que )/i, '');
+  // "Pras 9" é "para as 9"; "às 5 e 40" é 5:40.
+  s = swap(s, /\bpras (?=\d|uma\b|duas\b|[a-z]+ (?:da|e meia)\b)/, () => 'para as ');
+  s = swap(s, /\b(as|pelas) (\d{1,2}) e ([0-5]\d)(?![\d:h]| (?:e |min))/, (m, all) => `${all.slice(m.index, m.index + m[1]!.length)} ${m[2]}:${m[3]}`);
+  s = swap(s, /\bdia primeiro\b/, () => 'dia 1');
+  s = swap(s, /\bmudou(?: de (?:horario|hora|dia))?,? (?:e )?agora (?:e|vai ser|sera)\b/, () => 'mudou para');
+  s = swap(s, /^(marc[a-z]*|combin[a-z]*) com (?=[oa]s? |meu|minha|[a-z]+ )/, (m) => `${m[1]} encontro com `);
+  // "Empurra a academia uma hora pra frente", "puxa o dentista pra mais cedo uma hora".
+  if (/^(?:empurr|pux|jog|pass|mud|adi|atras|antecip)\w* .*\b(?:\d+|uma?|duas|meia|dois) ?(?:min|h|hora|dia)/.test(flat(s))) {
+    const early = /\b(?:pra|para) (?:a )?(?:tras|mais cedo)\b/;
+    const late = /\b(?:pra|para) (?:a )?(?:frente|mais tarde)\b/;
+    const way = early.test(flat(s)) ? 'antecipa' : late.test(flat(s)) ? 'adia' : null;
+    if (way) s = swap(swap(s, early.test(flat(s)) ? early : late, () => ''), /^\w+/, () => way).replace(/\s+/g, ' ').trim();
+  }
+  if (/\b(?:foco|focar|timer|pomodoro)\b/.test(flat(s))) s = swap(s, /\b(meia hora|uma hora e meia|uma hora|duas horas)\b/, (m) => ({ 'meia hora': '30 minutos', 'uma hora e meia': '90 minutos', 'uma hora': '60 minutos' })[m[1]!] ?? '120 minutos');
   s = swap(s, /\btoda (manha|tarde|noite)\b/, (m, all) => `todo dia de ${all.slice(m.index + 5, m.index + m[0].length)}`);
   // "Cochilei uma hora" é quanto tempo; "3 a 1" num jogo é placar.
   s = swap(s, /\b([a-z]{3,}ei|dormi|li|corri) uma hora(?! da)\b/, (m, all) => `${all.slice(m.index, m.index + m[1]!.length)} por 1 hora`);
@@ -193,7 +231,7 @@ function clean(line: string, today: DateKey): string {
   s = days(s);
   s = swap(s, /\b(um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez) (?=(?:capitulos?|paginas?|litros?|copos?)\b)/, (m) => `${WORDS[m[1]!]} `);
   s = swap(s, new RegExp(`\\b(gastei|paguei|recebi|ganhei|custou|vendi por) (${MANY})(?= (?:no|na|nos|nas|em|com|pra|para|de|do|da|reais|conto|pila)\\b|$)`), (m) => `${m[1]} ${wordsToNumber(m[2]!)}`);
-  return several(s.replace(/\s+/g, ' ').trim());
+  return s.split('\n').map((l) => several(l.replace(/\s+/g, ' ').trim())).join('\n');
 }
 
 export const tidyHeard = (input: string, today: DateKey): string => input.split('\n').map((l) => clean(l, today)).join('\n');

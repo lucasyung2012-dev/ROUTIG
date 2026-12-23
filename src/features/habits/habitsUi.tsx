@@ -94,7 +94,7 @@ export function dayLook(state: DayState, color: string): { className: string; st
   }
 }
 
-export function Legend() {
+export function Legend({ color = 'rgb(var(--accent))' }: { color?: string }) {
   const { t } = useSettings();
   const items: Array<[DayState, string]> = [
     ['met', t('habits.state.met')],
@@ -106,10 +106,10 @@ export function Legend() {
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
       {items.map(([s, label]) => {
-        const look = dayLook(s, 'rgb(var(--accent))');
+        const look = dayLook(s, color);
         return (
           <span key={s} className="inline-flex items-center gap-1.5">
-            <span className={cn('h-3 w-3 rounded-[4px]', look.className)} style={s === 'met' ? { background: 'rgb(var(--accent))' } : s === 'partial' ? { background: 'rgb(var(--accent) / 0.4)' } : look.style} aria-hidden />
+            <span className={cn('h-3 w-3 rounded-[4px]', look.className)} style={s === 'met' ? { background: color } : s === 'partial' ? { background: color, opacity: 0.4 } : look.style} aria-hidden />
             {label}
           </span>
         );
@@ -223,6 +223,20 @@ export function QuickLog({ habit, log, date, onOpen, round }: { round?: boolean;
       {log ? label(habit, log.value) : t('habits.log')}
     </Button>
   );
+}
+
+/** Tocar num dia de um hábito de "só marcar" marca ou desmarca na hora. Os que pedem número abrem a janela. */
+export function useTapDay(open: (habit: Habit, date: DateKey) => void) {
+  const { t } = useSettings();
+  const toast = useToast();
+  return (habit: Habit, date: DateKey, log: HabitLog | undefined) => {
+    if (habit.method !== 'check' || log?.note) return open(habit, date);
+    const fail = (e: unknown) => toast.show(e instanceof HabitRuleError && e.code === 'future' ? t('habits.errors.future') : t('errors.saveFailed'), 'error');
+    void toggleHabitOn(habit, date, !!log).then(() => {
+      if (!log) return playSfx('done');
+      toast.show(t('habits.unchecked'), 'success', { label: t('notes.undo'), run: () => void toggleHabitOn(habit, date, false).catch(fail) });
+    }, fail);
+  };
 }
 
 /* ---------- Registro de um dia ---------- */

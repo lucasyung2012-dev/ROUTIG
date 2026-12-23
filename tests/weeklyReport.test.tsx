@@ -199,7 +199,7 @@ describe('texto do relatório', () => {
     expect(lines.some((l) => l.startsWith('• Lista de exercícios (prazo '))).toBe(true);
     expect(lines).toContain('*Objetivos*');
     // De 3/12 (25%) para 6/12 (50%) nesta semana.
-    expect(lines).toContain('• Ler 12 livros: 50% (+25 pontos no período) · 1 acompanhamento');
+    expect(lines).toContain('• Ler 12 livros: 50% (+25 pontos no período) · 1 registro');
     // Seção sem nenhum registro diz isso, sem inventar zero.
     expect(lines).toContain('*Foco*');
     expect(lines).toContain('Sem dados neste módulo ainda.');

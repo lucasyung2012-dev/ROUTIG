@@ -202,6 +202,7 @@ function EventEditorForm({ target, onClose, cal }: { target: EditorTarget; onClo
         setScope('delete');
         return;
       }
+      const before = inputOf(event);
       if (recurring && s === 'this') await deleteOccurrence(event.id, seriesDate!);
       else if (recurring && s === 'following') await deleteFollowing(event.id, seriesDate!);
       else {
@@ -210,7 +211,7 @@ function EventEditorForm({ target, onClose, cal }: { target: EditorTarget; onClo
         onClose();
         return;
       }
-      toast.show(t('calendar.editor.deleted'));
+      toast.show(t('calendar.editor.deleted'), 'success', { label: t('calendar.editor.undo'), run: () => void restoreEvent(event.id).then(() => updateEvent(event.id, before)) });
       onClose();
     } catch (e) {
       fail(e);

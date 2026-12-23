@@ -100,7 +100,9 @@ export async function saveMoney(m: QuickMoney, category: string, date: string, t
   const all = await getDb().budgetCategories.filter((c) => !c.deletedAt && c.kind === m.kind).toArray();
   // A categoria que a pessoa criou com o nome do gasto ("Lanche") vem antes da sugerida.
   const said = ` ${fold(m.title)} `;
-  const cat = all.find((c) => said.includes(` ${fold(c.name)} `)) ?? all.find((c) => c.name.trim().toLowerCase() === category.toLowerCase()) ?? (await saveBudgetCategory(null, category, m.kind, 0));
+  // O mesmo gasto de antes ajuda: "Açaí" que já foi para Lanche volta para Lanche.
+  const last = (await getDb().budgetEntries.filter((e) => !e.deletedAt && fold(e.description) === fold(m.title)).toArray()).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const cat = all.find((c) => c.id === last?.categoryId) ?? all.find((c) => said.includes(` ${fold(c.name)} `)) ?? all.find((c) => c.name.trim().toLowerCase() === category.toLowerCase()) ?? (await saveBudgetCategory(null, category, m.kind, 0));
   return saveBudgetEntry(null, date, cat.id, m.amount, m.title, today);
 }
 export const softDeleteBudgetEntry = (id: string) => setDeleted('budgetEntries', 'budgetEntry', id, nowIso());

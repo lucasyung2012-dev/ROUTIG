@@ -5,7 +5,7 @@ import { saveMoney, softDeleteBudgetEntry } from './financePlanRepo';
 import type { DayFact } from '@/domain/dayTalk';
 import type { DateKey } from '@/domain/dates';
 import type { Goal } from '@/domain/goals';
-import { matchGoal, sameThing } from '@/domain/habitLink';
+import { matchGoal, matchTask, sameThing } from '@/domain/habitLink';
 import { newId } from '@/domain/ids';
 import type { JournalPatch } from '@/domain/journal';
 import type { QuickItem } from '@/domain/quickParse';
@@ -14,6 +14,8 @@ import { currentBook, routeOf, type Stop } from '@/domain/route';
 type Undo = () => Promise<unknown>;
 
 export const openGoals = async (): Promise<Goal[]> => getDb().goals.filter((g) => !g.deletedAt && (g.status === 'active' || g.status === 'planned')).toArray();
+
+export const openTasks = async () => getDb().tasks.filter((t) => !t.deletedAt && !t.completedAt && !t.parentId).toArray();
 
 /** O sono da última folha preenchida. */
 export async function usualSleep(): Promise<[number, number]> {
@@ -41,9 +43,13 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
   }
   const db = getDb();
   const undo: Undo[] = [];
-  const goal = f.icon === 'food' ? undefined : matchGoal(await openGoals(), f.title, f.icon, true);
+  const task = f.date === o.today ? matchTask(await openTasks(), f.title) : undefined;
+  const goal = task || f.icon === 'food' ? undefined : matchGoal(await openGoals(), f.title, f.icon, true);
   let ref: string | undefined;
-  if (goal) {
+  if (task) {
+    ref = `task:${task.id}`;
+    undo.push(await completeStop({ key: ref, source: 'task', refId: task.id, title: task.title, from: '', icon: f.icon, minutes: f.minutes, at: null, approx: false, done: false, short: false }, f.date));
+  } else if (goal) {
     ref = `goal:${goal.id}`;
     const r = routeOf(goal);
     const done = await db.routeLogs.where('date').equals(f.date).filter((l) => l.kind === 'done' && l.source === 'goal' && l.refId === goal.id && !l.deletedAt).count();

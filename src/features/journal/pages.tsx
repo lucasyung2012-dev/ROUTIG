@@ -113,7 +113,7 @@ function Tracker({ data, today, onDay }: { data: JournalMonth; today: DateKey; o
                   type="button"
                   onClick={() => onDay(d.date)}
                   aria-label={[formatDateKey(d.date, settings.locale, { weekday: 'long', day: 'numeric' }), moods.map((m) => t(`journal.moods.${m}`)).join(' + '), names.join(', '), phrase].filter(Boolean).join('. ')}
-                  className="flex min-h-10 w-full flex-wrap items-center gap-x-2.5 rounded-xl py-1.5 text-left transition active:scale-[0.98]"
+                  className="flex min-h-11 w-full flex-wrap items-center gap-x-2.5 rounded-xl py-1.5 text-left transition active:scale-[0.98]"
                   style={d.date === today ? { background: 'color-mix(in srgb, var(--mark) 28%, transparent)' } : undefined}
                 >
                   <span className="grid shrink-0 items-center" style={cols}>

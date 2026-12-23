@@ -44,7 +44,8 @@ import { FocusJourney } from './FocusJourney';
 import { Missions } from './Missions';
 import { ModeSheet } from './ModeSheet';
 import type { Mission } from '@/domain/missions';
-import { isBedtime, isSleep } from '@/domain/night';
+import { isBedtime, isSleep, nightOf } from '@/domain/night';
+import { loadJournalDay } from '@/data/journalRepo';
 import { saveBed } from '@/data/nightRepo';
 import { GoodMorning, GoodNight } from './Night';
 import { GrowPop, type Grew } from './GrowPop';
@@ -95,6 +96,7 @@ export function TodayPage() {
   const streak = useLiveQuery(() => loadStreak(today, week), [today, week]);
   const park = useLiveQuery(() => loadTown(today, week), [today, week]);
   const [grew, setGrew] = useState<Grew | null>(null);
+  const slept = useLiveQuery(async () => (await loadJournalDay(nightOf(today, new Date().getHours() * 60 + new Date().getMinutes())))?.bed != null, [today]);
   const [night, setNight] = useState<{ bed: number; undo: () => void } | null>(null);
   const navigate = useNavigate();
   const taskEditor = useTaskEditor();
@@ -324,7 +326,12 @@ export function TodayPage() {
   // A pessoa pode puxar qualquer parada para agora; sem isso, vale a sugestão da hora.
   const at = day.stops.findIndex((s) => !s.done && s.key === (running ? active!.stop.key : chosen));
   const nextIndex = at < 0 ? firstOpen : at;
-  const leftMin = day.stops.reduce((n, s) => n + (s.done || isSleep(s.title) ? 0 : s.minutes), 0);
+  const clock = new Date().getHours() * 60 + new Date().getMinutes();
+  // Um compromisso que já passou não conta mais no tempo que falta.
+  const leftMin = day.stops.reduce((n, s) => n + (s.done || isSleep(s.title) || (s.source === 'event' && s.at !== null && s.at + s.minutes <= clock) ? 0 : s.minutes), 0);
+  // Das 21h em diante dá para dizer boa noite, mesmo sem "Dormir" na rota.
+  const canSleep = (clock >= 21 * 60 || clock < 4 * 60) && slept === false && !day.stops.some((s) => !s.done && s.source !== 'habit' && isSleep(s.title));
+  const goSleep = () => void saveBed(today, clock).then((undo) => setNight({ bed: clock, undo: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) }), () => toast.show(t('today.failed'), 'error'));
   const feast = feastOf(today);
   const tomorrow = next?.stops[0];
 
@@ -405,6 +412,17 @@ export function TodayPage() {
         </>
       )}
 
+      {canSleep && (
+        <button type="button" onClick={goSleep} className="mt-6 flex w-full animate-fade-up items-center gap-4 rounded-3xl bg-[linear-gradient(120deg,#1B1B5E,#4A2C86)] p-4 text-left text-white transition active:scale-[0.98]">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15">
+            <Moon className="h-7 w-7 fill-current" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-lg font-bold leading-tight">{t('night.title')}</span>
+            <span className="block text-sm">{t('night.tap')}</span>
+          </span>
+        </button>
+      )}
       <JournalCard today={today} evening={period === 'night'} habits={day.habits} />
       <Missions today={today} onStart={(m) => void startMission(m)} />
       <div className="mt-5 grid grid-cols-2 gap-3">

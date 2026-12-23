@@ -88,6 +88,11 @@ export function MyParkPage() {
   /** O que cresceu nesta visita, e quantas partes cada um tinha antes. */
   const [fresh, setFresh] = useState<Record<string, number>>({});
   const [prize, setPrize] = useState<Prize | null>(null);
+  const won = useRef<HTMLElement>(null);
+  // O botão de colocar o prêmio não pode ficar fora da tela.
+  useEffect(() => {
+    if (prize) won.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }, [prize]);
   const [hop, setHop] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -376,11 +381,14 @@ export function MyParkPage() {
       )}
 
       {prize && mode === 'walk' ? (
-        <section role="status" className="flex animate-pop flex-col items-center gap-3 rounded-3xl bg-surface p-5 text-center ring-1 ring-line/70">
+        <section ref={won} role="status" className="flex animate-pop flex-col items-center gap-3 rounded-3xl bg-surface p-5 text-center ring-1 ring-line/70">
           <PrizeArt kind={prize} className="h-36 w-40" />
           <h2 className="text-2xl font-bold leading-tight text-fg">{t('park2d.giftYours', { name: t(`park2d.prizes.${prize}`) })}</h2>
           <p className="text-sm text-muted">{t('park2d.giftKeep', { count: giftDays(prize) })}</p>
-          <Button variant="primary" size="lg" className="w-full" onClick={() => enter('plant', prize)}>
+          <Button variant="primary" size="lg" className="w-full" onClick={() => {
+              enter('plant', prize);
+              box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+            }}>
             {t('park2d.giftPlace')}
           </Button>
         </section>

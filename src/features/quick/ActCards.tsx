@@ -1,10 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowRight, BellRing, BookOpen, CalendarSearch, Hand, HelpCircle, Hourglass, Moon, NotebookText, Dices, Lightbulb, ListChecks, NotebookPen, Play, Quote, Repeat, SearchX, Shuffle, Sun, Trash2, Wallet, X, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BellRing, BookOpen, CalendarSearch, Hand, HelpCircle, Hourglass, Moon, NotebookText, Dices, Lightbulb, ListChecks, NotebookPen, Play, Quote, Repeat, SearchX, Shuffle, Smartphone, Sun, Trash2, Wallet, X, type LucideIcon } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { booksLeft, linesOf, loadThings, movedTo, moveThing, remindThing, removeThing, renameThing, saveAct, sleptSince, spentBetween, timeOn, vacationEnd, type Thing } from '@/data/talkActRepo';
-import { loadRouteDay } from '@/data/routeRepo';
+import { booksLeft, linesOf, loadThings, movedTo, moveThing, nightsBefore, screenSince, remindThing, removeThing, renameThing, saveAct, sleptSince, spentBetween, timeOn, vacationEnd, type Thing } from '@/data/talkActRepo';
+import { loadExams, loadRouteDay } from '@/data/routeRepo';
 import { addDays, capitalizeFirst, diffDays, formatDateKey, type DateKey } from '@/domain/dates';
 import { formatMoney } from '@/domain/finance';
 import { fromMinutes } from '@/domain/events';
@@ -57,7 +57,7 @@ export function useActs(acts: Act[], today: DateKey) {
       if (a.type !== 'move' && a.type !== 'remove' && a.type !== 'when' && a.type !== 'remind' && a.type !== 'rename' && a.type !== 'until') return true;
       // Uma série aparece uma vez só: a próxima.
       const pool = (things ?? []).filter((x) => a.type !== 'remind' || (x.kind === 'event' && x.time));
-      const all = a.type === 'until' && a.date ? [] : findThings(pool, a.q, a.type === 'move' ? a.from : a.type === 'remove' ? a.date : null);
+      const all = a.type === 'until' && a.date ? [] : findThings(pool, a.q, a.type === 'move' ? a.from : a.type === 'remove' ? a.date : a.type === 'when' ? (a.date ?? null) : null);
       const seen = new Set<string>();
       const f = all.filter((x) => (seen.has(x.id) ? false : !!seen.add(x.id))).slice(0, 4);
       if (things && !f.length && ((a.type === 'remove' && a.soft) || (a.type === 'move' && a.soft))) {
@@ -130,7 +130,7 @@ export function ActCards({ acts, found, chosen, onChoose, onRemove, onClose, tod
         const list = found.get(a.raw) ?? [];
         if (a.type === 'day') return <DayAnswer key={a.raw} date={a.date} today={today} />;
         if (a.type === 'spent') return <SpentAnswer key={a.raw} act={a} />;
-        if (a.type === 'did' || a.type === 'next' || a.type === 'until' || a.type === 'time' || a.type === 'chapters' || a.type === 'say' || a.type === 'hello' || a.type === 'dunno') return <MoreAnswer key={a.raw} act={a} thing={list[0]} today={today} />;
+        if (a.type === 'did' || a.type === 'next' || a.type === 'until' || a.type === 'time' || a.type === 'chapters' || a.type === 'say' || a.type === 'hello' || a.type === 'exam' || a.type === 'night' || a.type === 'screen' || a.type === 'dunno') return <MoreAnswer key={a.raw} act={a} thing={list[0]} today={today} />;
         if (a.type === 'when')
           return (
             <Answer key={a.raw} icon={list.length ? CalendarSearch : SearchX} title={list.length ? capitalizeFirst(when(list[0]!.date, list[0]!.time) || t('acts.noDay')) : t('acts.lostTitle', { name: a.q })}>
@@ -304,7 +304,7 @@ function SpentAnswer({ act }: { act: Extract<Act, { type: 'spent' }> }) {
   );
 }
 
-type More = Extract<Act, { type: 'did' | 'next' | 'until' | 'time' | 'chapters' | 'say' | 'hello' | 'dunno' }>;
+type More = Extract<Act, { type: 'did' | 'next' | 'until' | 'time' | 'chapters' | 'say' | 'hello' | 'exam' | 'night' | 'screen' | 'dunno' }>;
 /** As outras respostas. Tudo sai do que já está no app. */
 function MoreAnswer({ act, thing, today }: { act: More; thing?: Thing; today: DateKey }) {
   const { t, settings } = useSettings();
@@ -340,6 +340,19 @@ function MoreAnswer({ act, thing, today }: { act: More; thing?: Thing; today: Da
       case 'chapters': {
         const l = await booksLeft(act.q);
         return l.length ? { icon: BookOpen, title: t('acts.chapters', { count: l[0]!.left }), rows: l.map((b) => [b.title, t('park2d.of', { n: b.chapters - b.left, total: b.chapters })]) } : { icon: SearchX, title: t('acts.noBook') };
+      }
+      case 'exam': {
+        const l = await loadExams(today);
+        return l.length ? { icon: CalendarSearch, title: capitalizeFirst(dayName(l[0]!.date)), rows: l.slice(0, 5).map((e) => [e.title, capitalizeFirst(dayName(e.date))]) } : { icon: SearchX, title: t('acts.noExam') };
+      }
+      case 'night': {
+        const l = await nightsBefore(today);
+        const at = (n: number) => fromMinutes(((n % 1440) + 1440) % 1440);
+        return l.length ? { icon: Moon, title: t('acts.nightTitle', { bed: at(l[0]!.bed), wake: at(l[0]!.wake) }), rows: l.map((d) => [capitalizeFirst(dayName(d.date)), `${at(d.bed)} – ${at(d.wake)}`]) } : { icon: Moon, title: t('acts.noSleep') };
+      }
+      case 'screen': {
+        const l = await screenSince(act.from, today);
+        return l.length ? { icon: Smartphone, title: t('acts.screen', { time: hoursText(l.reduce((n, d) => n + d.hours, 0) / l.length) }), rows: l.map((d) => [capitalizeFirst(dayName(d.date)), hoursText(d.hours)]) } : { icon: SearchX, title: t('acts.noScreen') };
       }
       case 'say':
         return { icon: Lightbulb, title: act.text };

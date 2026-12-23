@@ -62,7 +62,8 @@ export function buildMissions(o: MissionInput): Mission[] {
   const chosen = picked.length ? picked : sorted.map((_, i) => sorted[(i + shift) % n]!);
   out.push(...chosen.map(mission).filter((m): m is Mission => !!m).slice(0, picked.length ? 3 : 2));
 
-  if (o.tasks.total) out.push({ id: 'tasks', kind: 'tasks', icon: 'task', name: '', ...{ done: o.tasks.done, target: o.tasks.total } });
+  // Até três: anotar mais uma tarefa não deixa a missão mais longe.
+  if (o.tasks.total) out.push({ id: 'tasks', kind: 'tasks', icon: 'task', name: '', done: o.tasks.done, target: Math.min(3, o.tasks.total) });
   // Um dia a mais que na semana passada, entre 3 e 6: dá para cumprir e sobra folga.
   out.push({ id: 'days', kind: 'days', icon: 'star', name: '', done: o.days, target: Math.min(6, Math.max(3, o.lastWeekDays + 1)) });
   return out.slice(0, 5).map((m) => ({ ...m, done: Math.min(m.done, m.target) }));

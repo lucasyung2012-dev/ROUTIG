@@ -56,6 +56,21 @@ export function matchGoal<T extends G>(goals: readonly T[], title: string, icon:
   return books.length === 1 ? books[0] : undefined;
 }
 
+const root = (w: string) => w.replace(/(?:ar|er|ir|ei|ou|i)$/, '').replace(/gu$/, 'g').replace(/qu$/, 'c').slice(0, 7);
+const TASK_FILL = new Set(['terminei', 'acabei', 'conclui', 'fiz', 'ja', 'eu', 'de', 'a', 'o', 'as', 'os', 'tarefa', 'da', 'do', 'das', 'dos', 'para', 'pra', 'com', 'e', 'em', 'no', 'na', 'fazer']);
+/** "Terminei a tarefa de devolver o livro", "comprei o presente da mãe": a tarefa aberta que isto conclui. */
+export function matchTask<T extends { title: string }>(tasks: readonly T[], said: string): T | undefined {
+  const w = tokens(said).filter((x) => !TASK_FILL.has(x)).map(root);
+  const clear = /\btarefa\b/.test(plain(said));
+  const hit = tasks.filter((t) => {
+    const k = tokens(t.title).filter((x) => !TASK_FILL.has(x)).map(root);
+    if (!k.length || !w.length) return false;
+    if (clear) return w.every((x) => k.includes(x)) || k.every((x) => w.includes(x));
+    return k.length > 1 && k.every((x) => w.includes(x));
+  });
+  return hit.length === 1 ? hit[0] : undefined;
+}
+
 /** O objetivo que um compromisso ou uma tarefa cumpre: "ler às 21h", "Kumon". Prova não é estudo. */
 export function goalFor<T extends G>(goals: readonly T[], title: string, icon: RouteIcon): T | undefined {
   if (isExamTitle(title)) return undefined;

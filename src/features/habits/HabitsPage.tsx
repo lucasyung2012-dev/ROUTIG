@@ -16,7 +16,7 @@ import { EmptyState, LoadingState } from '@/ui/States';
 import { WeekStrip } from '@/ui/WeekStrip';
 import { Surface } from '@/ui/Surface';
 import { cn } from '@/ui/cn';
-import { dayLook, HABIT_EXAMPLES, HabitIcon, Heatmap, Legend, LogDialog, QuickLog, useFrequencyLabel, useWeekdayNames } from './habitsUi';
+import { dayLook, HABIT_EXAMPLES, HabitIcon, Heatmap, Legend, LogDialog, QuickLog, useTapDay, useFrequencyLabel, useWeekdayNames } from './habitsUi';
 import { HabitDialog } from './HabitForm';
 import { useHabits, type HabitsData } from './useHabits';
 
@@ -50,7 +50,9 @@ export function HabitsPage({ initialView }: { initialView?: HabitsView } = {}) {
 
   if (data.loading) return <LoadingState label={t('common.loading')} lines={5} />;
   const categories = [...new Set([...data.habits, ...data.archived].map((h) => h.category).filter(Boolean))].sort();
-  const open = (habit: Habit, date: DateKey) => setLogging({ habit, date });
+  const openLog = (habit: Habit, date: DateKey) => setLogging({ habit, date });
+  const tap = useTapDay(openLog);
+  const open = (habit: Habit, date: DateKey) => tap(habit, date, data.logsOf(habit.id).get(date));
 
   return (
     <div className="flex flex-col gap-6">

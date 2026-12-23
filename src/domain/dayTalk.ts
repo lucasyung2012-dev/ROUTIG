@@ -24,7 +24,7 @@ export interface DayTalk {
 }
 
 const DID =
-  /^(?:fiz|fui|li|vi|comi|bebi|corri|escrevi|dormi|sai|assisti|tive|estive|aprendi|usei|conclui|vendi|venci|cumpri|decidi|resolvi|consegui|conheci|recebi|subi|abri|perdi|desci|sofri|tirei|comprei|virei|entrei|parei|esperei|encontrei|melhorei|demorei|preparei|adorei|paguei|did|went|woke|slept|played|studied|worked|watched|spent|finished|started|practiced|trained|[a-z]{2,}[^raeio\s]ei)$/;
+  /^(?:fomos|fizemos|jogamos|ganhamos|perdemos|empatamos|vencemos|assistimos|vimos|comemos|almocamos|jantamos|saimos|treinamos|fiz|fui|li|vi|comi|bebi|corri|escrevi|dormi|sai|assisti|tive|estive|aprendi|usei|conclui|vendi|venci|cumpri|decidi|resolvi|consegui|conheci|recebi|subi|abri|perdi|desci|sofri|tirei|comprei|virei|entrei|parei|esperei|encontrei|melhorei|demorei|preparei|adorei|paguei|did|went|woke|slept|played|studied|worked|watched|spent|finished|started|practiced|trained|[a-z]{2,}[^raeio\s]ei)$/;
 const NOT_DID = new Set(['sei', 'lei', 'rei', 'hei']);
 const words = (s: string) => plain(s).split(/[^a-z0-9]+/).filter(Boolean);
 /** O verbo no passado aparece logo no começo do pedaço. */
@@ -184,8 +184,8 @@ function pastFact(raw: string, date: DateKey, today: DateKey): DayFact | null {
     if (min !== null && min <= 1440) return { type: 'screen', date, hours: min / 60 };
   }
   if (/\b(?:acordei|levantei|woke)\b/.test(p)) return { type: 'sleep', date, bed: null, wake: wakeAt(p), hours: null };
-  if (/\b(?:dormi|fui dormir|deitei|slept|went to bed)\b/.test(p)) {
-    const two = /\b(?:da?s?|de|as|desde|umas) (.+?) (?:as|ate) (.+)$/.exec(p.replace(/.*?\b(?:dormi|dormir|deitei|slept)\b/, ''));
+  if (/\b(?:dormi|fui (?:me )?(?:dormir|deitar)|fui (?:pra|para a) cama|deitei|slept|went to bed)\b/.test(p)) {
+    const two = /\b(?:da?s?|de|as|desde|umas) (.+?) (?:as|ate) (.+)$/.exec(p.replace(/.*?\b(?:dormi|dormir|deitar|deitei|cama|slept)\b/, ''));
     if (two && /\d/.test(two[1]!) && /\d/.test(two[2]!)) return { type: 'sleep', date, bed: bedAt(two[1]!), wake: wakeAt(two[2]!), hours: null };
     const long = span(p);
     if (!/\b(?:as|at|pelas|umas|volta)\b/.test(p) && !/ da (?:manha|tarde|noite|madrugada)/.test(p) && long !== null && long >= 60 && long <= 14 * 60) return { type: 'sleep', date, bed: null, wake: null, hours: long / 60 };
@@ -272,6 +272,12 @@ export function parseTalk(input: string, today: DateKey, date: DateKey = today, 
       if (now && !over) past = false;
       continue;
     }
+    // "À tarde tenho kumon às 5", depois do que já fez: ainda vai acontecer.
+    const has = over || isPast(c) || saysMood(c).length ? null : /^(?:(?:de|a|pela) (?:manha|tarde|noite) )?(?:(?:eu|ainda) )*(?:tenho|tem|vai ter|vou ter) /.exec(flat(c));
+    if (has) {
+      c = c.slice(has[0].length);
+      past = false;
+    }
     const did = saysMood(c).length > 0 || isPast(c) || /^(?:hoje )?(?:o |meu )?(?:dia|hoje) (?:foi|ta|esta)/.test(plain(c));
     if (ONLY_TIME.test(`${flat(c)} `.replace(/\bmeio[- ]dia\b/, '12h'))) {
       const last = out.facts.at(-1);
@@ -281,7 +287,7 @@ export function parseTalk(input: string, today: DateKey, date: DateKey = today, 
       }
       continue;
     }
-    if (!over) past = did && !will ? true : now || will || WANT.test(plain(c)) || isInf(c) || (!did && /\bamanha\b/.test(low)) ? false : past;
+    if (!over) past = did && !will && !has ? true : now || has || will || WANT.test(plain(c)) || isInf(c) || (!did && /\bamanha\b/.test(low)) ? false : past;
     // "Não fui na academia" não conta como feito.
     if (past && /^(?:(?:eu|hoje|ainda|mas) )*nao /.test(plain(c)) && !saysMood(c).length && !/\bdormi\b/.test(plain(c))) continue;
     if (past) {

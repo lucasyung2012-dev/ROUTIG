@@ -120,12 +120,17 @@ export interface NoteTemplate {
 /**
  * Texto do modo rápido → blocos. Entende "# título", "- item", "1. item",
  * "[ ] tarefa", "[x] feita", "> citação" e "---".
+ * `typing`: ainda escrevendo, o espaço e a linha nova do fim ficam, e um marcador só vale depois do espaço.
  */
-export function textToBlocks(text: string): Block[] {
+export function textToBlocks(text: string, typing = false): Block[] {
   const out: Block[] = [];
   for (const raw of text.split('\n')) {
-    const line = raw.replace(/\s+$/, '');
+    const line = typing ? raw : raw.replace(/\s+$/, '');
     const id = newId('blk');
+    if (typing && /^\s*(?:#{1,3}|[-*•]|\d+[.)]|\[[ xX]\]|-{1,2})$/.test(line)) {
+      out.push({ id, type: 'paragraph', text: line });
+      continue;
+    }
     let m: RegExpMatchArray | null;
     // O texto depois do marcador é opcional: "- " vazio continua sendo item de lista.
     if ((m = line.match(/^(#{1,3})(?:\s+(.*))?$/))) out.push({ id, type: 'heading', level: m[1]!.length as 1 | 2 | 3, text: m[2] ?? '' });
@@ -137,7 +142,7 @@ export function textToBlocks(text: string): Block[] {
     else out.push({ id, type: 'paragraph', text: line });
   }
   // Remove parágrafos vazios no fim.
-  while (out.length > 1 && out[out.length - 1]!.type === 'paragraph' && (out[out.length - 1] as TextBlock).text === '') out.pop();
+  while (!typing && out.length > 1 && out[out.length - 1]!.type === 'paragraph' && (out[out.length - 1] as TextBlock).text === '') out.pop();
   return out;
 }
 

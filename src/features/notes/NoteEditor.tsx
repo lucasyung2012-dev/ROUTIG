@@ -162,7 +162,7 @@ export function NoteEditor({ note, data, onDeleted }: { note: Note; data: NotesD
                   value={blocksToText(s.blocks).text}
                   aria-label={t('notes.modeQuick')}
                   placeholder={i === 0 ? t('notes.quickPlaceholder') : undefined}
-                  onChange={(e) => setSegment(i, [{ kind: 'text', blocks: textToBlocks(e.target.value) }])}
+                  onChange={(e) => setSegment(i, [{ kind: 'text', blocks: textToBlocks(e.target.value, true) }])}
                   className={cn('text-[0.9375rem] leading-relaxed text-fg placeholder:text-subtle', i === quickView.length - 1 ? 'min-h-[8rem]' : 'min-h-[2.5rem]')}
                 />
               ) : (

@@ -58,6 +58,10 @@ const URL_RE = /\bhttps?:\/\/[^\s<>"']+/i;
 const TAG_RE = /(^|\s)#([\p{L}\p{N}_-]{1,40})/gu;
 const TIME_RE = /\b(?:às\s+|as\s+|at\s+)?([01]?\d|2[0-3])(?::([0-5]\d)|h([0-5]\d)?)\b/i;
 const NUM_DATE_RE = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/;
+const MONTHS = ['janeiro|january', 'fevereiro|february', 'marco|march', 'abril|april', 'maio|may', 'junho|june', 'julho|july', 'agosto|august', 'setembro|september', 'outubro|october', 'novembro|november', 'dezembro|december'];
+const NAMED_RE = new RegExp(`\\b(\\d{1,2})[ºo]? (?:de |of )?(${MONTHS.join('|')})(?: (?:de )?(\\d{4}))?\\b`);
+/** O que acontece num dia, com ou sem hora: vai para o calendário. */
+const HAPPENS = /^(?:a |o |minha |meu |tem |tenho )?(?:prova|exame|consulta|dentista|medico|reuniao|aniversario|festa|viagem|show|jogo|passeio|almoco|jantar|casamento|formatura|test|exam|birthday|party|meeting|trip|concert)\b/;
 const DAY_RE = /\bdia\s+(\d{1,2})\b/i;
 
 const WEEKDAYS: Array<[RegExp, number]> = [
@@ -98,6 +102,16 @@ export function parseDate(text: string, today: DateKey = todayKey()): DateKey | 
       if (!num[3] && key < today) key = `${y + 1}${key.slice(4)}`;
       return isDateKey(key) ? key : null;
     }
+  }
+
+  // "15 de janeiro", "dia 1º de março".
+  const named = NAMED_RE.exec(t);
+  if (named) {
+    const m = MONTHS.findIndex((x) => new RegExp(`^(?:${x})$`).test(named[2]!)) + 1;
+    const of = (y: number) => `${y}-${String(m).padStart(2, '0')}-${named[1]!.padStart(2, '0')}`;
+    const y = named[3] ? Number(named[3]) : Number(today.slice(0, 4));
+    const key = !named[3] && of(y) < today ? of(y + 1) : of(y);
+    if (isDateKey(key)) return key;
   }
 
   const day = text.match(DAY_RE);
@@ -159,6 +173,7 @@ export function stripDateTime(text: string): string {
       rx('(?:(?:na|no|nesta|neste|next|on)\\s+)?(?:domingo|segunda(?:-feira)?|ter[cç]a(?:-feira)?|quarta(?:-feira)?|quinta(?:-feira)?|sexta(?:-feira)?|s[áa]bado|sunday|monday|tuesday|wednesday|thursday|friday|saturday)'),
       '$1',
     )
+    .replace(rx(`(?:(?:em|no|na)\\s+)?(?:dia\\s+)?\\d{1,2}[ºo]?\\s+(?:de\\s+|of\\s+)?(?:${MONTHS.join('|').replace('marco', 'mar[cç]o')})(?:\\s+(?:de\\s+)?\\d{4})?`), '$1')
     .replace(rx('(?:no\\s+)?dia\\s+\\d{1,2}'), '$1')
     .replace(rx('(?:(?:em|no|na)\\s+)?(?:dia\\s+)?\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?', 'g'), '$1')
     .replace(/\s+/g, ' ')
@@ -181,12 +196,14 @@ export function suggest(item: Pick<InboxItem, 'kind' | 'text' | 'url'>, today: D
     reasons.push('file');
     return { type: 'note', title, date, time, tags, url, reasons };
   }
-  if (/^\s*(ideia|idea)\s*:/i.test(text)) {
+  if (/^\s*(?:(?:tive )?(?:uma |a )?(?:ideia|idea))\b/i.test(text)) {
     reasons.push('idea');
     return { type: 'idea', title, date, time, tags, url, reasons };
   }
-  if (date && time) {
-    reasons.push('date', 'time');
+  const happens = !!date && HAPPENS.test(normalizeSearch(base));
+  if (date && (time || happens)) {
+    reasons.push('date');
+    if (time) reasons.push('time');
     return { type: 'event', title, date, time, tags, url, reasons };
   }
   if (url && cleanTitle(text).length < 3) {

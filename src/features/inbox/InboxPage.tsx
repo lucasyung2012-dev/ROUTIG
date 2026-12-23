@@ -413,7 +413,7 @@ export function ConvertDialog({ item, suggestion, type, openItems, onClose }: { 
   const [title, setTitle] = useState(onlyFileName ? '' : suggestion.title || item.text.slice(0, 120));
   const audioUrl = useObjectUrl(item.kind === 'audio' ? item.fileId : null);
   const [date, setDate] = useState<DateKey | ''>(suggestion.date ?? (type === 'event' ? todayKey() : ''));
-  const [time, setTime] = useState(suggestion.time ?? (type === 'event' ? '09:00' : ''));
+  const [time, setTime] = useState(suggestion.time ?? '');
   const [tags, setTags] = useState(suggestion.tags.join(', '));
   const [error, setError] = useState<string | null>(null);
 
@@ -457,7 +457,7 @@ export function ConvertDialog({ item, suggestion, type, openItems, onClose }: { 
         toast.show(t('inbox.convertedTask'), 'success', { label: t('inbox.open'), run: () => taskEditor.openTask(id) });
       } else {
         const start = date || todayKey();
-        const id = await convertToEvent(item.id, emptyEventInput({ title: title.trim(), description, start, endDate: start, startTime: time || '09:00', allDay: false }));
+        const id = await convertToEvent(item.id, emptyEventInput({ title: title.trim(), description, start, endDate: start, startTime: time || null, allDay: !time }));
         toast.show(t('inbox.convertedEvent'), 'success', { label: t('inbox.open'), run: () => eventEditor.openEvent(id, start) });
       }
       onClose();
@@ -493,7 +493,7 @@ export function ConvertDialog({ item, suggestion, type, openItems, onClose }: { 
           <Field label={t('inbox.dateLabel')} optionalLabel={type === 'task' ? t('common.optional') : undefined}>
             {(id) => <Input id={id} type="date" value={date} onChange={(e) => setDate(e.target.value)} />}
           </Field>
-          <Field label={t('inbox.timeLabel')} optionalLabel={type === 'task' ? t('common.optional') : undefined}>
+          <Field label={t('inbox.timeLabel')} optionalLabel={t('common.optional')}>
             {(id) => <Input id={id} type="time" value={time} onChange={(e) => setTime(e.target.value)} />}
           </Field>
         </div>

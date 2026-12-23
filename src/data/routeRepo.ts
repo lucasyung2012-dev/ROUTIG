@@ -590,7 +590,7 @@ export async function createQuick(i: QuickItem): Promise<{ id: string; path: str
     return { id: g.id, path: `/goals/${g.id}`, undo: async () => (await unlink(), softDeleteGoal(g.id)) };
   }
   if (i.kind === 'task') {
-    const t = await createTask(emptyTaskInput({ title: i.title, description: i.note ?? '', dueDate: i.date, dueTime: i.time, recurrence }));
+    const t = await createTask(emptyTaskInput({ title: i.title, description: i.note ?? '', priority: i.priority ?? 'none', dueDate: i.date, dueTime: i.time, recurrence }));
     return { id: t.id, path: '/tasks', undo: () => softDeleteTask(t.id) };
   }
   if (i.kind === 'habit') {

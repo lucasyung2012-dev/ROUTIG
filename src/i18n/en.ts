@@ -4691,6 +4691,7 @@ export const en: Messages = {
       expense: 'Went out',
       where: 'Where it went',
       limit: 'limit',
+      expected: 'expected',
       over: 'over the limit',
       entries: 'Entries',
       all: 'See all {count}',

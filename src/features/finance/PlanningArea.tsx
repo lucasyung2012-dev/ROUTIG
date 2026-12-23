@@ -296,7 +296,7 @@ export function SetupArea() {
                 <span className="w-full truncate font-semibold text-fg">{c.name}</span>
                 {c.planned > 0 && (
                   <span className="text-xs text-muted">
-                    {t('finance.month.limit')}: <Money value={c.planned} currency={prefs.currency} />
+                    {t(c.kind === 'income' ? 'finance.month.expected' : 'finance.month.limit')}: <Money value={c.planned} currency={prefs.currency} />
                   </span>
                 )}
               </button>

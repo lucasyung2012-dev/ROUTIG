@@ -39,7 +39,8 @@ import { saveAct } from '@/data/talkActRepo';
 import { parseHabit } from '@/domain/quickHabit';
 import { parseSport } from '@/domain/quickSport';
 import { saidDay } from '@/domain/saidDay';
-import { currentBook, routeOf } from '@/domain/route';
+import { cleanTitle, extractTags, parseDate, stripDateTime } from '@/domain/inbox';
+import { currentBook, routeOf, shortName } from '@/domain/route';
 import { emptyActivityInput } from '@/domain/sports';
 import { isClosedKind, statusKind } from '@/domain/tasks';
 import { ReportCardDialog } from '@/features/academy/ReportCardDialog';
@@ -295,6 +296,7 @@ function TasksNow() {
 function ProjectsNow() {
   const { t } = useSettings();
   const saved = useSaved();
+  const today = todayKey();
   const d = useLiveQuery(async () => (await getDb().projects.filter((p) => !p.deletedAt && !isClosedProject(p.status) && p.status !== 'paused').toArray()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), []);
   if (!d) return null;
   const p = d.find((x) => x.milestones.some((m) => !m.done)) ?? d[0];
@@ -327,9 +329,12 @@ function ProjectsNow() {
       <QuickLine
         label={t('now.projects.step', { name: p.name })}
         placeholder={t('now.projects.stepPh')}
-        run={async (text) => {
+        run={async (said) => {
           const id = crypto.randomUUID();
-          await updateProject(p.id, { ...projectInputOf(p), milestones: [...p.milestones, { id, title: text, date: null, done: false, doneAt: null }] });
+          // "Testar no iPad amanhã": o dia vira o prazo do passo.
+          const on = parseDate(said, today);
+          const text = (on && stripDateTime(said)) || said;
+          await updateProject(p.id, { ...projectInputOf(p), milestones: [...p.milestones, { id, title: text, date: on, done: false, doneAt: null }] });
           saved(text, async () => {
             const cur = await getDb().projects.get(p.id);
             if (cur) await updateProject(p.id, { ...projectInputOf(cur), milestones: cur.milestones.filter((m) => m.id !== id) });
@@ -567,7 +572,10 @@ function NotesNow() {
         label={t('now.notes.title')}
         placeholder={t('now.notes.ph')}
         run={async (text) => {
-          const n = await createNote(emptyNoteInput({ title: text.slice(0, 80), ...(text.length > 80 ? { blocks: [{ ...newBlock('paragraph'), text } as ReturnType<typeof newBlock>] } : {}) }));
+          // "#jogo" vira etiqueta, e não parte do título.
+          const tags = extractTags(text);
+          const name = cleanTitle(text) || text;
+          const n = await createNote(emptyNoteInput({ title: name.slice(0, 80), tags, ...(text.length > 80 ? { blocks: [{ ...newBlock('paragraph'), text } as ReturnType<typeof newBlock>] } : {}) }));
           saved(n.title, () => softDeleteNote(n.id));
           return true;
         }}
@@ -636,9 +644,11 @@ function InsightsNow() {
   const d = useLiveQuery(async () => {
     const db = getDb();
     const [logs, focus, goals] = await Promise.all([db.routeLogs.where('date').between(from, today, true, true).filter((l) => l.kind === 'done' && !l.deletedAt).toArray(), db.focusSessions.where('date').between(from, today, true, true).filter((s) => !s.deletedAt).toArray(), db.goals.filter((g) => !g.deletedAt && isOpenGoal(g) && !g.route?.off).toArray()]);
+    // "Retomar" só vale para o que já começou.
+    const past = await db.routeLogs.filter((l) => l.kind === 'done' && l.source === 'goal' && !l.deletedAt).toArray();
     const touched = new Set(logs.filter((l) => l.source === 'goal').map((l) => l.refId));
     const things = (await loadHistory()).filter((h) => h.date >= from && h.date <= today).length;
-    return { stops: things, min: focus.reduce((n, s) => n + s.actualMin, 0), idle: goals.find((g) => !touched.has(g.id))?.name ?? null };
+    return { stops: things, min: focus.reduce((n, s) => n + s.actualMin, 0), idle: goals.map((g) => ({ g, last: past.filter((l) => l.refId === g.id).map((l) => l.date).sort().at(-1) })).filter((x) => !touched.has(x.g.id) && x.last).sort((a, b) => a.last!.localeCompare(b.last!)).map((x) => shortName(x.g.name))[0] ?? null };
   }, [from, today]);
   if (!d) return null;
   return (

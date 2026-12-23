@@ -55,6 +55,8 @@ export interface QuickItem {
   monthly?: boolean;
   /** "Quarta sim, quarta não": de 2 em 2 semanas. */
   every?: 2;
+  /** "urgente" ou "importante" dito junto: vale para a tarefa. */
+  priority?: 'urgent' | 'high';
   /** Dito em sequência ("depois…, depois…"): entra na rota nessa ordem. */
   queue?: boolean;
 }
@@ -146,6 +148,12 @@ const dm = (d: DateKey) => `${+d.slice(8)}/${+d.slice(5, 7)}`;
 const PRACTICE = /^\s*(?:(?:tocar|praticar|treinar) |(?:estudar|aprender|falar) (?:alemao|chines|mandarim|ingles|espanhol|frances|japones|coreano|italiano)|(?:ir (?:na|a|pra|para a) |fazer )?(?:academia|kumon|musculacao|yoga|natacao|esportes?|exercicios?)\b|correr\b|meditar\b|(?:practice|play the|play guitar|work out|study german|study chinese)\b)/;
 
 export function parseQuick(input: string, today: DateKey): QuickItem | null {
+  // "Urgente: pagar a conta", "pagar a conta sexta, urgente". No meio do nome fica como foi dito.
+  const pr = /^\s*(?:(?:é |e )?(urgente|urgent)|importante|important)\s*[:,!-]\s*(?=\S)/iu.exec(input) ?? /(?<=\S)[\s,.;!-]+(?:(?:que )?(?:é |e |it's )?(?:muito |bem )?(urgente|urgent)|com (urg[êe]ncia)|(?:que )?(?:é |e )(?:muito |bem )?importante|it's important)[!.\s]*$/iu.exec(input);
+  if (pr) {
+    const q = parseQuick(input.replace(pr[0], ' '), today);
+    return q && { ...q, priority: pr[1] || pr[2] ? 'urgent' : 'high' };
+  }
   // "Capítulos 5 a 10" não é das 5 às 10.
   const caps = /\b(?:os )?(?:cap[íi]tulos?|p[áa]ginas?) \d{1,3} (?:a|ao|at[ée]|e) (?:o )?\d{1,3}\b/i.exec(input);
   if (caps) {

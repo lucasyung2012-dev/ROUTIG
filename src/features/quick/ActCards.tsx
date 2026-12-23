@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowRight, BellRing, BookOpen, CalendarSearch, Dumbbell, Hand, HelpCircle, Hourglass, Moon, NotebookText, Dices, Lightbulb, Plus, ListChecks, NotebookPen, Play, Quote, Repeat, SearchX, Shuffle, Smartphone, Sun, Trash2, Wallet, X, type LucideIcon } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { booksLeft, linesOf, loadThings, movedTo, moveThing, nightsBefore, screenSince, remindThing, removeThing, renameThing, saveAct, sleptSince, spentBetween, timeOn, vacationEnd, type Thing } from '@/data/talkActRepo';
+import { booksLeft, linesOf, loadThings, movedTo, canRepeat, moveThing, nightsBefore, screenSince, remindThing, removeThing, renameThing, saveAct, sleptSince, spentBetween, timeOn, vacationEnd, type Thing } from '@/data/talkActRepo';
 import { loadExams, loadRouteDay } from '@/data/routeRepo';
 import { addDays, capitalizeFirst, diffDays, formatDateKey, type DateKey } from '@/domain/dates';
 import { formatMoney } from '@/domain/finance';
@@ -75,6 +75,10 @@ export function useActs(acts: Act[], today: DateKey) {
     return { list, back, found, things: things ?? [] };
   }, [acts, things]);
 }
+
+/** "Só hoje" ou "Sempre", tocado no cartão. */
+const EVER = '|sempre';
+export const withEver = (a: Act, chosen: Record<string, string>): Act => (a.type === 'move' && chosen[a.raw + EVER] ? { ...a, always: chosen[a.raw + EVER] === '1' ? true : undefined } : a);
 
 export const savable = (a: Act, found: Map<string, Thing[]>) => a.type === 'habit' || a.type === 'note' || a.type === 'list' || a.type === 'phrase' || a.type === 'lift' || ((a.type === 'move' || a.type === 'remove' || a.type === 'remind' || a.type === 'rename') && !!found.get(a.raw)?.length);
 
@@ -206,6 +210,18 @@ export function ActCards({ acts, found, chosen, onChoose, onRemove, onAdd, onClo
               </Button>
             )}
             {hit && <Clash busy={hit.with} />}
+            {a.type === 'move' && thing && canRepeat(thing, a) && (
+              <div role="radiogroup" aria-label={t('acts.repeat')} className="mb-1 grid w-full grid-cols-2 gap-2 pr-2">
+                {[false, true].map((all) => {
+                  const on = !!(withEver(a, chosen) as typeof a).always === all;
+                  return (
+                    <button key={String(all)} type="button" role="radio" aria-checked={on} onClick={() => onChoose(a.raw + EVER, all ? '1' : '0')} className={cn('min-h-11 rounded-2xl px-3 text-sm font-semibold transition active:scale-95', on ? 'bg-accent text-white' : 'bg-surface text-fg')}>
+                      {all ? t('stop.always') : t('acts.only', { day: when(thing.date, null) })}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {list.length > 1 && (
               <div className="w-full pr-2">
                 <p className="mb-1.5 text-sm font-medium text-fg">{t('acts.which')}</p>

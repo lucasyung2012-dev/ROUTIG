@@ -179,6 +179,9 @@ export async function createTask(input: TaskInput): Promise<Task> {
   return task;
 }
 
+/** "Só hoje" acabou: a próxima vez volta para a hora de sempre. */
+const usualTime = (t: Pick<Task, 'once'>) => (t.once ? { dueTime: t.once.time, once: null } : {});
+
 export interface UpdateResult {
   task: Task;
   /** Preenchido quando uma ocorrência de tarefa recorrente foi concluída. */
@@ -197,6 +200,8 @@ export async function updateTask(id: string, patch: Partial<TaskInput>): Promise
     if (!current) throw new TaskRuleError('not_found');
     const data = clean({ ...pickInput(current), ...patch });
     if (patch.dependsOn) await checkDependencies(id, data.dependsOn);
+    // Hora nova escolhida no formulário vale sempre: deixa de ser "só desta vez".
+    if (data.once && patch.once === undefined && (data.dueTime !== current.dueTime || !data.recurrence)) data.once = null;
 
     const wasClosed = isClosedKind(statusKind(config, current.statusId));
     const nowKind = statusKind(config, data.statusId);
@@ -209,7 +214,7 @@ export async function updateTask(id: string, patch: Partial<TaskInput>): Promise
       const following = nextOccurrence(date, next.recurrence, date);
       next.occurrences = [...current.occurrences, { date, completedAt: at, kind: 'done' as const }].slice(-200);
       if (following) {
-        next = { ...next, dueDate: following, statusId: firstStatusOfKind(config, 'open'), completedAt: null };
+        next = { ...next, dueDate: following, ...usualTime(next), statusId: firstStatusOfKind(config, 'open'), completedAt: null };
       } else {
         next.completedAt = at;
       }
@@ -252,6 +257,7 @@ export async function skipOccurrence(id: string): Promise<UpdateResult> {
       ...task,
       recurrence,
       dueDate: following ?? date,
+      ...(following ? usualTime(task) : {}),
       occurrences: [...task.occurrences, { date, completedAt: at, kind: 'skipped' as const }].slice(-200),
       updatedAt: at,
       rev: task.rev + 1,
@@ -335,6 +341,7 @@ function pickInput(t: Task): TaskInput {
     priority: t.priority,
     dueDate: t.dueDate,
     dueTime: t.dueTime,
+    ...(t.once ? { once: t.once } : {}),
     listId: t.listId,
     category: t.category,
     tags: t.tags,

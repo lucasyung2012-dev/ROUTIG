@@ -4,6 +4,7 @@ import { createHabit, softDeleteHabit } from './habitsRepo';
 import { loadJournalDay, saveJournalDay } from './journalRepo';
 import { addLifts } from './gymRepo';
 import { createNote, emptyNoteInput, softDeleteNote } from './notesRepo';
+import { setSeriesTime, setTaskTime } from './repeatTimeRepo';
 import { createTask, softDeleteTask, restoreTask, skipOccurrence, updateTask } from './tasksRepo';
 import { addDays, diffDays, todayKey, type DateKey } from '@/domain/dates';
 import { fromMinutes, occurrencesInRange, toMinutes } from '@/domain/events';
@@ -96,14 +97,22 @@ export async function moveThing(x: Thing, a: Extract<Act, { type: 'move' }>): Pr
   if (x.kind === 'task') {
     const before = (await db.tasks.get(x.id))!;
     const [date, time] = movedTo(x, a);
-    await updateTask(x.id, { dueDate: date, ...(time ? { dueTime: time } : {}) });
+    if (time) return setTaskTime(x.id, date, time, !!a.always);
+    await updateTask(x.id, { dueDate: date });
     return () => updateTask(x.id, { dueDate: before.dueDate, dueTime: before.dueTime });
   }
   const before = inputOf((await db.events.get(x.id))!);
   const [date, time] = movedTo(x, a);
+  if (x.series && a.always && time && date === x.date) return setSeriesTime(x.id, x.series, time, true, a.minutes);
   if (x.series) await updateOccurrence(x.id, x.series, { date, ...(time ? { startTime: time } : {}), ...(a.minutes ? { durationMin: a.minutes } : {}) });
   else await updateEvent(x.id, { ...before, start: date, endDate: addDays(date, diffDays(before.endDate, before.start)), ...(time ? { allDay: false, startTime: time, approx: false } : {}), ...(a.minutes ? { durationMin: a.minutes } : {}) });
   return () => updateEvent(x.id, before);
+}
+
+/** Mudar a hora do que se repete: dá para ser só daquela vez ou sempre. */
+export function canRepeat(x: Thing, a: Extract<Act, { type: 'move' }>): boolean {
+  const [date, time] = movedTo(x, a);
+  return !!x.series && !!time && time !== x.time && date === x.date;
 }
 
 /** Guarda o que é novo: hábito, nota, lista e a frase do dia. */

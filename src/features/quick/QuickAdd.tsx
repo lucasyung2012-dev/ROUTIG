@@ -42,7 +42,7 @@ import { bookTitleOf } from '@/data/libraryRepo';
 import { useTaskEditor } from '@/features/tasks/TaskEditor';
 import { Confetti } from '@/features/today/Celebrate';
 import { takeActs, type Act } from '@/domain/talkAct';
-import { ActCards, ActIcon, runAct, savable, useActs, useActText } from './ActCards';
+import { ActCards, ActIcon, runAct, savable, useActs, useActText, withEver } from './ActCards';
 import { DayFacts, FactIcon, factKey, factText, TimeBox, editedFact, type CardEdit } from './DayFacts';
 import { lookFor, paint } from '@/features/today/routeLook';
 import { playSfx } from '@/services/sfx';
@@ -359,7 +359,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
       const thing = thingOf(a);
       const about = actText.text(a, thing);
       try {
-        const undo = await runAct(a, thing, today);
+        const undo = await runAct(withEver(a, chosen), thing, today);
         if (undo) done.push({ item: null, act: a, title: about.title, sub: a.type === 'remove' ? t('acts.removed') : about.sub, undo });
       } catch (e) {
         left.push(a.raw);

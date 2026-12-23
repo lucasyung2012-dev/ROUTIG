@@ -1741,6 +1741,12 @@ export const en: Messages = {
     measure: 'Measure',
   },
   stop: {
+    onlyToday: 'Only today',
+    always: 'Always',
+    backTo: 'Then back to {time}',
+    backNone: 'Then back to no time',
+    fromNow: 'From now on',
+    movedAll: '{title} is now always at {time}.',
     time: 'What time?',
     timeOf: 'Time of {title}',
     noTime: 'No time',
@@ -2408,6 +2414,8 @@ export const en: Messages = {
     phPast: 'went to the gym at 18h, watched a movie',
   },
   acts: {
+    only: 'Only {day}',
+    repeat: 'Applies to',
     focusFree: 'Free focus',
     focusEnds: 'until {time}',
     focusHow: 'How long',

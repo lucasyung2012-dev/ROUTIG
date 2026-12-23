@@ -5,6 +5,9 @@ import { createQuick, loadRouteDay } from '@/data/routeRepo';
 import { saveSettings } from '@/data/settingsRepo';
 import { setStopTime, takesTime } from '@/data/stopTimeRepo';
 import { addDays, todayKey } from '@/domain/dates';
+import { toggleDone } from '@/data/tasksRepo';
+import { spokenFix } from '@/domain/quickTitle';
+import { takeActs } from '@/domain/talkAct';
 import { fromMinutes, occurrencesInRange } from '@/domain/events';
 import { parseQuick } from '@/domain/quickParse';
 import { defaultSettings } from '@/domain/settings';
@@ -61,7 +64,85 @@ it('na tela: avisa que bate e deixa escolher', async () => {
   fireEvent.click((await screen.findAllByRole('button', { name: 'Opções de Comprar pão' }, { timeout: 5000 }))[0]!);
   fireEvent.change(await screen.findByLabelText('Hora de Comprar pão'), { target: { value: '14:10' } });
   expect(await screen.findByText('Bate com Kumon, às 14:00')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Deixar às 14:10' })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Deixar às 14:10' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Pôr às 15:00' }));
   await waitFor(async () => expect(await at('Comprar pão')).toEqual(['15:00']));
+});
+
+const eventTimes = async (day: string) => (await getDb().events.toArray()).filter((e) => !e.deletedAt).flatMap((e) => occurrencesInRange(e, day, day)).map((o) => o.startTime);
+
+it('compromisso, sempre: muda hoje e os próximos, não o que passou, e desfaz', async () => {
+  await add('Kumon toda quarta das 14h às 15h');
+  const e = (await getDb().events.toArray())[0]!;
+  await getDb().events.put({ ...e, start: addDays(T(), -14), endDate: addDays(T(), -14) });
+  const undo = await setStopTime((await find('Kumon'))[0]!, T(), '16:00', true);
+  expect(await at('Kumon')).toEqual(['16:00']);
+  expect([await eventTimes(addDays(T(), -7)), await eventTimes(addDays(T(), 7))]).toEqual([['14:00'], ['16:00']]);
+  await undo();
+  expect([await eventTimes(T()), await eventTimes(addDays(T(), 7))]).toEqual([['14:00'], ['14:00']]);
+});
+
+it('compromisso: "só hoje" e depois "sempre" vale a de sempre hoje também', async () => {
+  await add('Kumon toda quarta das 14h às 15h');
+  await setStopTime((await find('Kumon'))[0]!, T(), '16:00');
+  await setStopTime((await find('Kumon'))[0]!, T(), '17:00', true);
+  expect([await eventTimes(T()), await eventTimes(addDays(T(), 7))]).toEqual([['17:00'], ['17:00']]);
+});
+
+const daily = async () => (await getDb().tasks.toArray()).find((x) => x.recurrence)!;
+const addDaily = async () => {
+  await add('regar as plantas hoje');
+  const x = (await getDb().tasks.toArray())[0]!;
+  await getDb().tasks.put({ ...x, dueTime: '14:00', recurrence: { freq: 'daily', interval: 1, weekdays: [], pauses: [], exceptions: [], until: null } });
+};
+
+it('tarefa: só hoje volta para a hora de sempre na próxima vez', async () => {
+  await addDaily();
+  await setStopTime((await find('Regar as plantas'))[0]!, T(), '16:00');
+  await setStopTime((await find('Regar as plantas'))[0]!, T(), '18:00');
+  expect(await at('Regar as plantas')).toEqual(['18:00']);
+  await toggleDone((await daily()).id);
+  const x = await daily();
+  expect([x.dueDate, x.dueTime, x.once]).toEqual([addDays(T(), 1), '14:00', null]);
+});
+
+it('tarefa: sempre fica com a hora nova, e desfazer volta', async () => {
+  await addDaily();
+  const undo = await setStopTime((await find('Regar as plantas'))[0]!, T(), '16:00', true);
+  await undo();
+  expect((await daily()).dueTime).toBe('14:00');
+  await setStopTime((await find('Regar as plantas'))[0]!, T(), '16:00', true);
+  await toggleDone((await daily()).id);
+  expect((await daily()).dueTime).toBe('16:00');
+});
+
+it('na tela: o que se repete pergunta se é só hoje ou sempre', async () => {
+  await add('Kumon toda quarta das 14h às 15h');
+  render(<App />);
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Opções de Kumon' }, { timeout: 5000 }))[0]!);
+  fireEvent.change(await screen.findByLabelText('Hora de Kumon'), { target: { value: '16:00' } });
+  expect(await screen.findByRole('button', { name: /Só hoje.*Depois volta para 14:00/ })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Guardar 16:00' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /Sempre/ }));
+  await waitFor(async () => expect(await eventTimes(addDays(T(), 7))).toEqual(['16:00']));
+});
+
+it('no "+": entende "sempre" e "só hoje"', () => {
+  const act = (s: string) => takeActs(spokenFix(s).text, T()).acts;
+  expect(act('muda a hora do Kumon pra 5 sempre')).toMatchObject([{ type: 'move', q: 'Kumon', time: '17:00', always: true }]);
+  expect(act('muda o Kumon de toda quarta pra 5 da tarde')).toMatchObject([{ type: 'move', always: true }]);
+  const only = act('muda o Kumon pra 5 só hoje');
+  expect(only).toMatchObject([{ type: 'move', q: 'Kumon', date: T(), time: '17:00' }]);
+  expect(only[0]).not.toHaveProperty('always');
+});
+
+it('no "+": o cartão deixa escolher sempre', async () => {
+  await add('Kumon toda quarta das 14h às 15h');
+  render(<App />);
+  fireEvent.click((await screen.findAllByRole('button', { name: /Adicionar/ }, { timeout: 5000 }))[0]!);
+  const box = (await screen.findByRole('dialog')).querySelector('textarea')!;
+  fireEvent.change(box, { target: { value: 'muda a hora do Kumon pra 5' } });
+  expect(await screen.findByRole('radio', { name: 'Só hoje' })).toBeChecked();
+  fireEvent.click(screen.getByRole('radio', { name: 'Sempre' }));
+  expect(screen.getByRole('radio', { name: 'Sempre' })).toBeChecked();
 });

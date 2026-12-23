@@ -1739,6 +1739,12 @@ export const pt = {
     measure: 'Medir',
   },
   stop: {
+    onlyToday: 'Só hoje',
+    always: 'Sempre',
+    backTo: 'Depois volta para {time}',
+    backNone: 'Depois volta sem hora',
+    fromNow: 'Daqui para a frente',
+    movedAll: '{title} agora é sempre às {time}.',
     time: 'Que horas?',
     timeOf: 'Hora de {title}',
     noTime: 'Sem hora',
@@ -2406,6 +2412,8 @@ export const pt = {
     phPast: 'almocei às 13h, joguei bola à tarde, dormi às 23h',
   },
   acts: {
+    only: 'Só {day}',
+    repeat: 'Vale para quando',
     focusFree: 'Foco livre',
     focusEnds: 'até {time}',
     focusHow: 'Quanto tempo',

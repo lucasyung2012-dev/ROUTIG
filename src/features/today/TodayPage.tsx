@@ -489,7 +489,7 @@ export function TodayPage() {
           stop={picked}
           title={titleOf(picked)}
           busy={day.stops.flatMap((s) => (s.source === 'event' && !s.done && s.key !== picked.key && s.at !== null && s.at >= 0 && s.at < 1440 ? [{ title: s.title, date: today, time: fromMinutes(s.at), minutes: s.minutes }] : []))}
-          onTime={active?.stop.key === picked.key ? undefined : (time) => change(t('stop.moved', { title: titleOf(picked), time }), () => setStopTime(picked, today, time))}
+          onTime={active?.stop.key === picked.key ? undefined : (time, always) => change(t(always ? 'stop.movedAll' : 'stop.moved', { title: titleOf(picked), time }), () => setStopTime(picked, today, time, always))}
           onClose={() => setPicked(null)}
           onSkip={() => change(t('stop.skipped', { title: titleOf(picked) }), async () => (await dropActive(picked), skipStop(picked, today)))}
           onEdit={() => edit(picked)}

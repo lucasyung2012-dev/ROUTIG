@@ -2,24 +2,21 @@ import type { DateKey } from '@/domain/dates';
 import { routeOf, type Stop } from '@/domain/route';
 import { emptyTaskInput } from '@/domain/tasks';
 import { getDb } from './db';
-import { inputOf, updateEvent, updateOccurrence } from './eventsRepo';
-import { createTask, softDeleteTask, updateTask } from './tasksRepo';
+import { inputOf, updateEvent } from './eventsRepo';
+import { setSeriesTime, setTaskTime } from './repeatTimeRepo';
+import { createTask, softDeleteTask } from './tasksRepo';
 
-/** Muda só a hora de uma parada da rota. No que se repete no Calendário, vale só para este dia. */
-export async function setStopTime(stop: Stop, date: DateKey, time: string): Promise<() => Promise<unknown>> {
+/** Muda só a hora de uma parada da rota. No que se repete, vale só para este dia, ou sempre. */
+export async function setStopTime(stop: Stop, date: DateKey, time: string, always = false): Promise<() => Promise<unknown>> {
   const db = getDb();
   if (stop.source === 'event') {
     const id = stop.refId.split(':')[0]!;
     const before = inputOf((await db.events.get(id))!);
-    if (before.recurrence) await updateOccurrence(id, stop.refId.slice(id.length + 1), { startTime: time });
-    else await updateEvent(id, { ...before, allDay: false, startTime: time, approx: false });
+    if (before.recurrence) return setSeriesTime(id, stop.refId.slice(id.length + 1), time, always);
+    await updateEvent(id, { ...before, allDay: false, startTime: time, approx: false });
     return () => updateEvent(id, before);
   }
-  if (stop.source === 'task') {
-    const before = (await db.tasks.get(stop.refId))!;
-    await updateTask(stop.refId, { dueDate: date, dueTime: time });
-    return () => updateTask(stop.refId, { dueDate: before.dueDate, dueTime: before.dueTime });
-  }
+  if (stop.source === 'task') return setTaskTime(stop.refId, date, time, always);
   // O objetivo não tem hora: a parada de hoje vira uma tarefa com hora, que marca o objetivo ao ser feita.
   const g = (await db.goals.get(stop.refId))!;
   const t = await createTask(emptyTaskInput({ title: g.name, dueDate: date, dueTime: time }));
@@ -32,4 +29,14 @@ export async function takesTime(stop: Stop): Promise<boolean> {
   if (stop.source === 'event' || stop.source === 'task') return true;
   const g = stop.source === 'goal' ? await getDb().goals.get(stop.refId) : undefined;
   return !!g && routeOf(g).kind !== 'steps';
+}
+
+/** O que se repete tem uma hora de sempre, mesmo que hoje seja outra. */
+export async function usualOf(stop: Stop): Promise<{ time: string | null } | null> {
+  if (stop.source === 'event') {
+    const e = await getDb().events.get(stop.refId.split(':')[0]!);
+    return e?.recurrence ? { time: e.startTime } : null;
+  }
+  const t = stop.source === 'task' ? await getDb().tasks.get(stop.refId) : undefined;
+  return t?.recurrence ? { time: t.once ? t.once.time : t.dueTime } : null;
 }

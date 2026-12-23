@@ -12,7 +12,7 @@ import { tidyHeard } from './heard';
 export type Act = { raw: string } & (
   /** `all`: tudo daquele dia. `kind`: foi dito "não vou mais"; sem nada marcado, só não conta. */
   | { type: 'remove'; q: string; date: DateKey | null; soft: boolean; all?: true; not?: true; key?: string }
-  | { type: 'move'; q: string; from: DateKey | null; date: DateKey | null; time: string | null; minutes: number | null; shift?: number; soft?: true; /** O que adicionar se nada parecido existir. */ alt?: string; /** Não disse manhã nem noite: vale o período de antes. */ half?: true; /** A hora de antes, se foi dita. */ was?: string }
+  | { type: 'move'; /** No que se repete: daqui para a frente, e não só desta vez. */ always?: true; q: string; from: DateKey | null; date: DateKey | null; time: string | null; minutes: number | null; shift?: number; soft?: true; /** O que adicionar se nada parecido existir. */ alt?: string; /** Não disse manhã nem noite: vale o período de antes. */ half?: true; /** A hora de antes, se foi dita. */ was?: string }
   | { type: 'remind'; q: string; before: number }
   | { type: 'habit'; title: string; icon: RouteIcon; times: number | null; month?: number; weekdays: number[]; time: string | null }
   | { type: 'note'; title: string; text: string }
@@ -110,7 +110,20 @@ function calc(p: string, show: (n: number) => string): string | null {
   return Number.isFinite(r) ? show(r) : null;
 }
 
+/** "Muda o Kumon de toda quarta pra 5", "…pra 5 sempre". */
+const EVER = /,? (?:para |pra )?sempre\b|,? (?:daqui|de agora) (?:pra|para a|em) (?:frente|diante)|,? a partir de agora|,? em tod[oa]s(?: (?:os|as) (?:dias|semanas))?$|,? de tod[oa]s? (?:[oa]s? )?(?:dias?|semanas?|segundas?|tercas?|quartas?|quintas?|sextas?|sabados?|domingos?)(?:-feiras?)?\b/;
 function readAct(input: string, today: DateKey): Act | null {
+  const ever = EVER.exec(flat(input));
+  if (ever) {
+    const a = readAct(`${input.slice(0, ever.index)}${input.slice(ever.index + ever[0].length)}`, today);
+    if (a?.type === 'move' && (a.time || a.shift)) return { ...a, raw: input.trim(), always: true };
+  }
+  // "…pra 5 só hoje", "só dessa vez".
+  const just = /,? (?:so|apenas) (?:(?:por |d?)?ess[ae] (?:vez|semana)|(?=hoje\b|amanha\b))/.exec(flat(input));
+  if (just) {
+    const a = readAct(`${input.slice(0, just.index)} ${input.slice(just.index + just[0].length)}`.trim(), today);
+    if (a?.type === 'move') return { ...a, raw: input.trim() };
+  }
   const raw = input.trim();
   const c = changeTalk(raw);
   const a = readOrder(c.text, today);

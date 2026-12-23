@@ -8,7 +8,7 @@ import { goalsOf, habitsFedBy, sameThing, chaptersOf, goalFor } from '@/domain/h
 import { defaultFrequency, emptyHabitInput, habitInputOf, scheduleAt, todayStatus, type Habit } from '@/domain/habits';
 import { completionTimes, isClosedKind, statusKind, emptyTaskInput, type Recurrence } from '@/domain/tasks';
 import { emptyEventInput } from '@/domain/events';
-import { buildDay, computeStreak, currentBook, dayMode, dayPart, isRouteOver, routeOf, usualPart, type DayMode, type DayPart, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
+import { buildDay, computeStreak, currentBook, chapterMark, dayMode, dayPart, isRouteOver, routeOf, usualPart, type DayMode, type DayPart, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
 import { lightest, seasonLoad, SEASON_LOAD, type SeasonKind } from '@/domain/seasons';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { isExamTitle, studyFor, uniqueExams, type Exam } from '@/domain/study';
@@ -245,7 +245,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     free.splice(free.indexOf(g), 1);
     s.goal = { id: g.id, name: g.name };
     const book = routeOf(g).kind === 'book' && !/\d/.test(s.title) ? currentBook(routeOf(g)) : undefined;
-    if (book) s.from = `chapter:${book.read + 1}`;
+    if (book) s.from = chapterMark(book);
   }
   const stops = buildDay({ date, mode, goals: routed, weekCount, fixed, logs, extra, order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts, bedtime }).filter((s) => !(s.done && s.source === 'habit')).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
   const said = readMinutes(extraRow?.value, date);
@@ -500,6 +500,23 @@ export async function skipStop(stop: Stop, date: DateKey): Promise<() => Promise
     await log({ entityType: 'route', entityId: row.id, action: 'update', note: 'skip' });
   });
   return () => dropLog(row.id);
+}
+
+/** A leitura do objetivo neste dia já está na rota? */
+const readingRow = (goalId: string, date: DateKey) => getDb().routeLogs.where('date').equals(date).filter((l) => l.kind === 'done' && l.source === 'goal' && l.refId === goalId && !l.of && !l.deletedAt).first();
+/** Não leu neste dia: tira a parada e o que ela marcou, sem mexer nos capítulos. Devolve os minutos dela. */
+export async function dropReading(goalId: string, date: DateKey): Promise<number | null> {
+  const row = await readingRow(goalId, date);
+  if (!row) return null;
+  await unfeed(row.fed ?? [], date, row.id);
+  await dropLog(row.id);
+  return row.minutes;
+}
+/** Leu neste dia: a parada entra como feita, sem mexer nos capítulos. */
+export async function addReading(goalId: string, title: string, date: DateKey, minutes?: number): Promise<void> {
+  const goal = await getDb().goals.get(goalId);
+  if (!goal || (await readingRow(goalId, date))) return;
+  await completeStop({ key: `goal:${goalId}`, source: 'goal', refId: goalId, title, from: '', icon: 'book', minutes: minutes ?? routeOf(goal).minutes, at: null, approx: false, done: false, short: true }, date);
 }
 
 async function dropLog(id: string): Promise<void> {

@@ -79,7 +79,7 @@ export function townOf(goals: readonly G[], done: readonly Done[], looks: Readon
       const parts = over ? full : partsAt(n, total, theme);
       let next: number | null = null;
       if (parts < full) for (next = 1; partsAt(n + next, total, theme) <= parts; ) next++;
-      return { id: g.id, name: shortName(g.name), icon: r.icon, theme, n, total, unit: book ? 'chapters' : steps ? 'steps' : 'times', parts, full, next, doneAt: over ? toDateKey(new Date(g.doneAt ?? g.createdAt)) : null };
+      return { id: g.id, name: shortName(g.name), icon: r.icon, theme, n, total, unit: book && !r.books.some((b) => b.unit) ? 'chapters' : book ? 'steps' : steps ? 'steps' : 'times', parts, full, next, doneAt: over ? toDateKey(new Date(g.doneAt ?? g.createdAt)) : null };
     });
 }
 

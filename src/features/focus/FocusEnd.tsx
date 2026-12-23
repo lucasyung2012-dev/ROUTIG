@@ -1,3 +1,5 @@
+import { chapterName } from '@/features/library/units';
+import { readMark } from '@/domain/route';
 import { useEffect, useRef, useState } from 'react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
@@ -122,6 +124,6 @@ export function FocusEnd() {
       toast.show(t('today.failed'), 'error');
     }
   };
-  const chapter = ask && /^chapter:(\d+)$/.exec(ask.from);
-  return <FocusDone result={over.result} ask={ask ? (chapter ? t('today.chapter', { book: ask.title, n: chapter[1]! }) : ask.title) : (step?.title ?? null)} onClose={(o) => void close(o)} />;
+  const chapter = ask && readMark(ask.from);
+  return <FocusDone result={over.result} ask={ask ? (chapter ? chapterName(t, ask.title, chapter.n, chapter.unit) : ask.title) : (step?.title ?? null)} onClose={(o) => void close(o)} />;
 }

@@ -1,3 +1,4 @@
+import { movedLog } from '@/domain/books';
 import { getDb, touchById } from './db';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry, EntityRef } from '@/domain/entity';
@@ -171,7 +172,7 @@ export async function updateItem(id: string, meta: ItemMeta): Promise<LibraryIte
 }
 
 /** Muda só o que é do livro (capítulos, diário, nota). */
-export async function patchBook(id: string, patch: Partial<Pick<LibraryItem, 'chapters' | 'read' | 'readLog' | 'thoughts' | 'rating' | 'readStatus'>>): Promise<void> {
+export async function patchBook(id: string, patch: Partial<Pick<LibraryItem, 'unit' | 'chapters' | 'read' | 'readLog' | 'thoughts' | 'rating' | 'readStatus'>>): Promise<void> {
   const db = getDb();
   await db.transaction('rw', db.libraryItems, db.changelog, async () => {
     const cur = await db.libraryItems.get(id);
@@ -184,9 +185,7 @@ export async function patchBook(id: string, patch: Partial<Pick<LibraryItem, 'ch
 export async function trackChapters(id: string, by: number, date: string, over = false): Promise<void> {
   const cur = await getDb().libraryItems.get(id);
   if (!cur || !by) return;
-  const { [date]: had = 0, ...rest } = cur.readLog ?? {};
-  const n = Math.max(0, had + by);
-  await patchBook(id, { readLog: n ? { ...rest, [date]: n } : rest, ...(cur.kind === 'book' ? { readStatus: over ? 'read' : 'reading' } : {}) });
+  await patchBook(id, { readLog: movedLog(cur.readLog ?? {}, by, date), ...(cur.kind === 'book' ? { readStatus: over ? 'read' : 'reading' } : {}) });
 }
 
 export async function toggleFavorite(id: string): Promise<void> {

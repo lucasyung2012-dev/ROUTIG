@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BookOpen, Camera, Minus, Pencil, PenLine, Plus, Trash2 } from 'lucide-react';
+import { BookOpen, Camera, Crop, Minus, Pencil, PenLine, Plus, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import type { JournalHabit } from '@/data/journalRepo';
 import { saveJournalDay, setDayPhoto, toggleHabitOn } from '@/data/journalRepo';
@@ -25,7 +25,8 @@ import { Marker, Tick } from './ink';
 import { Mood } from './Mood';
 import { Label, PageHead } from './pages';
 import { habitColor } from '@/features/today/routeLook';
-import { shrinkPhoto } from './photo';
+import { usePhoto } from '@/ui/usePhoto';
+import { getDb } from '@/data/db';
 
 const HOLD = 450;
 
@@ -326,14 +327,13 @@ function Photo({ date, fileId }: { date: DateKey; fileId: string | null }) {
   const { t } = useSettings();
   const toast = useToast();
   const url = useObjectUrl(fileId);
-  const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const put = async (f: File | null) => {
     setBusy(true);
     try {
       const had = !!fileId;
-      const undo = await setDayPhoto(date, f && (await shrinkPhoto(f)));
+      const undo = await setDayPhoto(date, f);
       setAsking(false);
       if (had) toast.show(t(f ? 'journal.photoSwapped' : 'journal.photoGone'), 'success', { label: t('today.undo'), run: () => void undo().catch(() => toast.show(t('journal.photoFailed'), 'error')) });
       if (f) playSfx('added');
@@ -343,21 +343,14 @@ function Photo({ date, fileId }: { date: DateKey; fileId: string | null }) {
       setBusy(false);
     }
   };
+  const photo = usePhoto({ label: t('journal.photoAsk'), onPhoto: put });
+  const adjust = async () => {
+    const f = fileId ? await getDb().files.get(fileId) : undefined;
+    if (f) photo.adjust(f.blob);
+  };
   return (
     <div className="mt-6 px-4">
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        aria-label={t('journal.photoAsk')}
-        className="sr-only"
-        tabIndex={-1}
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = '';
-          if (f) void put(f);
-        }}
-      />
+      {photo.element}
       {fileId ? (
         <figure className="relative mx-auto my-4 w-[82%] -rotate-2 bg-white p-2.5 pb-7 shadow-lg">
           {/* A fita que prende a foto na folha. */}
@@ -368,7 +361,7 @@ function Photo({ date, fileId }: { date: DateKey; fileId: string | null }) {
           </button>
         </figure>
       ) : (
-        <button type="button" disabled={busy} onClick={() => input.current?.click()} className={dashed}>
+        <button type="button" disabled={busy} onClick={photo.pick} className={dashed}>
           <Camera className="h-5 w-5" aria-hidden />
           {busy ? t('common.loading') : t('journal.photoAsk')}
         </button>
@@ -377,7 +370,10 @@ function Photo({ date, fileId }: { date: DateKey; fileId: string | null }) {
         <Dialog open onClose={() => setAsking(false)} closeLabel={t('common.close')} title={t('journal.photoEdit')} size="sm">
           <div className="flex flex-col gap-2 pb-4">
             {url && <img src={url} alt="" className="mb-2 max-h-56 w-full rounded-2xl object-contain" />}
-            <Button variant="primary" size="lg" loading={busy} icon={<Camera className="h-5 w-5" aria-hidden />} onClick={() => input.current?.click()}>
+            <Button variant="primary" size="lg" loading={busy} icon={<Crop className="h-5 w-5" aria-hidden />} onClick={() => void adjust()}>
+              {t('photo.adjust')}
+            </Button>
+            <Button variant="secondary" size="lg" disabled={busy} icon={<Camera className="h-5 w-5" aria-hidden />} onClick={photo.pick}>
               {t('journal.photoSwap')}
             </Button>
             <Button variant="danger" size="lg" disabled={busy} icon={<Trash2 className="h-5 w-5" aria-hidden />} onClick={() => void put(null)}>

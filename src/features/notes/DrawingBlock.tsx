@@ -51,6 +51,7 @@ import { Dialog } from '@/ui/Dialog';
 import { IconButton } from '@/ui/IconButton';
 import { useMedia } from '@/ui/useMedia';
 import { failKey } from '@/ui/failKey';
+import { usePhoto } from '@/ui/usePhoto';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 
@@ -137,7 +138,6 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
   const phone = !useMedia('(min-width: 640px)');
   const [more, setMore] = useState(false);
   const svg = useRef<SVGSVGElement>(null);
-  const imageInput = useRef<HTMLInputElement>(null);
   const imageUrl = useObjectUrl(imageFileId);
 
   const [tool, setTool] = useState<Tool>('pen');
@@ -440,19 +440,8 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
     setAutoShapes(on);
     writeFlag(SHAPES_KEY, on);
   };
-  const filePick = (
-    <input
-      ref={imageInput}
-      type="file"
-      accept="image/*"
-      className="hidden"
-      onChange={(e) => {
-        const f = e.target.files?.[0];
-        e.target.value = '';
-        if (f) chooseImage(f);
-      }}
-    />
-  );
+  const photo = usePhoto({ label: t('notes.draw.addImage'), onPhoto: chooseImage });
+  const filePick = photo.element;
   // No celular ficam à mão só caneta, marca-texto, borracha e desfazer; a ferramenta escolhida em "Mais" aparece ao lado.
   const EXTRA = { shape: Shapes, lasso: Lasso, hand: Hand } as const;
   const Extra = tool in EXTRA ? EXTRA[tool as keyof typeof EXTRA] : null;
@@ -498,7 +487,7 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
               {tile(t('notes.draw.redo'), Redo2, redo, { off: future.current.length === 0, stay: true })}
               {tile(t('notes.draw.zoomIn'), ZoomIn, () => setZoomKeepingCenter(ZOOMS[Math.min(ZOOMS.length - 1, zoomIndex + 1)]!), { off: zoomIndex >= ZOOMS.length - 1, stay: true })}
               {tile(t('notes.draw.zoomOut'), ZoomOut, () => setZoomKeepingCenter(ZOOMS[Math.max(0, zoomIndex - 1)]!), { off: zoomIndex <= 0, stay: true })}
-              {tile(imageFileId ? t('notes.draw.replaceImage') : t('notes.draw.addImage'), ImagePlus, () => imageInput.current?.click())}
+              {tile(imageFileId ? t('notes.draw.replaceImage') : t('notes.draw.addImage'), ImagePlus, () => photo.pick())}
               {imageFileId && tile(t('notes.draw.removeImage'), ImageOff, () => onPatch({ imageFileId: null }))}
               {tile(t('notes.draw.saveImage'), Download, () => void saveImage())}
               {tile(t('notes.draw.taller'), MoveVertical, () => onPatch({ height: Math.min(3000, height + 400) }), { off: height >= 3000 })}
@@ -555,7 +544,7 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
           ))}
         </Select>
         {filePick}
-        <IconButton size="sm" label={imageFileId ? t('notes.draw.replaceImage') : t('notes.draw.addImage')} icon={<ImagePlus className="h-4 w-4" />} onClick={() => imageInput.current?.click()} />
+        <IconButton size="sm" label={imageFileId ? t('notes.draw.replaceImage') : t('notes.draw.addImage')} icon={<ImagePlus className="h-4 w-4" />} onClick={() => photo.pick()} />
         {imageFileId && <IconButton size="sm" label={t('notes.draw.removeImage')} icon={<ImageOff className="h-4 w-4" />} onClick={() => onPatch({ imageFileId: null })} />}
         <IconButton size="sm" label={t('notes.draw.saveImage')} icon={<Download className="h-4 w-4" />} onClick={() => void saveImage()} />
         <IconButton size="sm" label={t('notes.draw.clear')} icon={<Trash2 className="h-4 w-4" />} disabled={strokes.length === 0} onClick={() => setConfirmClear(true)} />

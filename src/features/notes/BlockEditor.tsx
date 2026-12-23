@@ -17,8 +17,7 @@ import {
   Table,
   Trash2,
   Type,
-  type LucideIcon,
-} from 'lucide-react';
+  type LucideIcon, Crop } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { NoteRuleError, storeNoteFile } from '@/data/notesRepo';
 import { newBlock, type Block, type BlockType, type TextBlock } from '@/domain/notes';
@@ -28,6 +27,9 @@ import { Button } from '@/ui/Button';
 import { IconButton } from '@/ui/IconButton';
 import { Input, Select } from '@/ui/Field';
 import { useToast } from '@/ui/toast';
+import { usePhoto } from '@/ui/usePhoto';
+import { getDb } from '@/data/db';
+import { failKey } from '@/ui/failKey';
 import { cn } from '@/ui/cn';
 import { DrawingBlock } from './DrawingBlock';
 
@@ -482,14 +484,24 @@ function useFilePicker(accept: string, onPicked: (fileId: string, name: string, 
 function ImageBlock({ fileId, caption, onChange }: { fileId: string; caption: string; onChange: (p: { fileId?: string; caption?: string }) => void }) {
   const { t } = useSettings();
   const url = useObjectUrl(fileId || null);
-  const picker = useFilePicker('image/*', (id) => onChange({ fileId: id }));
+  const toast = useToast();
+  const photo = usePhoto({ label: t('notes.blocks.chooseImage'), onPhoto: (f) => storeNoteFile(f, f.name).then((s) => onChange({ fileId: s.id }), (e: unknown) => toast.show(t(failKey(e)), 'error')) });
+  const adjust = async () => {
+    const f = await getDb().files.get(fileId);
+    if (f) photo.adjust(f.blob);
+  };
   return (
     <div className="flex flex-col gap-2">
-      {picker.element}
+      {photo.element}
       {fileId && url ? (
-        <img src={url} alt={caption} className="max-h-[28rem] w-auto max-w-full rounded-xl object-contain ring-1 ring-line" />
+        <>
+          <img src={url} alt={caption} className="max-h-[28rem] w-auto max-w-full self-start rounded-xl object-contain ring-1 ring-line" />
+          <Button size="sm" variant="ghost" icon={<Crop className="h-4 w-4" aria-hidden />} onClick={() => void adjust()} className="w-fit">
+            {t('photo.adjust')}
+          </Button>
+        </>
       ) : (
-        <Button variant="secondary" icon={<ImagePlus className="h-4 w-4" aria-hidden />} onClick={picker.open} className="w-fit">
+        <Button variant="secondary" icon={<ImagePlus className="h-4 w-4" aria-hidden />} onClick={photo.pick} className="w-fit">
           {t('notes.blocks.chooseImage')}
         </Button>
       )}

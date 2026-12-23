@@ -23,7 +23,7 @@ export function Stepper({ label, value, min, max, step = 1, onChange }: { label:
             const v = Math.round(Number(e.target.value));
             if (e.target.value && Number.isFinite(v) && v !== value) to(v);
           }}
-          className="h-11 w-14 animate-pop rounded-xl bg-transparent text-center text-lg font-bold tabular text-fg"
+          className="h-11 w-14 animate-pop p-0 leading-[2.75rem] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none rounded-xl bg-transparent text-center text-lg font-bold tabular text-fg"
         />
         <IconButton label={t('today.goal.more', { name: label })} icon={<Plus className="h-4 w-4" />} disabled={value >= max} onClick={() => to(value + step)} />
       </span>

@@ -29,6 +29,7 @@ import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
+import { unitWords } from '@/features/library/units';
 import { cn } from '@/ui/cn';
 import { GoalDialog, GoalProgressView, StatusBadge } from './goalsUi';
 import { StartFocus } from '@/features/focus/StartFocus';
@@ -138,7 +139,7 @@ function Hero({ goal, data }: { goal: Goal; data: GoalsData }) {
                 <div key={n} className="flex flex-col gap-1.5">
                   <p className="flex items-baseline justify-between gap-3">
                     <span className="min-w-0 truncate font-semibold">{b.title}</span>
-                    <span className="shrink-0 text-sm">{t('goals.chapters', { read: b.read, total: b.chapters })}</span>
+                    <span className="shrink-0 text-sm">{t('goals.chapters', { ...unitWords(t, b.unit), read: b.read, total: b.chapters })}</span>
                   </p>
                   <PaceBar pace={{ ...pace, done: b.read, total: b.chapters }} />
                 </div>
@@ -146,7 +147,7 @@ function Hero({ goal, data }: { goal: Goal; data: GoalsData }) {
             ) : (
               <>
                 <p className="flex items-baseline justify-between gap-3">
-                  <span className="font-semibold">{pace.unit === 'chapters' ? t('goals.chapters', { read: pace.done, total: pace.total }) : say(pace, goal.deadline).left}</span>
+                  <span className="font-semibold">{pace.unit === 'chapters' ? t('goals.chapters', { ...unitWords(t, routeOf(goal).books[0]?.unit), read: pace.done, total: pace.total }) : say(pace, goal.deadline).left}</span>
                   <span className="text-4xl font-bold leading-none tabular">{Math.round((pace.done / Math.max(1, pace.total)) * 100)}%</span>
                 </p>
                 <PaceBar pace={pace} />

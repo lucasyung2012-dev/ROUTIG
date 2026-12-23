@@ -165,3 +165,9 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 - Foco num projeto pergunta, no fim, se o passo da vez terminou. O primeiro passo feito põe o projeto em andamento.
 - Prazo em palavras ("Amanhã", "Atrasada há 2 dias"); atrasadas passam para hoje de uma vez, com desfazer.
 - Criar projeto pede nome, primeiros passos, prazo e cor. Categoria e status ficam em Sobre.
+
+## Leitura e fotos (dezembro de 2026)
+
+- O livro pode ser dividido em capítulos, partes, edições, páginas ou nada. Trocar a divisão recomeça a contagem, com desfazer.
+- Tocar num capítulo lido abre o dia dele: mudar o dia ou desmarcar. A parada da rota acompanha. Voltar tira do dia em que foi lido.
+- Toda foto passa por `usePhoto` (recortar, aproximar, girar): capa do livro, caderno, notas, desenho, perfil e capas.

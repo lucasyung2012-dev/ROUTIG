@@ -55,6 +55,7 @@ import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { playSfx } from '@/services/sfx';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
+import { chapterName, unitWords } from '@/features/library/units';
 import { cn } from '@/ui/cn';
 
 /** Cada módulo abre no que dá para fazer agora: uma ação principal e uma linha para escrever. */
@@ -623,20 +624,21 @@ function LibraryNow() {
   if (!d) return null;
   const r = d.goal && routeOf(d.goal);
   // Sem objetivo de leitura, o livro da estante também anda por capítulo.
-  const alone = !d.goal && d.item?.chapters && (d.item.read ?? 0) < d.item.chapters ? { title: d.item.title, chapters: d.item.chapters, read: d.item.read ?? 0 } : undefined;
+  const unit = d.item?.unit;
+  const alone = !d.goal && d.item?.chapters && unit !== 'pages' && unit !== 'none' && (d.item.read ?? 0) < d.item.chapters ? { title: d.item.title, chapters: d.item.chapters, read: d.item.read ?? 0, unit } : undefined;
   const book = (r && currentBook(r)) ?? alone;
   return (
-    <NowCard id="library" title={book ? t('today.chapter', { book: book.title, n: book.read + 1 }) : d.item ? d.item.title : t('now.library.empty')} sub={book ? t('now.library.progress', { n: book.read, total: book.chapters }) : d.item ? t('now.library.reading') : t('now.library.emptySub')}>
+    <NowCard id="library" title={book ? chapterName(t, book.title, book.read + 1, book.unit) : d.item ? d.item.title : t('now.library.empty')} sub={book ? t('now.library.progress', { ...unitWords(t, book.unit), n: book.read, total: book.chapters }) : d.item ? t('now.library.reading') : t('now.library.emptySub')}>
       {book && (
         <Act
           icon={<Check className="h-5 w-5" strokeWidth={3} aria-hidden />}
           onClick={() => {
-            const title = t('today.chapter', { book: book.title, n: book.read + 1 });
-            if (!r) return void readTo(d.item!.id, book.read + 1, (x, n) => t('today.chapter', { book: x, n })).then((undo) => saved(title, undo, 'done'));
+            const title = chapterName(t, book.title, book.read + 1, book.unit);
+            if (!r) return void readTo(d.item!.id, book.read + 1, (x, n) => chapterName(t, x, n, book.unit)).then((undo) => saved(title, undo, 'done'));
             void completeStop({ key: `goal:${d.goal!.id}`, source: 'goal', refId: d.goal!.id, title, from: '', icon: 'book', minutes: r.minutes, at: null, approx: false, done: false, short: false }, today).then((undo) => saved(title, undo, 'done'));
           }}
         >
-          {t('now.library.read')}
+          {t('now.library.read', { ...unitWords(t, book.unit), n: book.read + 1 })}
         </Act>
       )}
       <QuickLine

@@ -214,7 +214,7 @@ export function GoalDialog({ goal, preset, refs, onClose, onSaved }: { goal?: Go
         {way === 'book' && (
           <section className="flex flex-col gap-3">
             <Field label={t('today.goal.bookName')}>{(id) => <Input id={id} value={book.title} maxLength={160} placeholder={input.name ? bookTitle(input.name) : ''} onChange={(e) => setBook({ ...book, title: e.target.value })} />}</Field>
-            <Stepper label={t('today.goal.chapters')} value={book.chapters} min={1} max={300} onChange={(chapters) => setBook({ ...book, chapters })} />
+            <Stepper label={t(`bookUnits.${book.unit ?? 'chapters'}.name`)} value={book.chapters} min={1} max={300} onChange={(chapters) => setBook({ ...book, chapters })} />
             <Stepper label={t('today.goal.read')} value={Math.min(book.read, book.chapters)} min={0} max={book.chapters} onChange={(v) => setBook({ ...book, read: v })} />
           </section>
         )}

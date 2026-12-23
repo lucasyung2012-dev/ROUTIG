@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AudioLines, BookOpen, Camera, Check, Copy, Download, ExternalLink, FileSpreadsheet, FileText, FileUp, Film, Image as ImageIcon, Link2, Plus, Presentation, Quote, Trash2, X } from 'lucide-react';
+import { AudioLines, BookOpen, Camera, Check, Copy, Crop, Download, ExternalLink, FileSpreadsheet, FileText, FileUp, Film, Image as ImageIcon, Link2, Plus, Presentation, Quote, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { createItem, importFiles, LibraryRuleError, linkItem, prepareImport, softDeleteItem, restoreItem, unlinkItem, updateItem, type ImportCandidate } from '@/data/libraryRepo';
@@ -11,7 +11,7 @@ import { sameThing } from '@/domain/habitLink';
 import { readTitle, suggestTags } from '@/domain/libraryTags';
 import { iconFor } from '@/domain/routeIcons';
 import { storeNoteFile } from '@/data/notesRepo';
-import { shrinkPhoto } from '@/features/journal/photo';
+import { usePhoto } from '@/ui/usePhoto';
 import { playSfx } from '@/services/sfx';
 import { saveFile } from '@/features/files/saveFile';
 import { useObjectUrl } from '@/features/files/useObjectUrl';
@@ -121,7 +121,6 @@ export function ItemDialog({ item, collections, preset, refs, onClose }: { item?
   const [touched, setTouched] = useState(false);
   const [tag, setTag] = useState('');
   const [busy, setBusy] = useState(false);
-  const photo = useRef<HTMLInputElement>(null);
   const cover = useObjectUrl(meta.coverId ?? (item?.kind === 'image' ? item.fileId : null));
   const set = (p: Partial<ItemMeta>) => setMeta((m) => ({ ...m, ...p }));
   const read = item ? { title: meta.title, url: '' } : readTitle(meta.title);
@@ -146,12 +145,17 @@ export function ItemDialog({ item, collections, preset, refs, onClose }: { item?
   const pick = async (f: File) => {
     setBusy(true);
     try {
-      set({ coverId: (await storeNoteFile(await shrinkPhoto(f), f.name || 'capa.jpg')).id });
+      set({ coverId: (await storeNoteFile(f, f.name)).id });
     } catch {
       toast.show(t('journal.photoFailed'), 'error');
     } finally {
       setBusy(false);
     }
+  };
+  const photo = usePhoto({ aspect: 3 / 4, label: t('library.coverPick'), onPhoto: pick });
+  const adjust = async () => {
+    const f = meta.coverId ? await getDb().files.get(meta.coverId) : undefined;
+    if (f) photo.adjust(f.blob);
   };
   const save = async () => {
     const data: ItemMeta = { ...meta, title, kind, url: read.url || meta.url, readStatus: kind === 'book' ? meta.readStatus : null, tags: normalizeTags([...meta.tags, ...tag.split(',')]) };
@@ -201,20 +205,9 @@ export function ItemDialog({ item, collections, preset, refs, onClose }: { item?
         {item && <FileActions item={item} />}
         <Field label={t('library.fields.title')}>{(id) => <Input id={id} autoFocus={!item} value={meta.title} maxLength={item ? 200 : 1000} placeholder={t('library.titleHint')} onChange={(e) => set({ title: e.target.value })} />}</Field>
         <div className="flex items-start gap-4">
-          <input
-            ref={photo}
-            type="file"
-            accept="image/*"
-            aria-label={t('library.coverPick')}
-            className="sr-only"
-            tabIndex={-1}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = '';
-              if (f) void pick(f);
-            }}
-          />
-          <button type="button" onClick={() => photo.current?.click()} aria-label={t(cover ? 'library.coverChange' : 'library.coverAdd')} className={cn('relative flex aspect-[3/4] w-24 shrink-0 flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl text-sm font-semibold transition active:scale-95', cover ? 'shadow-lift' : 'border-2 border-dashed border-accent/50 bg-accent/10 text-accent')}>
+          {photo.element}
+          <div className="flex w-24 shrink-0 flex-col gap-1">
+            <button type="button" onClick={photo.pick} aria-label={t(cover ? 'library.coverChange' : 'library.coverAdd')} className={cn('relative flex aspect-[3/4] w-24 shrink-0 flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl text-sm font-semibold transition active:scale-95', cover ? 'shadow-lift' : 'border-2 border-dashed border-accent/50 bg-accent/10 text-accent')}>
             {cover ? (
               <>
                 <img src={cover} alt="" className="absolute inset-0 h-full w-full object-cover" />
@@ -229,6 +222,13 @@ export function ItemDialog({ item, collections, preset, refs, onClose }: { item?
               </>
             )}
           </button>
+            {meta.coverId && (
+              <button type="button" onClick={() => void adjust()} className="flex min-h-11 items-center justify-center gap-1.5 text-sm font-semibold text-accent">
+                <Crop className="h-4 w-4" aria-hidden />
+                {t('photo.adjustShort')}
+              </button>
+            )}
+          </div>
           <div className="flex min-w-0 flex-1 flex-col gap-3">
             {isLink ? (
               <p className="flex items-center gap-2 text-sm text-muted">
@@ -237,7 +237,7 @@ export function ItemDialog({ item, collections, preset, refs, onClose }: { item?
               </p>
             ) : kind === 'book' ? (
               <Field label={t('library.fields.author')} optionalLabel={t('common.optional')}>
-                {(id) => <Input id={id} value={meta.author} maxLength={200} onChange={(e) => set({ author: e.target.value })} />}
+                {(id) => <Input id={id} value={meta.author} maxLength={200} autoCorrect="off" autoCapitalize="words" spellCheck={false} onChange={(e) => set({ author: e.target.value })} />}
               </Field>
             ) : null}
             {item && item.kind === 'link' && <Field label={t('library.fields.url')}>{(id) => <Input id={id} type="url" inputMode="url" value={meta.url} onChange={(e) => set({ url: e.target.value.trim() })} />}</Field>}

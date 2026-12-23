@@ -33,6 +33,8 @@ import { useNotifications } from '@/features/notifications/NotificationsProvider
 import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
+import { chapterName, unitWords } from '@/features/library/units';
+import { readMark } from '@/domain/route';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
 import { LoadingState } from '@/ui/States';
@@ -145,8 +147,8 @@ export function TodayPage() {
     if (s.done || s.source !== 'goal') return s.title;
     // A versão curta já aparece nos minutos.
     if (s.short) return s.title;
-    const chapter = /^chapter:(\d+)$/.exec(s.from);
-    return chapter ? t('today.chapter', { book: s.title, n: chapter[1]! }) : s.title;
+    const chapter = readMark(s.from);
+    return chapter ? chapterName(t, s.title, chapter.n, chapter.unit) : s.title;
   };
   const running = !!focus.timer && !!active;
   const complete = async (stop: Stop, minutes?: number, date = today) => {
@@ -585,11 +587,11 @@ function Route({ wakeMeta, onWake, onPick, lit: litTo, stops, nextIndex, burst, 
           const p = points[i]!;
           const top = p.y - points.slice(0, i).reduce((n, _, k) => n + (k === nextIndex ? NEXT_ROW : ROW), 0);
           // O capítulo vai na linha de baixo: um nome comprido não esconde qual é.
-          const chapter = s.done || s.short ? null : /^chapter:(\d+)$/.exec(s.from)?.[1];
+          const chapter = s.done || s.short ? null : readMark(s.from);
           const own = !s.done && s.goal && plain(s.goal.name) !== plain(s.title) ? shortName(s.goal.name) : '';
           // "Ler" às 21h: mostra logo qual livro é.
           const title = own && chapter ? own : titleOf(s);
-          const meta = s.key === WAKE ? [s.done ? t('today.at', { time: clockText(s.at!) }) : '', wakeMeta].filter(Boolean).join(' · ') : [chapter && !own ? t('today.chapterOnly', { n: chapter }) : '', s.done ? t('today.doneLabel') : s.at !== null ? `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', !s.done && !isSleep(s.title) ? (own && (chapter ? t('today.chapterOnly', { n: chapter }) : own)) || t('today.minutes', { count: s.minutes }) : ''].filter(Boolean).join(' · ');
+          const meta = s.key === WAKE ? [s.done ? t('today.at', { time: clockText(s.at!) }) : '', wakeMeta].filter(Boolean).join(' · ') : [chapter && !own ? t('today.chapterOnly', { ...unitWords(t, chapter.unit), n: chapter.n }) : '', s.done ? t('today.doneLabel') : s.at !== null ? `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', !s.done && !isSleep(s.title) ? (own && (chapter ? t('today.chapterOnly', { ...unitWords(t, chapter.unit), n: chapter.n }) : own)) || t('today.minutes', { count: s.minutes }) : ''].filter(Boolean).join(' · ');
           return (
             <li key={s.key} data-stop={s.key} {...hold(s.key)} className="relative animate-fade-up pl-[104px] pr-12 [-webkit-touch-callout:none] [touch-action:pan-y] select-none" style={{ height: isNext ? NEXT_ROW : ROW, animationDelay: `${Math.min(i, 7) * 55}ms` }}>
               <button

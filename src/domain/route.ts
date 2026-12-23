@@ -18,6 +18,8 @@ export interface RouteBook {
   title: string;
   chapters: number;
   read: number;
+  /** O que se conta, quando não são capítulos (quadrinhos em edições, livro em partes). */
+  unit?: 'parts' | 'issues';
 }
 
 /** Como um objetivo entra na rota. Campo opcional do objetivo: sem ele, valem os padrões. */
@@ -101,6 +103,12 @@ export function routeOf(g: Pick<RouteGoal, 'name' | 'route' | 'milestones'>): Go
   return g.route ?? { icon: iconFor(g.name), kind: g.milestones.length ? 'steps' : 'rhythm', minutes: 25, perWeek: 3, books: [] };
 }
 
+/** "chapter:7" ou "chapter:7:issues": a tela escreve no idioma da pessoa. */
+export const chapterMark = (b: RouteBook): string => `chapter:${b.read + 1}${b.unit ? `:${b.unit}` : ''}`;
+export function readMark(from: string): { n: string; unit: 'chapters' | 'parts' | 'issues' } | null {
+  const m = /^chapter:(\d+)(?::(parts|issues))?$/.exec(from);
+  return m ? { n: m[1]!, unit: (m[2] as 'parts' | 'issues' | undefined) ?? 'chapters' } : null;
+}
 export const currentBook = (r: GoalRoute): RouteBook | undefined => r.books.find((b) => b.read < b.chapters);
 
 /** O que fazer agora neste objetivo. Livro: `from` leva "chapter:n", que a tela escreve no idioma da pessoa. */
@@ -108,7 +116,7 @@ export function nextStep(g: RouteGoal): { text: string; from: string } {
   const r = routeOf(g);
   if (r.kind === 'book') {
     const b = currentBook(r);
-    if (b) return { text: b.title, from: `chapter:${b.read + 1}` };
+    if (b) return { text: b.title, from: chapterMark(b) };
   }
   if (r.kind === 'steps') {
     const m = g.milestones.find((x) => !x.done);

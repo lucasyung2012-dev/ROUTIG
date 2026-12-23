@@ -4,14 +4,15 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { ArrowUp, Check, ChevronLeft, Pencil, Play, Star, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { addThought, readTo, removeThought, setChapters } from '@/data/bookRepo';
+import { addThought, markDay, readTo, removeThought, setChapters } from '@/data/bookRepo';
 import { getDb } from '@/data/db';
 import { patchBook, toggleFavorite } from '@/data/libraryRepo';
-import { bookState, lastDays, readingOf, type BookState } from '@/domain/books';
+import { BOOK_UNITS, bookState, guessUnit, lastDays, readingOf, type BookState, type BookUnit } from '@/domain/books';
 import { formatDateKey, todayKey } from '@/domain/dates';
 import type { LibraryItem } from '@/domain/library';
 import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
+import { Input } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { LoadingState } from '@/ui/States';
 import { Stepper } from '@/ui/Stepper';
@@ -21,6 +22,8 @@ import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { Cover, coverColor } from './Cover';
 import { ItemDialog } from './libraryUi';
+import { ChapterDialog, DayList } from './ReadingDays';
+import { chapterName, unitWords } from './units';
 
 const BLOCK = 50;
 const h2 = 'text-xl font-bold tracking-tight text-fg';
@@ -30,6 +33,7 @@ export function BookPage() {
   const { t } = useSettings();
   const { id = '' } = useParams();
   const [editing, setEditing] = useState(false);
+  const [dividing, setDividing] = useState(false);
   const d = useLiveQuery(async () => {
     const db = getDb();
     const items = await db.libraryItems.filter((i) => !i.deletedAt).toArray();
@@ -68,69 +72,182 @@ export function BookPage() {
 
       {over && <Finished item={item} next={d.next} />}
       {!over && s.goal && <StartFocus refTo={{ type: 'goal', id: s.goal.id }} icon="book" variant="secondary" />}
-      {s.chapters ? <Chapters item={item} s={s} /> : !over && <HowMany item={item} />}
-      {s.chapters > 0 && !over && <Pace item={item} s={s} />}
-      <Diary item={item} />
+      {dividing || (!over && !s.chapters && s.unit !== 'none') ? (
+        <HowMany item={item} s={s} onDone={() => setDividing(false)} />
+      ) : (
+        <>
+          {s.unit === 'none' ? !over && <Undivided item={item} s={s} /> : s.chapters > 0 && (s.unit === 'pages' ? <Pages item={item} s={s} /> : <Chapters item={item} s={s} />)}
+          {!over && (
+            <button type="button" onClick={() => setDividing(true)} className="-mt-5 min-h-11 w-fit text-sm font-semibold text-accent">
+              {t('bookPage.change')}
+            </button>
+          )}
+          {s.chapters > 0 && !over && <Pace item={item} s={s} />}
+          {(s.unit === 'pages' || s.unit === 'none') && <DayList item={item} s={s} />}
+        </>
+      )}
+      <Diary item={item} unit={s.unit} />
       {editing && <ItemDialog item={item} collections={d.collections} onClose={() => setEditing(false)} />}
     </div>
   );
 }
 
-/** Sem o número de capítulos: uma pergunta só. */
-function HowMany({ item }: { item: LibraryItem }) {
+/** Como o livro é dividido: capítulos, partes, edições, páginas ou nada. */
+function HowMany({ item, s, onDone }: { item: LibraryItem; s: BookState; onDone?: () => void }) {
   const { t } = useSettings();
-  const [n, setN] = useState(20);
+  const toast = useToast();
+  const [unit, setUnit] = useState<BookUnit>(() => (item.unit || s.chapters ? s.unit : guessUnit(item)));
+  const [n, setN] = useState<Partial<Record<BookUnit, number>>>(s.chapters ? { [s.unit]: s.chapters } : {});
+  const count = n[unit] ?? { chapters: 20, parts: 3, issues: 6, pages: 200, none: 0 }[unit];
+  const save = async () => {
+    const undo = await setChapters(item.id, count, unit);
+    playSfx('added');
+    if (s.read && unit !== s.unit) toast.show(t('bookPage.changed'), 'success', { label: t('today.undo'), run: () => void undo() });
+    onDone?.();
+  };
   return (
-    <Surface className="flex flex-col gap-3">
+    <Surface className="flex flex-col gap-4">
       <h2 className={h2}>{t('bookPage.howMany')}</h2>
-      <p className="text-muted">{t('bookPage.howManyWhy')}</p>
-      <div className="flex flex-wrap items-center gap-3">
-        <Stepper label={t('today.goal.chapters')} value={n} min={1} max={300} onChange={setN} />
-        <Button variant="primary" onClick={() => void setChapters(item.id, n)}>
-          {t('common.save')}
-        </Button>
+      <div role="group" aria-label={t('bookPage.howMany')} className="flex flex-wrap gap-2">
+        {BOOK_UNITS.map((u) => (
+          <button key={u} type="button" aria-pressed={unit === u} onClick={() => setUnit(u)} className={cn('min-h-11 rounded-xl px-4 font-semibold transition active:scale-95', unit === u ? 'bg-accent text-white' : 'bg-surface-2 text-fg')}>
+            {t(`bookUnits.${u}.name`)}
+          </button>
+        ))}
       </div>
+      <p className="text-muted">{t(unit === 'none' ? 'bookPage.noneWhy' : 'bookPage.howManyWhy')}</p>
+      {unit !== 'none' && <Stepper key={unit} label={t(`bookUnits.${unit}.name`)} value={count} min={1} max={unit === 'pages' ? 5000 : 300} step={unit === 'pages' ? 10 : 1} onChange={(v) => setN({ ...n, [unit]: v })} />}
+      <Button variant="primary" size="lg" onClick={() => void save()}>
+        {t('common.save')}
+      </Button>
     </Surface>
   );
 }
 
-function Chapters({ item, s }: { item: LibraryItem; s: BookState }) {
+/** Marcar por página: onde parou. */
+function Pages({ item, s }: { item: LibraryItem; s: BookState }) {
+  const { t } = useSettings();
+  const mark = useMark(item, s);
+  const [page, setPage] = useState('');
+  const n = Math.round(Number(page));
+  const ok = page !== '' && n > 0 && n <= s.chapters && n !== s.read;
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="book-ch">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="book-ch" className={h2}>
+          {t('bookUnits.pages.name')}
+        </h2>
+        <p className="tabular text-muted">{t('bookPage.of', { read: s.read, total: s.chapters })}</p>
+      </div>
+      <span className="block h-3 overflow-hidden rounded-full bg-surface-3">
+        <span className="block h-full rounded-full transition-[width]" style={{ width: `${(s.read / s.chapters) * 100}%`, backgroundColor: coverColor(item) }} />
+      </span>
+      {s.read < s.chapters && (
+        <>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (ok) void mark.go(n).then(() => setPage(''));
+            }}
+            className="flex items-end gap-2"
+          >
+            <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm font-medium text-fg">
+              {t('bookPage.pageAsk')}
+              <Input type="number" inputMode="numeric" min={1} max={s.chapters} value={page} placeholder={String(Math.min(s.chapters, s.read + 10))} onChange={(e) => setPage(e.target.value)} />
+            </label>
+            <Button type="submit" variant="primary" size="lg" disabled={!ok || mark.busy}>
+              {t('common.save')}
+            </Button>
+          </form>
+          <Button variant="secondary" disabled={mark.busy} onClick={() => void mark.go(s.chapters)}>
+            {t('bookPage.pageDone')}
+          </Button>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Livro sem divisão: os dias de leitura e o fim. */
+function Undivided({ item, s }: { item: LibraryItem; s: BookState }) {
+  const { t } = useSettings();
+  const toast = useToast();
+  const today = todayKey();
+  const did = !!s.log[today];
+  const nameOf = (b: string) => b;
+  const run = (what: Promise<() => Promise<unknown>>, said: string, sfx: 'done' | 'finish') =>
+    void what.then(
+      (undo) => {
+        playSfx(sfx);
+        toast.show(said, 'success', { label: t('today.undo'), run: () => void undo() });
+      },
+      () => toast.show(t('today.failed'), 'error'),
+    );
+  const finish = async () => {
+    const back = did ? null : await markDay(item.id, today, nameOf);
+    await patchBook(item.id, { readStatus: 'read' });
+    return async () => {
+      await patchBook(item.id, { readStatus: item.readStatus });
+      await back?.();
+    };
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <Button variant="primary" size="lg" className="w-full" disabled={did} icon={<Check className="h-5 w-5" strokeWidth={3} aria-hidden />} onClick={() => run(markDay(item.id, today, nameOf), t('bookPage.readTodayDone'), 'done')}>
+        {t(did ? 'bookPage.readTodayDone' : 'bookPage.readToday')}
+      </Button>
+      <Button variant="secondary" size="lg" className="w-full" onClick={() => run(finish(), t('bookPage.done'), 'finish')}>
+        {t('bookPage.pageDone')}
+      </Button>
+    </div>
+  );
+}
+
+function useMark(item: LibraryItem, s: BookState) {
   const { t } = useSettings();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const color = coverColor(item);
-  const left = s.read < s.chapters;
-  // Livro comprido: só o pedaço onde a pessoa está.
-  const from = s.chapters > BLOCK ? Math.floor(Math.min(s.read, s.chapters - 1) / BLOCK) * BLOCK : 0;
-  const to = Math.min(s.chapters, from + BLOCK);
+  const words = unitWords(t, s.unit);
   const go = async (n: number) => {
     if (busy) return;
     setBusy(true);
     try {
-      const undo = await readTo(item.id, n, (book, c) => t('today.chapter', { book, n: c }));
+      const undo = await readTo(item.id, n, (book, c) => chapterName(t, book, c, s.unit));
       playSfx(n >= s.chapters ? 'finish' : n > s.read ? 'done' : 'tap');
       navigator.vibrate?.(20);
-      toast.show(n > s.read ? t('bookPage.marked', { n }) : t('bookPage.backTo', { n }), 'success', { label: t('today.undo'), run: () => void undo() });
+      toast.show(n > s.read ? t('bookPage.marked', { ...words, n }) : t('bookPage.backTo', { ...words, n }), 'success', { label: t('today.undo'), run: () => void undo() });
     } catch {
       toast.show(t('today.failed'), 'error');
     } finally {
       setBusy(false);
     }
   };
+  return { busy, go, words };
+}
+
+function Chapters({ item, s }: { item: LibraryItem; s: BookState }) {
+  const { t } = useSettings();
+  const { busy, go, words } = useMark(item, s);
+  const [open, setOpen] = useState<number | null>(null);
+  const color = coverColor(item);
+  const left = s.read < s.chapters;
+  // Livro comprido: só o pedaço onde a pessoa está.
+  const from = s.chapters > BLOCK ? Math.floor(Math.min(s.read, s.chapters - 1) / BLOCK) * BLOCK : 0;
+  const to = Math.min(s.chapters, from + BLOCK);
   return (
     <section className="flex flex-col gap-3" aria-labelledby="book-ch">
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="book-ch" className={h2}>
-          {t('bookPage.chapters')}
+          {t(`bookUnits.${s.unit}.name`)}
         </h2>
         <p className="tabular text-muted">{t('bookPage.of', { read: s.read, total: s.chapters })}</p>
       </div>
       {left && (
         <Button variant="primary" size="lg" className="w-full" disabled={busy} icon={<Check className="h-5 w-5" strokeWidth={3} aria-hidden />} onClick={() => void go(s.read + 1)}>
-          {t('bookPage.readNext', { n: s.read + 1 })}
+          {t('bookPage.readNext', { ...words, n: s.read + 1 })}
         </Button>
       )}
-      <ol className="grid grid-cols-8 gap-1.5 sm:grid-cols-10" aria-label={t('bookPage.chapters')}>
+      <ol className="grid grid-cols-8 gap-1.5 sm:grid-cols-10" aria-label={t(`bookUnits.${s.unit}.name`)}>
         {Array.from({ length: to - from }, (_, i) => from + i + 1).map((n) => {
           const on = n <= s.read;
           return (
@@ -138,9 +255,9 @@ function Chapters({ item, s }: { item: LibraryItem; s: BookState }) {
               <button
                 type="button"
                 aria-pressed={on}
-                aria-label={t('bookPage.chapter', { n })}
+                aria-label={t('bookPage.chapter', { ...words, n })}
                 disabled={busy}
-                onClick={() => void go(on ? n - 1 : n)}
+                onClick={() => (on ? setOpen(n) : void go(n))}
                 className={cn('flex aspect-square w-full items-center justify-center rounded-lg text-sm font-bold tabular transition active:scale-90', on ? 'text-white' : n === s.read + 1 ? 'border-2 border-accent text-accent' : 'border-2 border-line text-muted')}
                 style={on ? { backgroundColor: color } : undefined}
               >
@@ -151,6 +268,7 @@ function Chapters({ item, s }: { item: LibraryItem; s: BookState }) {
         })}
       </ol>
       <p className="text-sm text-muted">{t('bookPage.gridHint')}</p>
+      {open !== null && <ChapterDialog item={item} s={s} n={open} onClose={() => setOpen(null)} />}
     </section>
   );
 }
@@ -168,11 +286,11 @@ function Pace({ item, s }: { item: LibraryItem; s: BookState }) {
         <h2 id="book-pace" className={h2}>
           {t('bookPage.pace')}
         </h2>
-        {total > 0 && <p className="text-muted">{t('bookPage.last7', { count: total })}</p>}
+        {total > 0 && <p className="text-muted">{t('bookPage.last7', { ...unitWords(t, s.unit), count: total })}</p>}
       </div>
       <Surface>
         <p className="text-lg font-bold leading-snug text-fg">{r.ends ? t('bookPage.ends', { date: day(r.ends) }) : t('bookPage.noPace')}</p>
-        {r.need && r.deadline && <p className={cn('mt-1', r.onTime === false ? 'font-semibold text-warning' : 'text-muted')}>{t('bookPage.need', { count: r.need, date: day(r.deadline) })}</p>}
+        {r.need && r.deadline && <p className={cn('mt-1', r.onTime === false ? 'font-semibold text-warning' : 'text-muted')}>{t('bookPage.need', { ...unitWords(t, s.unit), count: r.need, date: day(r.deadline) })}</p>}
         <div className="mt-5">
           <WeekBars days={days} color={coverColor(item)} label={t('bookPage.pace')} />
         </div>
@@ -211,7 +329,7 @@ function Finished({ item, next }: { item: LibraryItem; next?: LibraryItem }) {
   );
 }
 
-function Diary({ item }: { item: LibraryItem }) {
+function Diary({ item, unit }: { item: LibraryItem; unit: BookUnit }) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const [text, setText] = useState('');
@@ -241,7 +359,7 @@ function Diary({ item }: { item: LibraryItem }) {
             <li key={x.id} className="flex items-start gap-3 py-3">
               <div className="min-w-0 flex-1">
                 <p className="select-text whitespace-pre-wrap break-words text-fg">{x.text}</p>
-                <p className="mt-0.5 text-sm text-muted">{[x.chapter ? t('bookPage.upTo', { n: x.chapter }) : '', formatDateKey(x.date, settings.locale)].filter(Boolean).join(' · ')}</p>
+                <p className="mt-0.5 text-sm text-muted">{[x.chapter ? t('bookPage.upTo', { ...unitWords(t, unit), n: x.chapter }) : '', formatDateKey(x.date, settings.locale)].filter(Boolean).join(' · ')}</p>
               </div>
               <IconButton label={t('bookPage.removeThought')} icon={<X className="h-4 w-4" />} onClick={() => void removeThought(item.id, x.id).then((undo) => toast.show(t('bookPage.removed'), 'success', { label: t('today.undo'), run: () => void undo() }))} />
             </li>

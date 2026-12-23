@@ -24,6 +24,7 @@ import { Segmented } from '@/ui/Segmented';
 import { LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { failKey } from '@/ui/failKey';
+import { usePhoto } from '@/ui/usePhoto';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { forWhite, lookFor } from '@/features/today/routeLook';
@@ -274,7 +275,7 @@ function SchoolWork({ draft, change }: { draft: ProjectInput; change: (p: Partia
 function Overview({ draft, change, onTrash }: { draft: ProjectInput; change: (p: Partial<ProjectInput>) => void; onTrash: () => void }) {
   const { t } = useSettings();
   const toast = useToast();
-  const cover = useRef<HTMLInputElement>(null);
+  const cover = usePhoto({ label: t('projects.fields.chooseCover'), onPhoto: (f) => storeNoteFile(f, f.name).then((s) => change({ coverFileId: s.id }), (e: unknown) => toast.show(t(failKey(e)), 'error')) });
   const [tags, setTags] = useState(draft.tags.join(', '));
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.4fr_1fr]">
@@ -328,18 +329,8 @@ function Overview({ draft, change, onTrash }: { draft: ProjectInput; change: (p:
         </div>
         <ColorPicker value={draft.color} onChange={(color) => change({ color })} />
         <div className="flex flex-wrap gap-2">
-          <input
-            ref={cover}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = '';
-              if (f) void storeNoteFile(f, f.name).then((s) => change({ coverFileId: s.id }), (e: unknown) => toast.show(t(failKey(e)), 'error'));
-            }}
-          />
-          <Button size="sm" variant="secondary" icon={<ImagePlus className="h-4 w-4" aria-hidden />} onClick={() => cover.current?.click()}>
+          {cover.element}
+          <Button size="sm" variant="secondary" icon={<ImagePlus className="h-4 w-4" aria-hidden />} onClick={cover.pick}>
             {t('projects.fields.chooseCover')}
           </Button>
           {draft.coverFileId && (

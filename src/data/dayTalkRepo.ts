@@ -85,7 +85,7 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
     }
   } else if (!grade) {
     // Livro da estante, sem objetivo: "li o capítulo 5" anda nele.
-    const reading = f.icon === 'book' && (f.chapters || f.upTo) ? (await db.libraryItems.filter((i) => !i.deletedAt && i.readStatus === 'reading' && !!i.chapters).toArray()).filter((i) => !i.refs.some((r) => r.type === 'goal')) : [];
+    const reading = f.icon === 'book' && (f.chapters || f.upTo) ? (await db.libraryItems.filter((i) => !i.deletedAt && i.readStatus === 'reading' && !!i.chapters && i.unit !== 'pages').toArray()).filter((i) => !i.refs.some((r) => r.type === 'goal')) : [];
     const book = reading.find((i) => sameThing(i.title, f.title, 'book')) ?? (reading.length === 1 && /\b(?:cap[ií]tulos?|livro|chapters?|book)\b/i.test(f.title) ? reading[0] : undefined);
     if (book) undo.push(await readTo(book.id, f.upTo ? Math.max(book.read ?? 0, f.upTo) : (book.read ?? 0) + f.chapters!, (b) => b, f.date));
     for (const h of await db.habits.filter((x) => !x.deletedAt && !x.archived).toArray()) {

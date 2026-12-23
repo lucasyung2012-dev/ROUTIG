@@ -38,6 +38,8 @@ export interface LibraryItem extends BaseEntity {
   importedAt: string;
   /** Módulos onde o material é usado (Parte 18.4). */
   refs: EntityRef[];
+  /** Como o livro é dividido; sem isto, em capítulos. */
+  unit?: 'chapters' | 'parts' | 'issues' | 'pages' | 'none';
   /** Livro sem objetivo: quantos capítulos tem e quantos já foram lidos (com objetivo, valem os dele). */
   chapters?: number | null;
   read?: number;

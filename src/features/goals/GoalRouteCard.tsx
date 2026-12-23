@@ -40,7 +40,7 @@ export function GoalRouteCard({ goal }: { goal: Goal }) {
                     <Input key={b.title} defaultValue={b.title} aria-label={t('today.goal.bookName')} maxLength={160} onBlur={(e) => e.target.value.trim() && e.target.value !== b.title && setBook(i, { title: e.target.value.trim() })} />
                     <IconButton label={t('today.goal.removeBook', { name: b.title })} icon={<X className="h-4 w-4" />} onClick={() => set({ books: r.books.filter((_, k) => k !== i) })} />
                   </div>
-                  <Stepper label={t('today.goal.chapters')} value={b.chapters} min={1} max={300} onChange={(chapters) => setBook(i, { chapters })} />
+                  <Stepper label={t(`bookUnits.${b.unit ?? 'chapters'}.name`)} value={b.chapters} min={1} max={300} onChange={(chapters) => setBook(i, { chapters })} />
                   <Stepper label={t('today.goal.read')} value={b.read} min={0} max={b.chapters} onChange={(read) => setBook(i, { read })} />
                 </div>
               ))}

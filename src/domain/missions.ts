@@ -52,7 +52,7 @@ export function buildMissions(o: MissionInput): Mission[] {
     // Faltando menos que o ritmo da semana, a missão é terminar.
     const target = Math.min(r.perWeek, left + done);
     if (r.off || target < 1) return null;
-    return { id: `goal:${g.id}`, kind: book ? 'chapters' : left !== Infinity ? 'steps' : 'times', icon: r.icon, name: book ? shortName(book.title).replace(/^(?:ler|read)\s+/i, '') : shortName(g.name), done, target, ...(!book && left === Infinity && o.doneToday?.has(g.id) ? { today: true } : {}) };
+    return { id: `goal:${g.id}`, kind: book && !book.unit ? 'chapters' : book ? 'steps' : left !== Infinity ? 'steps' : 'times', icon: r.icon, name: book ? shortName(book.title).replace(/^(?:ler|read)\s+/i, '') : shortName(g.name), done, target, ...(!book && left === Infinity && o.doneToday?.has(g.id) ? { today: true } : {}) };
   };
   const sorted = [...o.goals].sort((a, b) => a.id.localeCompare(b.id));
   const n = sorted.length;

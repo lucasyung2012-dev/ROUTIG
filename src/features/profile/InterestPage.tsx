@@ -24,6 +24,7 @@ import { IconButton } from '@/ui/IconButton';
 import { LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { failKey } from '@/ui/failKey';
+import { usePhoto } from '@/ui/usePhoto';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { CategorySelect } from './ProfilePage';
@@ -68,7 +69,7 @@ function InterestDetail({ interest }: { interest: Interest }) {
   const lastRev = useRef(interest.rev);
   const latest = useRef(draft);
   latest.current = draft;
-  const cover = useRef<HTMLInputElement>(null);
+  const cover = usePhoto({ label: t('profile.fields.chooseCover'), onPhoto: (f) => storeNoteFile(f, f.name).then((s) => change({ coverFileId: s.id }), (e: unknown) => toast.show(t(failKey(e)), 'error')) });
 
   // Mudança vinda de fora (outra aba, restauração): recarrega se não há edição pendente.
   useEffect(() => {
@@ -191,18 +192,8 @@ function InterestDetail({ interest }: { interest: Interest }) {
           </div>
           <ColorPicker value={draft.color} onChange={(color) => change({ color })} />
           <div className="flex flex-wrap gap-2">
-            <input
-              ref={cover}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = '';
-                if (f) void storeNoteFile(f, f.name).then((s) => change({ coverFileId: s.id }), (e: unknown) => toast.show(t(failKey(e)), 'error'));
-              }}
-            />
-            <Button size="sm" variant="secondary" icon={<ImagePlus className="h-4 w-4" aria-hidden />} onClick={() => cover.current?.click()}>
+          {cover.element}
+            <Button size="sm" variant="secondary" icon={<ImagePlus className="h-4 w-4" aria-hidden />} onClick={cover.pick}>
               {t('profile.fields.chooseCover')}
             </Button>
             {draft.coverFileId && (

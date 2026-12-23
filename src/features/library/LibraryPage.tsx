@@ -20,6 +20,7 @@ import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
+import { unitWords } from './units';
 import { cn } from '@/ui/cn';
 import { Cover, coverColor } from './Cover';
 import { ImportDialog, ItemDialog } from './libraryUi';
@@ -54,7 +55,7 @@ export function LibraryPage() {
   const shelfOf = (i: LibraryItem) => (i.kind !== 'book' ? 'other' : i.readStatus === 'read' ? 'read' : i.readStatus === 'reading' ? 'reading' : 'want');
   const shelves = (['reading', 'want', 'read', 'other'] as const).map((id) => ({ id, items: rest.filter((i) => shelfOf(i) === id) })).filter((x) => x.items.length > 0);
   const today = todayKey();
-  const week = live.reduce((n, i) => n + (i.readLog ? lastDays(i.readLog, today).reduce((a, d) => a + d.n, 0) : 0), 0);
+  const week = live.reduce((n, i) => n + (i.readLog && (i.unit ?? 'chapters') === 'chapters' ? lastDays(i.readLog, today).reduce((a, d) => a + d.n, 0) : 0), 0);
 
   return (
     <div className="flex flex-col gap-6">
@@ -121,7 +122,7 @@ export function LibraryPage() {
         <section className="flex flex-col gap-3">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="text-xl font-bold tracking-tight text-fg">{t('library.reading')}</h2>
-            {week > 0 && <p className="text-sm text-muted">{t('bookPage.last7', { count: week })}</p>}
+            {week > 0 && <p className="text-sm text-muted">{t('bookPage.last7', { ...unitWords(t), count: week })}</p>}
           </div>
           <ul className="grid gap-3 sm:grid-cols-2">
             {reading.map((i) => (
@@ -206,12 +207,12 @@ function Reading({ item, goals }: { item: LibraryItem; goals: Goal[] }) {
             <span className="mt-2.5 block h-2.5 overflow-hidden rounded-full bg-surface-3">
               <span className="block h-full rounded-full" style={{ width: `${(s.read / s.chapters) * 100}%`, backgroundColor: coverColor(item) }} />
             </span>
-            <span className="mt-1 block text-sm text-muted">{t('goals.chapters', { read: s.read, total: s.chapters })}</span>
+            <span className="mt-1 block text-sm text-muted">{t('goals.chapters', { ...unitWords(t, s.unit), read: s.read, total: s.chapters })}</span>
             {ends && <span className="block text-sm text-muted">{t('bookPage.endsShort', { date: formatDateKey(ends, settings.locale) })}</span>}
           </>
-        ) : (
+        ) : s.unit !== 'none' ? (
           <span className="mt-1 block text-sm font-medium text-accent">{t('bookPage.addChapters')}</span>
-        )}
+        ) : null}
       </span>
     </Link>
   );

@@ -8,6 +8,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { saveMoney, softDeleteBudgetEntry } from '@/data/financePlanRepo';
 import { createLanguage, createVocab, softDeleteVocab } from '@/data/languagesRepo';
+import { focusMinutes } from '@/data/focusRepo';
 import { loadHistory } from '@/data/historyRepo';
 import { createItem, softDeleteItem } from '@/data/libraryRepo';
 import { createInstrument, savePractice, softDeletePractice } from '@/data/musicRepo';
@@ -17,10 +18,11 @@ import { completeStop, createQuick } from '@/data/routeRepo';
 import { createSport, saveActivity, softDeleteActivity } from '@/data/sportsRepo';
 import { loadTasksConfig, toggleDone } from '@/data/tasksRepo';
 import { addDays, formatDateKey, startOfWeek, todayKey } from '@/domain/dates';
+import type { EntityRef } from '@/domain/entity';
 import type { FocusKind } from '@/domain/focus';
 import { isOpenGoal } from '@/domain/goals';
 
-import { emptyVocabInput, LANGUAGE_PRESETS } from '@/domain/languages';
+import { LANGUAGE_PRESETS, quickWord } from '@/domain/languages';
 import { emptyPracticeInput, GUITAR_PRESET } from '@/domain/music';
 import { newBlock } from '@/domain/notes';
 import { emptyProjectInput, isClosedProject } from '@/domain/projects';
@@ -145,10 +147,10 @@ function useSaved() {
 function useStart() {
   const focus = useFocus();
   const navigate = useNavigate();
-  return async (kind: FocusKind, minutes: number) => {
+  return async (kind: FocusKind, minutes: number, ref: EntityRef | null = null) => {
     playSfx('start');
     if (focus.timer) await focus.finish('');
-    focus.start({ mode: 'custom', kind, taskId: null, ref: null, environment: 'nature', sound: 'none', customMin: minutes });
+    focus.start({ mode: 'custom', kind, taskId: null, ref, environment: 'nature', sound: 'none', customMin: minutes });
     navigate('/focus');
   };
 }
@@ -216,9 +218,9 @@ function LanguagesNow() {
   const top = [...d].sort((a, b) => b.due - a.due)[0]!;
   const cur = d.find((x) => x.l.id === pick) ?? top;
   return (
-    <NowCard id="languages" title={top.due ? t('now.languages.due', { count: top.due, lang: top.l.name }) : t('now.languages.clear')} sub={t('now.languages.sub')}>
-      {top.due > 0 && (
-        <Act icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => navigate(`/languages/${top.l.id}?tab=reviews&go=1`)}>
+    <NowCard id="languages" title={cur.due ? t('now.languages.due', { count: cur.due, lang: cur.l.name }) : t('now.languages.clear')} sub={t('now.languages.sub')}>
+      {cur.due > 0 && (
+        <Act icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => navigate(`/languages/${cur.l.id}?tab=reviews&go=1`)}>
           {t('now.languages.review')}
         </Act>
       )}
@@ -238,7 +240,7 @@ function LanguagesNow() {
           const [term, ...rest] = text.split(/\s*[=:→]\s*|\s+-\s+/);
           const translation = rest.join(' ').trim();
           if (!term?.trim() || !translation) return false;
-          const v = await createVocab({ ...emptyVocabInput(cur.l.id, cur.l.profile), term: term.trim(), translation });
+          const v = await createVocab(quickWord(cur.l.id, cur.l.profile, term, translation));
           saved(term.trim(), () => softDeleteVocab(v.id));
           return true;
         }}
@@ -340,7 +342,7 @@ function MusicNow() {
     const db = getDb();
     const inst = (await db.instruments.filter((i) => !i.deletedAt).toArray()).sort((a, b) => a.order - b.order)[0] ?? null;
     const min = (await db.practiceSessions.filter((s) => !s.deletedAt && s.date > addDays(today, -7)).toArray()).reduce((n, s) => n + s.durationMin, 0);
-    return { inst, min };
+    return { inst, min: min + (await focusMinutes('instrument', null, addDays(today, -6))) };
   }, [today]);
   if (!d) return null;
   const log = async (durationMin: number) => {
@@ -351,7 +353,7 @@ function MusicNow() {
   };
   return (
     <NowCard id="music" title={t('now.music.title')} sub={d.min ? t('now.music.week', { count: d.min }) : t('now.music.sub')}>
-      <Act icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => void start('music', 25)}>
+      <Act icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => void start('music', 25, d.inst ? { type: 'instrument', id: d.inst.id } : null)}>
         {t('now.music.play')}
       </Act>
       <p className="w-full pt-1 text-sm font-semibold">{t('now.music.already')}</p>

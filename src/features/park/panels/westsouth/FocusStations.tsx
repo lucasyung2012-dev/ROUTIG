@@ -195,7 +195,7 @@ function Running() {
       {showFinish && (
         <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 ring-1 ring-inset ring-line/60">
           <p className="text-sm font-medium text-fg">{t('focus.finishTitle')}</p>
-          <p className="text-xs text-muted">{t('focus.finishSummary', { min: Math.round(totalFocusMs(timer, focus.now) / 60_000), cycles: timer.cycles })}</p>
+          <p className="text-xs text-muted">{t('focus.finishSummary', { min: Math.round(totalFocusMs(timer, focus.now) / 60_000), done: t('focus.cycles', { count: timer.cycles }) })}</p>
           <Textarea aria-label={t('focus.fields.notes')} rows={3} maxLength={4000} value={notes} placeholder={t('focus.notesPlaceholder')} onChange={(e) => setNotes(e.target.value)} />
           <div className="flex flex-wrap justify-end gap-2">
             {!focus.ended && (

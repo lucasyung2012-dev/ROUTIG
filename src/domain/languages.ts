@@ -237,6 +237,15 @@ export function emptyVocabInput(languageId: string, profile: LanguageProfile): V
   };
 }
 
+/** "der Tisch = mesa" guarda o artigo no lugar dele; "你好 = olá" vai para os caracteres. */
+export function quickWord(languageId: string, profile: LanguageProfile, said: string, translation: string): VocabInput {
+  const v = { ...emptyVocabInput(languageId, profile), term: said.trim(), translation: translation.trim() };
+  const art = v.german && /^(der|die|das)\s+(\S.*)$/i.exec(v.term);
+  if (art) return { ...v, term: art[2]!, partOfSpeech: 'noun', german: { ...v.german!, article: art[1]!.toLowerCase() as GermanArticle } };
+  if (v.mandarin && /\p{Script=Han}/u.test(v.term)) return { ...v, mandarin: { ...v.mandarin, characters: v.term } };
+  return v;
+}
+
 export function vocabInputOf(v: VocabEntry): VocabInput {
   const { languageId, term, translation, meaning, pronunciation, example, exampleTranslation, partOfSpeech, gender, plural, category, tags, source, german, mandarin } = v;
   return { languageId, term, translation, meaning, pronunciation, example, exampleTranslation, partOfSpeech, gender, plural, category, tags, source, german, mandarin };

@@ -4,7 +4,7 @@ import type { RouteIcon } from './routeIcons';
 /** Uma coisa feita, venha de onde vier. É a memória que o Sorteio, o parque e os filmes usam. */
 /** Onde a coisa feita está guardada, para poder apagar. */
 export interface DoneFrom {
-  table: 'routeLogs' | 'tasks' | 'habitLogs' | 'practiceSessions' | 'sportActivities' | 'languageSessions' | 'studySessions';
+  table: 'routeLogs' | 'tasks' | 'habitLogs' | 'practiceSessions' | 'sportActivities' | 'languageSessions' | 'studySessions' | 'focusSessions';
   id: string;
 }
 

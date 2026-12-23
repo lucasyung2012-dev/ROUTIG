@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, PenLine, Plus, Trash2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
+import { focusMinutes } from '@/data/focusRepo';
 import { languageHistory, LanguageRuleError, restoreLanguage, restoreLanguageSession, saveLanguageSession, softDeleteLanguage, softDeleteLanguageSession, updateLanguage } from '@/data/languagesRepo';
 import { addDays, formatDateKey, todayKey } from '@/domain/dates';
 import { CEFR_LEVELS, LANGUAGE_ACTIVITIES, languageInputOf, profileForCode, SKILLS, sessionStats, type CefrLevel, type Language, type LanguageActivity, type LanguageInput, type LanguageSession, type LanguageSessionInput, type Skill } from '@/domain/languages';
@@ -135,6 +136,7 @@ function Overview({ lang, data, onTab }: { lang: Language; data: LanguagesData; 
   const week = sessionStats(all.filter((s) => s.date >= addDays(today, -6)));
   const month = sessionStats(all.filter((s) => s.date >= addDays(today, -29)));
   const total = sessionStats(all);
+  const focus = useLiveQuery(() => focusMinutes('language', lang.id, addDays(today, -6)), [lang.id, today]) ?? 0;
   const maxSkill = Math.max(1, ...SKILLS.map((s) => month.bySkill[s]));
   const stat = (label: string, value: ReactNode) => (
     <div className="rounded-2xl bg-surface p-4 ring-1 ring-line/70">
@@ -151,7 +153,7 @@ function Overview({ lang, data, onTab }: { lang: Language; data: LanguagesData; 
   return (
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {stat(t('languages.stats.week'), t('languages.minutes', { min: week.total }))}
+        {stat(t('languages.stats.week'), t('languages.minutes', { min: week.total + focus }))}
         {stat(t('languages.stats.month'), t('languages.minutes', { min: month.total }))}
         {stat(t('languages.stats.days'), month.days)}
         {stat(t('languages.stats.total'), t('languages.minutes', { min: total.total }))}

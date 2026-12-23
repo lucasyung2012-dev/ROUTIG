@@ -111,10 +111,8 @@ export function AcademyPage() {
               data={data}
               onEdit={() => setYearDialog('edit')}
               onNew={() => setYearDialog('new')}
-              onPick={(id) => {
-                setParams({ year: id });
-                void setCurrentYear(id);
-              }}
+              onPick={(id) => setParams({ year: id })}
+              onCurrent={(id) => void setCurrentYear(id)}
             />
           )}
         </>
@@ -149,7 +147,7 @@ export function AcademyPage() {
 }
 
 /** Os anos letivos: trocar, ajustar o atual ou começar outro. */
-function YearsPanel({ data, onEdit, onNew, onPick }: { data: AcademyData; onEdit: () => void; onNew: () => void; onPick: (id: string) => void }) {
+function YearsPanel({ data, onEdit, onNew, onPick, onCurrent }: { data: AcademyData; onEdit: () => void; onNew: () => void; onPick: (id: string) => void; onCurrent: (id: string) => void }) {
   const { t } = useSettings();
   return (
     <div className="flex flex-col gap-3">
@@ -158,13 +156,21 @@ function YearsPanel({ data, onEdit, onNew, onPick }: { data: AcademyData; onEdit
         return (
           <button key={y.id} type="button" aria-pressed={on} onClick={() => (on ? onEdit() : onPick(y.id))} className={cn('flex items-center gap-3 rounded-2xl bg-surface p-4 text-left shadow-soft transition active:scale-[0.98]', on ? 'ring-2 ring-accent' : 'ring-1 ring-line/70')}>
             <span className="min-w-0 flex-1">
-              <span className="block text-lg font-bold text-fg">{y.label}</span>
+              <span className="block text-lg font-bold text-fg">
+                {y.label}
+                {y.current && <span className="ml-2 text-sm font-semibold text-accent">{t('academy.year.now')}</span>}
+              </span>
               <span className="block truncate text-sm text-muted">{[y.grade, y.institution].filter(Boolean).join(' · ') || '—'}</span>
             </span>
             <span className="text-sm font-semibold text-accent">{t(on ? 'academy.dash.adjust' : 'common.open')}</span>
           </button>
         );
       })}
+      {data.year && !data.year.current && (
+        <Button variant="secondary" onClick={() => onCurrent(data.year!.id)}>
+          {t('academy.year.makeCurrent', { label: data.year.label })}
+        </Button>
+      )}
       <Button variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={onNew}>
         {t('academy.year.new')}
       </Button>
@@ -224,7 +230,7 @@ function Dashboard({ data, onNewSubject }: { data: AcademyData; onNewSubject: ()
         <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
           {grades.map(({ s, g, partial }) => (
             <li key={s.id}>
-              <Link to={`/academy/subjects/${s.id}`} className="flex h-full items-center gap-3 rounded-2xl bg-surface p-3 shadow-soft ring-1 ring-line/70 transition hover:shadow-lift active:scale-[0.98]">
+              <Link to={`/academy/subjects/${s.id}${period ? `?period=${period.id}` : ''}`} className="flex h-full items-center gap-3 rounded-2xl bg-surface p-3 shadow-soft ring-1 ring-line/70 transition hover:shadow-lift active:scale-[0.98]">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-lg font-bold text-white" style={{ background: s.color }} aria-hidden>
                   {g?.status === 'ok' ? formatGrade(g.value, settings.locale) : partial !== null ? formatGrade(partial.value, settings.locale) : s.name.trim()[0]?.toUpperCase()}
                 </span>

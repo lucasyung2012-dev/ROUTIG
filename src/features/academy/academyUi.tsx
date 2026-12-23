@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { GRADE_METHODS, modelProblems, newComponent, YEAR_AGGREGATIONS, type CalcStep, type GradeMethod, type GradeResult, type GradingModel, type YearAggregation } from '@/domain/academy';
+import { GRADE_METHODS, modelProblems, newComponent, rescale, YEAR_AGGREGATIONS, type CalcStep, type GradeMethod, type GradeResult, type GradingModel, type YearAggregation } from '@/domain/academy';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Field, Input, Select } from '@/ui/Field';
@@ -135,7 +135,7 @@ export function ModelEditor({ value, onChange }: { value: GradingModel; onChange
             </Select>
           )}
         </Field>
-        <Field label={t('academy.model.scale')}>{(id) => <DecimalInput id={id} value={value.scale} allowEmpty={false} onChange={(v) => v !== null && set({ scale: v })} />}</Field>
+        <Field label={t('academy.model.scale')}>{(id) => <DecimalInput id={id} value={value.scale} allowEmpty={false} onChange={(v) => v !== null && v > 0 && onChange(rescale(value, v))} />}</Field>
         <Field label={t('academy.model.passing')}>{(id) => <DecimalInput id={id} value={value.passing} allowEmpty={false} onChange={(v) => v !== null && set({ passing: v })} />}</Field>
       </div>
 

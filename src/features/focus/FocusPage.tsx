@@ -496,7 +496,7 @@ function FinishDialog({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       closeLabel={t('common.close')}
       title={t('focus.finishTitle')}
-      description={t('focus.finishSummary', { min, cycles: timer.cycles })}
+      description={t('focus.finishSummary', { min, done: t('focus.cycles', { count: timer.cycles }) })}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>

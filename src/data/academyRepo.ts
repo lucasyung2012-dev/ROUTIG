@@ -231,7 +231,7 @@ async function findDuplicate(input: AssessmentInput, exceptId?: string): Promise
   return getDb()
     .assessments.where('subjectId')
     .equals(input.subjectId)
-    .filter((a) => a.id !== exceptId && !a.deletedAt && a.name.trim().toLowerCase() === input.name.trim().toLowerCase() && a.date === input.date)
+    .filter((a) => a.id !== exceptId && !a.deletedAt && a.name.trim().toLowerCase() === input.name.trim().toLowerCase() && a.date === input.date && a.periodId === input.periodId)
     .first();
 }
 

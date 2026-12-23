@@ -471,7 +471,7 @@ export function useInsightMetrics(financeLocked: boolean): InsightMetric[] | nul
           return { value: x.activities, has: x.has };
         }
         case 'finance': {
-          const x = financeInsights(raw.finAssets, raw.finTransactions, raw.finQuotes, r);
+          const x = financeInsights(raw.finAssets, raw.finTransactions, raw.finQuotes, r, raw.budgetEntries);
           return { value: x.transactions, has: x.has };
         }
       }

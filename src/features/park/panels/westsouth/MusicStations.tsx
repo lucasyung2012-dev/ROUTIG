@@ -104,7 +104,7 @@ export function MusicAtriumStation() {
                 <Row key={i.id} color={i.color}>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium text-fg">{i.name}</div>
-                    <div className="text-xs text-muted">{last ? t('music.lastPractice', { days: Math.max(0, diffDays(today, last.date)) }) : t('music.noPractice')}</div>
+                    <div className="text-xs text-muted">{last ? (diffDays(today, last.date) <= 0 ? t('music.lastToday') : t('music.lastPractice', { count: diffDays(today, last.date) })) : t('music.noPractice')}</div>
                   </div>
                   <div className="grid shrink-0 grid-cols-3 gap-3 text-center">
                     <div>

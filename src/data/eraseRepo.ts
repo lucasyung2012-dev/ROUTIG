@@ -1,4 +1,5 @@
 import type { Table } from 'dexie';
+import { softDeleteFocusSession } from './focusRepo';
 import { getDb } from './db';
 import { loadJournalDay, removeLine } from './journalRepo';
 import { loadHistory } from './historyRepo';
@@ -22,7 +23,7 @@ type Row = { id: string; rev: number; updatedAt: string; deletedAt: string | nul
 /** Roda uma mudança e devolve como voltar tudo ao que era, em qualquer módulo que ela tenha tocado. */
 async function undoable(run: () => Promise<void>): Promise<Undo> {
   const db = getDb();
-  const tables = [db.routeLogs, db.habitLogs, db.goals, db.tasks, db.practiceSessions, db.sportActivities, db.languageSessions, db.studySessions, db.journalDays] as unknown as Array<Table<Row, string>>;
+  const tables = [db.routeLogs, db.habitLogs, db.goals, db.tasks, db.practiceSessions, db.sportActivities, db.languageSessions, db.studySessions, db.journalDays, db.focusSessions] as unknown as Array<Table<Row, string>>;
   const before = await Promise.all(tables.map((t) => t.toArray()));
   await run();
   const after = await Promise.all(tables.map((t) => t.toArray()));
@@ -48,6 +49,7 @@ async function dropSession(id: string): Promise<void> {
   else if (await db.sportActivities.get(id)) await softDeleteActivity(id);
   else if (await db.languageSessions.get(id)) await softDeleteLanguageSession(id);
   else if (await db.studySessions.get(id)) await softDeleteSession(id);
+  else if (await db.focusSessions.get(id)) await softDeleteFocusSession(id);
 }
 
 async function drop(from: DoneFrom, date: DateKey): Promise<void> {

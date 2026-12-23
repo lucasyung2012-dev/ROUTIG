@@ -6,6 +6,7 @@ import { buildFilm, type Done, type Film } from '@/domain/history';
 import { allIdeas, learnTaste, type Idea, type Taste } from '@/domain/ideas';
 import { MOOD, type MoodId } from '@/domain/moods';
 import { buildMissions, type Mission } from '@/domain/missions';
+import { sameThing } from '@/domain/habitLink';
 import { currentBook, isRouteOver, routeOf, shortName } from '@/domain/route';
 import { iconFor } from '@/domain/routeIcons';
 import { completionTimes, isClosedKind, statusKind } from '@/domain/tasks';
@@ -17,7 +18,7 @@ const live = <T extends { deletedAt: string | null }>(l: T[]) => l.filter((x) =>
 /** Tudo o que foi feito, desde o começo, de todos os módulos. O que passou pela rota não conta duas vezes. */
 export async function loadHistory(withEchoes = false): Promise<Done[]> {
   const db = getDb();
-  const [logs, tasks, practice, instruments, activities, sports, langs, languages, study, habits, habitLogs, subjects] = await Promise.all([
+  const [logs, tasks, practice, instruments, activities, sports, langs, languages, study, habits, habitLogs, subjects, focus] = await Promise.all([
     db.routeLogs.filter((l) => l.kind === 'done' && !l.deletedAt).toArray(),
     db.tasks.toArray().then(live),
     db.practiceSessions.toArray().then(live),
@@ -30,6 +31,7 @@ export async function loadHistory(withEchoes = false): Promise<Done[]> {
     db.habits.toArray(),
     db.habitLogs.toArray().then(live),
     db.subjects.toArray(),
+    db.focusSessions.toArray().then(live),
   ]);
   const linked = new Set(logs.filter((l) => l.session && l.source === 'goal').map((l) => l.session));
   const out: Done[] = logs.filter((l) => !l.session || l.source === 'goal').map((l) => ({ date: l.date, title: l.title, icon: l.icon, minutes: l.minutes, source: l.source ?? 'task', refId: l.refId ?? '', from: { table: 'routeLogs', id: l.id } }));
@@ -39,10 +41,24 @@ export async function loadHistory(withEchoes = false): Promise<Done[]> {
   const nameOf = (l: Array<{ id: string; name: string }>, id: string) => l.find((x) => x.id === id)?.name ?? '';
   for (const t of tasks) for (const at of completionTimes(t)) if (at) push({ date: toDateKey(new Date(at)), title: t.title, icon: iconFor(t.title, 'task'), minutes: 0, source: 'task', refId: t.id, from: { table: 'tasks', id: t.id } });
   for (const h of habitLogs) if (h.value > 0) push({ date: h.date, title: nameOf(habits, h.habitId), icon: iconFor(nameOf(habits, h.habitId), 'habit'), minutes: 0, source: 'habit', refId: h.habitId, from: { table: 'habitLogs', id: h.id }, ...(echoes.has(`${h.habitId}:${h.date}`) ? { echo: true as const } : {}) });
-  for (const p of practice) if (!linked.has(p.id)) out.push({ date: p.date, title: nameOf(instruments, p.instrumentId), icon: 'music', minutes: p.durationMin, source: 'practice', refId: p.instrumentId, from: { table: 'practiceSessions', id: p.id } });
-  for (const a of activities) if (!linked.has(a.id)) out.push({ date: a.date, title: nameOf(sports, a.sportId), icon: 'sport', minutes: a.durationMin ?? 0, source: 'sport', refId: a.sportId, from: { table: 'sportActivities', id: a.id } });
-  for (const s of langs) if (!linked.has(s.id)) out.push({ date: s.date, title: nameOf(languages, s.languageId), icon: 'language', minutes: s.durationMin ?? 0, source: 'language', refId: s.languageId, from: { table: 'languageSessions', id: s.id } });
+  // "Já fiz" no Hoje e depois os detalhes no módulo: é a mesma coisa, conta uma vez.
+  const told = logs.filter((l) => l.source === 'goal' && !l.session);
+  const isNew = (id: string, date: DateKey, title: string, icon: Done['icon']) => {
+    if (linked.has(id)) return false;
+    const i = told.findIndex((l) => l.date === date && sameThing(l.title, title, icon));
+    if (i >= 0) told.splice(i, 1);
+    return i < 0;
+  };
+  for (const p of practice) if (isNew(p.id, p.date, nameOf(instruments, p.instrumentId), 'music')) out.push({ date: p.date, title: nameOf(instruments, p.instrumentId), icon: 'music', minutes: p.durationMin, source: 'practice', refId: p.instrumentId, from: { table: 'practiceSessions', id: p.id } });
+  for (const a of activities) if (isNew(a.id, a.date, nameOf(sports, a.sportId), 'sport')) out.push({ date: a.date, title: nameOf(sports, a.sportId), icon: 'sport', minutes: a.durationMin ?? 0, source: 'sport', refId: a.sportId, from: { table: 'sportActivities', id: a.id } });
+  for (const s of langs) if (isNew(s.id, s.date, nameOf(languages, s.languageId), 'language')) out.push({ date: s.date, title: nameOf(languages, s.languageId), icon: 'language', minutes: s.durationMin ?? 0, source: 'language', refId: s.languageId, from: { table: 'languageSessions', id: s.id } });
   for (const s of study) if (s.completedAt) out.push({ date: s.date, title: nameOf(subjects, s.subjectId), icon: 'study', minutes: s.actualMin ?? s.durationMin, source: 'studySession', refId: s.subjectId, from: { table: 'studySessions', id: s.id } });
+  for (const f of focus) {
+    if (f.actualMin < 5 || (f.ref?.type !== 'instrument' && f.ref?.type !== 'language')) continue;
+    const music = f.ref.type === 'instrument';
+    const title = nameOf(music ? instruments : languages, f.ref.id);
+    if (isNew(f.id, f.date, title, music ? 'music' : 'language')) out.push({ date: f.date, title, icon: music ? 'music' : 'language', minutes: f.actualMin, source: music ? 'practice' : 'language', refId: f.ref.id, from: { table: 'focusSessions', id: f.id } });
+  }
   return out.filter((d) => d.title && (withEchoes || !d.echo));
 }
 

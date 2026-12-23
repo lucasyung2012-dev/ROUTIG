@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, History, PenLine, Plus, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { gradeHistory, restoreSubject, setPeriodResult, softDeleteSubject } from '@/data/academyRepo';
+import { gradeHistory, restoreSubject, setPeriodResult, softDeleteSubject, updateAssessment } from '@/data/academyRepo';
 import { getDb } from '@/data/db';
-import { formatDateKey } from '@/domain/dates';
-import { partialGrade, type AcademicPeriod, type Assessment, type Subject } from '@/domain/academy';
+import { formatDateKey, todayKey } from '@/domain/dates';
+import { neededGrade, partialGrade, type AcademicPeriod, type Assessment, type Subject } from '@/domain/academy';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
@@ -68,7 +68,8 @@ function SubjectDetail({ subject, data }: { subject: Subject; data: AcademyData 
   const [session, setSession] = useState<{ deckIds: string[]; manual: boolean } | null>(null);
   const [history, setHistory] = useState(false);
   const periods = data.year?.periods ?? [];
-  const [periodId, setPeriodId] = useState(() => (data.year ? openPeriodId(data.year, data.assessments) : null));
+  const [params] = useSearchParams();
+  const [periodId, setPeriodId] = useState(() => params.get('period') ?? (data.year ? openPeriodId(data.year, data.assessments) : null));
   const period = periods.find((p) => p.id === periodId) ?? periods[0] ?? null;
   const loose = data.assessmentsOf(subject.id).filter((x) => !periods.some((p) => p.id === x.periodId));
   const model = data.modelOf(subject);
@@ -126,7 +127,7 @@ function SubjectDetail({ subject, data }: { subject: Subject; data: AcademyData 
               })}
             </div>
           )}
-          {period && <PeriodCard key={period.id} subject={subject} period={period} data={data} current={!!data.year && period.id === openPeriodId(data.year, data.assessments)} onAdd={() => setNewPeriod(period.id)} onOpen={(x) => setAssessment(x)} />}
+          {period && <PeriodCard key={period.id} subject={subject} period={period} data={data} current={!!data.year?.current && todayKey() >= (period.start ?? '9999') && todayKey() <= (period.end ?? '0000')} onAdd={() => setNewPeriod(period.id)} onOpen={(x) => setAssessment(x)} />}
           {loose.length > 0 && (
             <Surface className="flex flex-col gap-2">
               <h2 className="font-semibold text-fg">{t('academy.assessment.noPeriod')}</h2>
@@ -206,6 +207,10 @@ function PeriodCard({ subject, period, data, current, onAdd, onOpen }: { subject
   const res = data.resultOf(subject.id, period.id);
   const list = data.assessmentsOf(subject.id, period.id);
   const fail = (e: unknown) => toast.show(t(failKey(e)), 'error');
+  const need = neededGrade(model, g);
+  const f = (n: number) => formatGrade(n, settings.locale);
+  // Nota sem parte escolhida ficaria fora da conta: a pessoa diz aqui de qual é.
+  const lost = model.method === 'sum' ? list.filter((a) => a.score !== null && !model.components.some((c) => c.id === a.componentId)) : [];
   // Recuperação só faz sentido abaixo da média; bônus só acima (regras do modelo).
   const showRecovery = model.recovery.enabled && (res?.recoveryScore != null || (g.status === 'ok' && g.original < model.passing));
   const showBonus = model.bonus.enabled && (res?.bonus != null || (g.status === 'ok' && g.original > model.bonus.above));
@@ -219,6 +224,27 @@ function PeriodCard({ subject, period, data, current, onAdd, onOpen }: { subject
         </h2>
         <GradeBadge result={g} locale={settings.locale} passing={model.passing} />
       </div>
+      {need && (
+        <p className={cn('rounded-2xl px-4 py-3 text-sm font-semibold', need.points > need.max ? 'bg-danger/10 text-danger' : need.points === 0 ? 'bg-success/10 text-success' : 'bg-accent/10 text-fg')}>
+          {need.points === 0
+            ? t('academy.need.done')
+            : need.points > need.max
+              ? t('academy.need.over', { points: f(need.points), max: f(need.max), list: need.codes.join(' + ') })
+              : t('academy.need.left', { points: f(need.points), max: f(need.max), list: need.codes.join(' + '), passing: f(model.passing) })}
+        </p>
+      )}
+      {lost.map((a) => (
+        <div key={a.id} className="flex flex-col gap-2 rounded-2xl bg-warning/10 p-3">
+          <p className="text-sm font-semibold text-fg">{t('academy.need.lost', { name: a.name })}</p>
+          <div className="flex flex-wrap gap-2">
+            {model.components.map((c) => (
+              <button key={c.id} type="button" onClick={() => void updateAssessment(a.id, { ...a, componentId: c.id }).catch(fail)} className="min-h-11 rounded-full bg-surface px-4 text-sm font-semibold text-fg ring-1 ring-line/70 transition active:scale-95">
+                {c.code}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
       <GradeExplanation result={g} />
       {(showRecovery || showBonus) && (
         <div className="grid grid-cols-1 gap-3 rounded-2xl bg-surface-2/50 p-3 sm:grid-cols-2">

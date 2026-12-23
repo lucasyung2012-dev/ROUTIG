@@ -69,7 +69,7 @@ function compute(raw: InsightsRaw, r: Range, today: DateKey, weekStartsOn: 0 | 1
     sports: sportsInsights(raw.sports, raw.sportActivities, r),
     projects: projectsInsights(raw.projects, r),
     goals: goalsInsights(raw.goals, raw.goalCheckins, r),
-    finance: financeInsights(raw.finAssets, raw.finTransactions, raw.finQuotes, r),
+    finance: financeInsights(raw.finAssets, raw.finTransactions, raw.finQuotes, r, raw.budgetEntries),
   };
 }
 type Computed = ReturnType<typeof compute>;

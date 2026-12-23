@@ -238,6 +238,11 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     if (book) s.from = `chapter:${book.read + 1}`;
   }
   const stops = buildDay({ date, mode, goals: routed, weekCount, fixed, logs, extra, order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts, bedtime }).filter((s) => !(s.done && s.source === 'habit')).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
+  // Concluída em Tarefas, a do dia continua aqui, já feita.
+  const shown = new Set(stops.map((s) => `${s.source}:${s.refId}`));
+  for (const t of tasks)
+    if (t.completedAt && isClosedKind(statusKind(cfg, t.statusId)) && toDateKey(new Date(t.completedAt)) === date && !doneRefs.has(`task:${t.id}`) && !shown.has(`task:${t.id}`) && !skipped.has(`task:${t.id}`))
+      stops.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: 0, at: null, approx: false, done: true });
   const on = new Set(stops.filter((s) => !s.done && (s.source === 'goal' || s.goal)).map((s) => s.goal?.id ?? s.refId));
   const spare = routed.filter((g) => !on.has(g.id) && !isRouteOver(g)).map((g) => ({ id: g.id, name: g.name, icon: routeOf(g).icon, minutes: routeOf(g).minutes, doneToday: doneRefs.has(`goal:${g.id}`) }));
   return { date, mode, chosen: !!dayRow?.mode && !dayRow.deletedAt, stops, tags, hasGoals: goals.length > 0, spare, habits: dayHabits, parts };

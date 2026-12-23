@@ -80,6 +80,24 @@ export const gradingModelSchema = z.object({
 });
 
 /** Problemas que impedem calcular (o app mostra "pendente de configuração"). */
+/** Muda a nota máxima levando junto a média, as partes, a recuperação e o bônus. */
+export function rescale(m: GradingModel, scale: number): GradingModel {
+  if (!(m.scale > 0) || !(scale > 0) || scale === m.scale) return m;
+  const k = (n: number) => Math.round(((n * scale) / m.scale) * 100) / 100;
+  return { ...m, scale, passing: k(m.passing), components: m.components.map((c) => ({ ...c, max: k(c.max) })), recovery: { ...m.recovery, cap: k(m.recovery.cap) }, bonus: { ...m.bonus, max: k(m.bonus.max), above: k(m.bonus.above) } };
+}
+
+/**
+ * Quanto falta tirar no que ainda não foi avaliado para chegar à média do período.
+ * Só existe quando o modelo é por partes; nas médias não dá para saber quantas provas faltam.
+ */
+export function neededGrade(model: GradingModel, result: GradeResult | null): { points: number; max: number; codes: string[] } | null {
+  if (model.method !== 'sum' || !result || result.status !== 'pending' || result.reason !== 'missingComponents') return null;
+  const got = result.steps.reduce((n, s) => n + (s.kind === 'component' ? s.points : 0), 0);
+  const max = model.components.filter((c) => result.missing.includes(c.code)).reduce((n, c) => n + c.max, 0);
+  return { points: Math.max(0, round2(model.passing - got)), max, codes: result.missing };
+}
+
 export function modelProblems(m: GradingModel): Array<'noComponents' | 'componentsDontAddUp' | 'passingAboveScale'> {
   const out: Array<'noComponents' | 'componentsDontAddUp' | 'passingAboveScale'> = [];
   if (m.method === 'sum') {

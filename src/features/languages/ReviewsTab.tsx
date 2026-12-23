@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Play, Shuffle, Volume2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { answerGrammar } from '@/data/grammarRepo';
-import { answerVocab } from '@/data/languagesRepo';
+import { answerVocab, saveLanguageSession } from '@/data/languagesRepo';
 import { todayKey } from '@/domain/dates';
 import { deckHasVocab, deckKey, type GrammarRule, type Language, type LanguageDeck, type VocabEntry } from '@/domain/languages';
 import { masteryScore, previewIntervals, RATINGS, sessionQueue, type Rating, type SrsState } from '@/domain/srs';
@@ -132,11 +132,26 @@ export function LanguageReviewSession({ lang, deck, manual, direction, onClose }
   const done = order !== null && index >= queue.length;
   const preview = item ? previewIntervals(item.srs, today) : null;
 
+  const began = useRef(Date.now());
+  // Revisar também é estudar: cinco respostas ou a fila inteira viram uma sessão do dia.
+  const kept = useRef(false);
+  const keep = async (n: number) => {
+    if (kept.current || n === 0) return;
+    kept.current = true;
+    const min = Math.min(120, Math.max(1, Math.round((Date.now() - began.current) / 60_000)));
+    await saveLanguageSession(null, { languageId: lang.id, date: today, activity: 'review', durationMin: min, content: t('languages.reviews.kept', { count: n }), difficulties: '', result: '', notes: '', noteIds: [] });
+  };
+  const close = () => {
+    if (answers.length >= 5) void keep(answers.length);
+    onClose();
+  };
+
   const answer = async (r: Rating) => {
     if (!item) return;
     if (item.kind === 'vocab') await answerVocab(item.id, r, manual);
     else await answerGrammar(item.id, r, manual);
     setAnswers((a) => [...a, r]);
+    if (index + 1 >= queue.length && (r !== 'again' || requeued.includes(item.id))) await keep(answers.length + 1);
     if (r === 'again' && !requeued.includes(item.id)) setRequeued((q) => [...q, item.id]);
     setFlipped(false);
     setIndex((i) => i + 1);
@@ -145,7 +160,7 @@ export function LanguageReviewSession({ lang, deck, manual, direction, onClose }
   const speakText = item?.kind === 'vocab' ? speakTextOf(item.v) : '';
 
   return (
-    <Dialog open onClose={onClose} closeLabel={t('common.close')} title={manual ? t('academy.review.practiceTitle') : t(deck.kind === 'vocab' ? 'languages.vocab.sessionTitle' : deck.kind === 'grammar' ? 'languages.reviews.sessionGrammar' : 'languages.reviews.sessionAll', { lang: lang.name })} size="lg">
+    <Dialog open onClose={close} closeLabel={t('common.close')} title={manual ? t('academy.review.practiceTitle') : t(deck.kind === 'vocab' ? 'languages.vocab.sessionTitle' : deck.kind === 'grammar' ? 'languages.reviews.sessionGrammar' : 'languages.reviews.sessionAll', { lang: lang.name })} size="lg">
       {!items || order === null ? (
         <LoadingState label={t('common.loading')} lines={3} />
       ) : done || !item ? (
@@ -160,7 +175,7 @@ export function LanguageReviewSession({ lang, deck, manual, direction, onClose }
               ))}
             </div>
           )}
-          <Button variant="primary" onClick={onClose}>
+          <Button variant="primary" onClick={close}>
             {t('common.done')}
           </Button>
         </div>

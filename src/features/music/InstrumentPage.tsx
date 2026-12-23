@@ -5,6 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { BookOpen, ChevronLeft, Music2, NotebookPen, PenLine, Plus, Timer, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
+import { focusMinutes } from '@/data/focusRepo';
 import { instrumentHistory, restoreInstrument, restoreItem, restorePractice, restoreSong, softDeleteInstrument, softDeletePractice, updateInstrument } from '@/data/musicRepo';
 import { createNote, emptyNoteInput, linkNote } from '@/data/notesRepo';
 import { addDays, formatDateKey, todayKey } from '@/domain/dates';
@@ -129,6 +130,7 @@ function Overview({ ins, data, onTab, onPractice }: { ins: Instrument; data: Mus
   const sessions = data.practiceOf(ins.id);
   const week = practiceStats(sessions.filter((s) => s.date >= addDays(today, -6)));
   const month = practiceStats(sessions.filter((s) => s.date >= addDays(today, -29)));
+  const focus = useLiveQuery(async () => ({ week: await focusMinutes('instrument', ins.id, addDays(today, -6)), month: await focusMinutes('instrument', ins.id, addDays(today, -29)) }), [ins.id, today]) ?? { week: 0, month: 0 };
   const songs = data.songsOf(ins.id);
   const inProgress = songs.filter((s) => s.status === 'learning' || s.status === 'reviewing');
   const items = data.itemsOf(ins.id);
@@ -136,8 +138,8 @@ function Overview({ ins, data, onTab, onPractice }: { ins: Instrument; data: Mus
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat value={t('focus.min', { min: week.minutes })} label={t('music.stats.week')} />
-        <Stat value={t('focus.min', { min: month.minutes })} label={t('music.stats.month')} />
+        <Stat value={t('focus.min', { min: week.minutes + focus.week })} label={t('music.stats.week')} />
+        <Stat value={t('focus.min', { min: month.minutes + focus.month })} label={t('music.stats.month')} />
         <Stat value={songs.filter((s) => s.status === 'mastered').length} label={t('music.stats.masteredSongs')} />
         <Stat value={sessions.length} label={t('music.stats.sessions')} />
       </div>
@@ -183,7 +185,7 @@ function Overview({ ins, data, onTab, onPractice }: { ins: Instrument; data: Mus
               {sessions.slice(0, 5).map((p) => (
                 <li key={p.id} className="flex gap-3 text-sm">
                   <span className="w-20 shrink-0 text-muted">{formatDateKey(p.date, settings.locale)}</span>
-                  <span className="min-w-0 flex-1 truncate text-fg">{p.goal || p.practiced || t('music.practiceSession')}</span>
+                  <span className="min-w-0 flex-1 truncate text-fg">{p.goal || p.practiced || [...songs, ...items].filter((x) => p.songIds.includes(x.id) || p.itemIds.includes(x.id)).map((x) => x.name).join(', ') || t('music.practiceSession')}</span>
                   <span className="tabular text-muted">{p.durationMin} min</span>
                 </li>
               ))}

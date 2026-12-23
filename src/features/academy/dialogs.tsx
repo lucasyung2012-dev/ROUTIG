@@ -395,7 +395,7 @@ export function AssessmentDialog({ data, assessment, subjectId, periodId, onClos
                   // "PU de genética" já é a parte PU da nota.
                   const first = e.target.value.trim().split(/\s+/)[0]?.toUpperCase();
                   const own = !assessment && model?.method === 'sum' ? model.components.find((c) => c.code.toUpperCase() === first) : undefined;
-                  set({ name: e.target.value, ...(own ? { componentId: own.id } : {}) });
+                  set({ name: e.target.value, ...(own ? { componentId: own.id, ...(input.score === null ? { maxScore: own.max } : {}) } : {}) });
                 }} />}
           </Field>
         </div>
@@ -470,7 +470,11 @@ export function AssessmentDialog({ data, assessment, subjectId, periodId, onClos
           {model?.method === 'sum' && (
             <Field label={t('academy.assessment.component')} hint={t('academy.assessment.componentHint')}>
               {(id, d) => (
-                <Select id={id} aria-describedby={d} value={input.componentId ?? ''} onChange={(e) => set({ componentId: e.target.value || null })}>
+                <Select id={id} aria-describedby={d} value={input.componentId ?? ''} onChange={(e) => {
+                    const c = model.components.find((x) => x.id === e.target.value);
+                    // Sem nota ainda, a nota máxima acompanha a parte (PU vale 4).
+                    set({ componentId: c?.id ?? null, ...(c && input.score === null ? { maxScore: c.max } : {}) });
+                  }}>
                   <option value="">{t('academy.assessment.noComponent')}</option>
                   {model.components.map((c) => (
                     <option key={c.id} value={c.id}>

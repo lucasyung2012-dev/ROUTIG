@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { cn } from './cn';
@@ -9,8 +9,18 @@ const text = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:
 /** Um horário: os botões andam 5 minutos (segurar corre), e tocar no número abre o relógio do aparelho. */
 export function ClockStep({ label, value, onChange, stacked }: { label: string; value: number; onChange: (v: number) => void; stacked?: boolean }) {
   const { t } = useSettings();
-  const now = useRef({ value, onChange });
-  now.current = { value, onChange };
+  // O que a pessoa já tocou aparece na hora e vale para o próximo toque; o banco pode chegar depois.
+  const [mine, setMine] = useState<number | null>(null);
+  const shown = mine ?? value;
+  const now = useRef({ value: shown, onChange });
+  now.current = { value: shown, onChange };
+  useEffect(() => {
+    if (mine === null) return;
+    if (mine === value) return setMine(null);
+    // Hora que não pôde ser guardada (dormir e acordar iguais) volta ao que era.
+    const id = window.setTimeout(() => setMine(null), 3000);
+    return () => window.clearTimeout(id);
+  }, [mine, value]);
   const timer = useRef(0);
   const ran = useRef(false);
   const stop = () => window.clearTimeout(timer.current);
@@ -18,6 +28,7 @@ export function ClockStep({ label, value, onChange, stacked }: { label: string; 
   const go = (by: number) => {
     const v = (now.current.value + by + DAY) % DAY;
     now.current.value = v;
+    setMine(v);
     now.current.onChange(v);
   };
   const hold = (by: number) => {
@@ -54,11 +65,11 @@ export function ClockStep({ label, value, onChange, stacked }: { label: string; 
         {button(-5)}
         {/* O número é nosso (sempre 24 h); o campo do aparelho fica por cima, invisível, só para abrir o relógio. */}
         <span className="relative flex h-12 w-20 items-center justify-center rounded-xl text-2xl font-bold tabular text-fg underline decoration-line decoration-2 underline-offset-4 focus-within:ring-2 focus-within:ring-accent">
-          <span aria-live="polite">{text(value)}</span>
+          <span aria-live="polite">{text(shown)}</span>
           <input
             type="time"
             aria-label={label}
-            value={text(value)}
+            value={text(shown)}
             onClick={(e) => {
               try {
                 e.currentTarget.showPicker?.();

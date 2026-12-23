@@ -1,14 +1,14 @@
+import { fromMinutes, toMinutes } from '@/domain/events';
 import { exerciseLine } from '@/domain/gym';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowRight, BellRing, BookOpen, CalendarSearch, Dumbbell, Hand, HelpCircle, Hourglass, Moon, NotebookText, Dices, Lightbulb, ListChecks, NotebookPen, Play, Quote, Repeat, SearchX, Shuffle, Smartphone, Sun, Trash2, Wallet, X, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BellRing, BookOpen, CalendarSearch, Dumbbell, Hand, HelpCircle, Hourglass, Moon, NotebookText, Dices, Lightbulb, Plus, ListChecks, NotebookPen, Play, Quote, Repeat, SearchX, Shuffle, Smartphone, Sun, Trash2, Wallet, X, type LucideIcon } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { booksLeft, linesOf, loadThings, movedTo, moveThing, nightsBefore, screenSince, remindThing, removeThing, renameThing, saveAct, sleptSince, spentBetween, timeOn, vacationEnd, type Thing } from '@/data/talkActRepo';
 import { loadExams, loadRouteDay } from '@/data/routeRepo';
 import { addDays, capitalizeFirst, diffDays, formatDateKey, type DateKey } from '@/domain/dates';
 import { formatMoney } from '@/domain/finance';
-import { fromMinutes } from '@/domain/events';
 import { currentBook, routeOf, shortName } from '@/domain/route';
 import { goalFor } from '@/domain/habitLink';
 import { openGoals } from '@/data/dayTalkRepo';
@@ -60,8 +60,11 @@ export function useActs(acts: Act[], today: DateKey) {
       // Uma série aparece uma vez só: a próxima.
       const pool = (things ?? []).filter((x) => a.type !== 'remind' || (x.kind === 'event' && x.time));
       const all = a.type === 'until' && a.date ? [] : findThings(pool, a.q, a.type === 'move' ? a.from : a.type === 'remove' ? a.date : a.type === 'when' ? (a.date ?? null) : null);
+      // "O treino das 7": com dois treinos, é o daquela hora.
+      const was = a.type === 'move' && a.was ? toMinutes(a.was) % 720 : null;
+      const same = was === null ? [] : all.filter((x) => x.time && toMinutes(x.time) % 720 === was);
       const seen = new Set<string>();
-      const f = all.filter((x) => (seen.has(x.id) ? false : !!seen.add(x.id))).slice(0, 4);
+      const f = (same.length ? same : all).filter((x) => (seen.has(x.id) ? false : !!seen.add(x.id))).slice(0, 4);
       if (things && !f.length && ((a.type === 'remove' && a.soft) || (a.type === 'move' && a.soft))) {
         back.push((a.type === 'move' && a.alt) || a.raw);
         return false;
@@ -118,11 +121,24 @@ export function useActText(today: DateKey) {
 }
 
 /** O que o "+" entendeu como ordem ou pergunta. As respostas aparecem na hora. */
-export function ActCards({ acts, found, chosen, onChoose, onRemove, onClose, today, busy }: { busy: Busy[]; acts: Act[]; found: Map<string, Thing[]>; chosen: Record<string, string>; onChoose: (raw: string, key: string) => void; onRemove: (raw: string) => void; onClose: () => void; today: DateKey }) {
+export function ActCards({ acts, found, chosen, onChoose, onRemove, onAdd, onClose, today, busy }: { /** Não existe: vira coisa nova. */ onAdd: (raw: string, text: string) => void; busy: Busy[]; acts: Act[]; found: Map<string, Thing[]>; chosen: Record<string, string>; onChoose: (raw: string, key: string) => void; onRemove: (raw: string) => void; onClose: () => void; today: DateKey }) {
   const { t } = useSettings();
   const { text, when } = useActText(today);
   const navigate = useNavigate();
   if (!acts.length) return null;
+  const picked = (a: Act) => (found.get(a.raw) ?? []).find((l) => l.key === chosen[a.raw]) ?? found.get(a.raw)?.[0];
+  // O que muda ou sai na mesma frase já conta no lugar novo.
+  const after = (me: Act): Busy[] => {
+    let out = busy;
+    for (const o of acts) {
+      const th = o.type === 'move' || o.type === 'remove' ? picked(o) : undefined;
+      if (!th) continue;
+      out = out.filter((b) => !(b.title === th.title && b.date === th.date && b.time === th.time));
+      const [d, tm] = o.type === 'move' ? movedTo(th, o) : [null, null];
+      if (o !== me && d && (tm ?? th.time)) out = [...out, { title: th.title, date: d, time: (tm ?? th.time)!, minutes: th.minutes }];
+    }
+    return out;
+  };
   const x = (a: Act, name: string) => (
     <button type="button" onClick={() => onRemove(a.raw)} aria-label={t('quickAdd.remove', { title: name })} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted active:scale-90">
       <X className="h-5 w-5" aria-hidden />
@@ -170,12 +186,12 @@ export function ActCards({ acts, found, chosen, onChoose, onRemove, onClose, tod
         if (a.type === 'focus') {
           return <FocusCard key={a.raw} act={a} onClose={onClose} />;
         }
-        const thing = list.find((l) => l.key === chosen[a.raw]) ?? list[0];
+        const thing = picked(a);
+        const lost = a.type === 'move' && !thing && (a.time || a.date) ? a : null;
         const about = text(a, thing);
         const [toDay, toTime] = a.type === 'move' && thing ? movedTo(thing, a) : [null, null];
-        const others = thing ? busy.filter((b) => !(b.title === thing.title && b.date === thing.date && b.time === thing.time)) : busy;
         const time = toTime ?? thing?.time;
-        const hit = toDay && time && thing?.kind === 'event' ? clashOf({ title: '', date: toDay, time, minutes: (a.type === 'move' && a.minutes) || thing.minutes }, others) : null;
+        const hit = toDay && time && thing?.kind === 'event' ? clashOf({ title: '', date: toDay, time, minutes: (a.type === 'move' && a.minutes) || thing.minutes }, after(a)) : null;
         return (
           <li key={a.raw} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-3xl bg-surface-2 py-2 pl-3 pr-1">
             <ActIcon act={a} />
@@ -184,6 +200,11 @@ export function ActCards({ acts, found, chosen, onChoose, onRemove, onClose, tod
               <span className="block text-sm leading-snug text-muted">{about.sub}</span>
             </span>
             {x(a, about.title)}
+            {lost && (
+              <Button className="mb-1 mr-2 w-full" icon={<Plus className="h-5 w-5" aria-hidden />} onClick={() => onAdd(a.raw, [lost.q, lost.date ? `dia ${Number(lost.date.slice(8))}/${Number(lost.date.slice(5, 7))}` : '', lost.time ? `às ${lost.half ? lost.time.replace(/^0/, '') : lost.time}` : ''].filter(Boolean).join(' '))}>
+                {t('acts.addNew', { name: capitalizeFirst(lost.q) })}
+              </Button>
+            )}
             {hit && <Clash busy={hit.with} />}
             {list.length > 1 && (
               <div className="w-full pr-2">

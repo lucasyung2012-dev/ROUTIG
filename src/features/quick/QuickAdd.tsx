@@ -411,7 +411,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
           className="w-full resize-none rounded-2xl bg-surface-2 px-4 py-3 text-lg leading-snug text-fg outline-none ring-2 ring-inset ring-line transition placeholder:text-muted focus:ring-accent"
         />
         <Dictate onText={(said) => setText((x) => (x.trim() ? `${x.trim()}\n${said}` : said))} />
-        <ActCards acts={acts} found={found} chosen={chosen} onChoose={(raw, key) => setChosen((x) => ({ ...x, [raw]: key }))} onRemove={(raw) => setGone((x) => [...x, raw])} onClose={onClose} today={today} busy={busyOf(0)} />
+        <ActCards acts={acts} found={found} chosen={chosen} onChoose={(raw, key) => setChosen((x) => ({ ...x, [raw]: key }))} onRemove={(raw) => setGone((x) => [...x, raw])} onAdd={(raw, fresh) => setText((x) => (x.includes(raw) ? x.replace(raw, fresh) : fresh))} onClose={onClose} today={today} busy={busyOf(0)} />
         {items.length + heard.length + toRun.length > 0 ? (
           <>
             {heard.length > 0 && (

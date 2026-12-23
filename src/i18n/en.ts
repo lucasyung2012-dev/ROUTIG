@@ -2416,6 +2416,7 @@ export const en: Messages = {
     undone: 'Undone.',
     remove: 'Will be deleted',
     noDay: 'no day',
+    addNew: 'Add {name}',
     lost: 'Nothing with that name. Check how it is written in the Calendar.',
     lostTitle: 'No "{name}" found',
     which: 'Which one?',

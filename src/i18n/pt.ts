@@ -2415,6 +2415,7 @@ export const pt = {
     remove: 'Vou apagar',
     noDay: 'sem dia',
     lost: 'Não achei nada com esse nome. Confira como está no Calendário.',
+    addNew: 'Adicionar {name}',
     lostTitle: 'Não achei "{name}"',
     which: 'Qual deles?',
     not: 'Tudo bem. Não vou marcar como feito.',

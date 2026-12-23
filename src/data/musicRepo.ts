@@ -187,8 +187,11 @@ export async function patchSong(id: string, patch: Partial<Pick<Song, 'status' |
 /** Mexe nas partes a partir do que está guardado agora: dois toques rápidos não se atropelam. */
 export const editParts = (id: string, change: (parts: SongPart[]) => SongPart[]) =>
   getDb().transaction('rw', getDb().songs, getDb().changelog, async () => {
-    const parts = change((await getDb().songs.get(id))?.parts ?? []);
-    await patchSong(id, { parts, progress: partsProgress(parts) });
+    const cur = await getDb().songs.get(id);
+    const parts = change(cur?.parts ?? []);
+    // Partes recém-criadas ainda não dizem nada: o quanto a pessoa já tinha marcado continua valendo.
+    const fresh = parts.length > 0 && parts.every((p) => p.level === 0) && (cur?.parts ?? []).every((p) => p.level === 0);
+    await patchSong(id, fresh ? { parts } : { parts, progress: partsProgress(parts) ?? cur?.progress ?? null });
   });
 export const softDeleteSong = (id: string) => setDeleted('songs', 'song', id, nowIso());
 export const restoreSong = (id: string) => setDeleted('songs', 'song', id, null);

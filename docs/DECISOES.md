@@ -151,3 +151,10 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 - **Foco por frase:** "até 23h35" é a hora de acabar. Se o assunto é um objetivo, o foco é a parada dele, para já ficar feita no fim.
 - **Foto do dia:** o X virou um lápis com Trocar e Tirar, e tirar dá para desfazer.
 - **Cores das categorias:** uma lista limpa; tocar abre só aquela, com uma paleta só (os tons do tema repetiam cores da paleta).
+
+## Consertos por módulo (dezembro de 2026)
+
+- Notas comparadas por período e por ano, sempre na escala do ano aberto; a matéria de um ano liga na do outro pelo nome.
+- Sono anda de 5 em 5 minutos (segurar corre) e o número abre o relógio do aparelho.
+- Presentes atrasados do parque abrem juntos. Lugar vazio ganha mato, que sai quando algo é plantado.
+- Desfazer o boletim só mexe no que ele criou ou mudou, e no que ninguém alterou depois.

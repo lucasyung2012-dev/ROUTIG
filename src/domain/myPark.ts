@@ -81,6 +81,15 @@ export function plant(p: ParkPlan, cell: number, kind: Item): ParkPlan {
   return { ...p, decor: [...p.decor, { cell, kind }] };
 }
 
+/** Põe de uma vez o que estava guardado, nos lugares que mais aparecem. O que não couber continua guardado. */
+export function plantAll(p: ParkPlan, kinds: readonly Item[]): ParkPlan {
+  return kinds.reduce((q, k) => {
+    const free = freeCells(q);
+    const cell = START.find((x) => free.includes(x)) ?? free[0];
+    return cell === undefined ? q : plant(q, cell, k);
+  }, p);
+}
+
 /** Muda de lugar o que está num espaço. Em espaço ocupado, os dois trocam. */
 export function moveCell(p: ParkPlan, from: number, to: number): ParkPlan {
   if (from === to || !isCell(to)) return p;

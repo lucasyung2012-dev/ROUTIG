@@ -7,7 +7,7 @@ import { getDb } from '@/data/db';
 import { createVocab, LanguageRuleError, resetVocab, restoreVocab, softDeleteVocab, updateVocab, vocabReviews } from '@/data/languagesRepo';
 import { formatDateKey, todayKey } from '@/domain/dates';
 import { emptyVocabInput, GERMAN_ARTICLES, numberedToPinyin, PARTS_OF_SPEECH, tonesOf, vocabInputOf, type GermanArticle, type Language, type PartOfSpeech, type VocabEntry, type VocabInput } from '@/domain/languages';
-import { cardStage, masteryScore, type CardStage } from '@/domain/srs';
+import { cardStage, masteryScore } from '@/domain/srs';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
@@ -27,13 +27,20 @@ export function useVocab(languageId: string) {
   return useMemo(() => ({ loading: all === undefined, list: (all ?? []).filter((v) => !v.deletedAt).sort((a, b) => a.term.localeCompare(b.term)), trash: (all ?? []).filter((v) => v.deletedAt) }), [all]);
 }
 
+const STAGES = ['new', 'learning', 'mature'] as const;
+type Stage = (typeof STAGES)[number];
+/** Três grupos bastam: nova, aprendendo e decorada. */
+const stageOf = (v: VocabEntry): Stage => {
+  const s = cardStage(v.srs);
+  return s === 'young' ? 'learning' : s;
+};
+const plain = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 export function VocabTab({ lang }: { lang: Language }) {
   const { t } = useSettings();
   const { loading, list, trash } = useVocab(lang.id);
   const [q, setQ] = useState('');
-  const [pos, setPos] = useState<PartOfSpeech | ''>('');
-  const [category, setCategory] = useState('');
-  const [stage, setStage] = useState<CardStage | ''>('');
+  const [stage, setStage] = useState<Stage | ''>('');
   const [editing, setEditing] = useState<VocabEntry | 'new' | null>(null);
   const [session, setSession] = useState<{ manual: boolean } | null>(null);
   const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
@@ -41,26 +48,13 @@ export function VocabTab({ lang }: { lang: Language }) {
   const today = todayKey();
   const due = list.filter((v) => v.srs.due !== null && v.srs.due <= today).length;
   const fresh = list.filter((v) => v.srs.due === null).length;
-  const categories = [...new Set(list.map((v) => v.category).filter(Boolean))].sort();
-  const key = q.trim().toLowerCase();
-  const shown = list.filter(
-    (v) =>
-      (!key || `${v.term} ${v.translation} ${v.meaning} ${v.tags.join(' ')} ${v.mandarin?.characters ?? ''} ${v.mandarin?.pinyin ?? ''}`.toLowerCase().includes(key)) &&
-      (!pos || v.partOfSpeech === pos) &&
-      (!category || v.category === category) &&
-      (!stage || cardStage(v.srs) === stage),
-  );
-  const avg = list.length ? Math.round(list.reduce((a, v) => a + masteryScore(v.srs), 0) / list.length) : 0;
+  const key = plain(q.trim());
+  // A busca também acha pela classe ("verbo") e pela categoria ("comida").
+  const shown = list.filter((v) => (!key || plain([v.term, v.translation, v.meaning, ...v.tags, v.category, v.partOfSpeech ? t(`languages.vocab.posNames.${v.partOfSpeech}`) : '', v.mandarin?.characters ?? '', v.mandarin?.pinyin ?? ''].join(' ')).includes(key)) && (!stage || stageOf(v) === stage));
 
   return (
     <div className="flex flex-col gap-4">
       <Surface className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge>{t('languages.vocab.count', { count: list.length })}</Badge>
-          <Badge tone="warning">{t('academy.review.dueCount', { count: due })}</Badge>
-          <Badge tone="info">{t('academy.review.newCount', { count: fresh })}</Badge>
-          <Badge tone="success">{t('academy.review.masteryPct', { pct: avg })}</Badge>
-        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setEditing('new')}>
             {t('languages.vocab.new')}
@@ -78,33 +72,16 @@ export function VocabTab({ lang }: { lang: Language }) {
             </Select>
           </div>
         </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-          <Input aria-label={t('common.search')} placeholder={t('languages.vocab.search')} value={q} onChange={(e) => setQ(e.target.value)} />
-          <Select aria-label={t('languages.vocab.pos')} value={pos} onChange={(e) => setPos(e.target.value as PartOfSpeech | '')}>
-            <option value="">{t('languages.vocab.anyPos')}</option>
-            {PARTS_OF_SPEECH.map((p) => (
-              <option key={p} value={p}>
-                {t(`languages.vocab.posNames.${p}`)}
-              </option>
+        <Input aria-label={t('common.search')} placeholder={t('languages.vocab.search')} value={q} onChange={(e) => setQ(e.target.value)} />
+        {list.length > 0 && (
+          <div role="group" aria-label={t('languages.vocab.stage')} className="flex flex-wrap gap-2">
+            {(['', ...STAGES] as const).map((s) => (
+              <button key={s} type="button" aria-pressed={stage === s} onClick={() => setStage(s)} className={cn('min-h-11 rounded-xl px-4 text-[0.95rem] font-semibold transition active:scale-95', stage === s ? 'bg-accent text-white' : 'bg-surface-2 text-fg')}>
+                {s ? t(`languages.vocab.pick.${s}`) : t('languages.vocab.pick.all')} <span className="tabular font-normal">{s ? list.filter((v) => stageOf(v) === s).length : list.length}</span>
+              </button>
             ))}
-          </Select>
-          <Select aria-label={t('academy.review.category')} value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="">{t('languages.vocab.anyCategory')}</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </Select>
-          <Select aria-label={t('languages.vocab.stage')} value={stage} onChange={(e) => setStage(e.target.value as CardStage | '')}>
-            <option value="">{t('languages.vocab.anyStage')}</option>
-            {(['new', 'learning', 'young', 'mature'] as const).map((s) => (
-              <option key={s} value={s}>
-                {t(`academy.review.stages.${s}`)}
-              </option>
-            ))}
-          </Select>
-        </div>
+          </div>
+        )}
       </Surface>
 
       {shown.length === 0 ? (
@@ -124,8 +101,8 @@ export function VocabTab({ lang }: { lang: Language }) {
                 <span className="truncate text-sm text-muted">{v.translation || v.meaning}</span>
               </button>
               {v.partOfSpeech && <Badge>{t(`languages.vocab.posNames.${v.partOfSpeech}`)}</Badge>}
-              <Badge tone={cardStage(v.srs) === 'mature' ? 'success' : cardStage(v.srs) === 'new' ? 'info' : 'neutral'}>{t(`academy.review.stages.${cardStage(v.srs)}`)}</Badge>
-              {canSpeak() && <IconButton size="sm" label={t('languages.vocab.listen')} icon={<Volume2 className="h-4 w-4" />} onClick={() => speak(speakTextOf(v), lang.code)} />}
+              <Badge tone={stageOf(v) === 'mature' ? 'success' : stageOf(v) === 'new' ? 'info' : 'neutral'}>{t(`languages.vocab.one.${stageOf(v)}`)}</Badge>
+              {canSpeak() && <IconButton label={t('languages.vocab.listen')} icon={<Volume2 className="h-4 w-4" />} onClick={() => speak(speakTextOf(v), lang.code)} />}
             </li>
           ))}
         </ul>

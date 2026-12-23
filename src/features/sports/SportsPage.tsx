@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { isGym } from '@/domain/gym';
 import { PurgeButton } from '@/features/trash/PurgeButton';
 import { Link } from 'react-router-dom';
 import { Plus, RotateCcw, Sparkles, Trophy } from 'lucide-react';
@@ -83,15 +84,17 @@ export function SportsPage() {
                     </div>
                   </div>
                   <WeekStrip color={s.color} days={new Set(acts.map((a) => a.date))} />
-                  <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="flex justify-around gap-2 text-center">
                     <div>
                       <div className="text-xl font-semibold tabular text-fg">{month.byType.training}</div>
                       <div className="text-[0.6875rem] text-muted">{t('sports.stats.trainings30')}</div>
                     </div>
+                    {!isGym(s) && (
                     <div>
                       <div className="text-xl font-semibold tabular text-fg">{month.byType.match + month.byType.tournament}</div>
                       <div className="text-[0.6875rem] text-muted">{t('sports.stats.matches30')}</div>
                     </div>
+                    )}
                     <div>
                       <div className="text-xl font-semibold tabular text-fg">{month.minutes}</div>
                       <div className="text-[0.6875rem] text-muted">{t('sports.stats.minutes30')}</div>

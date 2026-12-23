@@ -131,7 +131,8 @@ describe('caderno: telas', () => {
     // Um toque põe o sono de costume; os botões acertam.
     await user.click(screen.getByRole('button', { name: 'Marcar o sono' }));
     expect(await screen.findByText('Dormi 8h')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Fui dormir: 30 min depois' }));
+    // De 5 em 5: seis toques seguidos somam meia hora, sem perder nenhum.
+    for (let i = 0; i < 6; i++) await user.click(screen.getByRole('button', { name: 'Fui dormir: 5 min depois' }));
     expect(await screen.findByText('Dormi 7h30')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Pronto' }));
     await user.click(screen.getByRole('button', { name: 'Marcar o tempo de tela' }));

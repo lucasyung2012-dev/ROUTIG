@@ -244,7 +244,17 @@ function DeckDialog({ deck, subjectId, color, onClose }: { deck: Deck | null; su
   const { t } = useSettings();
   const toast = useToast();
   const navigate = useNavigate();
-  const subjects = useLiveQuery(() => getDb().subjects.filter((s) => !s.deletedAt).toArray(), []) ?? [];
+  const subjects =
+    useLiveQuery(async () => {
+      const years = (await getDb().academicYears.toArray()).filter((y) => !y.deletedAt).sort((a, b) => b.label.localeCompare(a.label));
+      const all = (await getDb().subjects.toArray()).filter((s) => !s.deletedAt);
+      const of = (s: { yearId: string }) => years.findIndex((y) => y.id === s.yearId);
+      // A mesma matéria em dois anos: o ano vai junto do nome.
+      return all
+        .filter((s) => of(s) >= 0)
+        .sort((a, b) => of(a) - of(b) || a.name.localeCompare(b.name))
+        .map((s) => ({ id: s.id, name: all.some((x) => x.id !== s.id && x.name.toLowerCase() === s.name.toLowerCase()) ? `${s.name} (${years[of(s)]!.label})` : s.name }));
+    }, []) ?? [];
   const [input, setInput] = useState<DeckInput>(deck ? { name: deck.name, subjectId: deck.subjectId, color: deck.color, category: deck.category, tags: deck.tags } : { name: '', subjectId, color: color ?? PALETTE[10], category: '', tags: [] });
   const [tags, setTags] = useState(input.tags.join(', '));
   const save = async () => {

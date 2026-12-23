@@ -1,7 +1,9 @@
+import type { Table } from 'dexie';
 import { getDb } from './db';
 import { defaultGradingModel, emptyAssessmentInput, type AcademicYear } from '@/domain/academy';
 import { fold } from '@/domain/academyImport';
-import { newId } from '@/domain/ids';
+import type { BaseEntity } from '@/domain/entity';
+import { newId, nowIso } from '@/domain/ids';
 import type { ReportCard } from '@/domain/reportCard';
 import { createAssessment, createSubject, createYear, updateAssessment, updateSubject, updateYear } from './academyRepo';
 
@@ -18,9 +20,10 @@ export interface ReportResult {
  * Guarda o boletim: cria o ano, as matérias que faltam e a média de cada período. Colar de novo atualiza as
  * mesmas médias. Período com provas lançadas à mão não é tocado.
  */
-export async function saveReportCard(card: ReportCard, yearId: string | null, text: { mean: string; period: string; label: string }): Promise<ReportResult> {
+export async function saveReportCard(card: ReportCard, yearId: string | null, text: { mean: string; period: string; label: string }): Promise<ReportResult & { undo: () => Promise<void> }> {
   const db = getDb();
   const average = { ...defaultGradingModel(), method: 'average' as const, components: [], scale: card.scale, passing: card.scale * 0.6, recovery: { enabled: false, cap: card.scale * 0.6 }, bonus: { enabled: false, max: 0, above: 0 } };
+  const before = await snapshot();
   let year: AcademicYear | undefined = yearId ? await db.academicYears.get(yearId) : undefined;
   if (!year) {
     const n = Math.max(1, card.columns.length);
@@ -68,5 +71,28 @@ export async function saveReportCard(card: ReportCard, yearId: string | null, te
     }
     if (kept) out.kept.push(s.name);
   }
-  return out;
+  const after = await snapshot();
+  return { ...out, undo: () => putBack(before, after) };
+}
+
+const TABLES = ['academicYears', 'subjects', 'assessments'] as const;
+type Snapshot = Array<Map<string, BaseEntity>>;
+const snapshot = async (): Promise<Snapshot> => Promise.all(TABLES.map(async (n) => new Map((await (getDb()[n] as unknown as Table<BaseEntity, string>).toArray()).map((x) => [x.id, x]))));
+
+/** Desfaz o boletim: o que ele criou vai para a Lixeira, e o que ele mudou volta a ser o que era. */
+async function putBack(before: Snapshot, after: Snapshot): Promise<void> {
+  const db = getDb();
+  const now = nowIso();
+  await db.transaction('rw', TABLES.map((n) => db[n]), async () => {
+    for (const [i, n] of TABLES.entries()) {
+      const table = db[n] as unknown as Table<BaseEntity, string>;
+      for (const [id, made] of after[i]!) {
+        const was = before[i]!.get(id);
+        const cur = await table.get(id);
+        // Só mexe no que o boletim tocou e ninguém mudou depois.
+        if (was?.rev === made.rev || !cur || cur.rev !== made.rev) continue;
+        await table.put(was ? { ...was, updatedAt: now, rev: cur.rev + 1 } : { ...cur, deletedAt: now, updatedAt: now, rev: cur.rev + 1 });
+      }
+    }
+  });
 }

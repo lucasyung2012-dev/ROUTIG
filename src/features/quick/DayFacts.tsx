@@ -1,10 +1,10 @@
-import type { ReactNode } from 'react';
+import { ClockStep } from '@/ui/ClockStep';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getDb } from '@/data/db';
 import { openTasks } from '@/data/dayTalkRepo';
 import { gradeTarget } from '@/data/gradeRepo';
 import { spokenGrade } from '@/domain/spokenGrade';
-import { Banknote, Minus, Moon, Plus, Smartphone, X } from 'lucide-react';
+import { Banknote, Moon, Smartphone, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import type { DayFact } from '@/domain/dayTalk';
 import { addDays, formatDateKey, type DateKey } from '@/domain/dates';
@@ -183,32 +183,10 @@ function GradeLine({ title, date }: { title: string; date: DateKey }) {
 
 function SleepSteps({ value: [bed, wake], onChange }: { value: [number, number]; onChange: (v: [number, number]) => void }) {
   const { t } = useSettings();
-  const turn = (v: number, by: number) => (v + by * 30 + 1440) % 1440;
-  const step = (label: string, v: number, set: (v: number) => void) => (
-    <div role="group" aria-label={label} className="min-w-[8.5rem] flex-1 rounded-2xl bg-surface p-1 text-center">
-      <span className="text-xs font-medium text-muted">{label}</span>
-      <div className="flex items-center justify-between">
-        <StepButton label={t('journal.earlier', { what: label })} onClick={() => set(turn(v, -1))}>
-          <Minus className="h-5 w-5" aria-hidden />
-        </StepButton>
-        <span className="text-lg font-bold tabular text-fg" aria-live="polite">
-          {clock(v)}
-        </span>
-        <StepButton label={t('journal.later', { what: label })} onClick={() => set(turn(v, 1))}>
-          <Plus className="h-5 w-5" aria-hidden />
-        </StepButton>
-      </div>
-    </div>
-  );
   return (
     <div className="flex w-full flex-wrap gap-2">
-      {step(t('journal.bedAt'), bed, (v) => v !== wake && onChange([v, wake]))}
-      {step(t('journal.wakeAt'), wake, (v) => v !== bed && onChange([bed, v]))}
+      <ClockStep stacked label={t('journal.bedAt')} value={bed} onChange={(v) => v !== wake && onChange([v, wake])} />
+      <ClockStep stacked label={t('journal.wakeAt')} value={wake} onChange={(v) => v !== bed && onChange([bed, v])} />
     </div>
   );
 }
-const StepButton = ({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) => (
-  <button type="button" aria-label={label} onClick={onClick} className="flex h-11 w-11 items-center justify-center rounded-full bg-accent/10 text-accent transition active:scale-90">
-    {children}
-  </button>
-);

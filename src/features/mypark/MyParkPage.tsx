@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, ChevronLeft, Clapperboard, Gift, Move, PackageOpen, Play, Shuffle, Sprout, X } from 'lucide-react';
+import { Check, ChevronLeft, Clapperboard, Gift, Move, MoveHorizontal, PackageOpen, Play, Shuffle, Sprout, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { changePlan } from '@/data/myParkRepo';
 import { loadTown } from '@/data/townRepo';
 import { formatDateKey, todayKey } from '@/domain/dates';
-import { COLS, DECOR, freeCells, grown, moveCell, pickUp, plant, settle, stored, type Decor, type Item, type ParkPlan } from '@/domain/myPark';
+import { COLS, DECOR, freeCells, grown, moveCell, pickUp, plant, plantAll, settle, stored, type Decor, type Item, type ParkPlan } from '@/domain/myPark';
 import { MARKS } from '@/domain/route';
 import { isPrize, nearest, partsAt, PRIZES, THEMES, type Built, type Prize } from '@/domain/town';
 import { usePeriod } from '@/features/home/period';
@@ -18,13 +18,14 @@ import { LoadingState } from '@/ui/States';
 import { DECOR_DRAW, DecorArt } from './DecorArt';
 import { BuildingArt, drawBuilding, Gold, PRIZE_DRAW } from './Buildings';
 import { Growth } from './Growth';
+import { Nature } from './Nature';
 import { PrizeArt, PrizeTrail } from './Prizes';
+import { BASE, xy } from './spots';
 
+/** Neste aparelho a pessoa já descobriu que o parque anda para os lados. */
+const DRAGGED = 'routig.park.dragged';
 const W = 1180;
 const H = 600;
-/** A base de cada fileira. A rua passa entre a segunda e a terceira. */
-const BASE = [262, 348, 478, 572];
-const xy = (cell: number): [number, number] => [70 + (cell % COLS) * 115, BASE[Math.floor(cell / COLS)]!];
 /** Tamanho das construções: a de fim de obra é a maior. */
 const SCALE = 1.75;
 /** Flores do campo: nascem do que foi feito fora dos objetivos. */
@@ -87,18 +88,21 @@ export function MyParkPage() {
   const [held, setHeld] = useState<number | null>(null);
   /** O que cresceu nesta visita, e quantas partes cada um tinha antes. */
   const [fresh, setFresh] = useState<Record<string, number>>({});
-  const [prize, setPrize] = useState<Prize | null>(null);
+  /** O que acabou de sair dos presentes. */
+  const [prizes, setPrizes] = useState<Prize[]>([]);
+  const [moved, setMoved] = useState(() => !!localStorage.getItem(DRAGGED));
   const won = useRef<HTMLElement>(null);
   // O botão de colocar o prêmio não pode ficar fora da tela.
   useEffect(() => {
-    if (prize) won.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-  }, [prize]);
+    if (prizes.length) won.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }, [prizes]);
   const [hop, setHop] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<{ cell: number; moved: boolean } | null>(null);
   const [ghost, setGhost] = useState<{ cell: number; x: number; y: number } | null>(null);
   const opened = useRef(false);
+  const touched = useRef(false);
 
   // Na chegada: vai até o que cresceu desde a última visita (ou ao que está mais perto de crescer).
   useEffect(() => {
@@ -137,15 +141,23 @@ export function MyParkPage() {
     setMode(m);
     if (m !== 'swap') setFocus(null);
     setHeld(null);
-    setPrize(null);
+    setPrizes([]);
     setSeed(m === 'plant' ? (kind ?? (seeds ? 'tree' : (bag[0] ?? null))) : null);
   };
   const openGift = () => {
-    const kind = gifts[0]!;
-    change((p) => ({ ...p, gifts: [...new Set([...p.gifts, kind])] }));
+    const all = [...gifts];
+    change((p) => ({ ...p, gifts: [...new Set([...p.gifts, ...all])] }));
     playSfx('streak');
     setFocus(null);
-    setPrize(kind);
+    setPrizes(all);
+  };
+  const placeAll = () => {
+    const all = prizes;
+    change((p) => plantAll(p, all));
+    setPrizes([]);
+    playSfx('finish');
+    setHop('prizes');
+    box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   };
   const touch = (cell: number, id?: string) => {
     if (mode === 'arrange') {
@@ -159,7 +171,7 @@ export function MyParkPage() {
     }
     if (mode === 'plant') return;
     setMode('walk');
-    setPrize(null);
+    setPrizes([]);
     bounce(`c${cell}`);
     if (id) {
       playSfx('added');
@@ -298,7 +310,16 @@ export function MyParkPage() {
       </header>
 
       <div className="relative -mx-4 overflow-hidden sm:mx-0 sm:rounded-[2rem]">
-        <div ref={box} className="overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div
+          ref={box}
+          onPointerDown={() => (touched.current = true)}
+          onScroll={() => {
+            // O parque rola sozinho ao abrir; só o dedo (ou o mouse) conta.
+            if (moved || !touched.current) return;
+            localStorage.setItem(DRAGGED, '1');
+            setMoved(true);
+          }}
+          className="overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="block h-[clamp(20rem,54vh,36rem)] min-w-full max-w-none select-none" style={{ aspectRatio: `${W} / ${H}` }} preserveAspectRatio="xMidYMid slice" role="group" aria-label={t('park2d.title')}>
             <defs>
               <linearGradient id="mp-sky" x1="0" y1="0" x2="0" y2="1">
@@ -356,40 +377,61 @@ export function MyParkPage() {
                   </g>
                 );
               })}
+            {mode !== 'plant' && !(mode === 'arrange' && held !== null) && <Nature cells={free} night={isNight} />}
             {lights && <Lights />}
             {things.filter((x) => x.cell < COLS * 2).map(drawThing)}
             {walkers}
             {things.filter((x) => x.cell >= COLS * 2).map(drawThing)}
           </svg>
         </div>
-        {(Object.keys(fresh).length > 0 || prize) && (
-          <span key={prize ?? 'grow'} className="pointer-events-none absolute left-1/2 top-1/3" aria-hidden>
+        {!moved && mode === 'walk' && (
+          <p className="pointer-events-none absolute inset-x-0 bottom-3 flex animate-fade-up justify-center lg:hidden">
+            <span className="flex items-center gap-2 rounded-full bg-[#17151D]/80 px-4 py-2 text-sm font-semibold text-white">
+              <MoveHorizontal className="h-5 w-5" aria-hidden />
+              {t('park2d.dragHint')}
+            </span>
+          </p>
+        )}
+        {(Object.keys(fresh).length > 0 || prizes.length > 0 || hop === 'prizes') && (
+          <span key={prizes[0] ?? (hop === 'prizes' ? hop : 'grow')} className="pointer-events-none absolute left-1/2 top-1/3" aria-hidden>
             <Confetti count={40} reach={220} />
           </span>
         )}
       </div>
 
-      {mode === 'walk' && gifts.length > 0 && !prize && (
+      {mode === 'walk' && gifts.length > 0 && !prizes.length && (
         <button type="button" onClick={openGift} className="flex w-full animate-fade-up items-center gap-4 rounded-3xl bg-[#FFC24B] p-4 text-left text-[#2B0F00] transition active:scale-[0.98]">
           <Gift className="h-11 w-11 shrink-0 animate-hop [animation-iteration-count:infinite] [animation-duration:1.6s]" aria-hidden />
           <span className="min-w-0 flex-1">
-            <span className="block text-lg font-extrabold leading-tight">{t('park2d.giftTitle', { count: giftDays(gifts[0]!) })}</span>
-            <span className="block text-sm font-semibold">{t('park2d.giftHint')}</span>
+            <span className="block text-lg font-extrabold leading-tight">{gifts.length > 1 ? t('park2d.giftsTitle', { count: gifts.length }) : t('park2d.giftTitle', { count: giftDays(gifts[0]!) })}</span>
+            <span className="block text-sm font-semibold">{gifts.length > 1 ? t('park2d.giftsHint', { count: best }) : t('park2d.giftHint')}</span>
           </span>
-          <span className="flex h-11 shrink-0 items-center rounded-full bg-white px-4 font-bold">{t('park2d.giftOpen')}</span>
+          <span className="flex h-11 shrink-0 items-center rounded-full bg-white px-4 font-bold">{t(gifts.length > 1 ? 'park2d.giftsOpen' : 'park2d.giftOpen')}</span>
         </button>
       )}
 
-      {prize && mode === 'walk' ? (
+      {prizes.length > 0 && mode === 'walk' ? (
         <section ref={won} role="status" className="flex animate-pop flex-col items-center gap-3 rounded-3xl bg-surface p-5 text-center ring-1 ring-line/70">
-          <PrizeArt kind={prize} className="h-36 w-40" />
-          <h2 className="text-2xl font-bold leading-tight text-fg">{t('park2d.giftYours', { name: t(`park2d.prizes.${prize}`) })}</h2>
-          <p className="text-sm text-muted">{t('park2d.giftKeep', { count: giftDays(prize) })}</p>
+          {prizes.length === 1 ? (
+            <PrizeArt kind={prizes[0]!} className="h-36 w-40" />
+          ) : (
+            <ul className="flex flex-wrap justify-center gap-x-3 gap-y-1">
+              {prizes.map((k, i) => (
+                <li key={k} className="flex w-24 animate-pop flex-col items-center text-sm font-semibold text-fg" style={{ animationDelay: `${i * 140}ms` }}>
+                  <PrizeArt kind={k} className="h-20 w-20" />
+                  {t(`park2d.prizes.${k}`)}
+                </li>
+              ))}
+            </ul>
+          )}
+          <h2 className="text-balance text-2xl font-bold leading-tight text-fg">{prizes.length === 1 ? t('park2d.giftYours', { name: t(`park2d.prizes.${prizes[0]!}`) }) : t('park2d.giftsYours', { count: prizes.length })}</h2>
+          <p className="text-sm text-muted">{prizes.length === 1 ? t('park2d.giftKeep', { count: giftDays(prizes[0]!) }) : t('park2d.giftsKeep')}</p>
           <Button variant="primary" size="lg" className="w-full" onClick={() => {
-              enter('plant', prize);
+              if (prizes.length > 1) return placeAll();
+              enter('plant', prizes[0]!);
               box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
             }}>
-            {t('park2d.giftPlace')}
+            {t(prizes.length > 1 ? 'park2d.giftsPlace' : 'park2d.giftPlace')}
           </Button>
         </section>
       ) : mode === 'plant' ? (

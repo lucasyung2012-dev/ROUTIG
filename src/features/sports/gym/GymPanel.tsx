@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Dumbbell, PenLine, Play, Plus, Trash2, Trophy } from 'lucide-react';
+import { CircleCheck, Dumbbell, PenLine, Play, Plus, Trash2, Trophy } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { loadLive, loadPlans, newPlan, savePlan, savePlans, startWorkout } from '@/data/gymRepo';
-import { formatDateKey } from '@/domain/dates';
+import { formatDateKey, todayKey } from '@/domain/dates';
 import { exerciseLine, exerciseStats, formatKg, nextPlan, parsePlan, planMissed, repsText, templatePlans, type ExerciseStat, type GymPlan } from '@/domain/gym';
 import { newId } from '@/domain/ids';
 import type { Sport, SportActivity } from '@/domain/sports';
@@ -13,6 +13,7 @@ import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Textarea } from '@/ui/Field';
 import { useToast } from '@/ui/toast';
+import { Weeks } from '../Weeks';
 import { setLines, setsText } from './gymUi';
 
 /** A academia por dentro: a ficha da vez, as outras fichas, as cargas e os últimos treinos. */
@@ -32,12 +33,19 @@ export function GymPanel({ sport, acts, onOpen }: { sport: Sport; acts: SportAct
     void startWorkout(id).then((w) => w && navigate('/sports/gym'));
   };
   const hero = live ?? next;
+  const did = live ? undefined : acts.find((a) => a.date === todayKey() && plans.some((p) => p.id === a.planId));
   return (
     <div className="flex flex-col gap-6">
       {hero ? (
         <section className="flex flex-col gap-4 on-grid rounded-3xl p-5 text-white" style={{ backgroundColor: '#0D6B4B' }}>
           <div>
-            <p className="text-sm font-semibold">{t(live ? 'gym.going' : 'gym.today')}</p>
+            {did && (
+              <p className="mb-3 flex items-center gap-2 font-semibold">
+                <CircleCheck className="h-5 w-5 shrink-0" aria-hidden />
+                {t('gym.didToday', { name: did.title || plans.find((p) => p.id === did.planId)!.name })}
+              </p>
+            )}
+            <p className="text-sm font-semibold">{t(live ? 'gym.going' : did ? 'gym.next' : 'gym.today')}</p>
             <h2 className="text-2xl font-bold leading-tight">{hero.name}</h2>
           </div>
           <ul className="flex flex-col gap-1.5 rounded-2xl bg-black/20 p-4">
@@ -53,7 +61,7 @@ export function GymPanel({ sport, acts, onOpen }: { sport: Sport; acts: SportAct
           </ul>
           <button type="button" onClick={() => go(live ? undefined : next!.id)} className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-white text-lg font-bold text-[#0D6B4B] transition active:scale-95">
             <Play className="h-5 w-5 fill-current" aria-hidden />
-            {t(live ? 'gym.resume' : 'gym.start')}
+            {t(live ? 'gym.resume' : did ? 'gym.startNow' : 'gym.start')}
           </button>
         </section>
       ) : (
@@ -70,6 +78,8 @@ export function GymPanel({ sport, acts, onOpen }: { sport: Sport; acts: SportAct
           <p className="text-sm">{t('gym.templateNote')}</p>
         </section>
       )}
+
+      <Weeks acts={acts} color={sport.color} />
 
       {plans.length > 0 && (
         <section className="flex flex-col gap-3">

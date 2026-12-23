@@ -13,6 +13,7 @@ import { Surface } from '@/ui/Surface';
 import { cn } from '@/ui/cn';
 import { GradeBadge } from './academyUi';
 import { AssessmentDialog, SubjectDialog, TeachersDialog, YearDialog } from './dialogs';
+import { GradeCompare } from './GradeCompare';
 import { formatGrade, useAcademyData, type AcademyData } from './useAcademyData';
 import { useSubjectExtras } from './useSubjectExtras';
 import { ImportDialog } from './ImportDialog';
@@ -105,7 +106,10 @@ export function AcademyPage() {
       ) : view ? (
         <>
           {view === 'progress' ? (
-            <LearningPanels data={data} />
+            <>
+              <GradeCompare year={year} />
+              <LearningPanels data={data} />
+            </>
           ) : (
             <YearsPanel
               data={data}
@@ -121,7 +125,7 @@ export function AcademyPage() {
           <Dashboard data={data} onNewSubject={() => setSubjectDialog(true)} />
           <nav aria-label={t('academy.dash.more')}>
             <h2 className="text-lg font-bold tracking-tight text-fg">{t('academy.dash.more')}</h2>
-            <ul className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-6">
+            <ul className="mt-3 grid grid-cols-3 gap-2.5 xl:grid-cols-6">
               {tiles.map(({ label, icon: Icon, color, run, off }) => (
                 <li key={label}>
                   <button type="button" disabled={off} onClick={run} className="flex h-full min-h-[5.5rem] w-full flex-col justify-between gap-2 rounded-2xl bg-surface p-3 text-left text-sm font-semibold leading-tight text-fg shadow-soft ring-1 ring-line/70 transition active:scale-95 disabled:opacity-45">

@@ -24,6 +24,7 @@ import { Surface } from '@/ui/Surface';
 import { WeekBars } from '@/ui/WeekBars';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
+import { forWhite } from '@/features/today/routeLook';
 import { cn } from '@/ui/cn';
 import { ChordDiagram, ChordSheetView, ItemDialog, PracticeDialog, SongDialog, VideoLink } from './musicUi';
 import { useMusic, type MusicData } from './useMusic';
@@ -70,22 +71,21 @@ export function InstrumentPage() {
   return (
     <div className="flex flex-col gap-5">
       <BackLink />
-      <div className="overflow-hidden rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
-        <div className="h-2" style={{ background: ins.color }} aria-hidden />
-        <div className="flex flex-wrap items-center gap-3 p-5 sm:p-6">
+      <div className="on-grid rounded-3xl text-white" style={{ backgroundColor: forWhite(ins.color) }}>
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-3 p-5 sm:p-6">
           <div className="min-w-0 flex-1 basis-56">
-            <h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">{ins.name}</h1>
-            <p className="text-sm text-muted">{[ins.tuning && t('music.tuningLabel', { tuning: ins.tuning }), ins.startedOn && t('music.since', { date: formatDateKey(ins.startedOn, settings.locale, { month: 'short', year: 'numeric' }) })].filter(Boolean).join(' · ')}</p>
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{ins.name}</h1>
+            <p>{[ins.tuning && t('music.tuningLabel', { tuning: ins.tuning }), ins.startedOn && t('music.since', { date: formatDateKey(ins.startedOn, settings.locale, { month: 'short', year: 'numeric' }) })].filter(Boolean).join(' · ')}</p>
           </div>
-          <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setPractice({})}>
+          <Button variant="secondary" className="mr-auto border-0 bg-white !text-[#211D2A] shadow-none ring-0 hover:bg-white" icon={<Plus className="h-4 w-4" />} onClick={() => setPractice({})}>
             {t('music.newPractice')}
           </Button>
-          <Link to="/focus" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-surface-2 px-3 text-sm text-fg ring-1 ring-inset ring-line hover:bg-surface-3">
+          <Link to="/focus" className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-black/25 px-3 font-semibold text-white">
             <Timer className="h-4 w-4" aria-hidden />
             {t('music.useFocus')}
           </Link>
-          <IconButton label={t('music.editInstrument')} icon={<PenLine className="h-4 w-4" />} onClick={() => setEditing(true)} />
-          <IconButton label={t('music.moveInstrumentToTrash')} icon={<Trash2 className="h-4 w-4" />} onClick={() => void trash()} />
+          <IconButton label={t('music.editInstrument')} className="text-white hover:bg-white/15 hover:text-white" icon={<PenLine className="h-4 w-4" />} onClick={() => setEditing(true)} />
+          <IconButton label={t('music.moveInstrumentToTrash')} className="text-white hover:bg-white/15 hover:text-white" icon={<Trash2 className="h-4 w-4" />} onClick={() => void trash()} />
         </div>
       </div>
 
@@ -108,7 +108,7 @@ export function InstrumentPage() {
 function BackLink() {
   const { t } = useSettings();
   return (
-    <Link to="/music" className="inline-flex w-fit items-center gap-1 text-sm text-muted hover:text-fg">
+    <Link to="/music" className="-mb-2 inline-flex min-h-11 w-fit items-center gap-1 text-muted hover:text-fg">
       <ChevronLeft className="h-4 w-4" aria-hidden />
       {t('music.back')}
     </Link>

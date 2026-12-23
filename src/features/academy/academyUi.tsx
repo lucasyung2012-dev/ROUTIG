@@ -144,11 +144,11 @@ export function ModelEditor({ value, onChange }: { value: GradingModel; onChange
           <div className="text-sm font-medium text-fg">{t('academy.model.components')}</div>
           <ul className="flex flex-col gap-2">
             {value.components.map((c, i) => (
-              <li key={c.id} className="flex items-center gap-2">
+              <li key={c.id} className="flex flex-wrap items-center gap-2 border-b border-line pb-3 last:border-0 sm:flex-nowrap sm:border-0 sm:pb-0">
                 <Input aria-label={t('academy.model.code')} value={c.code} maxLength={8} className="w-20 uppercase" onChange={(e) => set({ components: value.components.map((x, j) => (j === i ? { ...x, code: e.target.value.toUpperCase() } : x)) })} />
-                <Input aria-label={t('academy.model.componentName')} value={c.name} maxLength={60} placeholder={t('academy.model.componentName')} className="min-w-0 flex-1" onChange={(e) => set({ components: value.components.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
+                <Input aria-label={t('academy.model.componentName')} value={c.name} maxLength={60} placeholder={t('academy.model.componentName')} className="order-first w-full min-w-0 sm:order-none sm:flex-1" onChange={(e) => set({ components: value.components.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
                 <DecimalInput ariaLabel={t('academy.model.points')} value={c.max} allowEmpty={false} className="w-20" onChange={(v) => v !== null && set({ components: value.components.map((x, j) => (j === i ? { ...x, max: v } : x)) })} />
-                <IconButton size="sm" label={t('academy.model.removeComponent', { code: c.code })} icon={<Trash2 className="h-4 w-4" />} onClick={() => set({ components: value.components.filter((_, j) => j !== i) })} />
+                <IconButton className="ml-auto" label={t('academy.model.removeComponent', { code: c.code })} icon={<Trash2 className="h-4 w-4" />} onClick={() => set({ components: value.components.filter((_, j) => j !== i) })} />
               </li>
             ))}
           </ul>

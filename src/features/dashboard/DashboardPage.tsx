@@ -84,6 +84,8 @@ export function DashboardPage({ embedded = false }: { embedded?: boolean } = {})
   // Módulos ocultos no menu ou escondidos do Dashboard pela privacidade (Parte 26.1).
   const hidden = new Set<string>([...settings.nav.hidden, ...(privacy ? dashboardHiddenIds(privacy) : [])]);
   const visible = (profile?.cards ?? []).filter((c) => {
+    // Dentro do Insights, o cartão que repete a tela Hoje não entra.
+    if (embedded && !editing && c.id === 'today') return false;
     const mod = moduleOf(c.id);
     return !mod || !hidden.has(mod);
   });

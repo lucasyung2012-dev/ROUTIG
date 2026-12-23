@@ -10,8 +10,7 @@ import { COMMENT_MAX, CORE_SECTIONS, OPTIONAL_SECTIONS, REPORT_WEEKDAY, canGoNex
 import { saveFile } from '@/features/files/saveFile';
 import { useNotifications } from '@/features/notifications/NotificationsProvider';
 import { Button } from '@/ui/Button';
-import { Field, Textarea } from '@/ui/Field';
-import { TimePick } from '@/ui/TimePick';
+import { Field, Input, Textarea } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { PageHeader } from '@/ui/PageHeader';
 import { Segmented } from '@/ui/Segmented';
@@ -20,6 +19,7 @@ import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
 import { useReport } from './useReport';
+import { WeekSheet } from './WeekSheet';
 import { reportToPdfLines, reportToText, sectionTitle, type ReportModel } from './weeklyReport';
 
 const HTML_ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -162,33 +162,11 @@ export function WeeklyReportPage() {
         {model.partial && <p className="text-xs text-muted">{t('weeklyReport.partialHint')}</p>}
       </Surface>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Surface className="flex flex-col gap-3">
-          <h2 className="font-semibold text-fg">{t('weeklyReport.whatGoesIn')}</h2>
-          <p className="text-sm text-muted">{t('weeklyReport.whatGoesInHint')}</p>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-subtle">{t('weeklyReport.main')}</h3>
-          <ul className="flex flex-col gap-2">{CORE_SECTIONS.map(sectionRow)}</ul>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-subtle">{t('weeklyReport.optional')}</h3>
-          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">{OPTIONAL_SECTIONS.map(sectionRow)}</ul>
-          <Switch checked={prefs.includeComment} onChange={(v) => save({ includeComment: v })} label={t('weeklyReport.includeComment')} />
-          {prefs.includeComment && (
-            <Field label={t('weeklyReport.comment')} hint={t('weeklyReport.commentHint')}>
-              {(id, d) => (
-                <Textarea
-                  id={id}
-                  aria-describedby={d}
-                  rows={4}
-                  maxLength={COMMENT_MAX}
-                  value={comment ?? ''}
-                  placeholder={t('weeklyReport.commentPlaceholder')}
-                  onChange={(e) => setComment(e.target.value)}
-                  onBlur={() => comment !== null && comment !== prefs.comment && save({ comment })}
-                />
-              )}
-            </Field>
-          )}
-        </Surface>
-
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[3fr_2fr]">
+        <div className="flex flex-col gap-6">
+          <WeekSheet model={model} range={range} sections={prefs.sections.filter((x) => !locked.has(x))} commentTitle={t('weeklyReport.out.comment')} />
+        </div>
+        <div className="flex flex-col gap-6">
         <Surface className="flex flex-col gap-3">
           <h2 className="font-semibold text-fg">{t('weeklyReport.send.title')}</h2>
           <p className="text-sm text-muted">{t('weeklyReport.send.hint')}</p>
@@ -209,18 +187,44 @@ export function WeeklyReportPage() {
             </Button>
           </div>
           <p className="text-xs text-muted">{t('weeklyReport.send.pdfNote')}</p>
-
-          <h2 className="mt-2 font-semibold text-fg">{t('weeklyReport.reminders.title')}</h2>
+        </Surface>
+        <Surface className="flex flex-col gap-3">
+          <h2 className="font-semibold text-fg">{t('weeklyReport.whatGoesIn')}</h2>
+          <p className="text-sm text-muted">{t('weeklyReport.whatGoesInHint')}</p>
+          <h3 className="font-semibold text-muted">{t('weeklyReport.main')}</h3>
+          <ul className="flex flex-col gap-2">{CORE_SECTIONS.map(sectionRow)}</ul>
+          <h3 className="font-semibold text-muted">{t('weeklyReport.optional')}</h3>
+          <ul className="flex flex-col gap-2">{OPTIONAL_SECTIONS.map(sectionRow)}</ul>
+          <Switch checked={prefs.includeComment} onChange={(v) => save({ includeComment: v })} label={t('weeklyReport.includeComment')} />
+          {prefs.includeComment && (
+            <Field label={t('weeklyReport.comment')} hint={t('weeklyReport.commentHint')}>
+              {(id, d) => (
+                <Textarea
+                  id={id}
+                  aria-describedby={d}
+                  rows={4}
+                  maxLength={COMMENT_MAX}
+                  value={comment ?? ''}
+                  placeholder={t('weeklyReport.commentPlaceholder')}
+                  onChange={(e) => setComment(e.target.value)}
+                  onBlur={() => comment !== null && comment !== prefs.comment && save({ comment })}
+                />
+              )}
+            </Field>
+          )}
+        </Surface>
+        <Surface className="flex flex-col gap-3">
+          <h2 className="font-semibold text-fg">{t('weeklyReport.reminders.title')}</h2>
           <Switch checked={!!nc.enabled.report} onChange={(v) => setNc({ enabled: { ...nc.enabled, report: v } })} label={t('weeklyReport.reminders.on')} hint={t('weeklyReport.reminders.hint')} />
           {nc.enabled.report && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <Switch checked={nc.reportAfternoon !== null} onChange={(v) => setNc({ reportAfternoon: v ? '16:00' : null })} label={t('notif.cfg.reportAfternoon')} />
-                {nc.reportAfternoon !== null && <TimePick label={t('habits.fields.time')} value={nc.reportAfternoon} onChange={(v) => v && setNc({ reportAfternoon: v })} />}
+                {nc.reportAfternoon !== null && <Input type="time" aria-label={t('notif.cfg.reportAfternoon')} value={nc.reportAfternoon} onChange={(e) => e.target.value && setNc({ reportAfternoon: e.target.value })} className="w-32" />}
               </div>
               <div className="flex flex-col gap-2">
                 <Switch checked={nc.reportNight !== null} onChange={(v) => setNc({ reportNight: v ? '20:00' : null })} label={t('notif.cfg.reportNight')} />
-                {nc.reportNight !== null && <TimePick label={t('habits.fields.time')} value={nc.reportNight} onChange={(v) => v && setNc({ reportNight: v })} />}
+                {nc.reportNight !== null && <Input type="time" aria-label={t('notif.cfg.reportNight')} value={nc.reportNight} onChange={(e) => e.target.value && setNc({ reportNight: e.target.value })} className="w-32" />}
               </div>
             </div>
           )}
@@ -229,36 +233,9 @@ export function WeeklyReportPage() {
             {t('weeklyReport.reminders.more')}
           </Link>
         </Surface>
+        </div>
       </div>
 
-      <Surface className="flex flex-col gap-4" data-private="insights">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-subtle">{t('weeklyReport.preview')}</p>
-          <h2 className="mt-1 text-lg font-semibold text-fg">{model.title}</h2>
-          <p className="text-sm text-muted">
-            {model.period}
-            {model.partial ? ` (${model.partial})` : ''}
-          </p>
-        </div>
-        {model.blocks.length === 0 && <p className="text-sm text-muted">{t('weeklyReport.noSections')}</p>}
-        {model.blocks.map((b) => (
-          <section key={b.id} className="flex flex-col gap-0.5" aria-label={b.title}>
-            <h3 className="text-sm font-semibold uppercase tracking-wide text-subtle">{b.title}</h3>
-            {b.lines.map((l, i) => (
-              <p key={i} className="text-sm text-fg">
-                {l}
-              </p>
-            ))}
-          </section>
-        ))}
-        {model.comment && (
-          <section className="flex flex-col gap-0.5">
-            <h3 className="text-sm font-semibold uppercase tracking-wide text-subtle">{t('weeklyReport.out.comment')}</h3>
-            <p className="whitespace-pre-wrap text-sm text-fg">{model.comment}</p>
-          </section>
-        )}
-        <p className="text-xs text-muted">{model.footer}</p>
-      </Surface>
     </div>
   );
 }

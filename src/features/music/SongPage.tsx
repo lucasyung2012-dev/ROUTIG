@@ -132,7 +132,7 @@ function Parts({ song }: { song: Song }) {
     setName('');
   };
   const ideas = (['intro', 'verse', 'chorus', 'bridge', 'solo', 'end'] as const).map((k) => t(`songPage.ideas.${k}`)).filter((x) => !parts.some((p) => p.name.toLowerCase() === x.toLowerCase()));
-  const pct = partsProgress(parts);
+  const pct = parts.some((p) => p.level) ? partsProgress(parts) : (song.progress ?? partsProgress(parts));
   return (
     <section className="flex flex-col gap-3" aria-labelledby="song-parts">
       <div className="flex items-baseline justify-between gap-3">

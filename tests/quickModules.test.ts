@@ -60,7 +60,7 @@ describe('guardar o boletim', () => {
   const text = { mean: 'Média do boletim', period: 'período', label: '2026' };
   const card = parseReportCard('Matemática 8,5 7\nHistória 9 -');
   it('cria ano, matérias e médias; colar de novo atualiza sem repetir', async () => {
-    expect(await saveReportCard(card, null, text)).toEqual({ subjects: 2, grades: 3, kept: [] });
+    expect(await saveReportCard(card, null, text)).toMatchObject({ subjects: 2, grades: 3, kept: [] });
     const db = getDb();
     const year = (await db.academicYears.toArray())[0]!;
     const math = (await db.subjects.toArray()).find((s) => s.name === 'Matemática')!;

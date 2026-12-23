@@ -8,13 +8,14 @@ import { shortName } from '@/domain/route';
 import { chapterIn } from '@/data/nightRepo';
 import { loadDaySheet } from '@/data/notesRepo';
 import { capitalizeFirst, formatDateKey, type DateKey } from '@/domain/dates';
-import { clock, hoursText, PHRASE_MAX, sleepHours, type JournalDay, type JournalPatch, type JournalSheet } from '@/domain/journal';
+import { hoursText, PHRASE_MAX, sleepHours, type JournalDay, type JournalPatch, type JournalSheet } from '@/domain/journal';
 import { dayMoods } from '@/domain/moods';
 import { strokePath, strokeWidth } from '@/domain/notes';
 import { isTablet, PaperScreen } from '@/features/today/DayPaper';
 import { useObjectUrl } from '@/features/files/useObjectUrl';
 import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
+import { ClockStep } from '@/ui/ClockStep';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
 import { failKey } from '@/ui/failKey';
@@ -174,7 +175,6 @@ function Numbers({ entry, usual, done, total, onSave, open, setOpen }: { open: '
   const bed = entry?.bed ?? usual[0];
   const wake = entry?.wake ?? usual[1];
   const min = Math.round((screen ?? 2) * 60);
-  const turn = (v: number, by: number) => (v + by * 30 + 1440) % 1440;
   const close = () => setOpen(null);
   const box = 'flex min-h-[4.5rem] flex-col items-center justify-center rounded-2xl border-2 bg-[var(--paper)] px-1 text-center transition';
   const value = (v: string | null) => (v ? <span className="text-[1.45rem] leading-tight">{v}</span> : <Plus className="mt-0.5 h-6 w-6" aria-hidden />);
@@ -208,8 +208,8 @@ function Numbers({ entry, usual, done, total, onSave, open, setOpen }: { open: '
         <div className="flex flex-col gap-3 pb-2">
           {open === 'sleep' ? (
             <>
-              <Step label={t('journal.bedAt')} value={clock(bed)} less={t('journal.earlier', { what: t('journal.bedAt') })} more={t('journal.later', { what: t('journal.bedAt') })} onStep={(by) => turn(bed, by) !== wake && onSave({ bed: turn(bed, by), wake })} />
-              <Step label={t('journal.wakeAt')} value={clock(wake)} less={t('journal.earlier', { what: t('journal.wakeAt') })} more={t('journal.later', { what: t('journal.wakeAt') })} onStep={(by) => turn(wake, by) !== bed && onSave({ bed, wake: turn(wake, by) })} />
+              <ClockStep label={t('journal.bedAt')} value={bed} onChange={(v) => v !== wake && onSave({ bed: v, wake })} />
+              <ClockStep label={t('journal.wakeAt')} value={wake} onChange={(v) => v !== bed && onSave({ bed, wake: v })} />
             </>
           ) : (
             ([['journal.hours', Math.floor(min / 60), 60], ['journal.minutes', min % 60, 10]] as const).map(([k, v, by]) => (

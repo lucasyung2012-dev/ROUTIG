@@ -33,12 +33,12 @@ export function Scenery({ period, className, park }: { period: Period; className
         {night && <circle cx="326" cy="109" r="23" fill={b} />}
       </g>
       {!night && (
-        <g fill="#fff" opacity="0.7">
+        <g fill="#fff" opacity="0.45" transform="translate(0 88)">
           <g className="animate-drift">
             <path d="M20 74h62a13 13 0 0 0 0-26 20 20 0 0 0-37-7 17 17 0 0 0-25 33z" />
           </g>
           <g className="animate-drift" style={{ animationDuration: '70s', animationDelay: '-34s' }}>
-            <path d="M10 112h44a9 9 0 0 0 0-18 14 14 0 0 0-26-5 12 12 0 0 0-18 23z" />
+            <path d="M10 62h44a9 9 0 0 0 0-18 14 14 0 0 0-26-5 12 12 0 0 0-18 23z" />
           </g>
         </g>
       )}

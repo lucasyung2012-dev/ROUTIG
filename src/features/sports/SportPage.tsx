@@ -22,7 +22,9 @@ import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
+import { forWhite } from '@/features/today/routeLook';
 import { cn } from '@/ui/cn';
+import { Weeks } from './Weeks';
 import { isGym } from '@/domain/gym';
 import { GymPanel } from './gym/GymPanel';
 import { setLines } from './gym/gymUi';
@@ -72,18 +74,17 @@ export function SportPage() {
   return (
     <div className="flex flex-col gap-5">
       <BackLink />
-      <div className="overflow-hidden rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
-        <div className="h-2" style={{ background: sport.color }} aria-hidden />
-        <div className="flex flex-wrap items-center gap-3 p-5 sm:p-6">
+      <div className="on-grid rounded-3xl text-white" style={{ backgroundColor: forWhite(sport.color) }}>
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-3 p-5 sm:p-6">
           <div className="min-w-0 flex-1 basis-56">
-            <h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">{sport.name}</h1>
-            <p className="text-sm text-muted">{gym ? t('gym.hint') : t(`sports.kindHints.${sport.kind}`)}</p>
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{sport.name}</h1>
+            <p>{gym ? t('gym.hint') : t(`sports.kindHints.${sport.kind}`)}</p>
           </div>
-          <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setActivity({ type: quickType })}>
+          <Button variant="secondary" className="mr-auto border-0 bg-white !text-[#211D2A] shadow-none ring-0 hover:bg-white" icon={<Plus className="h-4 w-4" />} onClick={() => setActivity({ type: quickType })}>
             {t('sports.quickLog')}
           </Button>
-          <IconButton label={t('sports.editSport')} icon={<PenLine className="h-4 w-4" />} onClick={() => setEditing(true)} />
-          <IconButton label={t('sports.moveSportToTrash')} icon={<Trash2 className="h-4 w-4" />} onClick={() => void trash()} />
+          <IconButton label={t('sports.editSport')} className="text-white hover:bg-white/15 hover:text-white" icon={<PenLine className="h-4 w-4" />} onClick={() => setEditing(true)} />
+          <IconButton label={t('sports.moveSportToTrash')} className="text-white hover:bg-white/15 hover:text-white" icon={<Trash2 className="h-4 w-4" />} onClick={() => void trash()} />
         </div>
       </div>
 
@@ -116,23 +117,18 @@ type TabKey = 'overview' | 'training' | 'match' | 'tournament' | 'event' | 'tech
 function BackLink() {
   const { t } = useSettings();
   return (
-    <Link to="/sports" className="inline-flex w-fit items-center gap-1 text-sm text-muted hover:text-fg">
+    <Link to="/sports" className="-mb-2 inline-flex min-h-11 w-fit items-center gap-1 text-muted hover:text-fg">
       <ChevronLeft className="h-4 w-4" aria-hidden />
       {t('sports.back')}
     </Link>
   );
 }
 
-/* ---------- Visão geral ---------- */
+/** "1 vitória, 2 derrotas": cada número com o seu singular. Empate só entra onde existe. */
+const recordText = (t: ReturnType<typeof useSettings>['t'], r: { win: number; loss: number; draw: number }, draws: boolean) =>
+  [t('sports.count.win', { count: r.win }), t('sports.count.loss', { count: r.loss }), ...(draws || r.draw ? [t('sports.count.draw', { count: r.draw })] : [])].join(', ');
 
-function Stat({ value, label }: { value: string | number; label: string }) {
-  return (
-    <Surface className="flex flex-col gap-1">
-      <span className="text-2xl font-semibold tabular text-fg">{value}</span>
-      <span className="text-xs text-muted">{label}</span>
-    </Surface>
-  );
-}
+/* ---------- Visão geral ---------- */
 
 function ActivityRow({ a, sport, data, onOpen }: { a: SportActivity; sport: Sport; data: SportsData; onOpen: (a: SportActivity) => void }) {
   const { t, settings } = useSettings();
@@ -167,19 +163,32 @@ function ActivityRow({ a, sport, data, onOpen }: { a: SportActivity; sport: Spor
 }
 
 function Overview({ sport, data, onOpen }: { sport: Sport; data: SportsData; onOpen: (a: SportActivity) => void }) {
-  const { t } = useSettings();
-  const today = todayKey();
+  const { t, settings } = useSettings();
   const acts = data.activitiesOf(sport.id);
-  const month = sportStats(acts.filter((a) => a.date >= addDays(today, -29)));
   const all = sportStats(acts);
+  // Do mais antigo para o mais novo, como se lê uma sequência.
+  const results = acts.filter((a) => a.outcome).slice(0, 10).reverse();
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat value={month.total} label={t('sports.stats.activities30')} />
-        <Stat value={t('focus.min', { min: month.minutes })} label={t('sports.stats.time30')} />
-        <Stat value={`${all.record.win}-${all.record.loss}${all.record.draw ? `-${all.record.draw}` : ''}`} label={sport.kind === 'football' ? t('sports.stats.recordWithDraws') : t('sports.stats.record')} />
-        <Stat value={data.itemsOf(sport.id).filter((i) => i.category !== 'position').length} label={t('sports.stats.skills')} />
-      </div>
+      <Weeks acts={acts} color={sport.color} />
+      {results.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <div>
+            <h2 className="text-xl font-bold tracking-tight text-fg">{recordText(t, all.record, sport.kind === 'football')}</h2>
+            <p className="text-muted">{t('sports.lastResults')}</p>
+          </div>
+          <ul className="flex flex-wrap gap-2">
+            {results.map((a) => (
+              <li key={a.id}>
+                <button type="button" onClick={() => onOpen(a)} aria-label={`${formatDateKey(a.date, settings.locale, { day: 'numeric', month: 'long' })}: ${t(`sports.outcomes.${a.outcome!}`)}${a.score ? `, ${a.score}` : ''}`} className="flex min-w-14 flex-col items-center gap-1 active:scale-95">
+                  <span className={cn('flex h-11 w-11 items-center justify-center rounded-full text-lg font-bold text-white', a.outcome === 'win' ? 'bg-[#0D7A5F]' : a.outcome === 'loss' ? 'bg-[#B42339]' : 'bg-[#6B6478]')}>{t(`sports.outcomes.${a.outcome!}`)[0]}</span>
+                  <span className="text-sm tabular text-muted">{a.score || formatDateKey(a.date, settings.locale, { day: 'numeric', month: 'numeric' })}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <Surface className="flex flex-col gap-2">
         <h2 className="font-semibold text-fg">{t('sports.recent')}</h2>
         {acts.length === 0 ? (
@@ -209,7 +218,7 @@ function Activities({ sport, data, type, onOpen, onNew }: { sport: Sport; data: 
         <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={onNew}>
           {t(`sports.new.${type}`)}
         </Button>
-        {(type === 'match' || type === 'tournament') && acts.length > 0 && <span className="text-sm text-muted">{t('sports.recordLine', { win: st.record.win, loss: st.record.loss, draw: st.record.draw })}</span>}
+        {(type === 'match' || type === 'tournament') && acts.length > 0 && <span className="text-sm text-muted">{recordText(t, st.record, sport.kind === 'football')}</span>}
         {type === 'training' && acts.length > 0 && <span className="text-sm text-muted">{t('sports.trainingLine', { count: acts.length, min: st.minutes })}</span>}
       </div>
       {acts.length === 0 ? (

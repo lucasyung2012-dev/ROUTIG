@@ -362,7 +362,7 @@ export function TodayPage() {
               {streak.days}
             </button>
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mb-4 mt-3 flex flex-wrap gap-2">
             <button type="button" onClick={() => setSheet('mode')} aria-label={`${t(`today.modes.${day.mode}`)}. ${t('today.modeChange')}`} className="flex h-10 items-center gap-2 rounded-full bg-[#17151D]/60 pl-4 pr-3 text-sm font-semibold transition active:scale-95">
               {t(`today.modes.${day.mode}`)}
               <SlidersHorizontal className="h-4 w-4" aria-hidden />

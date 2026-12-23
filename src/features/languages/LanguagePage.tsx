@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, PenLine, Play, Plus, Trash2, Volume2, X } from 'lucide-react';
@@ -9,6 +9,7 @@ import { languageHistory, LanguageRuleError, restoreLanguage, restoreLanguageSes
 import { addDays, formatDateKey, todayKey } from '@/domain/dates';
 import { CEFR_LEVELS, LANGUAGE_ACTIVITIES, hardWords, languageInputOf, profileForCode, SKILLS, sessionStats, wordStages, type CefrLevel, type Language, type LanguageActivity, type LanguageInput, type LanguageSession, type LanguageSessionInput, type Skill } from '@/domain/languages';
 import { Badge } from '@/ui/Badge';
+import { WeekBars } from '@/ui/WeekBars';
 import { Button } from '@/ui/Button';
 import { ColorPicker } from '@/ui/ColorPicker';
 import { Dialog } from '@/ui/Dialog';
@@ -19,6 +20,7 @@ import { GroupTabs } from '@/ui/GroupTabs';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
+import { forWhite } from '@/features/today/routeLook';
 import { cn } from '@/ui/cn';
 import { useLanguages, type LanguagesData } from './useLanguages';
 import { GrammarTab } from './GrammarTab';
@@ -89,23 +91,22 @@ function LanguageDetail({ lang, data }: { lang: Language; data: LanguagesData })
   return (
     <div className="flex flex-col gap-5">
       <BackLink />
-      <div className="overflow-hidden rounded-3xl bg-surface shadow-soft ring-1 ring-line/70">
-        <div className="h-2" style={{ background: lang.color }} aria-hidden />
-        <div className="flex flex-wrap items-center gap-3 p-5 sm:p-6">
-          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-lg font-bold uppercase text-white shadow-soft" style={{ background: lang.color }}>
+      <div className="on-grid rounded-3xl text-white" style={{ backgroundColor: forWhite(lang.color) }}>
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-3 p-5 sm:p-6">
+          <span className="mr-2 flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white text-lg font-bold uppercase" style={{ color: forWhite(lang.color) }}>
             {(lang.code || lang.name).slice(0, 2)}
           </span>
           <div className="min-w-0 flex-1 basis-56">
-            <h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">{lang.name}</h1>
-            <p className="text-sm text-muted">{[lang.code.toUpperCase(), lang.profile !== 'generic' ? t(`languages.profiles.${lang.profile}`) : ''].filter(Boolean).join(' · ')}</p>
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{lang.name}</h1>
+            <p>{[lang.code.toUpperCase(), lang.profile !== 'generic' ? t(`languages.profiles.${lang.profile}`) : ''].filter(Boolean).join(' · ')}</p>
           </div>
           {lang.native ? (
             <Badge tone="success">{t('languages.native')}</Badge>
           ) : (
             <Badge tone="neutral">{lang.level ?? t('languages.levelUnset')}</Badge>
           )}
-          <IconButton label={t('languages.edit')} icon={<PenLine className="h-4 w-4" />} onClick={() => setEditing(true)} />
-          <IconButton label={t('languages.moveToTrash')} icon={<Trash2 className="h-4 w-4" />} onClick={() => void trash()} />
+          <IconButton label={t('languages.edit')} className="text-white hover:bg-white/15 hover:text-white" icon={<PenLine className="h-4 w-4" />} onClick={() => setEditing(true)} />
+          <IconButton label={t('languages.moveToTrash')} className="text-white hover:bg-white/15 hover:text-white" icon={<Trash2 className="h-4 w-4" />} onClick={() => void trash()} />
         </div>
       </div>
 
@@ -139,12 +140,6 @@ function Overview({ lang, data, onTab }: { lang: Language; data: LanguagesData; 
   const total = sessionStats(all);
   const focus = useLiveQuery(() => focusMinutes('language', lang.id, addDays(today, -6)), [lang.id, today]) ?? 0;
   const maxSkill = Math.max(1, ...SKILLS.map((s) => month.bySkill[s]));
-  const stat = (label: string, value: ReactNode) => (
-    <div className="rounded-2xl bg-surface p-4 ring-1 ring-line/70">
-      <div className="text-2xl font-semibold tabular text-fg">{value}</div>
-      <div className="text-xs text-muted">{label}</div>
-    </div>
-  );
   const addGoal = () => {
     const g = goal.trim();
     if (!g || lang.goals.includes(g)) return;
@@ -154,12 +149,13 @@ function Overview({ lang, data, onTab }: { lang: Language; data: LanguagesData; 
   return (
     <div className="flex flex-col gap-5">
       <Words lang={lang} onTab={onTab} />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {stat(t('languages.stats.week'), t('languages.minutes', { min: week.total + focus }))}
-        {stat(t('languages.stats.month'), t('languages.minutes', { min: month.total }))}
-        {stat(t('languages.stats.days'), month.days)}
-        {stat(t('languages.stats.total'), t('languages.minutes', { min: total.total }))}
-      </div>
+      <section className="flex flex-col gap-3">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight text-fg">{t('languages.stats.title', { min: week.total })}</h2>
+          <p className="text-muted">{t('languages.stats.line', { count: month.days, min: month.total, total: total.total })}{focus > 0 && ` ${t('languages.stats.focus', { min: focus })}`}</p>
+        </div>
+        <WeekBars label={t('languages.stats.title', { min: week.total })} color={lang.color} days={Array.from({ length: 7 }, (_, n) => addDays(today, n - 6)).map((date) => ({ date, n: all.filter((x) => x.date === date).reduce((m, x) => m + x.durationMin, 0) }))} />
+      </section>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Surface className="flex flex-col gap-3">
           <h2 className="font-semibold text-fg">{t('languages.goals')}</h2>
@@ -189,8 +185,9 @@ function Overview({ lang, data, onTab }: { lang: Language; data: LanguagesData; 
               {t('languages.tabs.skills')}
             </button>
           </div>
+          {!month.total && <p className="text-sm text-muted">{t('languages.skillTimeNone')}</p>}
           <ul className="flex flex-col gap-2">
-            {SKILLS.map((s) => (
+            {SKILLS.filter((s) => month.bySkill[s]).map((s) => (
               <li key={s} className="flex items-center gap-3 text-sm">
                 <span className="w-24 shrink-0 text-muted">{t(`languages.skills.${s}`)}</span>
                 <span className="h-2 flex-1 overflow-hidden rounded-full bg-surface-3" aria-hidden>

@@ -38,7 +38,7 @@ export function ReportCardDialog({ yearId, onClose }: { yearId: string | null; o
     try {
       const r = await saveReportCard(card, yearId, { mean: t('report.mean'), period: t('report.period'), label: todayKey().slice(0, 4) });
       playSfx('done');
-      toast.show(r.kept.length ? t('report.savedKept', { count: r.grades, names: r.kept.join(', ') }) : t('report.saved', { subjects: card.rows.length, grades: r.grades }));
+      toast.show(r.kept.length ? t('report.savedKept', { count: r.grades, names: r.kept.join(', ') }) : t('report.saved', { subjects: card.rows.length, grades: r.grades }), 'success', { label: t('notes.undo'), run: () => void r.undo().then(() => toast.show(t('report.undone')), () => toast.show(t('today.failed'), 'error')) });
       onClose();
     } catch (e) {
       toast.show(t(failKey(e)), 'error');

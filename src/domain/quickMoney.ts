@@ -63,7 +63,8 @@ export function parseMoney(input: string): QuickMoney | null {
   input = spelled(input.replace(/^(?:hoje |eu |ontem )+/i, ''));
   // "Ganhei o jogo de 3 a 1" é placar.
   if (/\d+ ?(?:a|x|×) ?\d+/.test(input) && !/reais|r\$|conto/i.test(input)) return null;
-  const m = /([+-])?\s*(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:reais|real|conto|pila|r\$))?(?!\d)/i.exec(input);
+  // "Tomei açaí às 4h00" é hora, não dinheiro.
+  const m = /([+-])?\s*(?:r\$\s*)?(?<!\d|\dh|\d:)(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:reais|real|conto|pila|r\$))?(?!\d|:\d| ?h(?:\d|oras?\b|\b))/i.exec(input);
   if (!m) return null;
   const raw = m[2]!;
   const amount = Number(/\.\d{3}/.test(raw) ? raw.replace(/\./g, '').replace(',', '.') : raw.replace(',', '.'));

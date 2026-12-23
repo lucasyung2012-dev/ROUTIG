@@ -2,6 +2,7 @@ import { addDays, capitalizeFirst, formatDateKey, toDateKey, type DateKey } from
 import { occurrencesInRange, type CalendarEvent } from '@/domain/events';
 import { FOCUS_KINDS } from '@/domain/focus';
 import { compareGoals, goalProgress, type Goal, type GoalProgress } from '@/domain/goals';
+import { clock, hoursText, sleepHours, type JournalSheet } from '@/domain/journal';
 import { logMeets, scheduleAt } from '@/domain/habits';
 import {
   academyInsights,
@@ -69,12 +70,16 @@ export interface ReportOptions {
   locale: string;
   sections: readonly ReportSection[];
   name: string;
+  /** A folha do caderno, no relatório do dia, e as partes que a privacidade esconde. */
+  sheet?: JournalSheet | null;
+  locked?: ReadonlySet<ReportSection>;
   /** Comentário pessoal (null ou vazio = sem comentário). */
   comment: string | null;
 }
 
+/** No relatório do dia, a primeira parte é o que foi feito, na ordem. */
 export interface ReportBlock {
-  id: ReportSection;
+  id: ReportSection | 'day';
   title: string;
   lines: string[];
 }
@@ -310,14 +315,42 @@ export function periodLabel(kind: ReportPeriodKind, r: Range, locale: string): s
     const to = formatDateKey(r.to, locale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
     return capitalizeFirst(`${from} – ${to}`);
   }
+  if (kind === 'day') return capitalizeFirst(formatDateKey(r.from, locale, { weekday: 'long', day: 'numeric', month: 'long' }));
   if (kind === 'month') return capitalizeFirst(new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(new Date(`${r.from}T12:00`)));
   return r.from.slice(0, 4);
+}
+
+/** De que parte do relatório veio cada coisa feita. O que não tem parte fica de fora, como no texto. */
+export const PART: Partial<Record<string, ReportSection>> = { habit: 'habits', task: 'tasks', practice: 'music', sport: 'sports', language: 'languages', study: 'academy', studySession: 'academy', goal: 'goals', event: 'calendar' };
+
+/** O que foi feito no dia, na ordem do caderno. Humor, frase, foto e tempo de tela são da pessoa e ficam de fora. */
+export const dayThings = (sheet: JournalSheet, locked?: ReadonlySet<ReportSection>) => sheet.things.filter((x) => x.done && !locked?.has(PART[(x.line?.ref ?? x.key).split(':')[0]!] ?? 'calendar'));
+
+function dayBlocks(d: ReportData, o: ReportOptions, t: Translate): ReportBlock[] {
+  const sheet = o.sheet;
+  const ok = (s: ReportSection) => !o.locked?.has(s);
+  const out: ReportBlock[] = [];
+  const things = sheet ? dayThings(sheet, o.locked) : [];
+  const lines = things.map((x) => `${BULLET}${x.time ? `${x.approx ? '≈ ' : ''}${x.time} – ` : ''}${x.title}${x.minutes ? ` (${fmtMin(x.minutes, t)})` : ''}`);
+  const wake = sheet?.entry?.wake ?? null;
+  const slept = sleepHours(sheet?.entry ?? null);
+  if (wake !== null) lines.unshift(BULLET + (slept === null ? t('weeklyReport.day.woke', { time: clock(wake) }) : t('weeklyReport.day.slept', { time: clock(wake), hours: hoursText(slept) })));
+  out.push({ id: 'day', title: t('weeklyReport.day.did'), lines: lines.length ? lines : [t('weeklyReport.day.none')] });
+  if (ok('habits') && sheet?.habits.length) out.push({ id: 'habits', title: sectionTitle('habits', t), lines: d.habits.filter((h) => sheet.habits.includes(h.id)).map((h) => BULLET + h.name) });
+  if (ok('focus') && focusInsights(d.focus, o.range).sessions) out.push({ id: 'focus', title: sectionTitle('focus', t), lines: focusLines(d, o, t) });
+  if (ok('academy')) {
+    const lines = academyLines(d, o, t);
+    if (!lines.some((l) => l === t('weeklyReport.empty.none') || l === t('weeklyReport.empty.noModule'))) out.push({ id: 'academy', title: sectionTitle('academy', t), lines });
+  }
+  const left = ok('tasks') ? d.tasks.filter((x) => !x.deletedAt && x.dueDate === o.range.from && !isClosedKind(statusKind(d.tasksConfig, x.statusId))) : [];
+  if (left.length) out.push({ id: 'tasks', title: t('weeklyReport.day.left'), lines: bullets(left.map((x) => x.title), t) });
+  return out;
 }
 
 /** Monta o relatório inteiro, só com as seções escolhidas, na ordem fixa. */
 export function buildReport(d: ReportData, o: ReportOptions, t: Translate): ReportModel {
   const name = o.name.trim();
-  const blocks = REPORT_SECTIONS.filter((s) => o.sections.includes(s)).map((s) => ({ id: s, title: sectionTitle(s, t), lines: BUILDERS[s](d, o, t) }));
+  const blocks: ReportBlock[] = o.kind === 'day' ? dayBlocks(d, o, t) : REPORT_SECTIONS.filter((s) => o.sections.includes(s)).map((s) => ({ id: s, title: sectionTitle(s, t), lines: BUILDERS[s](d, o, t) }));
   const comment = o.comment?.trim() ? o.comment.trim() : null;
   return {
     title: name ? t(`weeklyReport.out.titleNamed.${o.kind}`, { name }) : t(`weeklyReport.out.title.${o.kind}`),

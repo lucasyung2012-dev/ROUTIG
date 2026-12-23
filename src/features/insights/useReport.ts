@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
+import { loadJournalMonth } from '@/data/journalRepo';
 import { hasFinancePin } from '@/data/financePlanRepo';
 import { loadPrivacy } from '@/data/privacyRepo';
 import { loadTasksConfig } from '@/data/tasksRepo';
@@ -9,6 +10,7 @@ import { loadReportPrefs } from '@/data/weeklyReportRepo';
 import { todayKey } from '@/domain/dates';
 import { CORE_SECTIONS, OPTIONAL_SECTIONS, reportRange, type ReportPeriodKind, type ReportPrefs, type ReportSection } from '@/domain/weeklyReport';
 import { isFinanceUnlocked } from '@/features/finance/FinanceLock';
+import type { JournalSheet } from '@/domain/journal';
 import type { Range } from '@/domain/insights';
 import { useInsightsData } from './useInsightsData';
 import { buildReport, type ReportModel } from './weeklyReport';
@@ -33,6 +35,7 @@ export interface ReportState {
   range: Range;
   locked: Set<ReportSection>;
   financeLocked: boolean;
+  sheet: JournalSheet | null;
 }
 
 /** O relatório pronto, com as escolhas guardadas e a privacidade. Serve à página do relatório e à revisão da semana. */
@@ -46,6 +49,7 @@ export function useReport(kind: ReportPeriodKind, offset: number, comment: strin
   const financePin = useLiveQuery(() => hasFinancePin(), []);
   const today = todayKey();
   const range = reportRange(kind, today, offset);
+  const sheet = useLiveQuery(async () => (kind === 'day' ? ((await loadJournalMonth(range.from.slice(0, 7), today)).days.find((x) => x.date === range.from) ?? null) : null), [kind, range.from, today]);
   const financeLocked = !!financePin && !isFinanceUnlocked();
   const locked = useMemo(() => {
     const out = new Set<ReportSection>();
@@ -57,7 +61,7 @@ export function useReport(kind: ReportPeriodKind, offset: number, comment: strin
     return out;
   }, [privacy, financeLocked]);
   const model = useMemo(() => {
-    if (!raw || !events || !tasksConfig || !prefs) return null;
+    if (!raw || !events || !tasksConfig || !prefs || (kind === 'day' && sheet?.date !== range.from)) return null;
     return buildReport(
       { ...raw, events, tasksConfig },
       {
@@ -68,12 +72,14 @@ export function useReport(kind: ReportPeriodKind, offset: number, comment: strin
         locale: settings.locale,
         sections: prefs.sections.filter((s) => !locked.has(s)),
         name: settings.profile.displayName,
-        comment: prefs.includeComment ? (comment ?? prefs.comment) : null,
+        sheet,
+        locked,
+        comment: kind === 'day' ? comment : prefs.includeComment ? (comment ?? prefs.comment) : null,
       },
       t,
     );
-  }, [raw, events, tasksConfig, prefs, kind, range.from, range.to, today, settings.weekStartsOn, settings.locale, settings.profile.displayName, locked, comment, t]);
+  }, [raw, events, tasksConfig, prefs, kind, sheet, range.from, range.to, today, settings.weekStartsOn, settings.locale, settings.profile.displayName, locked, comment, t]);
   // Sem a privacidade e o PIN conferidos, nada aparece.
   if (!prefs || !privacy || financePin === undefined || !model) return null;
-  return { model, prefs, range, locked, financeLocked };
+  return { model, prefs, range, locked, financeLocked, sheet: sheet ?? null };
 }

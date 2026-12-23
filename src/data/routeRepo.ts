@@ -290,7 +290,15 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   }
   // Objetivo dentro de outro: dividem os dias, e só um dos dois entra por dia.
   const wait = waiting(routed, logs.filter((l) => l.kind === 'done' && l.source === 'goal'), date, new Set([...fixed.flatMap((s) => (s.goal ? [s.goal.id] : [])), ...extra]));
-  const stops = buildDay({ date, mode, goals: routed.filter((g) => !wait.has(g.id) || extra.includes(g.id)), weekCount, fixed, logs, extra, order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts, bedtime }).filter((s) => !(s.done && s.source === 'habit')).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
+  const ends = new Map<string, number>([
+    ...timed.map((o) => [`event:${o.event.id}:${o.seriesDate}`, nightAt(o.title, toMinutes(o.startTime!)) + o.durationMin] as const),
+    ...tasks.filter((t) => t.dueTime && t.dueDate === date).map((t) => [`task:${t.id}`, nightAt(t.title, toMinutes(t.dueTime!)) + (t.minutes ?? 0)] as const),
+  ]);
+  const ended = new Map(logs.flatMap((l) => {
+    const end = l.kind === 'done' && l.date === date ? ends.get(l.of ?? `${l.source}:${l.refId}`) : undefined;
+    return end === undefined ? [] : [[l.id, end] as const];
+  }));
+  const stops = buildDay({ date, mode, ended, goals: routed.filter((g) => !wait.has(g.id) || extra.includes(g.id)), weekCount, fixed, logs, extra, order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts, bedtime }).filter((s) => !(s.done && s.source === 'habit')).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
   for (const s of stops) {
     const g = s.source === 'goal' && !s.from ? routed.find((x) => x.id === s.refId) : undefined;
     const up = g && parentOf(g, routed);

@@ -1,6 +1,6 @@
 import { isSleep } from './night';
 import type { BaseEntity } from './entity';
-import { addDays, diffDays, startOfWeek, type DateKey } from './dates';
+import { addDays, diffDays, startOfWeek, toDateKey, type DateKey } from './dates';
 import { iconFor, type RouteIcon } from './routeIcons';
 
 /* A rota do dia (V3): objetivos, compromissos, tarefas e hábitos viram as paradas de hoje. */
@@ -169,7 +169,28 @@ export interface DayInput {
   order?: readonly string[];
   /** Parte do dia agora e a de cada objetivo: o que combina com a hora vem primeiro. */
   now?: DayPart;
+  /** Do que já foi feito e tinha hora marcada: em que minuto do dia acabou (id do registro). */
+  ended?: ReadonlyMap<string, number>;
   parts?: ReadonlyMap<string, DayPart>;
+}
+
+const LATE = 45;
+/** Marcado bem depois da hora ("tomei açaí às 15h30", às 20h45): volta para o lugar dele no dia. O resto fica na ordem em que foi feito. */
+function backInTime(done: Stop[], logs: RouteLog[], ended: ReadonlyMap<string, number>) {
+  const marked = new Map(
+    logs.map((l) => {
+      const d = new Date(l.createdAt);
+      return [l.id, toDateKey(d) > l.date ? 1440 : d.getHours() * 60 + d.getMinutes()] as const;
+    }),
+  );
+  const when = (id: string) => Math.min(marked.get(id)!, ended.get(id) ?? 1440);
+  for (const s of [...done]) {
+    if (marked.get(s.key)! - when(s.key) < LATE) continue;
+    const from = done.indexOf(s);
+    let to = from;
+    while (to > 0 && when(done[to - 1]!.key) > when(s.key)) to--;
+    done.splice(to, 0, ...done.splice(from, 1));
+  }
 }
 
 /**
@@ -180,6 +201,7 @@ export function buildDay(o: DayInput): Stop[] {
   const load = MODE_LOAD[o.mode];
   const logs = o.logs.filter((l) => l.kind === 'done' && l.date === o.date && !l.deletedAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const done: Stop[] = logs.map((l) => ({ key: l.id, source: l.source ?? 'task', refId: l.refId ?? '', title: l.title, from: '', icon: l.icon, minutes: l.minutes, at: null, approx: false, done: true, short: false }));
+  if (o.ended?.size) backInTime(done, logs, o.ended);
   const doneGoals = new Set(logs.filter((l) => l.source === 'goal').map((l) => l.refId));
 
   const pool = o.goals.filter((g) => !isRouteOver(g)).sort((a, b) => a.id.localeCompare(b.id));

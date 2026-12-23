@@ -7708,10 +7708,13 @@ export const en: Messages = {
     offline: 'No internet. Everything local keeps working.',
   },
   weeklyReport: {
+    reports: 'Reports',
+    day: { did: 'What I did', slept: 'Woke up at {time}, slept {hours}', woke: 'Woke up at {time}', none: 'Nothing written for this day yet.', left: 'Left for later', note: 'Anything to say?', notePh: 'How was the day?', private: 'Your mood, sentence, photo and screen time from the journal stay out of the report.', send: 'Send the daily report' },
     title: 'Weekly report',
     description: 'A summary to send to anyone you like (your parents, for example), only with what you logged.',
     backToInsights: 'Back to Insights',
     kinds: {
+      day: 'Day',
       week: 'Week',
       month: 'Month',
       year: 'Year',
@@ -7844,11 +7847,13 @@ export const en: Messages = {
     },
     out: {
       title: {
+        day: 'Daily report',
         week: 'Weekly report',
         month: 'Monthly report',
         year: 'Yearly report',
       },
       titleNamed: {
+        day: "{name}'s daily report",
         week: "{name}'s weekly report",
         month: "{name}'s monthly report",
         year: "{name}'s yearly report",

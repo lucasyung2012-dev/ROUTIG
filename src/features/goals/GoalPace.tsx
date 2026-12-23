@@ -55,7 +55,9 @@ export function WeekDots({ days, target }: { days: ReadonlySet<string>; target?:
     <span className="flex items-end gap-1.5" role="img" aria-label={target ? t('goals.pace.week', { done: n, target }) : t('weekStrip', { count: n })}>
       {list.map((d) => (
         <span key={d} className="flex flex-1 flex-col items-center gap-1 text-xs font-semibold">
-          <span className={cn('h-4 w-full rounded-md', days.has(d) ? 'bg-current' : 'bg-black/30', d === today && 'ring-2 ring-current ring-offset-0')} />
+          <span className={cn('h-4 w-full overflow-hidden rounded-md', d === today && 'ring-2 ring-current')}>
+            <span className={cn('block h-full bg-current', !days.has(d) && 'opacity-25')} />
+          </span>
           {formatDateKey(d, settings.locale, { weekday: 'narrow' })}
         </span>
       ))}

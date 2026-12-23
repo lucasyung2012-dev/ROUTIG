@@ -9,7 +9,7 @@ export type ReportSection = (typeof REPORT_SECTIONS)[number];
 export const CORE_SECTIONS: readonly ReportSection[] = ['habits', 'tasks', 'goals'];
 export const OPTIONAL_SECTIONS: readonly ReportSection[] = REPORT_SECTIONS.filter((s) => !CORE_SECTIONS.includes(s));
 
-export type ReportPeriodKind = 'week' | 'month' | 'year';
+export type ReportPeriodKind = 'day' | 'week' | 'month' | 'year';
 
 /** Sexta-feira (0 = domingo). */
 export const REPORT_WEEKDAY = 5;
@@ -27,6 +27,7 @@ export function reportWeek(today: DateKey, offset = 0): Range {
 
 /** O período do relatório: semana (sábado → sexta), mês ou ano do calendário, deslocado por `offset`. */
 export function reportRange(kind: ReportPeriodKind, today: DateKey, offset = 0): Range {
+  if (kind === 'day') return { from: addDays(today, offset), to: addDays(today, offset) };
   if (kind === 'week') return reportWeek(today, offset);
   if (kind === 'month') return rangeFor('month', addMonths(`${today.slice(0, 7)}-01`, offset), 1);
   return rangeFor('year', `${Number(today.slice(0, 4)) + offset}-06-15`, 1);

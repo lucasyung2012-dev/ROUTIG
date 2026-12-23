@@ -145,12 +145,13 @@ export function InsightsPage({ initialModule }: { initialModule?: InsightsModule
           className="print:hidden"
           actions={
             <>
-              <Link to={`/film/range/${range.from}_${range.to}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-brand px-4 text-[0.9375rem] font-semibold text-white">
+              <Link to={`/film/range/${range.from}_${range.to}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-brand px-3 text-[0.9375rem] font-semibold text-white">
                 <Clapperboard className="h-4 w-4" aria-hidden />
                 {t('film.watch')}
               </Link>
-              <Link to="/insights/weekly" aria-label={t('weeklyReport.title')} className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-muted hover:bg-surface-3">
-                <FileText className="h-5 w-5" aria-hidden />
+              <Link to="/insights/weekly?dia=hoje" className="inline-flex h-11 items-center gap-2 rounded-xl bg-surface-2 px-3 text-[0.9375rem] font-semibold text-fg ring-1 ring-inset ring-line">
+                <FileText className="h-4 w-4" aria-hidden />
+                {t('weeklyReport.reports')}
               </Link>
               <HideButton hide={hide} toggle={toggle} />
               <IconButton label={t('insights.customize')} icon={<Settings2 className="h-4 w-4" />} onClick={() => setCustomizing(true)} />

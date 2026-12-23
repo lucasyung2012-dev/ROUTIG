@@ -1,3 +1,4 @@
+import { aboutTime } from './aboutTime';
 import { usualMinutes } from './shelf';
 import { addDays, weekday, type DateKey } from './dates';
 import { iconFor, plain, type RouteIcon } from './routeIcons';
@@ -724,6 +725,7 @@ function ownWhen(l: string, today: DateKey): QuickItem[] | null {
 }
 
 export function parseAll(input: string, today: DateKey, date: DateKey = today, now = new Date().getHours() * 60 + new Date().getMinutes(), known: readonly Known[] = []): DayTalk {
+  input = aboutTime(input);
   // "Comecei a almoçar agora" ainda está acontecendo.
   const begun: string[] = [];
   if (date === today) input = swapPlain(input, /(?<=^|[\n,.;] ?)(?:(?:agora|eu|ja) )*comecei a (?=([a-z]+[aei])r\b[^,.;\n]* agora\b)/, 'vou ', (v) => begun.push(`${v}r`));

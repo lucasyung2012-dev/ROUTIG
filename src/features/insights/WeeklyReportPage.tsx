@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Copy, FileDown, FileText, Printer, Share2 } from 'lucide-react';
 import { pushSupported } from '@/data/pushRepo';
 import { useSettings } from '@/app/SettingsProvider';
 import { saveReportPrefs } from '@/data/weeklyReportRepo';
-import { todayKey, weekday } from '@/domain/dates';
+import { diffDays, todayKey, weekday } from '@/domain/dates';
 import { buildPdf } from '@/domain/pdf';
 import { COMMENT_MAX, CORE_SECTIONS, OPTIONAL_SECTIONS, REPORT_WEEKDAY, canGoNext, type ReportPeriodKind, type ReportPrefs, type ReportSection } from '@/domain/weeklyReport';
 import { saveFile } from '@/features/files/saveFile';
@@ -68,11 +68,16 @@ export function WeeklyReportPage() {
   const toast = useToast();
   const notif = useNotifications();
   const today = todayKey();
-  const [kind, setKind] = useState<ReportPeriodKind>('week');
-  const [offset, setOffset] = useState(0);
+  const [params] = useSearchParams();
+  const asked = params.get('dia');
+  const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked <= today ? asked : null;
+  const [kind, setKind] = useState<ReportPeriodKind>(asked ? 'day' : 'week');
+  const [offset, setOffset] = useState(day ? diffDays(day, today) : 0);
+  /** O recado do dia é só daquele dia: não vira o ponto de partida da semana. */
+  const [dayNote, setDayNote] = useState('');
   const [comment, setComment] = useState<string | null>(null);
 
-  const report = useReport(kind, offset, comment);
+  const report = useReport(kind, offset, kind === 'day' ? dayNote : comment);
   const prefs = report?.prefs;
 
   // O comentário começa com o texto guardado da última vez (o ponto de partida da semana).
@@ -81,17 +86,19 @@ export function WeeklyReportPage() {
   }, [prefs, comment]);
 
   if (!report || !prefs) return <LoadingState label={t('common.loading')} lines={6} />;
-  const { model, range, locked, financeLocked } = report;
+  const { model, range, locked, financeLocked, sheet } = report;
 
   const save = (p: Partial<ReportPrefs>) => void saveReportPrefs({ ...prefs, ...p });
   const toggleSection = (s: ReportSection, on: boolean) => save({ sections: on ? [...prefs.sections, s] : prefs.sections.filter((x) => x !== s) });
   const changeKind = (k: ReportPeriodKind) => {
     setKind(k);
     setOffset(0);
+    setDayNote('');
   };
 
   /** Depois de enviar o relatório desta sexta, o lembrete da noite não aparece mais hoje. */
   const markSent = () => {
+    if (kind === 'day') return;
     if (kind === 'week' && range.to === today && weekday(today) === REPORT_WEEKDAY) save({ lastSentFor: today, comment: comment ?? prefs.comment });
     else if (comment !== null && comment !== prefs.comment) save({ comment });
   };
@@ -139,7 +146,7 @@ export function WeeklyReportPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         eyebrow={t('modules.insights')}
-        title={t('weeklyReport.title')}
+        title={t('weeklyReport.reports')}
         description={t('weeklyReport.description')}
         icon={<FileText className="h-7 w-7" aria-hidden />}
         actions={
@@ -151,7 +158,7 @@ export function WeeklyReportPage() {
 
       <Surface className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Segmented<ReportPeriodKind> label={t('insights.period')} value={kind} onChange={changeKind} options={(['week', 'month', 'year'] as const).map((k) => ({ value: k, label: t(`weeklyReport.kinds.${k}`) }))} />
+          <Segmented<ReportPeriodKind> label={t('insights.period')} value={kind} onChange={changeKind} options={(['day', 'week', 'month', 'year'] as const).map((k) => ({ value: k, label: t(`weeklyReport.kinds.${k}`) }))} />
           <div className="flex items-center gap-1">
             <IconButton label={t('weeklyReport.prev')} icon={<ChevronLeft className="h-4 w-4" />} onClick={() => setOffset(offset - 1)} />
             <span className="min-w-48 text-center text-sm font-semibold text-fg">{model.period}</span>
@@ -164,7 +171,7 @@ export function WeeklyReportPage() {
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[3fr_2fr]">
         <div className="flex flex-col gap-6">
-          <WeekSheet model={model} range={range} sections={prefs.sections.filter((x) => !locked.has(x))} commentTitle={t('weeklyReport.out.comment')} />
+          <WeekSheet model={model} range={range} sections={prefs.sections.filter((x) => !locked.has(x))} commentTitle={t('weeklyReport.out.comment')} sheet={sheet} locked={locked} />
         </div>
         <div className="flex flex-col gap-6">
         <Surface className="flex flex-col gap-3">
@@ -188,6 +195,12 @@ export function WeeklyReportPage() {
           </div>
           <p className="text-xs text-muted">{t('weeklyReport.send.pdfNote')}</p>
         </Surface>
+        {kind === 'day' && (
+          <Field label={t('weeklyReport.day.note')} hint={t('weeklyReport.day.private')}>
+            {(id, d) => <Textarea id={id} aria-describedby={d} rows={3} maxLength={COMMENT_MAX} value={dayNote} placeholder={t('weeklyReport.day.notePh')} onChange={(e) => setDayNote(e.target.value)} />}
+          </Field>
+        )}
+        {kind !== 'day' && <>
         <Surface className="flex flex-col gap-3">
           <h2 className="font-semibold text-fg">{t('weeklyReport.whatGoesIn')}</h2>
           <p className="text-sm text-muted">{t('weeklyReport.whatGoesInHint')}</p>
@@ -233,6 +246,7 @@ export function WeeklyReportPage() {
             {t('weeklyReport.reminders.more')}
           </Link>
         </Surface>
+        </>}
         </div>
       </div>
 

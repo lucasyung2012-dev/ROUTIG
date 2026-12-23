@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BookOpen, Camera, Crop, Minus, Pencil, PenLine, Plus, Trash2 } from 'lucide-react';
+import { BookOpen, Camera, Crop, Minus, Pencil, PenLine, Plus, Share2, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useSettings } from '@/app/SettingsProvider';
 import type { JournalHabit } from '@/data/journalRepo';
 import { saveJournalDay, setDayPhoto, toggleHabitOn } from '@/data/journalRepo';
@@ -92,6 +93,12 @@ export function DayPage({ sheet, habits, today, usual, onPrev, onNext }: Props) 
 
       <Photo date={date} fileId={entry?.photoId ?? null} />
       <Drawing date={date} />
+      {sheet.things.some((x) => x.done) && (
+        <Link to={`/insights/weekly?dia=${date}`} className="mx-4 mt-5 flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-[var(--jink)] px-3 text-lg transition active:scale-[0.98]">
+          <Share2 className="h-5 w-5" aria-hidden />
+          {t('weeklyReport.day.send')}
+        </Link>
+      )}
     </div>
   );
 }

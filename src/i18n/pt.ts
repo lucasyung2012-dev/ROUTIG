@@ -7706,10 +7706,13 @@ export const pt = {
     offline: 'Sem internet. Tudo que é local continua funcionando.',
   },
   weeklyReport: {
+    reports: 'Relatórios',
+    day: { did: 'O que fiz', slept: 'Acordei às {time}, dormi {hours}', woke: 'Acordei às {time}', none: 'Nada anotado neste dia ainda.', left: 'Ficou para depois', note: 'Quer dizer alguma coisa?', notePh: 'Como foi o dia?', private: 'O humor, a frase, a foto e o tempo de tela do caderno não vão no relatório.', send: 'Mandar o relatório do dia' },
     title: 'Relatório da semana',
     description: 'Um resumo para mandar a quem você quiser (seus pais, por exemplo), só com o que você registrou.',
     backToInsights: 'Voltar ao Insights',
     kinds: {
+      day: 'Dia',
       week: 'Semana',
       month: 'Mês',
       year: 'Ano',
@@ -7842,11 +7845,13 @@ export const pt = {
     },
     out: {
       title: {
+        day: 'Relatório do dia',
         week: 'Relatório da semana',
         month: 'Relatório do mês',
         year: 'Relatório do ano',
       },
       titleNamed: {
+        day: 'Relatório do dia de {name}',
         week: 'Relatório da semana de {name}',
         month: 'Relatório do mês de {name}',
         year: 'Relatório do ano de {name}',

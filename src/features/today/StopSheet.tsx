@@ -1,11 +1,12 @@
 import { useState, useRef, type PointerEvent as RPointerEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, Clock, CalendarCheck, CalendarOff, Pencil, Repeat, Trash2, Undo2, type LucideIcon } from 'lucide-react';
+import { Check, Clock, CalendarCheck, CalendarOff, ListEnd, Pencil, Repeat, Trash2, Undo2, type LucideIcon } from 'lucide-react';
 import { MODULES } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
 import { takesTime, usualOf } from '@/data/stopTimeRepo';
 import { clashOf, taskMinutes, type Busy } from '@/domain/clash';
-import { fromMinutes } from '@/domain/events';
+import { fromMinutes, toMinutes } from '@/domain/events';
+import { shifted, stays } from '@/domain/shift';
 import type { Stop } from '@/domain/route';
 import { Clash } from '@/features/quick/Ask';
 import { TimeBox } from '@/features/quick/DayFacts';
@@ -23,8 +24,15 @@ export const HOME_OF = (s: Stop) => {
   return 'tasks' as const;
 };
 
+/** Uma parada que vem depois, com o nome que a rota mostra. */
+export interface Later {
+  stop: Stop;
+  title: string;
+}
+type OnTime = (time: string, always?: boolean, also?: Array<{ stop: Stop; time: string }>) => void;
+
 /** A hora, ali mesmo, e três quadradinhos: hoje não, editar e apagar. Feita, só dá para desmarcar. */
-export function StopSheet({ stop, title, busy, onTime, onClose, onSkip, onEdit, onRemove, onUncheck }: { stop: Stop; title: string; busy: readonly Busy[]; onTime?: (time: string, always?: boolean) => void; onClose: () => void; onSkip: () => void; onEdit: () => void; onRemove: () => void; onUncheck: () => void }) {
+export function StopSheet({ stop, title, busy, later, onTime, onClose, onSkip, onEdit, onRemove, onUncheck }: { stop: Stop; title: string; busy: readonly Busy[]; later: readonly Later[]; onTime?: OnTime; onClose: () => void; onSkip: () => void; onEdit: () => void; onRemove: () => void; onUncheck: () => void }) {
   const { t } = useSettings();
   const look = lookFor(stop.title, stop.icon);
   const Icon = look.icon;
@@ -50,7 +58,7 @@ export function StopSheet({ stop, title, busy, onTime, onClose, onSkip, onEdit, 
           <Square icon={Undo2} label={t('stop.uncheck')} hint={t('stop.uncheckHint')} onClick={onUncheck} />
         ) : (
           <>
-            {timed && onTime && <StopTime stop={stop} title={title} busy={busy} onTime={onTime} />}
+            {timed && onTime && <StopTime stop={stop} title={title} busy={busy} later={later} onTime={onTime} />}
           <div className="grid grid-cols-3 gap-2.5">
             <Square icon={CalendarOff} label={t('stop.skip')} hint={t('stop.skipHint')} onClick={onSkip} />
             <Square icon={Pencil} label={t('stop.edit')} hint={t('stop.editHint')} onClick={onEdit} />
@@ -63,40 +71,100 @@ export function StopSheet({ stop, title, busy, onTime, onClose, onSkip, onEdit, 
   );
 }
 
-/** A hora da parada. Se bater com um compromisso, avisa e oferece a próxima livre. No que se repete, os dois botões já dizem se é só hoje ou sempre. */
-function StopTime({ stop, title, busy, onTime }: { stop: Stop; title: string; busy: readonly Busy[]; onTime: (time: string, always?: boolean) => void }) {
+const NUDGES = [-10, 10, 30];
+
+/**
+ * A hora da parada: escolhida no relógio ou adiantada e adiada em poucos toques.
+ * Se há outras com hora depois dela, o app mostra como ficariam e pergunta se vão junto.
+ */
+function StopTime({ stop, title, busy, later, onTime }: { stop: Stop; title: string; busy: readonly Busy[]; later: readonly Later[]; onTime: OnTime }) {
   const { t } = useSettings();
   const was = stop.at === null ? '' : fromMinutes(((stop.at % 1440) + 1440) % 1440);
   const [time, setTime] = useState(was);
+  /** O que a pessoa tocou na lista; sem tocar, só fica parado o que é marcado com outra pessoa. */
+  const [flipped, setFlipped] = useState<string[]>([]);
   const usual = useLiveQuery(() => usualOf(stop), [stop.key]);
+  const d = new Date();
+  const now = d.getHours() * 60 + d.getMinutes();
   const changed = !!time && time !== was;
-  const clash = changed && busy[0] ? clashOf({ title: stop.title, date: busy[0].date, time, minutes: stop.source === 'event' ? stop.minutes : taskMinutes(stop.title, stop.source === 'goal' ? stop.minutes : 60) }, busy) : null;
+  const by = changed && was ? toMinutes(time) - toMinutes(was) : 0;
+  const next = by ? later.map((x) => ({ ...x, to: shifted(x.stop.at!, by) })) : [];
+  const goes = (x: (typeof next)[number]) => x.to !== null && stays(x.title) === flipped.includes(x.stop.key);
+  const moving = next.filter(goes);
+  const still = busy.filter((b) => !moving.some((m) => m.title === b.title && fromMinutes(m.stop.at!) === b.time));
+  const clash = changed && busy[0] ? clashOf({ title: stop.title, date: busy[0].date, time, minutes: stop.source === 'event' ? stop.minutes : taskMinutes(stop.title, stop.source === 'goal' ? stop.minutes : 60) }, still) : null;
+  const nudge = (n: number) => {
+    const to = shifted(toMinutes(time), n);
+    if (to) setTime(to);
+  };
+  const long = (n: number) => (n >= 60 ? `${Math.floor(n / 60)}h${n % 60 ? String(n % 60).padStart(2, '0') : ''}` : `${n} min`);
+  const also = moving.map((x) => ({ stop: x.stop, time: x.to! }));
   return (
     <div className="flex flex-col gap-3 rounded-3xl bg-surface-2 p-3 pl-4">
       <div className="flex min-h-11 items-center gap-3">
         <Clock className="h-5 w-5 shrink-0 text-accent" aria-hidden />
-        <span className="flex-1 font-semibold text-fg">{t('stop.time')}</span>
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block font-semibold text-fg">{t('stop.time')}</span>
+          {!!by && <span className="block text-sm text-muted">{t(by > 0 ? 'stop.laterBy' : 'stop.soonerBy', { time: long(Math.abs(by)) })}</span>}
+        </span>
         <TimeBox label={t('stop.timeOf', { title })} value={time} empty={t('stop.noTime')} onChange={setTime} />
       </div>
-      {clash && <Clash busy={clash.with} free={clash.free} onFree={usual ? setTime : onTime} />}
-      {changed && usual && (
-        <div className="grid grid-cols-2 gap-2.5 pr-1">
-          <Pick icon={CalendarCheck} label={t('stop.onlyToday')} hint={usual.time ? t('stop.backTo', { time: usual.time }) : t('stop.backNone')} onClick={() => onTime(time)} />
-          <Pick icon={Repeat} label={t('stop.always')} hint={t('stop.fromNow')} onClick={() => onTime(time, true)} />
+      <div role="group" aria-label={t('stop.nudge')} className="flex gap-2 pr-1">
+        <Nudge label={t('stop.now')} onClick={() => setTime(fromMinutes(now))} />
+        {time && NUDGES.map((n) => <Nudge key={n} label={`${n > 0 ? '+' : '−'}${Math.abs(n)} min`} onClick={() => nudge(n)} />)}
+      </div>
+      {clash && <Clash busy={clash.with} free={clash.free} onFree={usual || next.length ? setTime : onTime} />}
+      {next.length > 0 && (
+        <div className="pr-1">
+          <p className="mb-1.5 text-sm font-semibold text-fg">{t('stop.thenNext')}</p>
+          <ul className="flex flex-col gap-1.5">
+            {next.map((x) => {
+              const on = goes(x);
+              const look = lookFor(x.stop.title, x.stop.icon);
+              const Icon = look.icon;
+              return (
+                <li key={x.stop.key}>
+                  <button type="button" role="switch" aria-checked={on} disabled={x.to === null} onClick={() => setFlipped((f) => (f.includes(x.stop.key) ? f.filter((k) => k !== x.stop.key) : [...f, x.stop.key]))} className="flex min-h-12 w-full items-center gap-3 rounded-2xl bg-surface px-3 py-2 text-left transition active:scale-[0.98]">
+                    <span style={paint(look)} className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white', !on && 'opacity-50')}>
+                      <Icon className="h-4 w-4" aria-hidden />
+                    </span>
+                    <span className="line-clamp-2 min-w-0 flex-1 text-sm font-semibold leading-tight text-fg">{x.title}</span>
+                    <span className="shrink-0 text-sm tabular-nums">
+                      {on ? <><s className="text-muted">{fromMinutes(x.stop.at!)}</s> <b className="text-fg">{x.to}</b></> : <span className="text-muted">{t('stop.staysAt', { time: fromMinutes(x.stop.at!) })}</span>}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
-      {changed && usual === null && (
+      {changed && usual !== undefined && (also.length > 0 || usual ? (
+        <div className="grid grid-cols-2 gap-2.5 pr-1">
+          {also.length > 0 && <Pick icon={ListEnd} label={t('stop.withNext')} hint={t('stop.withCount', { count: also.length })} onClick={() => onTime(time, false, also)} />}
+          <Pick icon={CalendarCheck} label={also.length ? t('stop.onlyThis') : t('stop.onlyToday')} hint={!usual ? t('stop.restStays') : usual.time ? t('stop.backTo', { time: usual.time }) : t('stop.backNone')} onClick={() => onTime(time)} quiet={also.length > 0} />
+          {usual && <Pick icon={Repeat} label={t('stop.always')} hint={t('stop.fromNow')} onClick={() => onTime(time, true)} quiet={also.length > 0} wide={also.length > 0} />}
+        </div>
+      ) : (
         <Button variant="primary" size="lg" icon={<Check className="h-5 w-5" />} onClick={() => onTime(time)} className="w-full">
           {t(clash ? 'stop.keepTime' : 'stop.saveTime', { time })}
         </Button>
-      )}
+      ))}
     </div>
   );
 }
 
-function Pick({ icon: Icon, label, hint, onClick }: { icon: LucideIcon; label: string; hint: string; onClick: () => void }) {
+function Nudge({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="flex min-h-24 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl bg-accent px-2 py-3 text-center text-white transition active:scale-95">
+    <button type="button" onClick={onClick} className="min-h-11 min-w-0 flex-1 whitespace-nowrap rounded-xl bg-surface px-1 text-sm font-bold text-fg transition active:scale-95">
+      {label}
+    </button>
+  );
+}
+
+function Pick({ icon: Icon, label, hint, onClick, quiet, wide }: { icon: LucideIcon; label: string; hint: string; onClick: () => void; quiet?: boolean; wide?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} className={cn('flex min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-2 py-3 text-center transition active:scale-95', quiet ? 'bg-surface text-fg' : 'bg-accent text-white', wide ? 'col-span-2 min-h-16' : 'min-h-24')}>
       <Icon className="h-6 w-6" aria-hidden />
       <span className="font-bold leading-tight">{label}</span>
       <span className="text-xs leading-tight">{hint}</span>

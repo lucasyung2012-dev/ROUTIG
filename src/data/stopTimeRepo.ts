@@ -23,6 +23,22 @@ export async function setStopTime(stop: Stop, date: DateKey, time: string, alway
   return () => softDeleteTask(t.id);
 }
 
+/** Muda várias de uma vez, só hoje. Se uma falhar, as outras voltam. */
+export async function setStopTimes(list: ReadonlyArray<{ stop: Stop; time: string }>, date: DateKey, always = false): Promise<() => Promise<unknown>> {
+  const undos: Array<() => Promise<unknown>> = [];
+  const back = async () => {
+    for (const u of undos.reverse()) await u();
+  };
+  try {
+    // "Sempre" vale só para a primeira, a que a pessoa abriu.
+    for (const [i, x] of list.entries()) undos.push(await setStopTime(x.stop, date, x.time, always && i === 0));
+  } catch (e) {
+    await back();
+    throw e;
+  }
+  return back;
+}
+
 /** Tarefa, compromisso e objetivo de ritmo ou livro aceitam hora; prova dividida e etapas seguem o plano delas. */
 export async function takesTime(stop: Stop): Promise<boolean> {
   if (stop.done || !stop.refId) return false;

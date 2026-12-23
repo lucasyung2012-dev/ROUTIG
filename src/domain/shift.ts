@@ -1,0 +1,21 @@
+import { isSleep } from './night';
+import { fromMinutes } from './events';
+import { plain } from './routeIcons';
+import type { Stop } from './route';
+
+/* Adiantar ou adiar uma parada, e levar as próximas junto. */
+
+/** O que tem hora marcada com outra pessoa não anda sozinho com o resto do dia. A pessoa ainda pode escolher levar. */
+const WITH_OTHERS = /\b(?:kumon|aula|escola|colegio|prova|dentista|medic[oa]|consulta|oftalmo|psicolog[oa]|terapia|fisioterapia|exame|vacina|reuniao|aniversario|festa|casamento|missa|culto|show|cinema|teatro|voo|aviao|viagem|excursao|formatura|jogo d[eo]|entrevista|seminario|class|school|exam|dentist|doctor|appointment|meeting|birthday|party|flight|wedding)\b/;
+export const stays = (title: string): boolean => WITH_OTHERS.test(plain(title)) || isSleep(title);
+
+/** As paradas com hora que vêm depois desta hoje, na ordem. */
+export function laterThan<T extends Pick<Stop, 'key' | 'at' | 'done' | 'source'>>(stop: Pick<Stop, 'key' | 'at'>, stops: readonly T[]): T[] {
+  if (stop.at === null) return [];
+  return stops
+    .filter((s) => s.key !== stop.key && !s.done && (s.source === 'event' || s.source === 'task') && s.at !== null && s.at >= stop.at! && s.at < 1440)
+    .sort((a, b) => a.at! - b.at!);
+}
+
+/** A hora nova, ou null quando passaria da meia-noite. */
+export const shifted = (at: number, by: number): string | null => (at + by >= 0 && at + by < 1440 ? fromMinutes(at + by) : null);

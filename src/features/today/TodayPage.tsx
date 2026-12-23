@@ -10,7 +10,8 @@ import { habitStop } from '@/data/journalRepo';
 import { loadTown, type Town } from '@/data/townRepo';
 import { startWorkout } from '@/data/gymRepo';
 import { isGymStop } from '@/domain/gym';
-import { setStopTime } from '@/data/stopTimeRepo';
+import { setStopTimes } from '@/data/stopTimeRepo';
+import { laterThan } from '@/domain/shift';
 import { completeStop, loadRouteDay, loadStreak, removeStop, setDayMode, setExtraStop, skipStop, uncheckStop, type DayHabit } from '@/data/routeRepo';
 import { createTask, softDeleteTask } from '@/data/tasksRepo';
 import { addDays, capitalizeFirst, diffDays, formatDateKey, todayKey, weekday, type DateKey } from '@/domain/dates';
@@ -489,7 +490,8 @@ export function TodayPage() {
           stop={picked}
           title={titleOf(picked)}
           busy={day.stops.flatMap((s) => (s.source === 'event' && !s.done && s.key !== picked.key && s.at !== null && s.at >= 0 && s.at < 1440 ? [{ title: s.title, date: today, time: fromMinutes(s.at), minutes: s.minutes }] : []))}
-          onTime={active?.stop.key === picked.key ? undefined : (time, always) => change(t(always ? 'stop.movedAll' : 'stop.moved', { title: titleOf(picked), time }), () => setStopTime(picked, today, time, always))}
+          onTime={active?.stop.key === picked.key ? undefined : (time, always, also = []) => change(also.length ? t('stop.movedNext', { title: titleOf(picked), time, count: also.length }) : t(always ? 'stop.movedAll' : 'stop.moved', { title: titleOf(picked), time }), () => setStopTimes([{ stop: picked, time }, ...also], today, always))}
+          later={laterThan(picked, day.stops).filter((s) => active?.stop.key !== s.key).map((s) => ({ stop: s, title: titleOf(s) }))}
           onClose={() => setPicked(null)}
           onSkip={() => change(t('stop.skipped', { title: titleOf(picked) }), async () => (await dropActive(picked), skipStop(picked, today)))}
           onEdit={() => edit(picked)}

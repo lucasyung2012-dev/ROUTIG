@@ -1,6 +1,6 @@
 # Robô do ROUTIG: como colocar no ar
 
-O robô é um programa pequeno na Cloudflare. Ele faz três coisas: **renova o acesso do Google Drive** sozinho, **manda os avisos na hora certa com o ROUTIG fechado** e **transforma a sua fala em texto** (ditado).
+O robô é um programa pequeno na Cloudflare. Ele faz quatro coisas: **renova o acesso do Google Drive** sozinho, **manda os avisos na hora certa com o ROUTIG fechado**, **transforma a sua fala em texto** (ditado) e **monta lições** nos Estudos.
 
 - É gratuito e não precisa de cartão. Se o site pedir cartão, pare.
 - Os seus dados não passam por ele. Ele guarda só a hora de cada aviso e um código. O texto fica no aparelho.
@@ -47,6 +47,16 @@ Toque em **Deploy**.
 2. Se o robô já existia, toque em **Edit code**, apague tudo, cole o [`robo.js`](robo.js) novo e toque em **Deploy**.
 
 No endereço do robô tem que aparecer `"ditado":true`. O áudio não é guardado.
+
+## 4c. Lições com IA (Estudos)
+
+É grátis e não pede cartão. Sem isso, o ROUTIG ainda faz perguntas com o que você contou da aula.
+
+1. Abra **console.groq.com**, entre com a sua conta e toque em **API Keys → Create API Key**. Nome: `routig`. Copie a chave.
+2. Na Cloudflare, abra o robô: **Settings → Variables and Secrets → Add**. Tipo **Secret**, nome `GROQ_API_KEY`, valor: a chave. **Deploy**.
+3. **Edit code**, apague tudo, cole o [`robo.js`](robo.js) novo e toque em **Deploy**.
+
+No endereço do robô tem que aparecer `"aula":true`. **Nunca mande essa chave no chat.** Só vão para a IA a matéria, o assunto e o que você contou da aula.
 
 ## 5. Conferir
 

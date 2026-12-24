@@ -24,6 +24,7 @@ import { useToast } from '@/ui/toast';
 import { unitWords } from './units';
 import { cn } from '@/ui/cn';
 import { Cover, coverColor } from './Cover';
+import { Shelf } from './Shelf';
 import { ImportDialog, ItemDialog } from './libraryUi';
 
 /** Library (Parte 18): um lugar para todos os materiais, usados em vários módulos sem enviar de novo. */
@@ -116,6 +117,8 @@ export function LibraryPage() {
           )}
         </div>
       )}
+
+      {!filtered && !group && <Shelf items={live} />}
 
       {reading.length > 0 && (
         <section className="flex flex-col gap-3">

@@ -10,7 +10,7 @@ import { updateTask } from '@/data/tasksRepo';
 import { addDays, todayKey } from '@/domain/dates';
 import { parseAll } from '@/domain/dayTalk';
 import { fromMinutes } from '@/domain/events';
-import { isGuitar, partAt, skillToday, trained, type GuitarPath } from '@/domain/guitarPath';
+import { halfDone, isGuitar, partAt, songNamed, songToday } from '@/domain/guitarPath';
 import { freeTime, roughDates } from '@/domain/looseTalk';
 import { behind, fitsNow, planDay, spreadWeek, type PlanThing } from '@/domain/planDay';
 import { parseQuick } from '@/domain/quickParse';
@@ -111,16 +111,14 @@ it('"+": duas datas, meses por alto e tempo livre', () => {
   expect([freeTime('tenho 40 minutos livres'), freeTime('Tenho uma hora e meia livre'), freeTime('meia hora sobrando'), freeTime('tenho 40 minutos de reunião')]).toEqual([40, 90, 30, null]);
   expect(parseAll('quero assistir youtube 30 minutos depois do violão', '2026-10-14').plans[0]).toMatchObject({ title: 'Assistir youtube', durationMin: 30 });
 });
-it('violão: sobe quando sai limpo em dois dias, e alterna as técnicas', () => {
-  let p: GuitarPath = { skills: {}, pick: null };
-  expect(skillToday(p, 'Tocar violão')).toBe('chords');
-  expect(skillToday(p, 'Aprender slap')).toBe('slap');
-  ({ path: p } = trained(p, 'chords', '2026-10-14', true));
-  expect(trained(p, 'chords', '2026-10-14', true).up).toBe(false);
-  expect(skillToday(p, 'Tocar violão')).toBe('rhythm');
-  const next = trained(p, 'chords', '2026-10-15', true);
-  expect([next.up, next.path.skills.chords!.level]).toEqual([true, 2]);
-  expect([partAt(0, 30), partAt(6, 30), partAt(25, 30)]).toEqual(['warm', 'skill', 'song']);
+it('violão: a música da aula vem primeiro, o treino começa onde travou, e as outras ficam na lista', () => {
+  const song = (o: object) => ({ id: 'a', name: 'A', status: 'learning' as const, updatedAt: '2026-10-01T10:00:00Z', progress: null, ...o });
+  const list = [song({}), song({ id: 'b', name: 'Asa Branca', askedOn: '2026-10-13' }), song({ id: 'c', status: 'mastered' }), song({ id: 'd', stuck: { part: 'Refrão', date: '2026-10-12' } })];
+  expect(songToday(list)?.id).toBe('b');
+  expect(songToday([...list, song({ id: 'e', pickedOn: '2026-10-14' })])?.id).toBe('e');
+  expect(halfDone(list, 'b').map((s) => s.id)).toEqual(['a', 'd']);
+  expect(songNamed(list, 'asa branca')?.id).toBe('b');
+  expect([partAt(0, 30), partAt(6, 30), partAt(25, 30)]).toEqual(['warm', 'spot', 'song']);
   expect([isGuitar('Tocar violão'), isGuitar('Ler')]).toEqual([true, false]);
 });
 it('uma mudança por semana, e não a mesma duas vezes seguidas', async () => {

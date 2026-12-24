@@ -4,7 +4,7 @@ import { StartFocus } from '@/features/focus/StartFocus';
 import { useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { ArrowUp, Check, Pencil, Play, Star, X } from 'lucide-react';
+import { ArrowUp, Check, Pencil, Play, Star, X, Search } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { addThought, markDay, readTo, removeThought, setChapters } from '@/data/bookRepo';
 import { getDb } from '@/data/db';
@@ -22,6 +22,7 @@ import { Surface } from '@/ui/Surface';
 import { WeekBars } from '@/ui/WeekBars';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { FindBook } from './Shelf';
 import { Cover, coverColor } from './Cover';
 import { ItemDialog } from './libraryUi';
 import { ChapterDialog, DayList } from './ReadingDays';
@@ -35,6 +36,7 @@ export function BookPage() {
   const { t } = useSettings();
   const { id = '' } = useParams();
   const [editing, setEditing] = useState(false);
+  const [finding, setFinding] = useState(false);
   const [dividing, setDividing] = useState(false);
   const d = useLiveQuery(async () => {
     const db = getDb();
@@ -87,8 +89,14 @@ export function BookPage() {
           {(s.unit === 'pages' || s.unit === 'none') && <DayList item={item} s={s} />}
         </>
       )}
+      {!item.author && !item.coverId && !item.coverUrl && (
+        <Button size="lg" icon={<Search className="h-5 w-5" aria-hidden />} onClick={() => setFinding(true)}>
+          {t('shelf.fill')}
+        </Button>
+      )}
       <Diary item={item} unit={s.unit} />
       </div>
+      {finding && <FindBook item={item} onClose={() => setFinding(false)} />}
       {editing && <ItemDialog item={item} collections={d.collections} onClose={() => setEditing(false)} />}
     </div>
   );
@@ -100,7 +108,7 @@ function HowMany({ item, s, onDone }: { item: LibraryItem; s: BookState; onDone?
   const toast = useToast();
   const [unit, setUnit] = useState<BookUnit>(() => (item.unit || s.chapters ? s.unit : guessUnit(item)));
   const [n, setN] = useState<Partial<Record<BookUnit, number>>>(s.chapters ? { [s.unit]: s.chapters } : {});
-  const count = n[unit] ?? { chapters: 20, parts: 3, issues: 6, pages: 200, none: 0 }[unit];
+  const count = n[unit] ?? { chapters: 20, parts: 3, issues: 6, pages: item.pages ?? 200, none: 0 }[unit];
   const save = async () => {
     const undo = await setChapters(item.id, count, unit);
     playSfx('added');

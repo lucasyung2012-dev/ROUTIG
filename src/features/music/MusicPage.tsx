@@ -17,7 +17,6 @@ import { WeekStrip } from '@/ui/WeekStrip';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { useMusic } from './useMusic';
-import { GuitarPathCard } from './GuitarPath';
 
 /** Música (Parte 11): só aparecem os instrumentos adicionados; o violão vem primeiro. */
 export function MusicPage() {
@@ -47,8 +46,6 @@ export function MusicPage() {
         description={t('moduleSummary.music')}
         icon={<Guitar className="h-7 w-7" aria-hidden />}
       />
-
-      <GuitarPathCard sure={hasGuitar} />
 
       {data.instruments.length === 0 ? (
         <Surface tone="flat">

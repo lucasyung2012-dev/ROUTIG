@@ -1,5 +1,4 @@
 import { BackLink as BackTo } from '@/ui/BackLink';
-import { GuitarPathCard } from './GuitarPath';
 import { useState } from 'react';
 import { PurgeButton } from '@/features/trash/PurgeButton';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -129,7 +128,6 @@ function Overview({ ins, data, onTab, onPractice }: { ins: Instrument; data: Mus
   const counts = MUSIC_CATEGORIES.map((c) => [c, items.filter((i) => i.category === c).length] as const);
   return (
     <div className="duo flex flex-col gap-4">
-      {ins.kind === 'guitar' && <GuitarPathCard sure />}
       {pick && (
         <Link to={`/music/${ins.id}/songs/${pick.song.id}`} className="on-grid flex items-center gap-4 rounded-3xl bg-[#A32A60] p-5 text-white transition active:scale-[0.98]">
           <span className="min-w-0 flex-1">

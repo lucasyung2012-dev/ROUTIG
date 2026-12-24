@@ -1,3 +1,4 @@
+import { readArea, workSteps, type AreaSaid } from './areaTalk';
 import { addDays, parseDateKey, type DateKey } from './dates';
 import { changeTalk, eachChange } from './changeTalk';
 import { iconFor, plain, type RouteIcon } from './routeIcons';
@@ -22,6 +23,8 @@ export type Act = { raw: string } & (
   /** Séries feitas na academia. */
   | { type: 'lift'; list: GymExercise[]; date: DateKey }
   | { type: 'list'; title: string; items: string[]; date: DateKey | null }
+  /** Matéria, música, treino, partida, livro, palavra ou rotina: vai para a área dela. */
+  | { type: 'area'; area: AreaSaid }
   /** `minutes` nulo: a pessoa não disse quanto. `until`: "até 23h35", em minutos do dia. */
   | { type: 'focus'; minutes: number | null; until?: number; /** "Começou às 16h": o que já correu conta. */ since?: number; about: string; icon: RouteIcon }
   /** "Pausa o foco", "mais 20 minutos de foco". */
@@ -419,7 +422,11 @@ function readOrder(input: string, today: DateKey): Act | null {
 export function takeActs(input: string, today: DateKey): { acts: Act[]; rest: string } {
   const acts: Act[] = [];
   const rest: string[] = [];
-  for (const line of tidyHeard(input, today).split(/\n+/).map(eachChange)) {
+  for (const heard of tidyHeard(input, today).split(/\n+/)) {
+    const area = takeAreas(heard, today);
+    acts.push(...area.acts);
+    if (!area.rest) continue;
+    const line = eachChange(area.rest);
     const keep: string[] = [];
     const parts = splitOrders(line);
     for (const part of parts) {
@@ -436,6 +443,26 @@ export function takeActs(input: string, today: DateKey): { acts: Act[]; rest: st
     if (keep.length) rest.push(parts.length > 1 ? keep.join('. ') : line);
   }
   return { acts, rest: rest.join('\n') };
+}
+
+/** O que é de uma área sai inteiro, antes de a frase ser cortada: a vírgula de "esteira, escada e perna" é do treino. */
+function takeAreas(line: string, today: DateKey): { acts: Act[]; rest: string } {
+  const read = (x: string, day?: DateKey): Act | null => {
+    const raw = x.trim();
+    const area = raw ? readArea(raw, today) : null;
+    if (area) return { raw, type: 'area', area: day && 'date' in area && area.date === today ? { ...area, date: day } : area };
+    const work = raw ? workSteps(raw) : null;
+    const q = work && parseQuick(work.said, today);
+    return work && q ? { raw, type: 'list', title: q.title, items: work.steps, date: q.hasDate ? q.date : null } : null;
+  };
+  const whole = read(line);
+  if (whole) return { acts: [whole], rest: '' };
+  const parts = line.split(/(?<=\D)[.;]\s+|,?\s+(?:e )?(?:depois|a[ií]|tamb[ée]m)\s+(?=(?:eu |na aula|fui|fiz|joguei|travei|aprendi|comecei|o prof))|,\s+(?=(?:na aula de|travei n|o professor|a professora|minha rotina|joguei )\b)/i).filter((x) => x?.trim());
+  if (parts.length < 2) return { acts: [], rest: line };
+  const first = saidDay(line, today).date;
+  const got = parts.map((x) => read(x, first < today ? first : undefined));
+  if (!got.some(Boolean)) return { acts: [], rest: line };
+  return { acts: got.flatMap((a) => a ?? []), rest: parts.filter((_, i) => !got[i]).join('. ') };
 }
 
 const ORDER = '(?:apag(?:a|ue)|desmar(?:ca|que)|cancel(?:a|e)|exclui|delet(?:a|e)|mud(?:a|e)|adi(?:a|e)|atrasa|antecipa|adianta|empurra|(?:to|estou) (?:atrasad|adiantad)[oa]|me avisa|remar(?:ca|que)|passa|anot(?:a|e)|cria|adiciona|marca|marque|coloca|bota)';

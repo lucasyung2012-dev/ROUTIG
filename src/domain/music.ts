@@ -140,6 +140,14 @@ export interface Song extends BaseEntity {
   notes: string;
   /** Intro, verso, refrão…: o quanto cada parte já sai. */
   parts?: Array<{ id: string; name: string; level: 0 | 1 | 2 }>;
+  /** Onde parou da última vez: o próximo treino começa ali. */
+  stuck?: { part: string; date: DateKey } | null;
+  /** O professor passou nesta aula. */
+  askedOn?: DateKey | null;
+  /** Escolhida para treinar agora. */
+  pickedOn?: DateKey | null;
+  /** Velocidade em que já sai limpo. */
+  bpm?: number;
 }
 
 export const songInputSchema = z.object({

@@ -19,7 +19,7 @@ import { ICON_KIND } from '@/domain/focusFacts';
 import { addLifts, ensureGym, gymActs, loadLive, loadPlans, startWorkout } from '@/data/gymRepo';
 import { exerciseLine, isGym, nextPlan, parseLift } from '@/domain/gym';
 import { createItem, softDeleteItem } from '@/data/libraryRepo';
-import { createInstrument, createSong, savePractice, softDeletePractice, softDeleteSong } from '@/data/musicRepo';
+import { createInstrument, savePractice, softDeletePractice } from '@/data/musicRepo';
 import { createNote, emptyNoteInput, softDeleteNote } from '@/data/notesRepo';
 import { createProject, markStep, projectInputOf, softDeleteProject, updateProject } from '@/data/projectsRepo';
 import { completeStop, createQuick } from '@/data/routeRepo';
@@ -32,8 +32,7 @@ import { minutesSaid } from '@/domain/focusTalk';
 import { isOpenGoal } from '@/domain/goals';
 
 import { LANGUAGE_PRESETS, quickWord } from '@/domain/languages';
-import { emptyPracticeInput, emptySongInput, GUITAR_PRESET } from '@/domain/music';
-import { parseSong } from '@/domain/songs';
+import { emptyPracticeInput, GUITAR_PRESET } from '@/domain/music';
 import { newBlock } from '@/domain/notes';
 import { nextColor, emptyProjectInput, isClosedProject, nextStepOf } from '@/domain/projects';
 import { fold } from '@/domain/academyImport';
@@ -51,6 +50,11 @@ import { emptyActivityInput } from '@/domain/sports';
 import { isClosedKind, statusKind } from '@/domain/tasks';
 import { ReportCardDialog } from '@/features/academy/ReportCardDialog';
 import { useFinanceLocked } from '@/features/finance/FinanceLock';
+import { StudyPath } from '@/features/study/StudyPath';
+import { PracticeHome } from '@/features/music/Practice';
+import { GymCard } from '@/features/sports/GymCard';
+import { readArea } from '@/domain/areaTalk';
+import { saveArea } from '@/data/areaRepo';
 import { useFocus } from '@/features/focus/FocusProvider';
 import { loadSetup } from '@/features/focus/setup';
 import { refKeyOf } from '@/features/focus/focusUi';
@@ -97,16 +101,16 @@ export function ModuleNow({ pathname }: { pathname: string }) {
 /** Onde já dá para escrever ali mesmo, o formulário é o jeito com mais campos. */
 const FORM: readonly NavModuleId[] = ['tasks', 'goals', 'habits', 'projects'];
 
-function NowCard({ id, title, sub, children }: { id: NavModuleId; title: string; sub?: string; children?: ReactNode }) {
+function NowCard({ id, title, sub, children, bare = false }: { /** Embaixo do cartão principal da área: só uma faixa, sem título grande. */ bare?: boolean; id: NavModuleId; title: string; sub?: string; children?: ReactNode }) {
   const Icon = MODULES[id].icon;
   const [, color] = MODULE_COLORS[id];
   const { t } = useSettings();
   const add = useCurrentAdd();
   return (
     <section aria-label={title} className="relative mb-6 overflow-hidden [overflow:clip] on-grid rounded-3xl p-5 text-white" style={{ backgroundColor: color }}>
-      <Icon className="absolute right-4 top-4 h-9 w-9 rotate-6" strokeWidth={2} aria-hidden />
+      {!bare && <Icon className="absolute right-4 top-4 h-9 w-9 rotate-6" strokeWidth={2} aria-hidden />}
       <div className="relative">
-        <h2 className="line-clamp-2 max-w-[80%] text-2xl font-bold leading-tight tracking-tight">{title}</h2>
+        <h2 className={cn('line-clamp-2 max-w-[80%] font-bold leading-tight tracking-tight', bare ? 'text-lg' : 'text-2xl')}>{title}</h2>
         {sub && <p className="mt-1 max-w-[80%] text-white/90">{sub}</p>}
         {children && <div className="mt-4 flex flex-wrap gap-2">{children}</div>}
         {add && (
@@ -212,7 +216,10 @@ function AcademyNow() {
   );
   return (
     <>
-      <NowCard id="academy" title={d.next ? d.next.name : t(d.count ? 'now.academy.free' : 'now.academy.empty')} sub={d.next ? formatDateKey(d.next.date, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' }) : t(d.count ? 'now.academy.freeSub' : 'now.academy.emptySub')}>
+      <div className="mb-6">
+        <StudyPath />
+      </div>
+      <NowCard bare id="academy" title={d.next ? d.next.name : t(d.count ? 'now.academy.free' : 'now.academy.empty')} sub={d.next ? formatDateKey(d.next.date, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' }) : t(d.count ? 'now.academy.freeSub' : 'now.academy.emptySub')}>
         {d.count > 0 && (
           <Act icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => void start('study', 25)}>
             {t('now.academy.study')}
@@ -251,7 +258,11 @@ function LanguagesNow() {
   const top = [...d].sort((a, b) => b.due - a.due)[0]!;
   const cur = d.find((x) => x.l.id === pick) ?? top;
   return (
-    <NowCard id="languages" title={cur.due ? t('now.languages.due', { count: cur.due, lang: cur.l.name }) : t('now.languages.clear')} sub={t('now.languages.sub')}>
+    <>
+    <div className="mb-6">
+      <StudyPath only="language" />
+    </div>
+    <NowCard bare id="languages" title={cur.due ? t('now.languages.due', { count: cur.due, lang: cur.l.name }) : t('now.languages.clear')} sub={t('now.languages.sub')}>
       {cur.due > 0 && (
         <Act icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => navigate(`/languages/${cur.l.id}?tab=reviews&go=1`)}>
           {t('now.languages.review')}
@@ -279,6 +290,7 @@ function LanguagesNow() {
         }}
       />
     </NowCard>
+    </>
   );
 }
 
@@ -385,7 +397,6 @@ function ProjectsNow() {
 
 function MusicNow() {
   const { t } = useSettings();
-  const start = useStart();
   const saved = useSaved();
   const today = todayKey();
   const [song, setSong] = useState<string | null>(null);
@@ -404,11 +415,11 @@ function MusicNow() {
     saved(`${d.songs.find((x) => x.id === song)?.name ?? inst.name}, ${durationMin} min`, () => softDeletePractice(p.id), 'done');
   };
   return (
-    <NowCard id="music" title={t('now.music.title')} sub={d.min ? t('now.music.week', { count: d.min }) : t('now.music.sub')}>
-      <Act icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => void start('music', 25, d.inst ? { type: 'instrument', id: d.inst.id } : null)}>
-        {t('now.music.play')}
-      </Act>
-      <p className="w-full pt-1 text-sm font-semibold">{t('now.music.already')}</p>
+    <>
+    <div className="mb-6">
+      <PracticeHome />
+    </div>
+    <NowCard bare id="music" title={t('now.music.already')} sub={d.min ? t('now.music.week', { count: d.min }) : undefined}>
       {d.songs.length > 0 && (
         <div role="group" aria-label={t('songPage.which')} className="flex w-full flex-wrap gap-2">
           {d.songs.map((x) => (
@@ -424,19 +435,8 @@ function MusicNow() {
           {t('today.minutes', { count: m })}
         </Act>
       ))}
-      <QuickLine
-        label={t('songPage.addSong')}
-        placeholder={t('songPage.addPh')}
-        run={async (text) => {
-          const q = parseSong(text);
-          if (!q) return false;
-          const inst = d.inst ?? (await createInstrument({ ...GUITAR_PRESET, startedOn: null, notes: '' }));
-          const s = await createSong({ ...emptySongInput(inst.id), ...q, status: 'learning' });
-          saved(s.name, () => softDeleteSong(s.id));
-          return true;
-        }}
-      />
     </NowCard>
+    </>
   );
 }
 
@@ -461,7 +461,9 @@ function SportsNow() {
   };
   const week = d.acts.filter((a) => a.date > addDays(today, -7)).length;
   return (
-    <NowCard id="sports" title={t('now.sports.title')} sub={week ? t('now.sports.week', { count: week }) : t('now.sports.sub')}>
+    <>
+    <GymCard />
+    <NowCard bare id="sports" title={t('now.sports.title')} sub={week ? t('now.sports.week', { count: week }) : t('now.sports.sub')}>
       {d.plan || d.live ? (
         <Act icon={<Play className="h-5 w-5 fill-current" aria-hidden />} onClick={() => (playSfx('start'), void startWorkout().then((w) => w && navigate('/sports/gym')))}>
           {d.live ? t('gym.going') : d.plan!.name}
@@ -469,7 +471,7 @@ function SportsNow() {
       ) : (
         <Act onClick={() => void ensureGym().then((g) => navigate(`/sports/${g.id}`))}>{t('gym.build')}</Act>
       )}
-      {d.sports.filter((s) => !d.plan || !isGym(s)).slice(0, 4).map((s) => (
+      {d.sports.filter((s) => !isGym(s)).slice(0, 4).map((s) => (
         <Act key={s.id} soft icon={<Check className="h-5 w-5" strokeWidth={3} aria-hidden />} onClick={() => void log(s.id, s.name, last(s.id))}>
           {`${s.name}, ${last(s.id)} min`}
         </Act>
@@ -478,6 +480,12 @@ function SportsNow() {
         label={t('now.sports.add')}
         placeholder={t('now.sports.ph')}
         run={async (text) => {
+          const area = readArea(text, today) ?? readArea(`fiz ${text}`, today) ?? readArea(`joguei ${text}`, today);
+          if (area?.k === 'gym' || area?.k === 'match') {
+            const undo = await saveArea(area, today, { stuckLine: (name) => name, learnedLine: (x) => x, gymLine: t('area.gymLine'), matchLine: (sport) => t('area.matchLine', { sport }), hardTitle: '' });
+            saved(area.k === 'gym' ? area.moves.map((m) => m.name).join(', ') : `${area.sport} ${area.score}`.trim(), undo, 'done');
+            return true;
+          }
           const day = saidDay(text, today);
           const lift = parseLift(day.text);
           if (lift) {
@@ -495,6 +503,7 @@ function SportsNow() {
         }}
       />
     </NowCard>
+    </>
   );
 }
 

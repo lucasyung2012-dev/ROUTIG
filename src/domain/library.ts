@@ -30,6 +30,9 @@ export interface LibraryItem extends BaseEntity {
   favorite: boolean;
   /** Foto da capa (tabela `files`). */
   coverId?: string | null;
+  /** Capa e páginas achadas na internet pelo título. */
+  coverUrl?: string;
+  pages?: number;
   /** Livros: quero ler, lendo, lido. */
   readStatus: ReadStatus | null;
   notes: string;

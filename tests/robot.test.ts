@@ -292,3 +292,28 @@ describe('robô: ditado', () => {
     expect((await call('/ditado', { audio: 'AAAA' })).status).toBe(429);
   });
 });
+
+describe('robô: lições', () => {
+  const answer = (content: unknown, status = 200) => vi.fn(async (_u: string, _o: RequestInit) => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }] }), { status }));
+  it('só com a chave: monta a lição, corrige, respeita o limite e nunca mostra a chave', async () => {
+    const pedido = { materia: 'Biologia', assunto: 'Célula', contado: 'x', lingua: 'pt' };
+    expect((await call('/')).json.aula).toBe(false);
+    expect((await call('/aula', pedido)).status).toBe(503);
+    Object.assign(env, { GROQ_API_KEY: 'segredo' });
+    expect((await call('/')).json.aula).toBe(true);
+    const f = answer({ explicacao: ['oi'] });
+    vi.stubGlobal('fetch', f);
+    expect((await call('/aula', pedido)).json).toEqual({ licao: { explicacao: ['oi'] } });
+    expect((f.mock.calls[0]![1].headers as Record<string, string>).Authorization).toBe('Bearer segredo');
+    expect((await call('/aula', { ...pedido, assunto: '' })).status).toBe(400);
+    expect((await call('/aula', pedido, 'https://outro.site')).status).toBe(403);
+    vi.stubGlobal('fetch', answer({ nota: 'inventada', comentario: 'boa' }));
+    expect((await call('/corrigir', { pergunta: 'O que é?', resposta: 'isso' })).json).toEqual({ nota: 'quase', comentario: 'boa' });
+    vi.stubGlobal('fetch', answer({}, 401));
+    const ruim = await call('/aula', pedido);
+    expect([ruim.status, JSON.stringify(ruim.json).includes('segredo')]).toEqual([503, false]);
+    vi.stubGlobal('fetch', answer({ explicacao: [] }));
+    for (let i = 0; i < 80; i++) await call('/aula', pedido);
+    expect((await call('/aula', pedido)).status).toBe(429);
+  });
+});

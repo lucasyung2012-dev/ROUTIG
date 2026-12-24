@@ -172,7 +172,7 @@ export async function updateItem(id: string, meta: ItemMeta): Promise<LibraryIte
 }
 
 /** Muda só o que é do livro (capítulos, diário, nota). */
-export async function patchBook(id: string, patch: Partial<Pick<LibraryItem, 'unit' | 'chapters' | 'read' | 'readLog' | 'thoughts' | 'rating' | 'readStatus'>>): Promise<void> {
+export async function patchBook(id: string, patch: Partial<Pick<LibraryItem, 'unit' | 'chapters' | 'read' | 'readLog' | 'thoughts' | 'rating' | 'readStatus' | 'coverUrl' | 'pages' | 'author' | 'title'>>): Promise<void> {
   const db = getDb();
   await db.transaction('rw', db.libraryItems, db.changelog, async () => {
     const cur = await db.libraryItems.get(id);

@@ -175,7 +175,7 @@ export async function updateSong(id: string, input: SongInput): Promise<Song> {
   });
 }
 /** Muda só o andamento da música (em que pé está e as partes). */
-export async function patchSong(id: string, patch: Partial<Pick<Song, 'status' | 'parts' | 'progress'>>): Promise<void> {
+export async function patchSong(id: string, patch: Partial<Pick<Song, 'status' | 'parts' | 'progress' | 'stuck' | 'askedOn' | 'pickedOn' | 'bpm'>>): Promise<void> {
   const db = getDb();
   await db.transaction('rw', db.songs, db.changelog, async () => {
     const cur = await db.songs.get(id);

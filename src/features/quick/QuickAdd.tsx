@@ -375,7 +375,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
       const thing = thingOf(a);
       const about = actText.text(a, thing);
       try {
-        const undo = await runAct(withEver(a, chosen), thing, today);
+        const undo = await runAct(withEver(a, chosen), thing, today, t);
         if (undo) done.push({ item: null, act: a, title: about.title, sub: a.type === 'remove' ? t('acts.removed') : about.sub, undo });
       } catch (e) {
         left.push(a.raw);

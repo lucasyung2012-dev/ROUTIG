@@ -3,7 +3,7 @@ import { exerciseLine } from '@/domain/gym';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowRight, BellRing, BookOpen, CalendarSearch, Dumbbell, Hand, HelpCircle, Hourglass, Moon, NotebookText, Dices, Lightbulb, Plus, ListChecks, NotebookPen, Play, Quote, Repeat, SearchX, Shuffle, Smartphone, Sun, Trash2, Wallet, X, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BellRing, BookOpen, GraduationCap, Languages, ListOrdered, Music, Trophy, CalendarSearch, Dumbbell, Hand, HelpCircle, Hourglass, Moon, NotebookText, Dices, Lightbulb, Plus, ListChecks, NotebookPen, Play, Quote, Repeat, SearchX, Shuffle, Smartphone, Sun, Trash2, Wallet, X, type LucideIcon } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { booksLeft, linesOf, loadThings, movedTo, canRepeat, moveThing, nightsBefore, screenSince, remindThing, removeThing, renameThing, saveAct, sleptSince, spentBetween, timeOn, vacationEnd, type Thing } from '@/data/talkActRepo';
 import { loadExams, loadRouteDay } from '@/data/routeRepo';
@@ -14,6 +14,9 @@ import { goalFor } from '@/domain/habitLink';
 import { openGoals } from '@/data/dayTalkRepo';
 import { hoursText } from '@/domain/journal';
 import { findThings, type Act } from '@/domain/talkAct';
+import type { AreaSaid } from '@/domain/areaTalk';
+import { saveArea } from '@/data/areaRepo';
+import type { Translate } from '@/i18n';
 import { useFocus } from '@/features/focus/FocusProvider';
 import { clashOf, type Busy } from '@/domain/clash';
 import { Clash } from './Ask';
@@ -33,8 +36,9 @@ const LOOK: Partial<Record<Act['type'], [LucideIcon, string]>> = {
   remind: [BellRing, 'bg-[#D0450E]'],
   remove: [Trash2, 'bg-[#B3264A]'],
 };
+const AREA_LOOK: Record<Extract<Act, { type: 'area' }>['area']['k'], [LucideIcon, string]> = { lesson: [GraduationCap, 'bg-[#6A35D4]'], song: [Music, 'bg-[#A32A60]'], gym: [Dumbbell, 'bg-[#0D6B4B]'], match: [Trophy, 'bg-[#0D6B4B]'], book: [BookOpen, 'bg-[#2F4FC4]'], word: [Languages, 'bg-[#0B7168]'], routine: [ListOrdered, 'bg-[#0A6672]'] };
 export function ActIcon({ act }: { act: Act }) {
-  const [Icon, bg] = LOOK[act.type] ?? [ArrowRight, 'bg-[#5B34D6]'];
+  const [Icon, bg] = (act.type === 'area' ? AREA_LOOK[act.area.k] : LOOK[act.type]) ?? [ArrowRight, 'bg-[#5B34D6]'];
   return (
     <span className={cn('flex h-12 w-12 shrink-0 animate-pop items-center justify-center rounded-2xl text-white', bg)}>
       <Icon className="h-6 w-6" aria-hidden />
@@ -83,9 +87,17 @@ export function useActs(acts: Act[], today: DateKey) {
 const EVER = '|sempre';
 export const withEver = (a: Act, chosen: Record<string, string>): Act => (a.type === 'move' && chosen[a.raw + EVER] ? { ...a, always: chosen[a.raw + EVER] === '1' ? true : undefined } : a);
 
-export const savable = (a: Act, found: Map<string, Thing[]>) => a.type === 'habit' || a.type === 'note' || a.type === 'list' || a.type === 'phrase' || a.type === 'lift' || ((a.type === 'move' || a.type === 'remove' || a.type === 'remind' || a.type === 'rename') && !!found.get(a.raw)?.length);
+export const savable = (a: Act, found: Map<string, Thing[]>) => a.type === 'area' || a.type === 'habit' || a.type === 'note' || a.type === 'list' || a.type === 'phrase' || a.type === 'lift' || ((a.type === 'move' || a.type === 'remove' || a.type === 'remind' || a.type === 'rename') && !!found.get(a.raw)?.length);
 
-export async function runAct(a: Act, thing: Thing | undefined, today: DateKey): Promise<(() => Promise<unknown>) | null> {
+export async function runAct(a: Act, thing: Thing | undefined, today: DateKey, t: Translate): Promise<(() => Promise<unknown>) | null> {
+  if (a.type === 'area')
+    return saveArea(a.area, today, {
+      stuckLine: (name) => t('area.played', { name }),
+      learnedLine: (topic, subject) => t('area.learned', { topic, subject }),
+      gymLine: t('area.gymLine'),
+      matchLine: (sport) => t('area.matchLine', { sport }),
+      hardTitle: t('area.hardTitle'),
+    });
   if (a.type === 'habit' || a.type === 'note' || a.type === 'list' || a.type === 'phrase' || a.type === 'lift') return saveAct(a, today);
   if (a.type === 'move' && thing) return moveThing(thing, a);
   if (a.type === 'rename' && thing) return renameThing(thing, a.title);
@@ -98,6 +110,17 @@ export function useActText(today: DateKey) {
   const { t, settings } = useSettings();
   const dayName = (d: DateKey) => (d === today ? t('quickAdd.today') : d === addDays(today, 1) ? t('quickAdd.tomorrow') : formatDateKey(d, settings.locale, { weekday: 'long', day: 'numeric', month: 'short' }));
   const when = (d: DateKey | null, time: string | null) => [d && dayName(d), time].filter(Boolean).join(', ');
+  const areaText = (a: AreaSaid): { title: string; sub: string } => {
+    const day = 'date' in a && a.date !== today ? dayName(a.date) : '';
+    const sub = (...x: string[]) => [...x, day].filter(Boolean).join(' · ');
+    if (a.k === 'lesson') return { title: a.topic || t('area.hardTitle'), sub: sub(a.subject, t(a.hard ? 'area.hard' : 'area.lesson')) };
+    if (a.k === 'song') return { title: a.name || a.part, sub: sub(a.is === 'stuck' ? t('area.song.stuck', { part: a.part || t('area.there') }) : t(`area.song.${a.is}`)) };
+    if (a.k === 'gym') return { title: a.moves.map((m) => (m.minutes ? `${m.name} ${short(m.minutes)}` : m.name)).join(', '), sub: sub(t('area.gym')) };
+    if (a.k === 'match') return { title: [a.sport, a.score].filter(Boolean).join(' '), sub: sub(a.outcome ? t(`area.match.${a.outcome}`) : '') };
+    if (a.k === 'book') return { title: a.title, sub: sub(t(`area.book.${a.status}`)) };
+    if (a.k === 'word') return { title: `${a.word} = ${a.meaning}`, sub: t('area.word', { lang: a.lang }) };
+    return { title: a.title, sub: a.steps.map((s, i) => `${i + 1}. ${s}`).join('  ') };
+  };
   const text = (a: Act, thing?: Thing): { title: string; sub: string } => {
     switch (a.type) {
       case 'habit': {
@@ -111,7 +134,9 @@ export function useActText(today: DateKey) {
       case 'lift':
         return { title: a.list.map((e) => exerciseLine(e, settings.locale)).join(', '), sub: [t('gym.lift'), a.date !== today ? dayName(a.date) : ''].filter(Boolean).join(' · ') };
       case 'list':
-        return { title: a.title, sub: a.items.join(', ') };
+        return { title: a.title, sub: [a.items.join(', '), a.date ? dayName(a.date) : ''].filter(Boolean).join(' · ') };
+      case 'area':
+        return areaText(a.area);
       case 'move':
         return { title: thing ? shortName(thing.title) : capitalizeFirst(a.q), sub: thing && a.minutes && !a.time && !a.date && !a.shift ? t('acts.lasts', { time: short(a.minutes) }) : thing ? t('acts.move', { from: when(thing.date, thing.time) || t('acts.noDay'), to: when(movedTo(thing, a)[0], movedTo(thing, a)[1] ?? thing.time) }) : t('acts.lost') };
       case 'rename':

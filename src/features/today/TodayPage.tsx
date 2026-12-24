@@ -65,7 +65,7 @@ import { PlanCards } from './PlanCards';
 import { PlanSheet } from './PlanSheet';
 import { ReviewCard, WeekTryCard } from '@/features/week/WeekTryCard';
 import { isGuitar } from '@/domain/guitarPath';
-import { TrainDone } from '@/features/music/GuitarPath';
+import { TrainDone } from '@/features/music/Practice';
 import { loadPlan } from '@/data/planStore';
 import { closingDay, leftovers, loadClosePrefs } from '@/data/closeDayRepo';
 import { GrowPop, type Grew } from './GrowPop';
@@ -570,7 +570,7 @@ export function TodayPage() {
           onClose={() => setGap(null)}
         />
       )}
-      {train && !party && !grew && !ended && <TrainDone {...train} onClose={() => setTrain(null)} />}
+      {train && !party && !grew && !ended && <TrainDone date={train.date} onClose={() => setTrain(null)} />}
       {planning && <PlanSheet date={planning} today={today} onClose={() => setPlanning(null)} titleOf={titleOf} />}
       {drawing && <DrawIdea today={today} {...drawNow()} onClose={() => setDrawing(false)} onStart={startIdea} onLater={keepIdea} />}
       {ended && !party && (

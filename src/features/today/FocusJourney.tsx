@@ -9,7 +9,7 @@ import { useFocus } from '@/features/focus/FocusProvider';
 import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
 import { isGuitar } from '@/domain/guitarPath';
-import { TrainNow } from '@/features/music/GuitarPath';
+import { TrainNow } from '@/features/music/Practice';
 import { Confetti } from './Celebrate';
 import { LengthPills } from './LengthPills';
 
@@ -74,7 +74,7 @@ export function FocusJourney({ stop, onFinish, onMinimize, onLeave, onLength }: 
             {label}
             {!paused && !focus.ended && ` · ${t('acts.focusEnds', { time: fromMinutes(ends.getHours() * 60 + ends.getMinutes()) })}`}
           </p>
-          {isGuitar(stop.title) && !focus.ended && planned >= 10 && <TrainNow title={stop.title} minute={elapsed / 60_000} total={planned} />}
+          {isGuitar(stop.title) && !focus.ended && planned >= 10 && <TrainNow minute={elapsed / 60_000} total={planned} />}
           {focus.ended && (
             <span className="relative mx-auto block w-0">
               <Confetti count={40} reach={220} />

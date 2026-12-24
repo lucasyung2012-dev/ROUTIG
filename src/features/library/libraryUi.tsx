@@ -97,7 +97,7 @@ export function FileActions({ item }: { item: LibraryItem }) {
 export function Thumb({ item, className }: { item: LibraryItem; className?: string }) {
   const url = useObjectUrl(item.coverId ?? (item.kind === 'image' ? item.fileId : null));
   const Icon = KIND_ICON[item.kind];
-  if (url) return <img src={url} alt="" className={cn('object-cover', className)} />;
+  if (url ?? item.coverUrl) return <img src={(url ?? item.coverUrl)!} alt="" className={cn('object-cover', className)} />;
   return (
     <span className={cn('flex items-center justify-center bg-surface-2 text-muted', className)}>
       <Icon className="h-6 w-6" aria-hidden />

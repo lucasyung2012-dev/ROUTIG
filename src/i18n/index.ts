@@ -46,3 +46,4 @@ export function translateList(locale: Locale, key: ListKey): string[] {
 }
 
 export type { Messages };
+export type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;

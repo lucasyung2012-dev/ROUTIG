@@ -3,10 +3,12 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Copy, FileDown, FileText, Printer, Share2 } from 'lucide-react';
 import { pushSupported } from '@/data/pushRepo';
 import { useSettings } from '@/app/SettingsProvider';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { lastClosedDay, seeDayReport } from '@/data/dayReportSeen';
 import { saveReportPrefs } from '@/data/weeklyReportRepo';
-import { addDays, diffDays, todayKey, weekday } from '@/domain/dates';
+import { addDays, diffDays, todayKey } from '@/domain/dates';
 import { buildPdf } from '@/domain/pdf';
-import { COMMENT_MAX, CORE_SECTIONS, OPTIONAL_SECTIONS, REPORT_WEEKDAY, canGoNext, type ReportPeriodKind, type ReportPrefs, type ReportSection } from '@/domain/weeklyReport';
+import { COMMENT_MAX, CORE_SECTIONS, OPTIONAL_SECTIONS, canGoNext, reportWeek, type ReportPeriodKind, type ReportPrefs, type ReportSection } from '@/domain/weeklyReport';
 import { saveFile } from '@/features/files/saveFile';
 import { useNotifications } from '@/features/notifications/NotificationsProvider';
 import { Button } from '@/ui/Button';
@@ -18,7 +20,6 @@ import { LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
-import { seeDayReport } from './dayReportSeen';
 import { useReport } from './useReport';
 import { WeekSheet } from './WeekSheet';
 import { reportToPdfLines, reportToText, sectionTitle, type ReportModel } from './weeklyReport';
@@ -62,7 +63,7 @@ function printHtml(html: string) {
 
 /**
  * Relatório da semana: um resumo para mandar aos pais (ou a quem quiser), com só o que foi registrado.
- * Período padrão: sábado → sexta, terminando na sexta mais recente. Também mês e ano.
+ * Período padrão: segunda → domingo, terminando no domingo mais recente. Também mês e ano.
  */
 export function WeeklyReportPage() {
   const { t, settings } = useSettings();
@@ -80,9 +81,10 @@ export function WeeklyReportPage() {
 
   const report = useReport(kind, offset, kind === 'day' ? dayNote : comment);
   const prefs = report?.prefs;
+  const closed = useLiveQuery(() => lastClosedDay(today), [today]);
   useEffect(() => {
-    if (kind === 'day') seeDayReport(addDays(today, offset), today);
-  }, [kind, offset, today]);
+    if (kind === 'day' && closed) seeDayReport(addDays(today, offset), closed);
+  }, [kind, offset, today, closed]);
 
   // O comentário começa com o texto guardado da última vez (o ponto de partida da semana).
   useEffect(() => {
@@ -100,10 +102,10 @@ export function WeeklyReportPage() {
     setDayNote('');
   };
 
-  /** Depois de enviar o relatório desta sexta, o lembrete da noite não aparece mais hoje. */
+  /** Depois de enviar o relatório da semana que fechou, o lembrete não aparece mais. */
   const markSent = () => {
     if (kind === 'day') return;
-    if (kind === 'week' && range.to === today && weekday(today) === REPORT_WEEKDAY) save({ lastSentFor: today, comment: comment ?? prefs.comment });
+    if (kind === 'week' && range.to === reportWeek(today).to) save({ lastSentFor: range.to, comment: comment ?? prefs.comment });
     else if (comment !== null && comment !== prefs.comment) save({ comment });
   };
 
@@ -170,7 +172,7 @@ export function WeeklyReportPage() {
           </div>
         </div>
         {kind === 'week' && <p className="text-xs text-muted">{t('weeklyReport.weekRule')}</p>}
-        {model.partial && <p className="text-xs text-muted">{t('weeklyReport.partialHint')}</p>}
+        {model.partial && <p className="text-xs text-muted">{t(kind === 'day' ? 'weeklyReport.partialDay' : kind === 'week' ? 'weeklyReport.partialWeek' : 'weeklyReport.partialHint')}</p>}
       </Surface>
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[3fr_2fr]">

@@ -1,3 +1,4 @@
+import { seeDayReport } from '@/data/dayReportSeen';
 import { beforeEach, expect, it } from 'vitest';
 import { RoutigDB, setDbForTests } from '@/data/db';
 import { createEvent } from '@/data/eventsRepo';
@@ -44,12 +45,20 @@ it('atrasada que ficou para outro dia não cobra hoje, mas volta amanhã', async
   expect(await keys(next)).toContain(`tasks-overdue:${addDays(T, 1)}`);
 });
 
-it('relatório do dia chega à noite, só se o dia teve alguma coisa', async () => {
+it('relatório do dia não toca antes de dormir: chega na manhã seguinte, se não foi visto e se o dia teve alguma coisa', async () => {
+  localStorage.removeItem('routig.dayReport.seen');
+  const next = addDays(T, 1);
+  const due = async (day: string) => (await gatherAlertInput(1, new Date(`${day}T06:00:00`))).dayReportDue;
   await createTask({ ...emptyTaskInput(), title: 'Estudar', dueDate: T });
-  expect(await keys()).not.toContain(`day:${T}`);
+  expect(await due(next)).toBe(false);
   await completeStop(await stop('Estudar'), T);
-  const a = computeAlerts(await gatherAlertInput(1), DEFAULT_NOTIF_CONFIG).find((x) => x.key === `day:${T}`)!;
-  expect([a.at, a.path]).toEqual([`${T}T21:30:00`, `/insights/weekly?dia=${T}`]);
+  expect(await due(T)).toBe(false);
+  expect(await due(next)).toBe(true);
+  seeDayReport(T, addDays(T, -1));
+  expect(await due(next)).toBe(true);
+  seeDayReport(T, T);
+  expect(await due(next)).toBe(false);
+  localStorage.removeItem('routig.dayReport.seen');
 });
 
 it('capítulo não vira hora, nem de madrugada', () => {

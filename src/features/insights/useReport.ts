@@ -4,6 +4,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { loadJournalMonth } from '@/data/journalRepo';
 import { hasFinancePin } from '@/data/financePlanRepo';
+import { lastClosedDay } from '@/data/dayReportSeen';
 import { loadPrivacy } from '@/data/privacyRepo';
 import { loadTasksConfig } from '@/data/tasksRepo';
 import { loadReportPrefs } from '@/data/weeklyReportRepo';
@@ -49,6 +50,7 @@ export function useReport(kind: ReportPeriodKind, offset: number, comment: strin
   const financePin = useLiveQuery(() => hasFinancePin(), []);
   const today = todayKey();
   const range = reportRange(kind, today, offset);
+  const closed = useLiveQuery(() => lastClosedDay(today), [today]);
   const sheet = useLiveQuery(async () => (kind === 'day' ? ((await loadJournalMonth(range.from.slice(0, 7), today)).days.find((x) => x.date === range.from) ?? null) : null), [kind, range.from, today]);
   const financeLocked = !!financePin && !isFinanceUnlocked();
   const locked = useMemo(() => {
@@ -61,13 +63,14 @@ export function useReport(kind: ReportPeriodKind, offset: number, comment: strin
     return out;
   }, [privacy, financeLocked]);
   const model = useMemo(() => {
-    if (!raw || !events || !tasksConfig || !prefs || (kind === 'day' && sheet?.date !== range.from)) return null;
+    if (!raw || !events || !tasksConfig || !prefs || !closed || (kind === 'day' && sheet?.date !== range.from)) return null;
     return buildReport(
       { ...raw, events, tasksConfig },
       {
         kind,
         range,
         today,
+        closed,
         weekStartsOn: settings.weekStartsOn,
         locale: settings.locale,
         sections: prefs.sections.filter((s) => !locked.has(s)),
@@ -78,7 +81,7 @@ export function useReport(kind: ReportPeriodKind, offset: number, comment: strin
       },
       t,
     );
-  }, [raw, events, tasksConfig, prefs, kind, sheet, range.from, range.to, today, settings.weekStartsOn, settings.locale, settings.profile.displayName, locked, comment, t]);
+  }, [raw, events, tasksConfig, prefs, kind, sheet, range.from, range.to, today, closed, settings.weekStartsOn, settings.locale, settings.profile.displayName, locked, comment, t]);
   // Sem a privacidade e o PIN conferidos, nada aparece.
   if (!prefs || !privacy || financePin === undefined || !model) return null;
   return { model, prefs, range, locked, financeLocked, sheet: sheet ?? null };

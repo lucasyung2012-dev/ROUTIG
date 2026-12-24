@@ -66,6 +66,8 @@ export interface ReportOptions {
   kind: ReportPeriodKind;
   range: Range;
   today: DateKey;
+  /** O último dia que já fechou (a pessoa foi dormir). */
+  closed?: DateKey;
   weekStartsOn: 0 | 1;
   locale: string;
   sections: readonly ReportSection[];
@@ -355,7 +357,7 @@ export function buildReport(d: ReportData, o: ReportOptions, t: Translate): Repo
   return {
     title: name ? t(`weeklyReport.out.titleNamed.${o.kind}`, { name }) : t(`weeklyReport.out.title.${o.kind}`),
     period: periodLabel(o.kind, o.range, o.locale),
-    partial: o.range.to > o.today ? t('weeklyReport.out.partial', { date: formatDateKey(o.today, o.locale) }) : null,
+    partial: o.range.to > (o.closed ?? o.today) ? o.kind === 'day' ? t('weeklyReport.out.open') : t('weeklyReport.out.partial', { date: formatDateKey(o.today, o.locale) }) : null,
     blocks,
     comment,
     footer: t('weeklyReport.out.footer', { date: formatDateKey(o.today, o.locale, { day: 'numeric', month: 'long', year: 'numeric' }) }),

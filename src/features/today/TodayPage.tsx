@@ -27,7 +27,7 @@ import { isSeason } from '@/domain/seasons';
 import { emptyTaskInput } from '@/domain/tasks';
 import type { StudyStep } from '@/domain/study';
 import { reportWeek } from '@/domain/weeklyReport';
-import { dayReportPath, dayReportSeen } from '@/features/insights/dayReportSeen';
+import { dayReportPath, dayReportSeen, lastClosedDay } from '@/data/dayReportSeen';
 import type { RouteIcon } from '@/domain/routeIcons';
 import { useActiveStop, writeActive } from '@/features/focus/activeStop';
 import { useFocus } from '@/features/focus/FocusProvider';
@@ -446,7 +446,7 @@ export function TodayPage() {
           </span>
         </button>
       )}
-      <DayReportCard today={today} ready={clock >= (closeAt || 20) * 60} />
+      <DayReportCard today={today} />
       <SchoolWeek today={today} stops={day.stops} onStart={(s) => void begin(s)} />
       <JournalCard today={today} evening={period === 'night'} habits={day.habits} />
       <Missions today={today} onStart={(m) => void startMission(m)} />
@@ -564,7 +564,6 @@ export function TodayPage() {
           streak={streak}
           titleOf={titleOf}
           onClose={() => setReview(false)}
-          onReport={() => navigate(dayReportPath(closingDay(today, new Date().getHours())))}
           onSleep={() => {
             setReview(false);
             if (sleepStop) void complete(sleepStop);
@@ -578,6 +577,7 @@ export function TodayPage() {
           tomorrow={tomorrow ? titleOf(tomorrow) : ''}
           onClose={() => setNight(null)}
           onReport={() => navigate(dayReportPath(closingDay(today, new Date().getHours())))}
+          onWeek={weekday(closingDay(today, new Date().getHours())) === 0 ? () => navigate('/week') : undefined}
           onUndo={() => {
             setNight(null);
             night.undo();
@@ -773,28 +773,32 @@ function ParkCard({ park }: { park: Town }) {
 }
 
 /** O dia acabou e o relatório ainda não foi visto: o de hoje à noite, ou o de ontem no dia seguinte. */
-function DayReportCard({ today, ready }: { today: DateKey; ready: boolean }) {
+/** O relatório do dia que fechou por último: o de hoje só depois do boa noite. */
+function DayReportCard({ today }: { today: DateKey }) {
   const { t, settings } = useSettings();
-  const date = ready ? today : addDays(today, -1);
-  const some = useLiveQuery(async () => (await loadRouteDay(date, date, settings.weekStartsOn)).stops.some((s) => s.done), [date, settings.weekStartsOn]);
-  if (!some || dayReportSeen(date)) return null;
+  const date = useLiveQuery(() => lastClosedDay(today), [today]);
+  const some = useLiveQuery(async () => !!date && (await loadRouteDay(date, date, settings.weekStartsOn)).stops.some((s) => s.done), [date, settings.weekStartsOn]);
+  // De madrugada, sem boa noite, o de anteontem não interessa mais.
+  if (!date || !some || date < addDays(today, -1) || dayReportSeen(date)) return null;
   return (
     <Link to={dayReportPath(date)} className={cn(cardClass, 'on-grid bg-[#8E2453]')}>
       <FileText className="h-9 w-9 shrink-0" aria-hidden />
       <span>
-        <span className="block text-lg font-bold leading-tight">{t(ready ? 'weeklyReport.day.readyToday' : 'weeklyReport.day.readyLast')}</span>
+        <span className="block text-lg font-bold leading-tight">{t(date === today ? 'weeklyReport.day.readyToday' : 'weeklyReport.day.readyLast')}</span>
         <span className="block text-sm">{t('weeklyReport.day.readySub')}</span>
       </span>
     </Link>
   );
 }
 
-/** De sexta a domingo, até a revisão da semana ser feita. */
+/** Do boa noite de domingo até terça, enquanto a revisão da semana não for feita. */
 function WeekCard({ today }: { today: DateKey }) {
   const { t } = useSettings();
   const plan = useLiveQuery(() => loadWeekPlan(), []);
   const any = useLiveQuery(async () => (await loadHistory()).length > 0, []);
-  if (!plan || !any || ![5, 6, 0].includes(weekday(today)) || plan.closed === reportWeek(today).to) return null;
+  const closed = useLiveQuery(() => lastClosedDay(today), [today]);
+  const end = reportWeek(today).to;
+  if (!plan || !any || !closed || closed < end || diffDays(today, end) > 2 || plan.closed === end) return null;
   return (
     <Link to="/week" className={cn(cardClass, 'on-grid bg-[#2F6FCC]')}>
       <CalendarHeart className="h-9 w-9 shrink-0 animate-float" aria-hidden />

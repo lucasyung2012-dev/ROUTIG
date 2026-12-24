@@ -11,21 +11,17 @@ export const OPTIONAL_SECTIONS: readonly ReportSection[] = REPORT_SECTIONS.filte
 
 export type ReportPeriodKind = 'day' | 'week' | 'month' | 'year';
 
-/** Sexta-feira (0 = domingo). */
-export const REPORT_WEEKDAY = 5;
-
 /**
- * A semana do relatório: de sábado 00:00 a sexta 23:59 (7 dias, cada dia em uma semana só).
- * `offset` 0 é a semana que termina na sexta mais recente (hoje, se hoje é sexta);
- * -1 é a anterior, +1 a seguinte (a que ainda está em andamento, se hoje não é sexta).
+ * A semana do relatório: de segunda a domingo.
+ * `offset` 0 é a semana que termina no domingo mais recente (hoje, se hoje é domingo);
+ * -1 é a anterior, +1 a seguinte (a que ainda está em andamento, se hoje não é domingo).
  */
 export function reportWeek(today: DateKey, offset = 0): Range {
-  const sinceFriday = (weekday(today) - REPORT_WEEKDAY + 7) % 7;
-  const to = addDays(today, -sinceFriday + 7 * offset);
+  const to = addDays(today, -weekday(today) + 7 * offset);
   return { from: addDays(to, -6), to };
 }
 
-/** O período do relatório: semana (sábado → sexta), mês ou ano do calendário, deslocado por `offset`. */
+/** O período do relatório: semana (segunda → domingo), mês ou ano do calendário, deslocado por `offset`. */
 export function reportRange(kind: ReportPeriodKind, today: DateKey, offset = 0): Range {
   if (kind === 'day') return { from: addDays(today, offset), to: addDays(today, offset) };
   if (kind === 'week') return reportWeek(today, offset);
@@ -38,13 +34,13 @@ export function canGoNext(kind: ReportPeriodKind, today: DateKey, offset: number
   return reportRange(kind, today, offset + 1).from <= today;
 }
 
-/** As escolhas do relatório, reaproveitadas na próxima sexta. Ficam no `kv` e sincronizam como as outras configurações. */
+/** As escolhas do relatório, reaproveitadas na próxima semana. Ficam no `kv` e sincronizam como as outras configurações. */
 export interface ReportPrefs {
   sections: ReportSection[];
   /** Texto do comentário pessoal: fica como ponto de partida para a próxima semana. */
   comment: string;
   includeComment: boolean;
-  /** Última sexta (fim da semana) em que o relatório foi enviado: o lembrete da noite não repete. */
+  /** Último domingo (fim da semana) cujo relatório foi enviado: o lembrete não repete. */
   lastSentFor: DateKey | null;
 }
 
@@ -71,7 +67,7 @@ export function migrateReportPrefs(raw: unknown): ReportPrefs {
   };
 }
 
-/** Hoje é dia de mandar o relatório e ele ainda não foi enviado? (para os lembretes de sexta) */
+/** A semana fechou no domingo: na segunda, lembra de mandar o relatório que ainda não foi. */
 export function reportDueToday(today: DateKey, prefs: Pick<ReportPrefs, 'lastSentFor'>): boolean {
-  return weekday(today) === REPORT_WEEKDAY && prefs.lastSentFor !== today;
+  return weekday(today) === 1 && prefs.lastSentFor !== reportWeek(today).to;
 }

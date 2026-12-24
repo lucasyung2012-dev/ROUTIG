@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { App } from '@/App';
 import { RoutigDB, getDb, setDbForTests } from '@/data/db';
 import { saveSettings } from '@/data/settingsRepo';
+import { lastClosedDay } from '@/data/dayReportSeen';
 import { addLine, saveJournalDay } from '@/data/journalRepo';
 import { completeStop, createQuick, loadRouteDay } from '@/data/routeRepo';
 import { aboutTime } from '@/domain/aboutTime';
@@ -64,6 +65,21 @@ describe('relatório do dia', () => {
     expect(reportRange('day', '2026-12-23')).toEqual({ from: '2026-12-23', to: '2026-12-23' });
     expect(reportRange('day', '2026-12-23', -1)).toEqual({ from: '2026-12-22', to: '2026-12-22' });
     expect(canGoNext('day', '2026-12-23', 0)).toBe(false);
+  });
+
+  it('fecha quando a pessoa vai dormir, e não antes', async () => {
+    const at = (d: string, h: number) => new Date(`${d}T${String(h).padStart(2, '0')}:30:00`);
+    const [sun, mon] = ['2026-11-15', '2026-11-16'];
+    expect(await lastClosedDay(sun, at(sun, 15))).toBe('2026-11-14');
+    expect(await lastClosedDay(sun, at(sun, 22))).toBe('2026-11-14');
+    // Passou da meia-noite acordado: domingo continua aberto.
+    expect(await lastClosedDay(mon, at(mon, 1))).toBe('2026-11-14');
+    await saveJournalDay(mon, { bed: 23 * 60 });
+    expect(await lastClosedDay(sun, at(sun, 23))).toBe(sun);
+    expect(await lastClosedDay(mon, at(mon, 1))).toBe(sun);
+  });
+  it('esqueceu de marcar: fecha sozinho de manhã', async () => {
+    expect(await lastClosedDay('2026-11-16', new Date('2026-11-16T07:00:00'))).toBe('2026-11-15');
   });
 
   it('mostra o que foi feito com a hora, e o humor e a frase ficam de fora', async () => {

@@ -5,7 +5,7 @@ import { App } from '@/App';
 import { RoutigDB, setDbForTests } from '@/data/db';
 import { saveSettings } from '@/data/settingsRepo';
 import { loadReportPrefs } from '@/data/weeklyReportRepo';
-import { computeAlerts, DEFAULT_NOTIF_CONFIG, type AlertInput } from '@/domain/notifications';
+import { computeAlerts, DEFAULT_NOTIF_CONFIG, migrateNotifConfig, type AlertInput } from '@/domain/notifications';
 import { buildPdf, toWinAnsi, wrapText } from '@/domain/pdf';
 import { defaultSettings } from '@/domain/settings';
 import { defaultTasksConfig } from '@/domain/tasks';
@@ -13,41 +13,40 @@ import { canGoNext, DEFAULT_REPORT_PREFS, migrateReportPrefs, reportDueToday, re
 import { buildReport, reportToPdfLines, reportToText, type ReportData, type ReportOptions } from '@/features/insights/weeklyReport';
 import { translate } from '@/i18n';
 
-/* 2026-11-13 é sexta; 14 é sábado; 12 é quinta. */
+/* 2026-11-15 é domingo; 16 é segunda; 12 é quinta. */
 
-describe('período do relatório (sábado → sexta)', () => {
-  it('na sexta, a semana termina hoje e começa no sábado anterior', () => {
-    expect(reportWeek('2026-11-13')).toEqual({ from: '2026-11-07', to: '2026-11-13' });
+describe('período do relatório (segunda → domingo)', () => {
+  it('no domingo, a semana termina hoje e começou na segunda', () => {
+    expect(reportWeek('2026-11-15')).toEqual({ from: '2026-11-09', to: '2026-11-15' });
   });
 
-  it('no sábado e no domingo, ainda é a semana que terminou na sexta', () => {
-    expect(reportWeek('2026-11-14')).toEqual({ from: '2026-11-07', to: '2026-11-13' });
-    expect(reportWeek('2026-11-15')).toEqual({ from: '2026-11-07', to: '2026-11-13' });
+  it('na segunda e na terça, ainda é a semana que terminou no domingo', () => {
+    expect(reportWeek('2026-11-16')).toEqual({ from: '2026-11-09', to: '2026-11-15' });
+    expect(reportWeek('2026-11-17')).toEqual({ from: '2026-11-09', to: '2026-11-15' });
   });
 
-  it('na quinta, o padrão é a semana da sexta passada; a seguinte está em andamento', () => {
-    expect(reportWeek('2026-11-12')).toEqual({ from: '2026-10-31', to: '2026-11-06' });
-    expect(reportWeek('2026-11-12', 1)).toEqual({ from: '2026-11-07', to: '2026-11-13' });
+  it('na quinta, o padrão é a semana passada; a seguinte está em andamento', () => {
+    expect(reportWeek('2026-11-12')).toEqual({ from: '2026-11-02', to: '2026-11-08' });
+    expect(reportWeek('2026-11-12', 1)).toEqual({ from: '2026-11-09', to: '2026-11-15' });
     expect(canGoNext('week', '2026-11-12', 0)).toBe(true);
     expect(canGoNext('week', '2026-11-12', 1)).toBe(false);
-    expect(canGoNext('week', '2026-11-13', 0)).toBe(false);
+    expect(canGoNext('week', '2026-11-15', 0)).toBe(false);
   });
 
   it('semanas anteriores, virada de ano, mês e ano', () => {
-    expect(reportWeek('2026-11-13', -1)).toEqual({ from: '2026-10-31', to: '2026-11-06' });
-    expect(reportWeek('2027-01-01')).toEqual({ from: '2026-12-26', to: '2027-01-01' });
-    expect(reportWeek('2027-01-02')).toEqual({ from: '2026-12-26', to: '2027-01-01' });
+    expect(reportWeek('2026-11-15', -1)).toEqual({ from: '2026-11-02', to: '2026-11-08' });
+    expect(reportWeek('2027-01-03')).toEqual({ from: '2026-12-28', to: '2027-01-03' });
     expect(reportRange('month', '2026-11-15', 0)).toEqual({ from: '2026-11-01', to: '2026-11-30' });
     expect(reportRange('month', '2026-11-15', -11)).toEqual({ from: '2025-12-01', to: '2025-12-31' });
     expect(reportRange('year', '2026-11-15', -1)).toEqual({ from: '2025-01-01', to: '2025-12-31' });
     expect(canGoNext('month', '2026-11-15', 0)).toBe(false);
   });
 
-  it('só lembra na sexta e enquanto o relatório não foi enviado', () => {
-    expect(reportDueToday('2026-11-13', { lastSentFor: null })).toBe(true);
-    expect(reportDueToday('2026-11-13', { lastSentFor: '2026-11-06' })).toBe(true);
-    expect(reportDueToday('2026-11-13', { lastSentFor: '2026-11-13' })).toBe(false);
-    expect(reportDueToday('2026-11-12', { lastSentFor: null })).toBe(false);
+  it('só lembra na segunda e enquanto o relatório não foi enviado', () => {
+    expect(reportDueToday('2026-11-16', { lastSentFor: null })).toBe(true);
+    expect(reportDueToday('2026-11-16', { lastSentFor: '2026-11-08' })).toBe(true);
+    expect(reportDueToday('2026-11-16', { lastSentFor: '2026-11-15' })).toBe(false);
+    expect(reportDueToday('2026-11-15', { lastSentFor: null })).toBe(false);
   });
 
   it('escolhas guardadas: ids desconhecidos saem e a ordem é a do relatório', () => {
@@ -61,14 +60,14 @@ describe('período do relatório (sábado → sexta)', () => {
   });
 });
 
-describe('lembretes de sexta (Notificações)', () => {
-  const input: AlertInput = { today: '2026-11-13', openTasks: [], assessments: [], events: [], habitsDue: [], goals: [], backupStale: false, storageUse: null };
+describe('lembretes de segunda (Notificações)', () => {
+  const input: AlertInput = { today: '2026-11-16', openTasks: [], assessments: [], events: [], habitsDue: [], goals: [], backupStale: false, storageUse: null };
 
-  it('sexta à tarde e à noite, levando ao relatório', () => {
+  it('segunda à tarde e à noite, levando ao relatório', () => {
     const a = computeAlerts({ ...input, weeklyReportDue: true }, DEFAULT_NOTIF_CONFIG).filter((x) => x.category === 'report');
     expect(a.map((x) => [x.at, x.path])).toEqual([
-      ['2026-11-13T16:00:00', '/insights/weekly'],
-      ['2026-11-13T20:00:00', '/insights/weekly'],
+      ['2026-11-16T16:00:00', '/insights/weekly'],
+      ['2026-11-16T20:00:00', '/insights/weekly'],
     ]);
   });
 
@@ -76,6 +75,14 @@ describe('lembretes de sexta (Notificações)', () => {
     expect(computeAlerts({ ...input, weeklyReportDue: true }, { ...DEFAULT_NOTIF_CONFIG, reportNight: null }).filter((x) => x.category === 'report')).toHaveLength(1);
     expect(computeAlerts({ ...input, weeklyReportDue: true }, { ...DEFAULT_NOTIF_CONFIG, enabled: { ...DEFAULT_NOTIF_CONFIG.enabled, report: false } }).some((x) => x.category === 'report')).toBe(false);
     expect(computeAlerts(input, DEFAULT_NOTIF_CONFIG).some((x) => x.category === 'report')).toBe(false);
+  });
+
+  it('o relatório do dia só avisa na manhã seguinte, e na segunda dá lugar ao da semana', () => {
+    const keys = (o: Partial<AlertInput>) => computeAlerts({ ...input, ...o }, DEFAULT_NOTIF_CONFIG).map((x) => [x.at, x.path]);
+    expect(keys({ dayReportDue: true })).toEqual([['2026-11-16T08:00:00', '/insights/weekly?dia=2026-11-15']]);
+    expect(keys({ dayReportDue: true, weekOpen: true })).toEqual([['2026-11-16T07:30:00', '/week']]);
+    expect(migrateNotifConfig({ dayReport: '21:30' }).dayReport).toBe('08:00');
+    expect(migrateNotifConfig({ dayReport: null }).dayReport).toBeNull();
   });
 });
 

@@ -15,6 +15,7 @@ import { loadWeekPlan } from './historyRepo';
 import { shortName } from '@/domain/route';
 import { nightAt } from '@/domain/night';
 import { toMinutes } from '@/domain/events';
+import { dayReportSeen } from './dayReportSeen';
 import { reportDueToday, reportWeek } from '@/domain/weeklyReport';
 
 const CONFIG_KEY = 'notifications';
@@ -51,6 +52,7 @@ const lateDay = (title: string, date: DateKey, time: string) => (nightAt(title, 
 export async function gatherAlertInput(weekStartsOn: 0 | 1, now = new Date()): Promise<AlertInput> {
   const db = getDb();
   const today = todayKey(now);
+  const yesterday = addDays(today, -1);
   const [tasks, tasksCfg, events, assessments, subjects, habits, habitLogs, goals, backupPrefs, exports, counts, reportPrefs] = await Promise.all([
     db.tasks.filter((t) => !t.deletedAt).toArray(),
     loadTasksConfig(),
@@ -99,9 +101,9 @@ export async function gatherAlertInput(weekStartsOn: 0 | 1, now = new Date()): P
     storageUse,
     // Dia fora não tem convite.
     toGo: day.mode === 'away' ? [] : day.stops.filter((s) => !s.done && s.source === 'goal').map((s) => ({ id: s.refId, title: shortName(s.title), chapter: s.short ? null : (/^chapter:(\d+)$/.exec(s.from)?.[1] ?? null), icon: s.icon, minutes: s.minutes, part: day.parts.get(s.refId) ?? null })),
-    dayDone: day.stops.some((s) => s.done),
+    dayReportDue: !dayReportSeen(yesterday) && (await loadRouteDay(yesterday, yesterday, weekStartsOn)).stops.some((s) => s.done),
     weeklyReportDue: reportDueToday(today, reportPrefs),
-    ...(weekday(today) === 0 && (streak.days > 0 || goals.some((g) => isOpenGoal(g))) && (await loadWeekPlan()).closed !== reportWeek(today).to ? { weekOpen: true } : {}),
+    ...(weekday(today) === 1 && (streak.days > 0 || goals.some((g) => isOpenGoal(g))) && (await loadWeekPlan()).closed !== reportWeek(today).to ? { weekOpen: true } : {}),
     // Só lembra quem já usa a rota (tem objetivo ou já concluiu alguma parada).
     ...(!streak.todayCounts && (streak.days > 0 || goals.some((g) => isOpenGoal(g))) ? { routePending: { streak: streak.days } } : {}),
   };

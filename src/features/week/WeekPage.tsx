@@ -6,11 +6,11 @@ import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { loadHistory, loadWeekPlan, saveWeekPlan } from '@/data/historyRepo';
 import { saveReportPrefs } from '@/data/weeklyReportRepo';
-import { addDays, diffDays, formatDateKey, startOfWeek, todayKey, weekday } from '@/domain/dates';
+import { addDays, formatDateKey, startOfWeek, todayKey } from '@/domain/dates';
 import { isOpenGoal } from '@/domain/goals';
 import { buildFilm } from '@/domain/history';
 import { routeOf } from '@/domain/route';
-import { COMMENT_MAX, REPORT_WEEKDAY } from '@/domain/weeklyReport';
+import { COMMENT_MAX, reportWeek } from '@/domain/weeklyReport';
 import { useReport } from '@/features/insights/useReport';
 import { reportToText } from '@/features/insights/weeklyReport';
 import { Confetti } from '@/features/today/Celebrate';
@@ -27,7 +27,7 @@ import { cn } from '@/ui/cn';
 const MOODS = ['😣', '😐', '🙂', '🤩'] as const;
 const STEPS = 4;
 
-/** Domingo em 2 minutos: ver a semana, dizer como foi, escolher três coisas e mandar o relatório para a família. */
+/** A semana em 2 minutos: ver a semana, dizer como foi, escolher três coisas e mandar o relatório para a família. */
 export function WeekPage() {
   const { t, settings } = useSettings();
   const toast = useToast();
@@ -45,13 +45,11 @@ export function WeekPage() {
   const goals = useLiveQuery(() => getDb().goals.filter((g) => !g.deletedAt && isOpenGoal(g) && !g.route?.off).toArray(), []);
   if (!report || !plan || !history || !goals) return <LoadingState label={t('common.loading')} lines={5} />;
   const { range, model, prefs } = report;
-  // A tela mostra a mesma semana do Insights. O relatório da família segue de sábado a sexta e diz isso nele.
-  const begin = startOfWeek(today, settings.weekStartsOn);
-  // Revisão atrasada, logo no começo da semana: vale a que passou.
-  const shown = diffDays(today, begin) < 2 ? addDays(begin, -7) : begin;
+  // A mesma semana do relatório, de segunda a domingo.
+  const shown = range.from;
   const film = buildFilm(history.filter((d) => d.date >= shown && d.date <= addDays(shown, 6)));
   const shortDay = (d: string) => formatDateKey(d, settings.locale, { day: 'numeric', month: 'long' });
-  // As escolhas valem na semana que começa depois deste fim de semana (ou na atual, se a revisão atrasou).
+  // As escolhas valem na semana que começa depois deste domingo.
   const target = startOfWeek(addDays(range.to, 3), settings.weekStartsOn);
   const chosen = picks ?? (plan.week === target ? plan.goalIds : []);
   const text = reportToText(model, t);
@@ -64,7 +62,7 @@ export function WeekPage() {
     setStep(3);
   };
   const sent = () => {
-    if (range.to === today && weekday(today) === REPORT_WEEKDAY) void saveReportPrefs({ ...prefs, lastSentFor: today });
+    if (range.to === reportWeek(today).to) void saveReportPrefs({ ...prefs, lastSentFor: range.to });
   };
   const copy = async () => {
     try {

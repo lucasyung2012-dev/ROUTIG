@@ -37,6 +37,7 @@ Site: https://lucasyung2012-dev.github.io/ROUTIG/ (PWA, GitHub Pages). O reposit
 - Ícones desenhados, sem emoji nas paradas. Cada módulo mantém a sua cor. Sem visual genérico de IA.
 - O caderno é uma folha quadriculada de verdade. Sem visitantes no parque. O mundo 3D fica guardado.
 - O app não muda nada sozinho: ele avisa ou pergunta, com um botão.
+- Relatório do dia só fecha quando a pessoa vai dormir. A semana vai de segunda a domingo e fecha no domingo, ao dormir.
 
 ## Regras de trabalho
 - Priorize o que a pessoa percebe. Sem refatorar, somar bibliotecas ou criar documentos sem necessidade clara.

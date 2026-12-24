@@ -50,7 +50,10 @@ export function Shelf({ items }: { items: LibraryItem[] }) {
                 <Link to={`/library/${b.id}`} aria-label={b.title} className={cn('relative flex items-center justify-center overflow-hidden rounded-t-md transition active:-translate-y-2', b.readStatus === 'want' && 'opacity-70')} style={{ width: width(b), height: height(b), backgroundColor: coverColor(b) }}>
                   <i className="absolute inset-y-0 left-0 w-1.5 bg-black/30" aria-hidden />
                   <i className="absolute inset-y-0 right-0 w-1 bg-white/20" aria-hidden />
-                  <span className="line-clamp-2 max-h-[90%] rotate-180 px-0.5 text-center text-sm font-bold leading-tight text-white [writing-mode:vertical-rl]">{b.title}</span>
+                  {/* Texto deitado girado: o Safari vira de cabeça para baixo o texto em pé (writing-mode) cortado em linhas. */}
+                  <span className="absolute left-1/2 flex items-center justify-center" style={{ width: height(b) - (b.readStatus === 'reading' ? 50 : 16), height: width(b) - 10, bottom: 8 + (height(b) - (b.readStatus === 'reading' ? 50 : 16) - (width(b) - 10)) / 2, transform: 'translateX(-50%) rotate(-90deg)' }}>
+                    <span className={cn('text-center text-sm font-bold leading-tight text-white', width(b) < 48 ? 'truncate' : 'line-clamp-2')}>{b.title}</span>
+                  </span>
                   {b.readStatus === 'reading' && <i className="absolute right-1.5 top-0 h-9 w-2.5 bg-[#FFD45C] [clip-path:polygon(0_0,100%_0,100%_100%,50%_80%,0_100%)]" aria-hidden />}
                 </Link>
               </li>

@@ -126,7 +126,7 @@ export function LibraryPage() {
             <h2 className="text-xl font-bold tracking-tight text-fg">{t('library.reading')}</h2>
             {week > 0 && <p className="text-sm text-muted">{t('bookPage.last7', { ...unitWords(t), count: week })}</p>}
           </div>
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {reading.map((i) => (
               <li key={i.id}>
                 <Reading item={i} goals={goals} />

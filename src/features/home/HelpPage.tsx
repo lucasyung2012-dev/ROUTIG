@@ -42,7 +42,7 @@ export function HelpPage() {
 
       <section aria-label={t('guide.start')}>
         <ReplayIntro />
-        <ol className="mt-3 grid gap-3 sm:grid-cols-3">
+        <ol className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
           {START.map(({ id, icon: Icon, bg }, i) => (
             <li key={id} className="flex animate-pop items-center gap-4 rounded-3xl bg-surface p-4 shadow-soft ring-1 ring-line/70 sm:flex-col sm:items-start" style={{ animationDelay: `${i * 90}ms` }}>
               <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-white" style={{ backgroundColor: bg }}>
@@ -80,7 +80,7 @@ export function HelpPage() {
 
       <section>
         <h2 className="text-xl font-bold tracking-tight text-fg">{t('guide.questions')}</h2>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
           {QUESTIONS.map((q) => {
             const link = LINKS[q];
             return (

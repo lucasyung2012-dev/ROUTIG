@@ -22,6 +22,8 @@ Site: https://lucasyung2012-dev.github.io/ROUTIG/ (PWA, GitHub Pages). O reposit
 - Use as cores do tema (`bg-surface`, `text-muted`, `bg-accent`). `dark:` não funciona no tema automático.
 - Reaproveite `TabGrid`, `BackLink`, `Dialog`, `lookFor`/`paint`. `position: fixed` dentro de página pede `createPortal`.
 - Todo erro do "+" corrigido ganha um teste com a frase real.
+- Chame de "notificação", nunca de "aviso", o que toca no aparelho ou aparece no sino.
+- Teste não pode depender da hora nem do dia em que roda (feriado muda o dia).
 - Commits em português.
 
 ## Não pode quebrar

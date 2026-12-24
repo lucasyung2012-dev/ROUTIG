@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Copy, FileDown, FileText, Printer, Share2 } 
 import { pushSupported } from '@/data/pushRepo';
 import { useSettings } from '@/app/SettingsProvider';
 import { saveReportPrefs } from '@/data/weeklyReportRepo';
-import { diffDays, todayKey, weekday } from '@/domain/dates';
+import { addDays, diffDays, todayKey, weekday } from '@/domain/dates';
 import { buildPdf } from '@/domain/pdf';
 import { COMMENT_MAX, CORE_SECTIONS, OPTIONAL_SECTIONS, REPORT_WEEKDAY, canGoNext, type ReportPeriodKind, type ReportPrefs, type ReportSection } from '@/domain/weeklyReport';
 import { saveFile } from '@/features/files/saveFile';
@@ -18,6 +18,7 @@ import { LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
+import { seeDayReport } from './dayReportSeen';
 import { useReport } from './useReport';
 import { WeekSheet } from './WeekSheet';
 import { reportToPdfLines, reportToText, sectionTitle, type ReportModel } from './weeklyReport';
@@ -79,6 +80,9 @@ export function WeeklyReportPage() {
 
   const report = useReport(kind, offset, kind === 'day' ? dayNote : comment);
   const prefs = report?.prefs;
+  useEffect(() => {
+    if (kind === 'day') seeDayReport(addDays(today, offset), today);
+  }, [kind, offset, today]);
 
   // O comentário começa com o texto guardado da última vez (o ponto de partida da semana).
   useEffect(() => {

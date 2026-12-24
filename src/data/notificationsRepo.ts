@@ -80,21 +80,26 @@ export async function gatherAlertInput(weekStartsOn: 0 | 1, now = new Date()): P
   } catch {
     storageUse = null;
   }
+  // "Hoje não": o que a pessoa tirou do dia também não vira notificação.
+  const skips = new Set((await db.routeLogs.where('date').anyOf([addDays(today, -1), today]).filter((l) => l.kind === 'skip' && !l.deletedAt).toArray()).map((l) => `${l.date}|${l.source}:${l.refId}`));
+  const off = (ref: string, date: DateKey = today) => skips.has(`${date}|${ref}`);
   const [streak, day] = await Promise.all([loadStreak(today, weekStartsOn), loadRouteDay(today, today, weekStartsOn)]);
   return {
     today,
-    openTasks: tasks.filter((t) => !isClosedKind(statusKind(tasksCfg, t.statusId))).map((t) => ({ id: t.id, title: t.title, dueDate: t.dueDate && t.dueTime ? lateDay(t.title, t.dueDate, t.dueTime) : t.dueDate, dueTime: t.dueTime })),
+    openTasks: tasks.filter((t) => !off(`task:${t.id}`) && !(t.dueDate && t.dueDate < today && lateDay(t.title, t.dueDate, t.dueTime ?? '12:00') === today && off(`task:${t.id}`, t.dueDate)) && !isClosedKind(statusKind(tasksCfg, t.statusId))).map((t) => ({ id: t.id, title: t.title, dueDate: t.dueDate && t.dueTime ? lateDay(t.title, t.dueDate, t.dueTime) : t.dueDate, dueTime: t.dueTime })),
     assessments: assessments.filter((a) => a.date! >= today && a.date! <= addDays(today, 30)).map((a) => ({ id: a.id, name: a.name, subject: subjectName.get(a.subjectId) ?? '', date: a.date!, time: a.time })),
-    events: events.flatMap((e) => occurrencesInRange(e, addDays(today, -1), addDays(today, 1)).map((o) => ({ id: e.id, title: o.title, date: o.startTime ? lateDay(o.title, o.date, o.startTime) : o.date, startTime: o.startTime, reminders: e.reminders, approx: e.approx }))),
+    events: events.flatMap((e) => occurrencesInRange(e, addDays(today, -1), addDays(today, 1)).filter((o) => !off(`event:${e.id}:${o.seriesDate}`, o.date)).map((o) => ({ id: e.id, title: o.title, date: o.startTime ? lateDay(o.title, o.date, o.startTime) : o.date, startTime: o.startTime, reminders: e.reminders, approx: e.approx }))),
     habitsDue: habits.filter((h) => {
+      if (off(`habit:${h.id}`)) return false;
       const st = todayStatus(h, logsByHabit.get(h.id) ?? new Map(), today, weekStartsOn);
       return st.due && !st.loggedToday;
     }),
-    goals: goals.filter((g) => isOpenGoal(g) && !!g.deadline).map((g) => ({ id: g.id, name: g.name, deadline: g.deadline! })),
+    goals: goals.filter((g) => !off(`goal:${g.id}`) && isOpenGoal(g) && !!g.deadline).map((g) => ({ id: g.id, name: g.name, deadline: g.deadline! })),
     backupStale: isBackupStale(exports[0]?.at ?? null, backupPrefs, hasUserData(counts), now),
     storageUse,
     // Dia fora não tem convite.
     toGo: day.mode === 'away' ? [] : day.stops.filter((s) => !s.done && s.source === 'goal').map((s) => ({ id: s.refId, title: shortName(s.title), chapter: s.short ? null : (/^chapter:(\d+)$/.exec(s.from)?.[1] ?? null), icon: s.icon, minutes: s.minutes, part: day.parts.get(s.refId) ?? null })),
+    dayDone: day.stops.some((s) => s.done),
     weeklyReportDue: reportDueToday(today, reportPrefs),
     ...(weekday(today) === 0 && (streak.days > 0 || goals.some((g) => isOpenGoal(g))) && (await loadWeekPlan()).closed !== reportWeek(today).to ? { weekOpen: true } : {}),
     // Só lembra quem já usa a rota (tem objetivo ou já concluiu alguma parada).

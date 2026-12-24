@@ -135,7 +135,7 @@ describe('tela Hoje', () => {
     await saveNotifConfig({ ...DEFAULT_NOTIF_CONFIG, dailyTime: '00:00', habitTime: '00:00' });
     await start();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: /^Avisos: / }));
+    await user.click(await screen.findByRole('button', { name: /^Notificações: / }));
     const box = within(await screen.findByRole('dialog'));
     expect(within(box.getByRole('region', { name: 'Tarefas e provas' })).getByText('1 tarefa te esperando')).toBeInTheDocument();
     expect(within(box.getByRole('region', { name: 'Objetivos' })).getAllByRole('listitem').length).toBeGreaterThan(0);

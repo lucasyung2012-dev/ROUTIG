@@ -8,7 +8,7 @@ import { createInstrument, createSong, editParts, patchSong, savePractice, updat
 import { chordShape, parseSong, partsProgress, songForToday, songStats } from '@/domain/songs';
 import { newSrsState } from '@/domain/srs';
 import { parseQuick } from '@/domain/quickParse';
-import { completeStop, createQuick, loadRouteDay, setGoalRoute, uncheckStop } from '@/data/routeRepo';
+import { completeStop, createQuick, loadRouteDay, setDayMode, setGoalRoute, uncheckStop } from '@/data/routeRepo';
 import { createSport, saveActivity } from '@/data/sportsRepo';
 import { createTask, toggleDone } from '@/data/tasksRepo';
 import { defaultGradingModel, neededGrade, periodGrade, rescale } from '@/domain/academy';
@@ -110,6 +110,8 @@ describe('livros', () => {
     const g = await createGoal(emptyGoalInput({ name: 'Ler O Hobbit', status: 'active', deadline: addDays(T, 4) }));
     await setGoalRoute(g.id, { icon: 'book', kind: 'rhythm', minutes: 20, perWeek: 7, books: [] });
     const id = await put('O Hobbit', 10);
+    // Em véspera de feriado o dia fica mais leve, e a parada não traz o capítulo.
+    await setDayMode(T, 'free');
     const state = async () => bookState(await item(id), await getDb().goals.toArray());
     expect(await state()).toMatchObject({ chapters: 10, read: 0 });
     const undo = await readTo(id, 3, name);

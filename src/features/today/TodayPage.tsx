@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BellRing, CalendarHeart, Check, Clapperboard, Flag, Gift, Moon, MoreHorizontal, Play, Plus, SlidersHorizontal, Sparkles, Sprout, Sun, X } from 'lucide-react';
+import { BellRing, CalendarHeart, Check, Clapperboard, FileText, Flag, Gift, Moon, MoreHorizontal, Play, Plus, SlidersHorizontal, Sparkles, Sprout, Sun, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { setGoalStatus } from '@/data/goalsRepo';
@@ -27,6 +27,7 @@ import { isSeason } from '@/domain/seasons';
 import { emptyTaskInput } from '@/domain/tasks';
 import type { StudyStep } from '@/domain/study';
 import { reportWeek } from '@/domain/weeklyReport';
+import { dayReportPath, dayReportSeen } from '@/features/insights/dayReportSeen';
 import type { RouteIcon } from '@/domain/routeIcons';
 import { useActiveStop, writeActive } from '@/features/focus/activeStop';
 import { useFocus } from '@/features/focus/FocusProvider';
@@ -445,6 +446,7 @@ export function TodayPage() {
           </span>
         </button>
       )}
+      <DayReportCard today={today} ready={clock >= (closeAt || 20) * 60} />
       <SchoolWeek today={today} stops={day.stops} onStart={(s) => void begin(s)} />
       <JournalCard today={today} evening={period === 'night'} habits={day.habits} />
       <Missions today={today} onStart={(m) => void startMission(m)} />
@@ -562,6 +564,7 @@ export function TodayPage() {
           streak={streak}
           titleOf={titleOf}
           onClose={() => setReview(false)}
+          onReport={() => navigate(dayReportPath(closingDay(today, new Date().getHours())))}
           onSleep={() => {
             setReview(false);
             if (sleepStop) void complete(sleepStop);
@@ -574,6 +577,7 @@ export function TodayPage() {
           bed={night.bed}
           tomorrow={tomorrow ? titleOf(tomorrow) : ''}
           onClose={() => setNight(null)}
+          onReport={() => navigate(dayReportPath(closingDay(today, new Date().getHours())))}
           onUndo={() => {
             setNight(null);
             night.undo();
@@ -763,6 +767,23 @@ function ParkCard({ park }: { park: Town }) {
       <span className="mt-auto pt-2">
         <span className="block text-lg font-bold leading-tight">{t('park2d.title')}</span>
         <span className="mt-0.5 line-clamp-2 text-sm leading-snug">{park.gifts.length ? t('park2d.giftHint') : !b ? t(park.town.length ? 'park2d.full' : 'park2d.noneTitle') : news ? t(b.doneAt ? 'park2d.golden' : 'park2d.grew', { name: b.name }) : `${b.name}: ${b.parts ? t(`park2d.next.${b.unit}`, { count: b.next! }) : t('park2d.first')}`}</span>
+      </span>
+    </Link>
+  );
+}
+
+/** O dia acabou e o relatório ainda não foi visto: o de hoje à noite, ou o de ontem no dia seguinte. */
+function DayReportCard({ today, ready }: { today: DateKey; ready: boolean }) {
+  const { t, settings } = useSettings();
+  const date = ready ? today : addDays(today, -1);
+  const some = useLiveQuery(async () => (await loadRouteDay(date, date, settings.weekStartsOn)).stops.some((s) => s.done), [date, settings.weekStartsOn]);
+  if (!some || dayReportSeen(date)) return null;
+  return (
+    <Link to={dayReportPath(date)} className={cn(cardClass, 'on-grid bg-[#8E2453]')}>
+      <FileText className="h-9 w-9 shrink-0" aria-hidden />
+      <span>
+        <span className="block text-lg font-bold leading-tight">{t(ready ? 'weeklyReport.day.readyToday' : 'weeklyReport.day.readyLast')}</span>
+        <span className="block text-sm">{t('weeklyReport.day.readySub')}</span>
       </span>
     </Link>
   );

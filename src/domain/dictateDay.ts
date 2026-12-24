@@ -132,6 +132,8 @@ export function everyday(input: string, now: Date): string {
   s = swap(s, /\bficar ([a-z]+(?:ando|endo|indo))\b/, (_, own) => infinitive(own.slice(own.indexOf(' ') + 1)));
   // "Jogar até as 6", "aula até as 5": é a hora que acaba, e não a que começa.
   s = swap(s, new RegExp(`^((?:(${DAY}) )?(?:agora )?(?:eu )?(?:(?:vou|quero|preciso|tenho|tem) )?${DOING}\\b(?:(?!\\b(?:das?|as|depois|e)\\b)[^,\\n])*?) ate (?:as )?(${HOUR})(?:h| horas?)?(?: e (meia))?(?: da (manha|tarde|noite))?$`), (m, own) => {
+    // "Ler capítulo três até cinco" conta capítulos, não horas.
+    if (!/ ate as /.test(m[0]) && /\b(?:capitulo|pagina|fase|nivel|episodio|edicao|volume|licao|exercicio|questao)s? \S+$/.test(m[1]!)) return null;
     const h = HOURS[m[3]!] ?? Number(m[3]);
     const min = m[4] ? 30 : 0;
     const here = !m[2] || m[2] === 'hoje';

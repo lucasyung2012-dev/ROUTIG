@@ -101,7 +101,7 @@ export function NotificationsSection() {
       </Surface>
       {c.enabled.report && (
         <Surface className="flex flex-col gap-4">
-          {(['reportAfternoon', 'reportNight'] as const).map((k) => (
+          {(['dayReport', 'reportAfternoon', 'reportNight'] as const).map((k) => (
             <div key={k} className="flex flex-col gap-3">
               <Switch checked={!!c[k]} onChange={(v) => set({ [k]: v ? DEFAULT_NOTIF_CONFIG[k] : null })} label={t(`notif.cfg.${k}`)} />
               {c[k] && <TimeStep label={t('notif.cfg.hour')} value={c[k]} onChange={(v) => set({ [k]: v })} />}

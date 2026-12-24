@@ -23,6 +23,8 @@ export const notifConfigSchema = z.object({
   /** Lembretes do Relatório da semana na sexta (tarde e noite). null = desligado. */
   reportAfternoon: time.nullable(),
   reportNight: time.nullable(),
+  /** Relatório do dia, no fim do dia. null = desligado. */
+  dayReport: time.nullable(),
   /** Avisar provas com quantos dias de antecedência. */
   assessmentDays: z.number().int().min(0).max(30),
   /** Avisar prazos de objetivos com quantos dias de antecedência. */
@@ -48,6 +50,7 @@ export const DEFAULT_NOTIF_CONFIG: NotifConfig = {
   habitTime: '19:00',
   reportAfternoon: '16:00',
   reportNight: '20:00',
+  dayReport: '21:30',
   assessmentDays: 3,
   goalDays: 7,
   eventDefaultMin: 0,
@@ -105,6 +108,8 @@ export interface AlertInput {
   storageUse: number | null;
   /** Hoje é sexta e o Relatório da semana ainda não foi enviado (opcional: sem o campo, sem lembrete). */
   weeklyReportDue?: boolean;
+  /** Hoje já tem alguma coisa feita: o relatório do dia tem o que mostrar. */
+  dayDone?: boolean;
   /** Domingo e a revisão da semana ainda não foi feita. */
   weekOpen?: boolean;
   /** Hoje ainda não tem nada feito: dias seguidos até ontem (opcional: sem o campo, sem lembrete). */
@@ -187,6 +192,7 @@ export function computeAlerts(input: AlertInput, cfg: NotifConfig): Alert[] {
   if (on('storage') && input.storageUse !== null && input.storageUse >= 0.8) add('storage', `storage:${today}`, morning, '/library', 'notif.a.storage', { pct: Math.round(input.storageUse * 100) });
   if (on('report') && input.weeklyReportDue)
     for (const [slot, hhmm] of [['afternoon', cfg.reportAfternoon], ['night', cfg.reportNight]] as const) if (hhmm) add('report', `report:${slot}:${today}`, atTime(today, hhmm), '/insights/weekly', slot === 'afternoon' ? 'notif.a.reportAfternoon' : 'notif.a.reportNight');
+  if (on('report') && input.dayDone && cfg.dayReport) add('report', `day:${today}`, atTime(today, cfg.dayReport), `/insights/weekly?dia=${today}`, 'notif.a.dayReport');
   if (on('report') && input.weekOpen) add('report', `week:${today}`, night, '/week', 'notif.a.week');
   if (on('route')) {
     // Convites: um por parte do dia. Sem costume nenhum, um só, à tarde, enquanto o dia está em branco.

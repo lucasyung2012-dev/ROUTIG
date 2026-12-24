@@ -7,7 +7,7 @@ import { getDb, RoutigDB, setDbForTests } from '@/data/db';
 import { createGoal } from '@/data/goalsRepo';
 import { loadHistory } from '@/data/historyRepo';
 import { createItem } from '@/data/libraryRepo';
-import { loadRouteDay, setGoalRoute } from '@/data/routeRepo';
+import { loadRouteDay, setDayMode, setGoalRoute } from '@/data/routeRepo';
 import { loadSettings, saveSettings } from '@/data/settingsRepo';
 import { bookState, datesOf, guessUnit, logOf, movedLog, redated } from '@/domain/books';
 import { addDays, todayKey } from '@/domain/dates';
@@ -96,6 +96,7 @@ describe('nem todo livro tem capítulos', () => {
     const g = await createGoal(emptyGoalInput({ name: 'Ler Secret Wars', status: 'active' }));
     await setGoalRoute(g.id, { icon: 'book', kind: 'rhythm', minutes: 20, perWeek: 7, books: [] });
     const id = (await book('Secret Wars')).id;
+    await setDayMode(T, 'free');
     await setChapters(id, 9, 'issues');
     expect(await state(id)).toMatchObject({ unit: 'issues', chapters: 9 });
     const stop = (await loadRouteDay(T, T, 1)).stops.find((x) => x.refId === g.id)!;

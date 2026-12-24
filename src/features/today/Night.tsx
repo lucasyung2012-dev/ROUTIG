@@ -8,7 +8,7 @@ import { clock, hoursText, sleepHours } from '@/domain/journal';
 const STARS = Array.from({ length: 26 }, (_, i) => [(i * 61 + 17) % 100, (i * i * 13 + i * 7 + 4) % 38, 2 + (i % 3)] as const);
 
 /** O fim do dia: a hora ficou guardada, e dá para ver quanto vai dormir. */
-export function GoodNight({ bed, tomorrow, onClose, onUndo }: { bed: number; tomorrow: string; onClose: () => void; onUndo: () => void }) {
+export function GoodNight({ bed, tomorrow, onClose, onReport, onUndo }: { bed: number; tomorrow: string; onClose: () => void; onReport: () => void; onUndo: () => void }) {
   const { t } = useSettings();
   const usual = useLiveQuery(usualSleep, []);
   const button = useRef<HTMLButtonElement>(null);
@@ -39,7 +39,10 @@ export function GoodNight({ bed, tomorrow, onClose, onUndo }: { bed: number; tom
         {tomorrow && <p className="mt-3 text-base text-white/80">{t('today.tomorrow', { title: tomorrow })}</p>}
       </div>
       <div className="relative flex w-full max-w-xs flex-col gap-2">
-        <button ref={button} type="button" onClick={onClose} className="h-14 rounded-2xl bg-white text-lg font-bold text-[#2A1A80] transition active:scale-95">
+        <button ref={button} type="button" onClick={onReport} className="h-14 rounded-2xl bg-white text-lg font-bold text-[#2A1A80] transition active:scale-95">
+          {t('weeklyReport.day.see')}
+        </button>
+        <button type="button" onClick={onClose} className="h-14 rounded-2xl bg-white/15 text-lg font-bold transition active:scale-95">
           {t('night.close')}
         </button>
         <button type="button" onClick={onUndo} className="h-12 rounded-2xl font-semibold text-white/90 transition active:scale-95">

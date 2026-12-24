@@ -48,10 +48,10 @@ export function HabitsPage({ initialView }: { initialView?: HabitsView } = {}) {
     }
   }, [view]);
 
-  if (data.loading) return <LoadingState label={t('common.loading')} lines={5} />;
-  const categories = [...new Set([...data.habits, ...data.archived].map((h) => h.category).filter(Boolean))].sort();
   const openLog = (habit: Habit, date: DateKey) => setLogging({ habit, date });
   const tap = useTapDay(openLog);
+  if (data.loading) return <LoadingState label={t('common.loading')} lines={5} />;
+  const categories = [...new Set([...data.habits, ...data.archived].map((h) => h.category).filter(Boolean))].sort();
   const open = (habit: Habit, date: DateKey) => tap(habit, date, data.logsOf(habit.id).get(date));
 
   return (

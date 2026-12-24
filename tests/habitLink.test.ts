@@ -3,7 +3,7 @@ import { getDb, RoutigDB, setDbForTests } from '@/data/db';
 import { createHabit } from '@/data/habitsRepo';
 import { loadHistory } from '@/data/historyRepo';
 import { loadJournalMonth, toggleHabitOn } from '@/data/journalRepo';
-import { completeStop, createQuick, loadRouteDay, uncheckStop } from '@/data/routeRepo';
+import { completeStop, createQuick, loadRouteDay, setDayMode, uncheckStop } from '@/data/routeRepo';
 import { createInstrument, restorePractice, savePractice, softDeletePractice } from '@/data/musicRepo';
 import { createSport, saveActivity } from '@/data/sportsRepo';
 import { emptyPracticeInput, GUITAR_PRESET } from '@/domain/music';
@@ -70,6 +70,7 @@ describe('hábito e objetivo andam juntos', () => {
   });
 
   it('livro: ler o capítulo marca "Ler", mas marcar "Ler" não inventa capítulo', async () => {
+    await setDayMode(T, 'free');
     await add('ler Hunger Games 27 capítulos');
     const h = await habit('Ler');
     await toggleHabitOn(h, T, false);

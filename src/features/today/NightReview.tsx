@@ -16,7 +16,7 @@ import { FlameArt } from './FlameArt';
 import { lookFor, paint } from './routeLook';
 
 /** Fechar o dia: o que foi feito, e o que ficou já vai para amanhã. Só muda quem quiser. */
-export function NightReview({ date, today, streak, titleOf, onClose, onSleep }: { date: DateKey; today: DateKey; streak: Streak; titleOf: (s: Stop) => string; onClose: () => void; onSleep: () => void }) {
+export function NightReview({ date, today, streak, titleOf, onClose, onReport, onSleep }: { date: DateKey; today: DateKey; streak: Streak; titleOf: (s: Stop) => string; onClose: () => void; onReport: () => void; onSleep: () => void }) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const day = useLiveQuery(() => loadRouteDay(date, date, settings.weekStartsOn), [date, settings.weekStartsOn]);
@@ -71,7 +71,8 @@ export function NightReview({ date, today, streak, titleOf, onClose, onSleep }: 
       if (sleep) return onSleep();
       playSfx('done');
       if (left.length) toast.show(t('close.saved'), 'success');
-      onClose();
+      if (staying()) onClose();
+      else onReport();
     } catch {
       toast.show(t('today.failed'), 'error');
       setBusy(false);

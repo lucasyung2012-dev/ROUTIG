@@ -105,13 +105,27 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!robot || !input) return;
     // Espera curta: quem conclui algo e já fecha o app também cancela o lembrete.
-    const id = window.setTimeout(() => {
+    const send = () => {
       const test = { title: 'ROUTIG', body: t('notif.testBody'), tag: 'test', path: '/' };
       const run = config.system ? upcomingAlerts(config, settings.weekStartsOn).then((list) => updatePush(list, (a) => textOf(a, true), test)) : localStorage.getItem('routig.push') ? stopPush() : null;
       // Sem internet: tenta de novo na próxima mudança ou em até 10 minutos.
       void run?.catch(() => undefined);
-    }, 1200);
-    return () => window.clearTimeout(id);
+    };
+    const id = window.setTimeout(done, 1200);
+    function done() {
+      window.clearTimeout(id);
+      document.removeEventListener('visibilitychange', hidden);
+      send();
+    }
+    // Fechou antes da espera: manda na hora.
+    function hidden() {
+      if (document.visibilityState === 'hidden') done();
+    }
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.clearTimeout(id);
+      document.removeEventListener('visibilitychange', hidden);
+    };
   }, [robot, input, config, settings.weekStartsOn, t, textOf]);
 
   const api = useMemo<NotificationsApi>(

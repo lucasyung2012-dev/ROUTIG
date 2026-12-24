@@ -3,6 +3,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { capitalizeFirst, diffDays, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { iconFor } from '@/domain/routeIcons';
 import { lookFor, paint } from '@/features/today/routeLook';
+import { Steps } from '@/features/today/Steps';
 import { blockers, checklistProgress, isClosedKind, isOverdue, statusKind, type Priority, type Task } from '@/domain/tasks';
 import { cn } from '@/ui/cn';
 import type { TasksData } from './useTasksData';
@@ -55,7 +56,7 @@ export function TaskRow({ task, data, onOpen, onToggle, compact = false, hideDay
   };
 
   return (
-    <div className={cn('group flex items-start gap-3 rounded-xl px-2 py-2 transition hover:bg-surface-2/70', compact ? 'py-1.5' : 'sm:px-3')}>
+    <div className={cn('group flex flex-wrap items-start gap-x-3 rounded-xl px-2 py-2 transition hover:bg-surface-2/70', compact ? 'py-1.5' : 'sm:px-3')}>
       <button
         type="button"
         onClick={() => onToggle(task)}
@@ -95,7 +96,7 @@ export function TaskRow({ task, data, onOpen, onToggle, compact = false, hideDay
               {list.name}
             </span>
           )}
-          {progress && (
+          {progress && closed && (
             <span className="inline-flex items-center gap-1 tabular">
               <ListChecks className="h-3.5 w-3.5" aria-hidden />
               {t('tasks.checklistCount', { done: progress.done, total: progress.total })}
@@ -117,6 +118,7 @@ export function TaskRow({ task, data, onOpen, onToggle, compact = false, hideDay
             ))}
         </div>
       </button>
+      {!closed && !compact && task.checklist.length > 0 && <Steps of={{ source: 'task', refId: task.id }} items={task.checklist} onAll={() => onToggle(task)} className="order-last basis-full pl-10" />}
       {!compact && (
         <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white', closed && 'opacity-40')} style={paint(look)} aria-hidden>
           <look.icon className="h-5 w-5" />

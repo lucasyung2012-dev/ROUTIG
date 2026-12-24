@@ -25,9 +25,20 @@ const tokens = (s: string) => plain(s).split(/[^a-z0-9]+/).filter((w) => w && !/
 const topic = (s: string) => [...new Set(tokens(s).filter((w) => !EMPTY.has(w)))];
 const UNIT = /^(pagina|paginas|edicao|edicoes|capitulo|capitulos|page|pages|chapter|chapters|min|minutos|minutes|dia|dias|day|todo|every|de|um|uma|a|the|por|hoje|hora|horas|fazer|do|hour|hours)$/;
 
+/** Quando e quanto não mudam o assunto: "Ler “The Hunger Games” antes de dormir, 1 capítulo por dia" é ler esse livro. */
+const HOW = /[,(]?\s*\b(?:antes de (?:dormir|deitar)|(?:de|pela|a|à|todas? as?|toda) (?:manh[ãa]|tarde|noites?)|depois d[aoe] \S+|(?:pelo menos |s[óo] )?(?:\d+|uma?|dois|duas|tr[êe]s) (?:cap[íi]tulos?|p[áa]ginas?|edi[çc][õo]es|edi[çc][ãa]o|chapters?|pages?)(?: (?:por|a cada|per|a) (?:dia|day))?|before (?:bed|sleep)|every (?:night|morning))(?=$|[\s,.)])/giu;
+function bare(habit: string): string {
+  // O nome entre aspas é o assunto inteiro.
+  const q = /^(\S+)\s.*?[“"«]([^”"»]{3,})[”"»]/u.exec(habit);
+  if (q) return `${q[1]} ${q[2]}`;
+  const s = habit.replace(HOW, ' ').trim();
+  return topic(s).length ? s : habit;
+}
+
 /** O hábito e isto são a mesma coisa? `strict`: em tarefa e compromisso o assunto tem que ser só esse. */
 export function sameThing(habit: string, title: string, icon: RouteIcon, strict = false): boolean {
   if (AVOID.test(plain(habit))) return false;
+  habit = bare(habit);
   const main = tokens(habit).filter((w) => !UNIT.test(w));
   const generic = main.length === 1 ? GENERIC.find(([re]) => re.test(main[0]!)) : undefined;
   // "Ler Secret Wars" cumpre o hábito "Ler"; "devolver o livro", não.
@@ -137,7 +148,8 @@ export function habitsFedBy<H extends { id: string; name: string }>(stop: Pick<S
   if (stop.source === 'goal') {
     // O que se faz no de dentro conta para o maior, então marca os hábitos dele também.
     const me = goals.find((g) => g.id === stop.refId);
-    return habits.filter((h) => goalsOf(h, goals).some((g) => g.id === stop.refId || (!!me?.parentId && g.id === me.parentId && !me.unlinked?.includes(h.id))));
+    // Ligado à mão a outro objetivo, o hábito com o nome deste mesmo assunto também vale.
+    return habits.filter((h) => (me && !me.unlinked?.includes(h.id) && topic(bare(h.name)).length > 0 && sameThing(h.name, topicOf(me), routeOf(me).icon)) || goalsOf(h, goals).some((g) => g.id === stop.refId || (!!me?.parentId && g.id === me.parentId && !me.unlinked?.includes(h.id))));
   }
   return habits.filter((h) => sameThing(h.name, stop.title, stop.source === 'study' ? 'study' : iconFor(stop.title, 'task'), stop.source !== 'study'));
 }

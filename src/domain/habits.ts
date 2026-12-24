@@ -56,6 +56,8 @@ export interface Habit extends BaseEntity {
   time: string | null;
   notes: string;
   order: number;
+  /** Rotina: o que acontece dentro dela, na ordem. */
+  steps?: Array<{ id: string; text: string }>;
 }
 
 /** Um registro por hábito e por dia. */
@@ -69,6 +71,7 @@ export interface HabitLog extends BaseEntity {
 
 export type HabitInput = Pick<Habit, 'name' | 'description' | 'color' | 'category' | 'method' | 'unit' | 'scaleMax' | 'startDate' | 'showInCalendar' | 'time' | 'notes'> & {
   frequency: HabitFrequency;
+  steps?: Habit['steps'];
 };
 
 const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -99,6 +102,7 @@ export const habitInputSchema = z.object({
     .nullable(),
   notes: z.string().max(20_000),
   frequency: habitFrequencySchema,
+  steps: z.array(z.object({ id: z.string(), text: z.string().trim().min(1).max(200) })).max(20).optional(),
 });
 
 export function defaultFrequency(): HabitFrequency {
@@ -120,7 +124,7 @@ export function currentFrequency(h: Pick<Habit, 'schedule'>): HabitFrequency {
 
 export function habitInputOf(h: Habit): HabitInput {
   const { name, description, color, category, method, unit, scaleMax, startDate, showInCalendar, time, notes } = h;
-  return { name, description, color, category, method, unit, scaleMax, startDate, showInCalendar, time, notes, frequency: currentFrequency(h) };
+  return { name, description, color, category, method, unit, scaleMax, startDate, showInCalendar, time, notes, frequency: currentFrequency(h), ...(h.steps ? { steps: h.steps } : {}) };
 }
 
 /** Normaliza a frequência: campos que não valem para o período voltam ao padrão. */

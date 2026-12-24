@@ -18,6 +18,15 @@ import { Surface } from '@/ui/Surface';
 import { cn } from '@/ui/cn';
 import { dayLook, HABIT_EXAMPLES, HabitIcon, Heatmap, Legend, LogDialog, QuickLog, useTapDay, useFrequencyLabel, useWeekdayNames } from './habitsUi';
 import { HabitDialog } from './HabitForm';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { getDb } from '@/data/db';
+import { completeStop } from '@/data/routeRepo';
+import { habitStop } from '@/data/journalRepo';
+import { loadSteps, stepsOf } from '@/data/routineRepo';
+import { isRoutineName } from '@/domain/pace';
+import { plain } from '@/domain/routeIcons';
+import { Steps } from '@/features/today/Steps';
+import { MakeRoutine } from './MakeRoutine';
 import { useHabits, type HabitsData } from './useHabits';
 
 type View = 'today' | 'week' | 'month' | 'year';
@@ -165,6 +174,17 @@ function TodayView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Dat
   const { t, settings } = useSettings();
   const freq = useFrequencyLabel();
   const today = todayKey();
+  const steps = useLiveQuery(() => loadSteps(today), [today]) ?? {};
+  // Uma tarefa de rotina já escrita, com passos: o app oferece, e a pessoa decide.
+  const asks = useLiveQuery(async () => {
+    const names = new Set(data.habits.map((h) => plain(h.name.trim())));
+    const seen = new Set<string>();
+    return (await getDb().tasks.filter((x) => !x.deletedAt && !x.recurrence && x.checklist.length > 0 && isRoutineName(x.title)).reverse().sortBy('createdAt')).filter((x) => {
+      const k = plain(x.title.trim());
+      return !names.has(k) && !seen.has(k) && !!seen.add(k);
+    }).slice(0, 2);
+  }, [data.habits]) ?? [];
+  const loose = (r: { h: Habit }) => !r.h.steps?.length;
   const rows = data.habits.map((h) => ({ h, st: todayStatus(h, data.logsOf(h.id), today, settings.weekStartsOn) }));
   const done = rows.filter((r) => dayState(r.h, data.logsOf(r.h.id).get(today), today, today) === 'met');
   const todo = rows.filter((r) => r.st.due && !done.includes(r)).sort((a, b) => (a.h.time ?? '99').localeCompare(b.h.time ?? '99'));
@@ -196,6 +216,7 @@ function TodayView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Dat
             {t(`habits.periodProgress.${f.period as 'week' | 'month' | 'year'}`, { done: Math.min(st.achieved, st.expected), total: st.expected })}
           </div>
         )}
+        {!paused && st.due && !!h.steps?.length && <Steps of={{ source: 'habit', refId: h.id }} items={stepsOf(h, steps)} onAll={() => dayState(h, logs.get(today), today, today) !== 'met' && void completeStop(habitStop(h, false), today, 0)} className="rounded-2xl bg-surface px-3 py-1" />}
         <WeekStrip color={habitColor(h)} days={new Set([...logs].filter(([, l]) => l.value > 0).map(([d]) => d))} />
       </li>
     );
@@ -211,9 +232,16 @@ function TodayView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Dat
   return (
     <div className="flex flex-col gap-6">
       <DayRing data={data} done={done.length} total={done.length + todo.length} />
-      {group(t('habits.groups.todo'), todo)}
-      {group(t('habits.groups.done'), done)}
-      {group(t('habits.otherTitle'), rest)}
+      {group(t('routine.title'), rows.filter((r) => r.h.steps?.length))}
+      {asks.map((x) => (
+        <div key={x.id} className="flex flex-col gap-2">
+          <p className="text-sm text-muted">{t('routine.ask', { title: x.title })}</p>
+          <MakeRoutine taskId={x.id} title={x.title} />
+        </div>
+      ))}
+      {group(t('habits.groups.todo'), todo.filter(loose))}
+      {group(t('habits.groups.done'), done.filter(loose))}
+      {group(t('habits.otherTitle'), rest.filter(loose))}
     </div>
   );
 }

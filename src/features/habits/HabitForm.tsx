@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { CalendarCheck, CalendarDays, CalendarRange, Check, Gauge, Hash, NotebookPen, Palette, Repeat, Sun, Tag, Timer, type LucideIcon } from 'lucide-react';
+import { CalendarCheck, CalendarDays, CalendarRange, Check, Gauge, Hash, ListChecks, NotebookPen, Palette, Repeat, Sun, Tag, Timer, type LucideIcon } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { createHabit, HabitRuleError, updateHabit } from '@/data/habitsRepo';
 import { todayKey } from '@/domain/dates';
@@ -17,6 +17,7 @@ import { Stepper } from '@/ui/Stepper';
 import { Switch } from '@/ui/Switch';
 import { TimePick } from '@/ui/TimePick';
 import { useToast } from '@/ui/toast';
+import { StepsEditor } from './StepsEditor';
 import { useFrequencyLabel, useWeekdayNames } from './habitsUi';
 
 const IDEAS = ['water', 'read', 'bed', 'stretch', 'phone', 'sleep'] as const;
@@ -105,7 +106,7 @@ export function HabitDialog({ habit, preset, hasLogs, categories, onClose, onSav
               onChange={(e) => set({ name: e.target.value })}
               className="h-11 w-full min-w-0 border-b-2 border-line bg-transparent text-xl font-bold text-fg outline-none placeholder:font-medium placeholder:text-subtle focus:border-accent"
             />
-            <p className="mt-1.5 text-sm text-muted">{[freqLabel(f, input), input.showInCalendar && dated ? input.time : null, input.category].filter(Boolean).join(' · ')}</p>
+            <p className="mt-1.5 text-sm text-muted">{[freqLabel(f, input), (input.showInCalendar || input.steps?.length) && dated ? input.time : null, input.category].filter(Boolean).join(' · ')}</p>
           </div>
         </div>
         {!habit && !input.name.trim() && (
@@ -194,6 +195,19 @@ export function HabitDialog({ habit, preset, hasLogs, categories, onClose, onSav
                       ))}
                     </div>
                   )}
+                </>
+              ),
+            },
+            {
+              id: 'steps',
+              label: t('routine.steps'),
+              icon: ListChecks,
+              filled: !!input.steps?.length,
+              body: (
+                <>
+                  <p className="text-sm text-muted">{t('routine.stepsHint')}</p>
+                  <StepsEditor items={input.steps ?? []} onChange={(steps) => set({ steps })} />
+                  {!!input.steps?.length && <TimePick label={t('routine.when')} value={input.time} onChange={(time) => set({ time })} />}
                 </>
               ),
             },

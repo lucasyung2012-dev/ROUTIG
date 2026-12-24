@@ -24,7 +24,7 @@ export function SquareTabs<T extends string>({ label, tabs, initial, className }
   };
   return (
     <div className={cn('flex min-w-0 flex-col gap-5', className)}>
-      <div role="tablist" aria-label={label} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(list.length, 4)}, minmax(0, 1fr))` }} onKeyDown={(e) => (e.key === 'ArrowRight' ? move(1) : e.key === 'ArrowLeft' ? move(-1) : undefined)}>
+      <div role="tablist" aria-label={label} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${list.length === 5 ? 3 : Math.min(list.length, 4)}, minmax(0, 1fr))` }} onKeyDown={(e) => (e.key === 'ArrowRight' ? move(1) : e.key === 'ArrowLeft' ? move(-1) : undefined)}>
         {list.map(({ id: x, label: name, icon: Icon, filled }) => {
           const on = x === value;
           return (

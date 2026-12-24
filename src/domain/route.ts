@@ -71,6 +71,8 @@ export interface RouteLog extends BaseEntity {
   of?: string;
   /** Livro e capítulos que ela avançou: desmarcar devolve. */
   read?: { title: string; count: number };
+  /** Em que capítulo a leitura estava ("chapter:7"), para a parada feita dizer qual foi. */
+  mark?: string;
   /** O livro da estante que ela leu, e quanto andou. */
   shelf?: { id: string; by: number };
 }
@@ -107,6 +109,8 @@ export interface Stop {
   short: boolean;
   /** O objetivo que este compromisso ou tarefa também cumpre. */
   goal?: { id: string; name: string };
+  /** O nome pede um capítulo que já foi lido, e como ele ficaria com o próximo. */
+  old?: { n: number; next?: number; title?: string };
 }
 
 export function routeOf(g: Pick<RouteGoal, 'name' | 'route' | 'milestones'>): GoalRoute {
@@ -204,7 +208,7 @@ function backInTime(done: Stop[], logs: RouteLog[], ended: ReadonlyMap<string, n
 export function buildDay(o: DayInput): Stop[] {
   const load = MODE_LOAD[o.mode];
   const logs = o.logs.filter((l) => l.kind === 'done' && l.date === o.date && !l.deletedAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const done: Stop[] = logs.map((l) => ({ key: l.id, source: l.source ?? 'task', refId: l.refId ?? '', title: l.title, from: '', icon: l.icon, minutes: l.minutes, at: null, approx: false, done: true, short: false }));
+  const done: Stop[] = logs.map((l) => ({ key: l.id, source: l.source ?? 'task', refId: l.refId ?? '', title: l.title, from: l.mark ?? '', icon: l.icon, minutes: l.minutes, at: null, approx: false, done: true, short: false }));
   if (o.ended?.size) backInTime(done, logs, o.ended);
   const doneGoals = new Set(logs.filter((l) => l.source === 'goal').map((l) => l.refId));
 

@@ -26,6 +26,7 @@ const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${S
 const BED = /^(?:(?:me )?(?:preparar|arrumar|aprontar)(?: tudo)? (?:pra|para) (?:dormir|a cama|deitar)|rotina (?:da noite|de dormir))\b/;
 /** Nomes que já dizem que há outras coisas dentro. */
 const WRAP = new RegExp(`${BED.source}|^(?:me )?(?:preparar|arrumar|aprontar)(?:-me)?(?: (?:pra|para) .+)?$|^rotina\\b`);
+export const isRoutineName = (title: string) => WRAP.test(plain(title).trim());
 const NIGHTLY = /\b(?:banho|dentes?|fio dental|pijama|remedio|roupa|rosto|cabelo|xixi|banheiro|celular)\b/;
 const ALL = /,?\s+tudo(?:\s+iss?[ot])?$/i;
 

@@ -1,5 +1,6 @@
 import { usualMinutes as usualOf } from '@/domain/shelf';
 import { isWorkTitle, schoolWeek, type SchoolDay } from '@/domain/schoolWeek';
+import { loadSteps, stepsOf } from './routineRepo';
 import { getDb, touch } from './db';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
@@ -11,7 +12,7 @@ import { goalsOf, habitsFedBy, sameThing, chaptersOf, goalFor } from '@/domain/h
 import { defaultFrequency, emptyHabitInput, habitInputOf, scheduleAt, todayStatus, type Habit } from '@/domain/habits';
 import { completionTimes, isClosedKind, statusKind, emptyTaskInput, type Recurrence } from '@/domain/tasks';
 import { emptyEventInput } from '@/domain/events';
-import { usualMinutes, buildDay, computeStreak, currentBook, chapterMark, dayMode, dayPart, isRouteOver, routeOf, shortName, usualPart, type DayMode, type DayPart, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
+import { usualMinutes, buildDay, computeStreak, currentBook, chapterMark, dayMode, dayPart, isRouteOver, readMark, routeOf, shortName, usualPart, type DayMode, type DayPart, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
 import { lightest, seasonLoad, SEASON_LOAD, type SeasonKind } from '@/domain/seasons';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { isExamTitle, studyFor, uniqueExams, type Exam } from '@/domain/study';
@@ -21,12 +22,12 @@ import { detectAssessmentType, matchSubject } from '@/domain/academyImport';
 import { createAssessment, restoreAssessment, softDeleteAssessment } from './academyRepo';
 import { isLastNight, isLateSleep, isSleep, isWake, nightAt, wakeOf } from '@/domain/night';
 import { vacationEnd } from './quickKindsRepo';
-import { createEvent, restoreEvent, softDeleteEvent } from './eventsRepo';
+import { createEvent, restoreEvent, softDeleteEvent, updateEvent, updateOccurrence } from './eventsRepo';
 import { createGoal, linkGoal, refuseHabit, restoreGoal, setGoalParent, softDeleteGoal, toggleMilestone } from './goalsRepo';
 import { bookTitleOf, linkBook, patchBook, trackChapters } from './libraryRepo';
 import { shelfBook, shelfPatch, shelfStep } from '@/domain/shelf';
 import { createHabit, restoreHabit, setHabitLog, softDeleteHabit, softDeleteHabitLog, updateHabit } from './habitsRepo';
-import { createTask, loadTasksConfig, restoreTask, softDeleteTask, toggleDone } from './tasksRepo';
+import { createTask, loadTasksConfig, restoreTask, softDeleteTask, toggleDone, updateTask } from './tasksRepo';
 
 async function log(entry: Omit<ChangeEntry, 'at' | 'seq'>): Promise<void> {
   await getDb().changelog.add({ at: nowIso(), ...entry });
@@ -131,6 +132,8 @@ export interface DayHabit {
   /** O objetivo de que ele faz parte, quando tem. */
   goalName: string | null;
   goalIcon: RouteIcon | null;
+  /** Tem passos: aparece na rota, e não nas bolinhas. */
+  routine?: true;
 }
 
 export interface SpareGoal {
@@ -241,6 +244,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     fixed.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: t.minutes ?? usualOf(t.title, usualMinutes(iconFor(t.title, 'task'))), ...(t.checklist.length ? { inside: t.checklist } : {}), ...(t.minutes ? {} : { guess: true as const }), at: withTime.includes(t) ? nightAt(t.title, toMinutes(t.dueTime!)) : null, approx: false });
   const byHabit = new Map<string, Map<DateKey, { value: number }>>();
   for (const l of habitLogs) byHabit.set(l.habitId, (byHabit.get(l.habitId) ?? new Map<DateKey, { value: number }>()).set(l.date, l));
+  const steps = date === today ? await loadSteps(today) : {};
   const dayHabits: DayHabit[] = [];
   for (const h of habits.sort((a, b) => a.order - b.order)) {
     const st = todayStatus(h, byHabit.get(h.id) ?? new Map(), today, weekStartsOn);
@@ -250,7 +254,11 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     // Dois objetivos para o mesmo hábito (dois livros e "Ler"): a bolinha fica com a cor dela.
     const own = goalsOf(h, goals);
     const g = own.length === 1 ? own[0] : undefined;
-    dayHabits.push({ id: h.id, name: h.name, color: h.color, done, goalName: g?.name ?? null, goalIcon: g ? routeOf(g).icon : null });
+    dayHabits.push({ id: h.id, name: h.name, color: h.color, done, goalName: g?.name ?? null, goalIcon: g ? routeOf(g).icon : null, ...(h.steps?.length ? { routine: true as const } : {}) });
+    if (h.steps?.length && !done) {
+      const time = h.time ? nightAt(h.name, toMinutes(h.time)) : /\b(?:dormir|deitar|noite|sleep|bed|night)\b/i.test(h.name) ? 22 * 60 : null;
+      fixed.push({ ...base, key: `habit:${h.id}`, source: 'habit', refId: h.id, title: h.name, icon: iconFor(h.name, 'habit'), minutes: usualOf(h.name, 15), at: time, approx: !h.time, guess: true, inside: stepsOf(h, steps) });
+    }
   }
   const tags = allDayOf(occ).map((o) => ({ id: o.event.id, title: o.title, categoryId: o.categoryId, start: o.date, end: o.endDate }));
   const mode = force ?? dayMode(date, { override: dayRow && !dayRow.deletedAt ? dayRow.mode : null, season: lightest(allDayOf(occ).map((o) => seasonLoad(o.event, date))),
@@ -290,6 +298,10 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     s.goal = { id: g.id, name: g.name };
     const book = routeOf(g).kind === 'book' && !/\d/.test(s.title) ? currentBook(routeOf(g)) : undefined;
     if (book) s.from = chapterMark(book);
+    // "Ler capítulo 7" com o 7 já lido: a parada continua, e a tela pergunta.
+    const now = routeOf(g).kind === 'book' ? currentBook(routeOf(g)) : undefined;
+    const said = now && /\b(cap[íi]tulo|chapter|parte|part|edi[çc][ãa]o|issue)\s+(\d{1,4})\s*$/i.exec(s.title);
+    if (now && said && Number(said[2]) <= now.read) s.old = { n: Number(said[2]), next: now.read + 1, title: `${s.title.slice(0, said.index)}${said[1]} ${now.read + 1}` };
   }
   // Objetivo dentro de outro: dividem os dias, e só um dos dois entra por dia.
   const wait = waiting(routed, logs.filter((l) => l.kind === 'done' && l.source === 'goal'), date, new Set([...fixed.flatMap((s) => (s.goal ? [s.goal.id] : [])), ...extra]));
@@ -301,7 +313,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     const end = l.kind === 'done' && l.date === date ? ends.get(l.of ?? `${l.source}:${l.refId}`) : undefined;
     return end === undefined ? [] : [[l.id, end] as const];
   }));
-  const stops = buildDay({ date, mode, ended, goals: routed.filter((g) => !wait.has(g.id) || extra.includes(g.id)), weekCount, fixed, logs, extra, goalAt: readMinutes(extraRow?.value, date, 'at'), order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts, bedtime }).filter((s) => !(s.done && s.source === 'habit')).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
+  const stops = buildDay({ date, mode, ended, goals: routed.filter((g) => !wait.has(g.id) || extra.includes(g.id)), weekCount, fixed, logs, extra, goalAt: readMinutes(extraRow?.value, date, 'at'), order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts, bedtime }).filter((s) => !(s.done && s.source === 'habit' && !dayHabits.some((h) => h.routine && h.id === s.refId))).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
   for (const s of stops) {
     const g = s.source === 'goal' && !s.from ? routed.find((x) => x.id === s.refId) : undefined;
     const up = g && parentOf(g, routed);
@@ -309,11 +321,18 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   }
   const said = readMinutes(extraRow?.value, date);
   for (const s of stops) if (s.source === 'goal' && !s.done && said[s.refId]) s.minutes = said[s.refId]!;
+  // Feita, a parada ainda conta o que tinha dentro.
+  const routines = new Map(habits.filter((h) => h.steps?.length).map((h) => [h.id, h]));
+  for (const s of stops) {
+    if (!s.done) continue;
+    const list = s.source === 'habit' ? stepsOf(routines.get(s.refId) ?? { id: '' }, steps) : s.source === 'task' ? ((await db.tasks.get(s.refId))?.checklist ?? []) : [];
+    if (list.length) s.inside = list;
+  }
   // Concluída em Tarefas, a do dia continua aqui, já feita.
   const shown = new Set(stops.map((s) => `${s.source}:${s.refId}`));
   for (const t of tasks)
     if (t.completedAt && isClosedKind(statusKind(cfg, t.statusId)) && toDateKey(new Date(t.completedAt)) === date && !doneRefs.has(`task:${t.id}`) && !shown.has(`task:${t.id}`) && !skipped.has(`task:${t.id}`))
-      stops.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: 0, at: null, approx: false, done: true });
+      stops.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: 0, at: null, approx: false, done: true, ...(t.checklist.length ? { inside: t.checklist } : {}) });
   // O "Dormir" marcado de madrugada ou de manhã é a noite que passou: hoje começa em "Acordar".
   const gone = new Set([
     ...logs.filter((l) => l.kind === 'done' && l.date === date && isLastNight(l.title, new Date(l.createdAt))).map((l) => l.id),
@@ -555,7 +574,7 @@ export async function completeStop(stop: Stop, date: DateKey, minutes = stop.min
   const fed = await feedHabits(stop, date, minutes, viaHabit, goal?.id);
   if (fed.length) undo.push(() => unfeed(fed, date));
   const at = nowIso();
-  const row: RouteLog = { id: newId('rlog'), kind: 'done', date, title: stop.title, icon: stop.icon, minutes: Math.max(0, Math.round(minutes)), source: goal ? 'goal' : stop.source, refId: goal?.id ?? stop.refId, mode: null, ...(goal ? { of: `${stop.source}:${stop.refId}` } : {}), ...(read ? { read } : {}), ...(shelf ? { shelf } : {}), ...(fed.length ? { fed } : {}), ...(viaHabit ? { via: 'habit' as const } : {}), createdAt: at, updatedAt: at, deletedAt: null, rev: 1 };
+  const row: RouteLog = { id: newId('rlog'), kind: 'done', date, title: stop.title, icon: stop.icon, minutes: Math.max(0, Math.round(minutes)), source: goal ? 'goal' : stop.source, refId: goal?.id ?? stop.refId, mode: null, ...(stop.source !== 'goal' && readMark(stop.from) ? { mark: stop.from } : {}), ...(goal ? { of: `${stop.source}:${stop.refId}` } : {}), ...(read ? { read } : {}), ...(shelf ? { shelf } : {}), ...(fed.length ? { fed } : {}), ...(viaHabit ? { via: 'habit' as const } : {}), createdAt: at, updatedAt: at, deletedAt: null, rev: 1 };
   await db.transaction('rw', db.routeLogs, db.changelog, async () => {
     await db.routeLogs.add(row);
     await log({ entityType: 'route', entityId: row.id, action: 'complete' });
@@ -610,6 +629,18 @@ async function dropLog(id: string): Promise<void> {
     await db.routeLogs.put(row);
     await log({ entityType: 'route', entityId: id, action: 'delete' });
   });
+}
+
+/** Troca o nome da parada. No compromisso que se repete, só o deste dia. */
+export async function renameStop(stop: Stop, title: string): Promise<() => Promise<unknown>> {
+  if (stop.source === 'task') return await updateTask(stop.refId, { title }), () => updateTask(stop.refId, { title: stop.title });
+  if (stop.source !== 'event') throw new Error('invalid');
+  const id = stop.refId.split(':')[0]!;
+  const day = stop.refId.slice(id.length + 1);
+  const e = await getDb().events.get(id);
+  if (!e) throw new Error('not_found');
+  if (e.recurrence) return await updateOccurrence(id, day, { title }), () => updateOccurrence(id, day, { title: stop.title });
+  return await updateEvent(id, { ...e, title }), async () => updateEvent(id, { ...e, title: stop.title });
 }
 
 /** Apaga de onde a parada veio (vai para a Lixeira do módulo). Na prova dividida, apaga a prova. */
@@ -728,7 +759,7 @@ export async function createQuick(i: QuickItem): Promise<{ id: string; path: str
   }
   if (i.kind === 'habit') {
     const days = i.repeat.length === 7 ? [] : i.repeat;
-    const h = await createHabit(emptyHabitInput(todayKey(), { name: i.title, description: i.note ?? '', time: i.time, frequency: { ...defaultFrequency(), ...(i.perWeek && i.perWeek < 7 && !days.length ? { period: 'week' as const, times: i.perWeek } : { weekdays: days }) } }));
+    const h = await createHabit(emptyHabitInput(todayKey(), { ...(i.inside ? { steps: i.inside.map((text) => ({ id: newId('stp'), text })) } : {}), name: i.title, description: i.note ?? '', time: i.time, frequency: { ...defaultFrequency(), ...(i.perWeek && i.perWeek < 7 && !days.length ? { period: 'week' as const, times: i.perWeek } : { weekdays: days }) } }));
     return { id: h.id, path: `/habits/${h.id}`, undo: () => softDeleteHabit(h.id) };
   }
   const span = i.kind === 'span';

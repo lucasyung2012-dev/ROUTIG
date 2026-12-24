@@ -7714,7 +7714,7 @@ export const en: Messages = {
   },
   weeklyReport: {
     reports: 'Reports',
-    day: { did: 'What I did', slept: 'Woke up at {time}, slept {hours}', woke: 'Woke up at {time}', none: 'Nothing written for this day yet.', left: 'Left for later', note: 'Anything to say?', notePh: 'How was the day?', private: 'Your mood, sentence, photo and screen time from the journal stay out of the report.', send: 'Send the daily report', see: 'See the daily report', seeWeek: 'Close the week', readyToday: 'Today\'s report is ready', readyLast: 'Yesterday\'s report is ready', readySub: 'See how it went and send it to anyone.' },
+    day: { route: 'The day\'s route', wake: 'Woke up', sleep: 'Slept', count: 'Things done', bed: 'Went to sleep', percent: '{n}% of the way', week: '{done} of {total} days this week', message: 'Message', messageHint: 'It shows at the end of the page.', did: 'What I did', slept: 'Woke up at {time}, slept {hours}', woke: 'Woke up at {time}', none: 'Nothing written for this day yet.', left: 'Left for later', note: 'Anything to say?', notePh: 'How was the day?', private: 'Your mood, sentence, photo and screen time from the journal stay out of the report.', send: 'Send the daily report', see: 'See the daily report', seeWeek: 'Close the week', readyToday: 'Today\'s report is ready', readyLast: 'Yesterday\'s report is ready', readySub: 'See how it went and send it to anyone.' },
     title: 'Weekly report',
     description: 'A summary to send to anyone you like (your parents, for example), only with what you logged.',
     backToInsights: 'Back to Insights',
@@ -7758,6 +7758,8 @@ export const en: Messages = {
     },
     send: {
       title: 'Send',
+      image: 'Send the page',
+      imageReady: 'Page ready',
       hint: 'Choose how to send it: text for WhatsApp or a PDF.',
       copy: 'Copy text',
       share: 'Share',

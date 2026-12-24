@@ -5,7 +5,10 @@ import { RoutigDB, getDb, setDbForTests } from '@/data/db';
 import { saveSettings } from '@/data/settingsRepo';
 import { lastClosedDay } from '@/data/dayReportSeen';
 import { addLine, saveJournalDay } from '@/data/journalRepo';
-import { completeStop, createQuick, loadRouteDay } from '@/data/routeRepo';
+import { loadDayGoals } from '@/data/dayGoalsRepo';
+import { createGoal } from '@/data/goalsRepo';
+import { emptyGoalInput } from '@/domain/goals';
+import { completeStop, createQuick, loadRouteDay, setExtraStop, setGoalRoute } from '@/data/routeRepo';
 import { aboutTime } from '@/domain/aboutTime';
 import { addDays, todayKey } from '@/domain/dates';
 import { parseAll } from '@/domain/dayTalk';
@@ -93,5 +96,15 @@ describe('relatório do dia', () => {
     expect(screen.getByRole('radio', { name: 'Dia' })).toBeChecked();
     expect(screen.getByText(/Acordei às 7:00, dormi 8h/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/segredo do caderno|Nenhuma seção/);
+    expect(screen.getByRole('button', { name: 'Mandar a folha' })).toBeInTheDocument();
+  });
+
+  it('a folha mostra o objetivo que andou no dia, com o tempo e a semana', async () => {
+    const g = await createGoal(emptyGoalInput({ name: 'Tocar violão', status: 'active' }));
+    await setGoalRoute(g.id, { icon: 'music', kind: 'rhythm', minutes: 25, perWeek: 4, books: [] });
+    await setExtraStop(g.id, T, true);
+    await completeStop((await loadRouteDay(T, T, 1)).stops.find((s) => s.refId === g.id)!, T, 40);
+    expect(await loadDayGoals(T)).toMatchObject([{ name: 'Tocar violão', minutes: 40, days: 1, perWeek: 4 }]);
+    expect(await loadDayGoals(addDays(T, -1))).toEqual([]);
   });
 });

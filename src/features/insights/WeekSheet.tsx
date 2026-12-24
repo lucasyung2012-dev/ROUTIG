@@ -5,18 +5,15 @@ import { loadHistory } from '@/data/historyRepo';
 import { addDays, capitalizeFirst, diffDays, formatDateKey, todayKey } from '@/domain/dates';
 import type { Range } from '@/domain/insights';
 import type { ReportSection } from '@/domain/weeklyReport';
-import type { JournalSheet } from '@/domain/journal';
-import { lookFor, paint } from '@/features/today/routeLook';
-import { PART, dayThings, type ReportModel } from './weeklyReport';
+import { PART, type ReportModel } from './weeklyReport';
 
 const colorOf = (s: ReportSection | 'day') => (s === 'day' ? '#8A2350' : MODULE_COLORS[s][0]);
 
 /** O resumo como folha: o número da semana, os dias empilhados por assunto e, embaixo, o que vai no texto. */
-export function WeekSheet({ model, range, sections, commentTitle, sheet, locked }: { sheet?: JournalSheet | null; locked?: ReadonlySet<ReportSection>; model: ReportModel; range: Range; sections: readonly ReportSection[]; commentTitle: string }) {
+export function WeekSheet({ model, range, sections, commentTitle }: { model: ReportModel; range: Range; sections: readonly ReportSection[]; commentTitle: string }) {
   const { t, settings } = useSettings();
   const history = useLiveQuery(() => loadHistory(), []);
   if (!history) return null;
-  const things = sheet ? dayThings(sheet, locked) : [];
   const list = history.flatMap((d) => {
     const s = PART[d.source];
     return s && sections.includes(s) && d.date >= range.from && d.date <= range.to ? [{ date: d.date, s }] : [];
@@ -35,15 +32,14 @@ export function WeekSheet({ model, range, sections, commentTitle, sheet, locked 
           {model.period}
           {model.partial ? ` (${model.partial})` : ''}
         </p>
-        {sheet && things.length > 0 && <p className="mt-3 text-2xl font-bold leading-tight">{t('weeklyReport.sheet.did', { count: things.length })}</p>}
-        {!sheet && list.length > 0 && (
+        {list.length > 0 && (
           <p className="mt-3 text-balance text-2xl font-bold leading-tight">
             {t('weeklyReport.sheet.did', { count: list.length })} {t('weeklyReport.sheet.days', { count: new Set(list.map((x) => x.date)).size })}
           </p>
         )}
       </header>
       <div className="flex flex-col gap-6 p-5">
-        {!sheet && list.length > 0 && days.length > 0 && (
+        {list.length > 0 && days.length > 0 && (
           <figure className="flex flex-col gap-3">
             <div className={few ? 'flex h-40 items-end gap-2' : 'flex h-40 items-end gap-0.5'} role="img" aria-label={days.map((d) => `${formatDateKey(d, settings.locale, { day: 'numeric', month: 'long' })}: ${count(d)}`).join('; ')}>
               {days.map((d) => {
@@ -80,28 +76,11 @@ export function WeekSheet({ model, range, sections, commentTitle, sheet, locked 
               <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: colorOf(b.id) }} aria-hidden />
               {b.title}
             </h3>
-            {(b.id === 'day' && things.length ? b.lines.slice(0, b.lines.length - things.length) : b.lines).map((l, i) => (
+            {b.lines.map((l, i) => (
               <p key={i} className="mt-1 text-fg">
                 {l}
               </p>
             ))}
-            {b.id === 'day' && things.length > 0 && (
-              <ul className="mt-3 flex flex-col gap-2.5">
-                {things.map((x) => {
-                  const look = lookFor(x.title, x.icon);
-                  const Icon = look.icon;
-                  return (
-                    <li key={x.key} className="flex items-center gap-3">
-                      <span style={paint(look)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white" aria-hidden>
-                        <Icon className="h-[1.125rem] w-[1.125rem]" />
-                      </span>
-                      <span className="min-w-0 flex-1 font-medium leading-snug text-fg">{x.title}</span>
-                      {x.time && <span className="shrink-0 tabular text-muted">{x.approx ? `≈ ${x.time}` : x.time}</span>}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
           </section>
         ))}
         {model.comment && (

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Copy, FileDown, FileText, Printer, Share2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, FileDown, FileText, Image as ImageIcon, Printer, Share2 } from 'lucide-react';
 import { pushSupported } from '@/data/pushRepo';
 import { useSettings } from '@/app/SettingsProvider';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -20,6 +20,7 @@ import { LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
+import { DaySheet } from './DaySheet';
 import { useReport } from './useReport';
 import { WeekSheet } from './WeekSheet';
 import { reportToPdfLines, reportToText, sectionTitle, type ReportModel } from './weeklyReport';
@@ -78,6 +79,7 @@ export function WeeklyReportPage() {
   /** O recado do dia é só daquele dia: não vira o ponto de partida da semana. */
   const [dayNote, setDayNote] = useState('');
   const [comment, setComment] = useState<string | null>(null);
+  const [image, setImage] = useState<Blob | null>(null);
 
   const report = useReport(kind, offset, kind === 'day' ? dayNote : comment);
   const prefs = report?.prefs;
@@ -130,6 +132,11 @@ export function WeeklyReportPage() {
       if (!(e instanceof DOMException && e.name === 'AbortError')) toast.show(t('weeklyReport.send.shareFailed'), 'error');
     }
   };
+  const sendImage = async () => {
+    if (!image) return;
+    const file = new File([image], `routig-${range.from}.png`, { type: 'image/png' });
+    if ((await saveFile(file)) === 'saved') toast.show(t('weeklyReport.send.imageReady'), 'success');
+  };
   const pdf = async () => {
     const bytes = buildPdf(reportToPdfLines(model, t));
     const file = new File([bytes], `routig-${t('weeklyReport.fileName')}-${range.from}_${range.to}.pdf`, { type: 'application/pdf' });
@@ -177,14 +184,19 @@ export function WeeklyReportPage() {
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[3fr_2fr]">
         <div className="flex flex-col gap-6">
-          <WeekSheet model={model} range={range} sections={prefs.sections.filter((x) => !locked.has(x))} commentTitle={t('weeklyReport.out.comment')} sheet={sheet} locked={locked} />
+          {kind === 'day' && (
+            <Button variant="primary" size="lg" className="w-full" disabled={!image} icon={<ImageIcon className="h-5 w-5" />} onClick={() => void sendImage()}>
+              {t('weeklyReport.send.image')}
+            </Button>
+          )}
+          {kind === 'day' && sheet ? <DaySheet model={model} sheet={sheet} locked={locked} commentTitle={t('weeklyReport.day.message')} onImage={setImage} /> : <WeekSheet model={model} range={range} sections={prefs.sections.filter((x) => !locked.has(x))} commentTitle={t('weeklyReport.out.comment')} />}
         </div>
         <div className="flex flex-col gap-6">
         <Surface className="flex flex-col gap-3">
           <h2 className="font-semibold text-fg">{t('weeklyReport.send.title')}</h2>
-          <p className="text-sm text-muted">{t('weeklyReport.send.hint')}</p>
+          <p className="text-sm text-muted">{t(kind === 'day' ? 'weeklyReport.day.private' : 'weeklyReport.send.hint')}</p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="primary" icon={<Copy className="h-4 w-4" />} onClick={() => void copy()}>
+            <Button variant={kind === 'day' ? 'secondary' : 'primary'} icon={<Copy className="h-4 w-4" />} onClick={() => void copy()}>
               {t('weeklyReport.send.copy')}
             </Button>
             {canShare && (
@@ -202,7 +214,7 @@ export function WeeklyReportPage() {
           <p className="text-xs text-muted">{t('weeklyReport.send.pdfNote')}</p>
         </Surface>
         {kind === 'day' && (
-          <Field label={t('weeklyReport.day.note')} hint={t('weeklyReport.day.private')}>
+          <Field label={t('weeklyReport.day.note')} hint={t('weeklyReport.day.messageHint')}>
             {(id, d) => <Textarea id={id} aria-describedby={d} rows={3} maxLength={COMMENT_MAX} value={dayNote} placeholder={t('weeklyReport.day.notePh')} onChange={(e) => setDayNote(e.target.value)} />}
           </Field>
         )}

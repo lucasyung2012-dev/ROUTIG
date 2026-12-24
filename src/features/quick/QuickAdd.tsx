@@ -25,6 +25,9 @@ import { sameThing } from '@/domain/habitLink';
 import { guessParent, shareDays } from '@/domain/goalFamily';
 import { GoalBits, goalDays } from './GoalBits';
 import { AskStart, LinkLine } from './Links';
+import { loadPace } from '@/data/paceRepo';
+import { isSleep } from '@/domain/night';
+import { listOf } from '@/domain/pace';
 import { linksOf, usualMinutes } from '@/domain/shelf';
 import { routeOf, shortName } from '@/domain/route';
 import { ICON_KIND } from '@/domain/focusFacts';
@@ -112,10 +115,10 @@ function edited(i: QuickItem, e: CardEdit | undefined): QuickItem {
   if (e.date) i = { ...i, date: e.date, endDate: e.date, hasDate: true, noDay: false, ...(i.noDay && i.guess ? { kind: 'event' as const, time: i.guess!, approx: true } : {}) };
   const time = e.time ?? i.time;
   const title = e.title?.trim() || i.title;
-  // Mudar só o começo leva o fim junto.
+  // Mudar só o começo leva o fim junto; fim escolhido pela pessoa deixa de ser palpite.
   const durationMin = e.end && time ? (toMinutes(e.end) - toMinutes(time) + 1440) % 1440 || i.durationMin : i.durationMin;
   const goal = i.kind === 'goal' ? { ...(e.perWeek ? { perWeek: e.perWeek } : {}), ...(e.parentId !== undefined ? { parentId: e.parentId } : {}), ...(e.habitIds ? { habitIds: e.habitIds } : {}), ...(e.noHabits ? { noHabits: e.noHabits } : {}) } : {};
-  return { ...i, ...goal, title, time, durationMin: (i.kind === 'goal' && e.minutes) || durationMin, ...(e.title?.trim() ? { icon: iconFor(title, i.icon) } : {}), approx: i.approx && !e.time, ...(e.time ? { guess: undefined } : {}) };
+  return { ...i, ...goal, title, time, durationMin: (i.kind === 'goal' && e.minutes) || durationMin, ...(e.end ? { ends: true, usual: undefined } : {}), ...(e.title?.trim() ? { icon: iconFor(title, i.icon) } : {}), approx: i.approx && !e.time, ...(e.time ? { guess: undefined } : {}) };
 }
 
 interface Saved {
@@ -235,7 +238,8 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const toRun = acts.filter((a) => savable(a, found));
   const rest = back.length ? [said.rest, ...back].filter(Boolean).join('\n') : said.rest;
   const known = useLiveQuery(() => loadKnown(over ? [day!] : [today, addDays(today, -1)], today), [today, over, day]);
-  const all = useMemo(() => parseAll(rest, today, over ? day! : today, undefined, known ?? []), [rest, today, over, day, known]);
+  const pace = useLiveQuery(() => loadPace(today), [today]);
+  const all = useMemo(() => parseAll(rest, today, over ? day! : today, undefined, known ?? [], pace), [rest, today, over, day, known, pace]);
   const parsed = useMemo(() => [...said.habits, ...all.plans].filter((i) => !gone.includes(keyOf(i))).map((i) => (asGoal && i.kind === 'task' && !i.hasDate ? withKind(i, 'goal') : day && !over && !i.hasDate && i.kind !== 'goal' ? { ...i, date: day, endDate: day, hasDate: true } : i)), [said, all, asGoal, day, over, gone]);
   const guess = (i: QuickItem, n: number): QuickKind => (fix.kind && n === parsed.length - 1 && i.kind !== 'span' ? fix.kind : asGoal ? i.kind : learnedKind(i, learned));
   const goals = useLiveQuery(openGoals, []) ?? [];
@@ -246,13 +250,17 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     const up = i.kind === 'goal' && i.parentId === undefined ? guessParent(i.title, i.icon, goals) : goals.find((g) => g.id === i.parentId);
     return up && i.kind === 'goal' ? { ...i, parentId: up.id, perWeek: i.perWeek ?? (i.repeat.length || i.chapters ? i.perWeek : shareDays(routeOf(up).perWeek)) } : i;
   };
-  const items = parsed.map((i, n) => edited({ ...withKind(i, kinds[keyOf(i)] ?? guess(i, n)), ...(kinds[keyOf(i)] === 'task' ? { own: true, noDay: false } : {}) }, edits[keyOf(i)])).map((i) => (i.kind === 'goal' && !i.chapters && chapters[i.title] ? { ...i, chapters: chapters[i.title]! } : i)).map(placed);
+  const items = parsed.map((i, n) => edited({ ...withKind(i, kinds[keyOf(i)] ?? guess(i, n)), ...(kinds[keyOf(i)] === 'task' ? { own: true, noDay: false } : {}) }, edits[keyOf(i)])).map((i) => (i.kind === 'goal' && !i.chapters && chapters[i.title] ? { ...i, chapters: chapters[i.title]! } : i)).map(placed).map((i) => {
+    // O objetivo já tem o tempo dele.
+    const goal = i.ends || i.usual ? undefined : planGoal(i, goals, today);
+    return goal ? { ...i, durationMin: routeOf(goal).minutes, usual: true } : i;
+  });
   /** Coisas de hoje, ditas sem hora: dá para pôr uma depois da outra. */
   const loose = items.flatMap((i, n) => (i.kind === 'task' && i.date === today && !i.time && !i.due && !i.noDay && !i.repeat.length && !inRoute(i, known ?? [], today) ? [{ i, key: keyOf(parsed[n]!) }] : []));
   /** Quanto cada coisa ocupa quando entram em sequência. */
   const lasts = (i: QuickItem): number => {
     const goal = planGoal({ ...i, time: null }, goals, today);
-    return Math.ceil((i.ends ? i.durationMin : goal ? routeOf(goal).minutes : usualMinutes(i.title, i.durationMin)) / 5) * 5;
+    return Math.ceil((i.ends || i.usual ? i.durationMin : goal ? routeOf(goal).minutes : usualMinutes(i.title, i.durationMin)) / 5) * 5;
   };
   const startAt = (time: string) => {
     let m = toMinutes(time);
@@ -540,6 +548,12 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                             <span className="flex flex-wrap items-center gap-1">
                               {dayName(i.date)}, {i.approx && '≈'}
                               <TimeBox label={t('dayTalk.startOf', { title: i.title })} value={i.time} onChange={(time) => edit({ time })} />
+                              {(i.ends || i.usual) && !isSleep(i.title) && (
+                                <>
+                                  –{i.usual && ' ≈'}
+                                  <TimeBox label={t('dayTalk.endOf', { title: i.title })} value={fromMinutes((toMinutes(i.time) + i.durationMin) % 1440)} onChange={(end) => edit({ end })} />
+                                </>
+                              )}
                             </span>
                           ) : (
                             [describe(i), i.ends && i.kind === 'task' && hoursText(i.durationMin / 60)].filter(Boolean).join(' · ')
@@ -548,6 +562,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
                         {i.kind === 'goal' && i.untilSeason && !holidays && <p className="mt-0.5 text-sm text-muted">{t('quickAdd.noSeason')}</p>}
                         </>
                       )}
+                      {i.inside && <p className="text-sm font-medium text-fg">{t('quickAdd.inside', { list: listOf(i.inside, settings.locale) })}</p>}
                       {links && !there && <LinkLine {...links} />}
                       {i.note && <p className="mt-0.5 line-clamp-2 text-sm italic text-muted">{i.note}</p>}
                     </div>

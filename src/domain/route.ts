@@ -88,6 +88,8 @@ export const usualMinutes = (icon: RouteIcon): number => USUAL[icon] ?? 20;
 
 export interface Stop {
   key: string;
+  /** O que acontece dentro dela (a lista da tarefa). */
+  inside?: ReadonlyArray<{ id: string; text: string; done: boolean }>;
   source: StopSource;
   refId: string;
   title: string;
@@ -165,6 +167,8 @@ export interface DayInput {
   logs: RouteLog[];
   /** Objetivos que a pessoa pôs a mais neste dia: entram mesmo fora do limite ou com a semana cumprida. */
   extra?: readonly string[];
+  /** "Depois vou ler": a hora, mais ou menos, dos objetivos postos hoje. */
+  goalAt?: Readonly<Record<string, number>>;
   /** A ordem que a pessoa disse para hoje (chaves das paradas): vem antes de qualquer sugestão. */
   order?: readonly string[];
   /** Parte do dia agora e a de cada objetivo: o que combina com a hora vem primeiro. */
@@ -218,11 +222,11 @@ export function buildDay(o: DayInput): Stop[] {
     .map((g) => {
       const r = routeOf(g);
       const s = nextStep(g);
-      return { key: `goal:${g.id}`, source: 'goal', refId: g.id, title: load.minutes ? g.name : s.text, from: load.minutes ? '' : s.from, icon: r.icon, minutes: load.minutes ?? r.minutes, at: null, approx: false, done: false, short: load.minutes !== null };
+      return { key: `goal:${g.id}`, source: 'goal', refId: g.id, title: load.minutes ? g.name : s.text, from: load.minutes ? '' : s.from, icon: r.icon, minutes: load.minutes ?? r.minutes, at: o.goalAt?.[g.id] ?? null, approx: !!o.goalAt?.[g.id], done: false, short: load.minutes !== null };
     });
 
-  const timed = o.fixed.filter((f) => f.at !== null).sort((a, b) => a.at! - b.at!);
-  const flow = [...o.fixed.filter((f) => f.at === null), ...goals];
+  const timed = [...o.fixed, ...goals].filter((f) => f.at !== null).sort((a, b) => a.at! - b.at!);
+  const flow = [...o.fixed, ...goals].filter((f) => f.at === null);
   if (o.now) {
     const now = DAY_PARTS.indexOf(o.now);
     // Combina com agora, sem preferência, mais tarde, já passou (continua ali, só que por último).

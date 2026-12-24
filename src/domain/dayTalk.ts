@@ -1,4 +1,5 @@
 import { aboutTime } from './aboutTime';
+import { gather, noPace, timeThem, type Pace } from './pace';
 import { usualMinutes } from './shelf';
 import { addDays, weekday, type DateKey } from './dates';
 import { iconFor, plain, type RouteIcon } from './routeIcons';
@@ -724,7 +725,7 @@ function ownWhen(l: string, today: DateKey): QuickItem[] | null {
   return when.every(Boolean) && new Set(when).size > 1 ? (q as QuickItem[]) : null;
 }
 
-export function parseAll(input: string, today: DateKey, date: DateKey = today, now = new Date().getHours() * 60 + new Date().getMinutes(), known: readonly Known[] = []): DayTalk {
+export function parseAll(input: string, today: DateKey, date: DateKey = today, now = new Date().getHours() * 60 + new Date().getMinutes(), known: readonly Known[] = [], pace: Pace = noPace): DayTalk {
   input = aboutTime(input);
   // "Comecei a almoçar agora" ainda está acontecendo.
   const begun: string[] = [];
@@ -820,7 +821,9 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
   // "Dormir às dez e acordar às seis e meia": acordar é amanhã.
   for (const q of kept) if (date === today && q.time && q.date === today && !q.repeat.length && /^(?:acordar|levantar)\b/.test(plain(q.title)) && minutesIn(q.time) <= now) Object.assign(q, { date: addDays(today, 1), endDate: addDays(today, 1), hasDate: true });
   placeJust(out.facts, just.marks, today, now);
-  return { facts: out.facts.slice(0, 40), plans: kept.slice(0, 30) };
+  const plans = gather(kept);
+  timeThem(plans, pace);
+  return { facts: out.facts.slice(0, 40), plans: plans.slice(0, 30) };
 }
 
 /** A que horas dormiu, quando só se sabe a que horas acordou: o costume, se fizer sentido; senão, 8 horas antes. */

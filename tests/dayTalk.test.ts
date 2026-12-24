@@ -78,9 +78,9 @@ describe('ditado sem vírgula nem ponto', () => {
       ['event', 'Fazer os apps', '18:30', 30],
       ['event', 'Jantar', '19:00', 30],
       ['event', 'Ir na academia', '19:30', 60],
-      ['event', 'Tomar banho', '20:30', 30],
+      ['event', 'Tomar banho', '20:30', 15],
       ['event', 'Ler', '21:00', 40],
-      ['task', 'Me arrumar para dormir', '21:40', 60],
+      ['task', 'Me arrumar para dormir', '21:40', 30],
     ]);
   });
   it('a hora fica com o verbo certo', () => {
@@ -168,8 +168,8 @@ it('a sequência do print: "até mais ou menos 5h30" é a hora do fim, não a du
 it('o fim de uma coisa e o começo da outra, lado a lado', () => {
   const plan = (x: string) => parseAll(x, T).plans.map((p) => [p.title, p.time, p.durationMin]);
   const a = 'toquei violão até mais ou menos 5h30 da tarde às 19h eu vou jantar das 21 até 21h40 vou ler';
-  expect(plan(a)).toEqual([['Jantar', '19:00', 120], ['Ler', '21:00', 40]]);
-  expect(plan('vou estudar das 16h às 17h às 19h vou jantar')).toEqual([['Estudar', '16:00', 60], ['Jantar', '19:00', 120]]);
+  expect(plan(a)).toEqual([['Jantar', '19:00', 30], ['Ler', '21:00', 40]]);
+  expect(plan('vou estudar das 16h às 17h às 19h vou jantar')).toEqual([['Estudar', '16:00', 60], ['Jantar', '19:00', 30]]);
   expect(plan('vou estudar às 16h das 17h às 18h vou correr')).toEqual([['Estudar', '16:00', 60], ['Correr', '17:00', 60]]);
   expect(facts('programei até as 4h da tarde às 5h da tarde eu fui correr')).toEqual([
     ['Programei', null, false, 0],
@@ -190,7 +190,7 @@ describe('hora por extenso, como o ditador escreve', () => {
     ]);
   });
   it('depois das 19h, "às oito" é da noite', () => {
-    expect(plan('às 19h vou jantar às oito vou tocar violão às nove e meia vou ler')).toEqual([['Jantar', '19:00', 60], ['Tocar violão', '20:00', 60], ['Ler', '21:30', 60]]);
+    expect(plan('às 19h vou jantar às oito vou tocar violão às nove e meia vou ler')).toEqual([['Jantar', '19:00', 30], ['Tocar violão', '20:00', 60], ['Ler', '21:30', 60]]);
     expect(plan('às 19h vou jantar e amanhã às oito da manhã vou correr').at(-1)!.slice(0, 2)).toEqual(['Correr', '08:00']);
   });
   it('número que não é hora fica como está', () => {

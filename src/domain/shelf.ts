@@ -56,9 +56,12 @@ export function shelfPatch(item: LibraryItem, by: number, date: DateKey): Partia
 }
 
 const SHORT: Array<[RegExp, number]> = [
+  [/^(?:me )?(?:preparar|arrumar|aprontar)(?: tudo)? (?:pra|para) (?:dormir|a cama|deitar)\b/, 30],
   [/\b(?:escovar|fio dental|remedio|agua|vitamina|lixo|arrumar a cama|regar|trocar de roupa)\b/, 5],
-  [/\b(?:banho|lanchar|lanche|cafe da manha|louca|varrer|alongar|meditar|mochila|ligar p|me arrumar|roupa)\b/, 15],
-  [/\b(?:almocar|almoco|jantar|janta|passear)\b/, 40],
+  [/\b(?:banho|lanchar|lanche|cafe da manha|tomar (?:um )?cafe|louca|varrer|alongar|meditar|mochila|ligar p|me arrumar|roupa)\b/, 15],
+  // Fora de casa ou com visita, uma refeição demora mais.
+  [/^(?:o )?(?:almocar|almoco|jantar|janta)\b(?!.*\b(?:com|na|no|em|fora|da|do|natal|pascoa|ano novo|aniversario|casamento|familia)\b)/, 30],
+  [/\b(?:passear com|passeio com|levar) o cachorro\b/, 30],
 ];
 /** Quanto leva, quando a pessoa não disse: escovar o dente não ocupa uma hora. */
 export function usualMinutes(title: string, otherwise: number): number {

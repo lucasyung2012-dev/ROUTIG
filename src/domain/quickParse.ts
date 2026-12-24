@@ -53,6 +53,10 @@ export interface QuickItem {
   live?: boolean;
   /** A pessoa disse quanto dura ou até que horas. */
   ends?: boolean;
+  /** Ninguém disse quanto dura: veio do costume. */
+  usual?: boolean;
+  /** O que acontece dentro dela: banho e dente em "preparar pra dormir". */
+  inside?: string[];
   /** Último dia do que se repete: "toda quarta até março". */
   last?: DateKey;
   /** Volta todo ano (aniversários). */

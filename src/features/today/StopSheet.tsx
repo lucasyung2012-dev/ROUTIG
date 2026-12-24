@@ -3,6 +3,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, Clock, CalendarCheck, CalendarOff, Hourglass, ListEnd, Pencil, Repeat, Trash2, Undo2, type LucideIcon } from 'lucide-react';
 import { MODULES } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
+import { getDb } from '@/data/db';
+import { updateTask } from '@/data/tasksRepo';
 import { takesTime, usualOf } from '@/data/stopTimeRepo';
 import { clashOf, taskMinutes, type Busy } from '@/domain/clash';
 import { fromMinutes, toMinutes } from '@/domain/events';
@@ -56,6 +58,7 @@ export function StopSheet({ stop, title, busy, later, onTime, onLength, onClose,
           <Square icon={Undo2} label={t('stop.uncheck')} hint={t('stop.uncheckHint')} onClick={onUncheck} />
         ) : (
           <>
+            {stop.inside && <Inside stop={stop} />}
             {timed && onTime && <StopTime stop={stop} title={title} busy={busy} later={later} onTime={onTime} />}
             {onTime && (stop.source === 'event' || stop.source === 'task') && !isSleep(stop.title) && <StopLength stop={stop} onLength={onLength} />}
           <div className="grid grid-cols-3 gap-2.5">
@@ -67,6 +70,25 @@ export function StopSheet({ stop, title, busy, later, onTime, onLength, onClose,
         )}
       </div>
     </Dialog>
+  );
+}
+
+/** Banho, dente, pijama: dá para marcar um por um, ou concluir a parada de uma vez. */
+function Inside({ stop }: { stop: Stop }) {
+  const { t } = useSettings();
+  const task = useLiveQuery(() => getDb().tasks.get(stop.refId), [stop.refId]);
+  const list = task?.checklist ?? stop.inside!;
+  return (
+    <ul aria-label={t('stop.inside')} className="flex flex-col rounded-3xl bg-surface-2 p-1.5">
+      {list.map((c) => (
+        <li key={c.id}>
+          <button type="button" aria-pressed={c.done} onClick={() => void updateTask(stop.refId, { checklist: list.map((x) => (x.id === c.id ? { ...x, done: !x.done } : x)) })} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-2.5 text-left font-semibold text-fg transition active:scale-[0.98]">
+            <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2', c.done ? 'border-transparent bg-brand text-white' : 'border-muted')}>{c.done && <Check className="h-4 w-4" strokeWidth={3} aria-hidden />}</span>
+            <span className={cn(c.done && 'text-muted line-through')}>{c.text}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

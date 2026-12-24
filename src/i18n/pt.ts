@@ -1749,6 +1749,7 @@ export const pt = {
     sure: 'Toque de novo para apagar',
   },
   stop: {
+    inside: 'O que tem dentro',
     now: 'Agora',
     nudge: 'Adiantar ou adiar',
     howLong: 'Quanto tempo',
@@ -2549,6 +2550,8 @@ export const pt = {
     drop: 'Não repetir',
   },
   quickAdd: {
+    inside: 'Com {list}',
+    insideCount: '{done} de {all}',
     untilSeason: 'até o fim das férias',
     removed: 'Tirei da rota.',
     remove: 'Apagar {title}',

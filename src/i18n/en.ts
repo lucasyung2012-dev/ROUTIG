@@ -1751,6 +1751,7 @@ export const en: Messages = {
     sure: 'Tap again to delete',
   },
   stop: {
+    inside: 'What is inside',
     now: 'Now',
     nudge: 'Bring forward or push back',
     howLong: 'How long',
@@ -2551,6 +2552,8 @@ export const en: Messages = {
     drop: 'Skip it',
   },
   quickAdd: {
+    inside: 'With {list}',
+    insideCount: '{done} of {all}',
     titleDid: 'What did you do?',
     untilSeason: 'until the end of the break',
     removed: 'Taken off the route.',

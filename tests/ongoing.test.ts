@@ -19,7 +19,7 @@ describe('o que está acontecendo agora', () => {
     ['estou indo dormir', 'Dormir'],
     ['estou me arrumando pra escola', 'Me arrumar pra escola'],
   ])('%s', (said, title) => expect(now(said)).toEqual([['task', title, '13:58']]));
-  it('o que vem depois segue dali', () => expect(now('estou almoçando e depois vou tocar violão')).toEqual([['task', 'Almoçar', '13:58'], ['task', 'Tocar violão', '14:58']]));
+  it('o que vem depois segue dali', () => expect(now('estou almoçando e depois vou tocar violão')).toEqual([['task', 'Almoçar', '13:58'], ['task', 'Tocar violão', '14:28']]));
   it('o que não é ação não ganha hora', () => {
     expect(now('estou precisando comprar um caderno')).toEqual([['task', 'Comprar um caderno', null]]);
     expect(now('Estou gostando do livro')[0]![2]).toBeNull();
@@ -37,7 +37,7 @@ describe('ditado em fila, sem vírgula', () => {
     ['eu preciso pedir pra minha mãe levar eu na escola', ['Pedir pra minha mãe levar eu na escola']],
     ['vou ajudar meu pai a montar a estante e varrer o quintal', ['Ajudar meu pai a montar a estante', 'Varrer o quintal']],
   ])('%s', (said, out) => expect(names(said)).toEqual(out));
-  it('coisa curta ocupa pouco tempo', () => expect([usualMinutes('Escovar dente', 60), usualMinutes('Almoçar', 60), usualMinutes('Estudar', 60)]).toEqual([5, 40, 60]));
+  it('coisa curta ocupa pouco tempo', () => expect([usualMinutes('Escovar dente', 60), usualMinutes('Almoçar', 60), usualMinutes('Estudar', 60)]).toEqual([5, 30, 60]));
 });
 
 describe('"agora eu vou" já começa agora', () => {

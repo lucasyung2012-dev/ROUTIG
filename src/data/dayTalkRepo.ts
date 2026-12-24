@@ -1,3 +1,4 @@
+import { toMinutes } from '@/domain/events';
 import { getDb } from './db';
 import { addLine, loadJournalDay, removeLine, saveJournalDay, sayDayMood } from './journalRepo';
 import { completeStop, createQuick, loadRouteDay, setExtraStop, setGoalRoute, setRouteOrder } from './routeRepo';
@@ -131,7 +132,7 @@ export const inRoute = (i: QuickItem, known: readonly Known[], today: DateKey): 
 export async function savePlan(i: QuickItem, today: DateKey): Promise<{ undo: Undo; key: string | null }> {
   const goal = planGoal(i, await openGoals(), today);
   if (goal) {
-    await setExtraStop(goal.id, today, true, i.ends ? i.durationMin : undefined);
+    await setExtraStop(goal.id, today, true, i.ends || i.usual ? i.durationMin : undefined, i.time ? toMinutes(i.time) : undefined);
     return { key: `goal:${goal.id}`, undo: () => setExtraStop(goal.id, today, false) };
   }
   const r = await createQuick(i);

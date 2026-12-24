@@ -1,3 +1,4 @@
+import { usualMinutes as usualOf } from '@/domain/shelf';
 import { isWorkTitle, schoolWeek, type SchoolDay } from '@/domain/schoolWeek';
 import { getDb, touch } from './db';
 import { newId, nowIso } from '@/domain/ids';
@@ -153,10 +154,11 @@ const readOrder = (raw: unknown, date: DateKey): string[] => {
   const r = raw as { date?: unknown; order?: unknown } | undefined;
   return r?.date === date && Array.isArray(r.order) ? r.order.filter((x): x is string => typeof x === 'string') : [];
 };
-/** "Kumon sete minutos": quanto tempo a pessoa disse para hoje. */
-const readMinutes = (raw: unknown, date: DateKey): Record<string, number> => {
-  const r = raw as { date?: unknown; min?: unknown } | undefined;
-  return r?.date === date && r.min && typeof r.min === 'object' ? Object.fromEntries(Object.entries(r.min).filter((x): x is [string, number] => typeof x[1] === 'number' && x[1] > 0 && x[1] <= 1440)) : {};
+/** "Kumon sete minutos" (`min`) e "depois vou ler" (`at`): o tempo e a hora, em minutos, só para hoje. */
+const readMinutes = (raw: unknown, date: DateKey, what: 'min' | 'at' = 'min'): Record<string, number> => {
+  const r = raw as { date?: unknown; min?: unknown; at?: unknown } | undefined;
+  const v = r?.date === date ? r[what] : null;
+  return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter((x): x is [string, number] => typeof x[1] === 'number' && x[1] > 0 && x[1] <= 1440)) : {};
 };
 /** A ordem dita para o dia ("ler, depois violão"). O que for dito depois entra no fim. */
 export async function setRouteOrder(date: DateKey, keys: string[]): Promise<void> {
@@ -164,18 +166,19 @@ export async function setRouteOrder(date: DateKey, keys: string[]): Promise<void
   await db.transaction('rw', db.kv, async () => {
     const cur = (await db.kv.get(EXTRA_KEY))?.value;
     const order = [...readOrder(cur, date).filter((k) => !keys.includes(k)), ...new Set(keys)];
-    await db.kv.put({ key: EXTRA_KEY, value: { date, ids: readExtra(cur, date), order, min: readMinutes(cur, date) }, updatedAt: nowIso() });
+    await db.kv.put({ key: EXTRA_KEY, value: { date, ids: readExtra(cur, date), order, min: readMinutes(cur, date), at: readMinutes(cur, date, 'at') }, updatedAt: nowIso() });
   });
 }
 /** Põe (ou tira) um objetivo a mais só neste dia. */
-export async function setExtraStop(goalId: string, date: DateKey, on: boolean, minutes?: number): Promise<void> {
+export async function setExtraStop(goalId: string, date: DateKey, on: boolean, minutes?: number, at?: number): Promise<void> {
   const db = getDb();
   await db.transaction('rw', db.kv, async () => {
     const next = (await db.kv.get(NEXT_KEY))?.value;
     if (!on && readExtra(next, date).includes(goalId)) await db.kv.put({ key: NEXT_KEY, value: { date, ids: readExtra(next, date).filter((x) => x !== goalId) }, updatedAt: nowIso() });
     const cur = (await db.kv.get(EXTRA_KEY))?.value;
     const ids = readExtra(cur, date).filter((x) => x !== goalId);
-    await db.kv.put({ key: EXTRA_KEY, value: { date, ids: on ? [...ids, goalId] : ids, order: readOrder(cur, date), min: { ...readMinutes(cur, date), ...(minutes ? { [goalId]: minutes } : {}) } }, updatedAt: nowIso() });
+    const { [goalId]: _, ...hours } = readMinutes(cur, date, 'at');
+    await db.kv.put({ key: EXTRA_KEY, value: { date, ids: on ? [...ids, goalId] : ids, order: readOrder(cur, date), min: { ...readMinutes(cur, date), ...(minutes ? { [goalId]: minutes } : {}) }, at: { ...hours, ...(on && at ? { [goalId]: at } : {}) } }, updatedAt: nowIso() });
   });
 }
 
@@ -235,7 +238,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   const withTime = open.filter((t) => t.dueTime && t.dueDate === date);
   const loose = open.filter((t) => !withTime.includes(t));
   for (const t of [...withTime, ...loose.filter((t) => t.dueDate === date), ...loose.filter((t) => t.dueDate !== date).slice(0, 3)])
-    fixed.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: t.minutes ?? usualMinutes(iconFor(t.title, 'task')), ...(t.minutes ? {} : { guess: true as const }), at: withTime.includes(t) ? nightAt(t.title, toMinutes(t.dueTime!)) : null, approx: false });
+    fixed.push({ ...base, key: `task:${t.id}`, source: 'task', refId: t.id, title: t.title, icon: iconFor(t.title, 'task'), minutes: t.minutes ?? usualOf(t.title, usualMinutes(iconFor(t.title, 'task'))), ...(t.checklist.length ? { inside: t.checklist } : {}), ...(t.minutes ? {} : { guess: true as const }), at: withTime.includes(t) ? nightAt(t.title, toMinutes(t.dueTime!)) : null, approx: false });
   const byHabit = new Map<string, Map<DateKey, { value: number }>>();
   for (const l of habitLogs) byHabit.set(l.habitId, (byHabit.get(l.habitId) ?? new Map<DateKey, { value: number }>()).set(l.date, l));
   const dayHabits: DayHabit[] = [];
@@ -298,7 +301,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     const end = l.kind === 'done' && l.date === date ? ends.get(l.of ?? `${l.source}:${l.refId}`) : undefined;
     return end === undefined ? [] : [[l.id, end] as const];
   }));
-  const stops = buildDay({ date, mode, ended, goals: routed.filter((g) => !wait.has(g.id) || extra.includes(g.id)), weekCount, fixed, logs, extra, order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts, bedtime }).filter((s) => !(s.done && s.source === 'habit')).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
+  const stops = buildDay({ date, mode, ended, goals: routed.filter((g) => !wait.has(g.id) || extra.includes(g.id)), weekCount, fixed, logs, extra, goalAt: readMinutes(extraRow?.value, date, 'at'), order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts, bedtime }).filter((s) => !(s.done && s.source === 'habit')).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
   for (const s of stops) {
     const g = s.source === 'goal' && !s.from ? routed.find((x) => x.id === s.refId) : undefined;
     const up = g && parentOf(g, routed);
@@ -720,7 +723,7 @@ export async function createQuick(i: QuickItem): Promise<{ id: string; path: str
     return { id: g.id, path: `/goals/${g.id}`, undo: async () => (await unlink(), softDeleteGoal(g.id)) };
   }
   if (i.kind === 'task') {
-    const t = await createTask(emptyTaskInput({ title: i.title, description: i.note ?? '', priority: i.priority ?? 'none', dueDate: i.date, dueTime: i.time, recurrence, ...(i.ends ? { minutes: Math.min(600, Math.max(1, i.durationMin)) } : {}) }));
+    const t = await createTask(emptyTaskInput({ title: i.title, description: i.note ?? '', priority: i.priority ?? 'none', dueDate: i.date, dueTime: i.time, recurrence, ...(i.inside ? { checklist: i.inside.map((text) => ({ id: newId('chk'), text, done: false })) } : {}), ...(i.ends || i.usual ? { minutes: Math.min(600, Math.max(1, i.durationMin)) } : {}) }));
     return { id: t.id, path: '/tasks', undo: () => softDeleteTask(t.id) };
   }
   if (i.kind === 'habit') {
@@ -739,7 +742,7 @@ export async function createQuick(i: QuickItem): Promise<{ id: string; path: str
   const e = await createEvent(
     emptyEventInput({
       title: i.title,
-      description: i.note ?? '',
+      description: [i.note, i.inside?.join(', ')].filter(Boolean).join('\n'),
       categoryId: cat,
       allDay: span,
       start: i.date,

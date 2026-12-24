@@ -12,7 +12,7 @@ describe('contar o dia do jeito que se fala', () => {
   it('a frase ditada inteira: o que já foi vira feito, o resto vira rota', () => {
     const r = say('Depois de ficar com meu pai 30 minutos eu tomei café com ele depois ele saiu do trabalho eu fiquei assistindo TV até agora 9h00 da manhã aí agora 9h15 eu quero fazer kumon logo Vai demorar tipo sete minutos depois disso eu vou me Arrumar e depois arrumar meu quarto Após isso Irei já tocar violão');
     expect(r.did).toEqual([['Fiquei com meu pai', 30], ['Tomei café com meu pai', 0], ['Fiquei assistindo TV', 0]]);
-    expect(r.plan.map((p) => p.slice(0, 2))).toEqual([['Fazer kumon', '09:15'], ['Me arrumar', '09:22'], ['Arrumar meu quarto', null], ['Tocar violão', null]]);
+    expect(r.plan.map((p) => p.slice(0, 2))).toEqual([['Fazer kumon', '09:15'], ['Me arrumar', '09:22'], ['Arrumar meu quarto', '09:37'], ['Tocar violão', null]]);
     expect(r.plan[0]![2]).toBe(7);
   });
   it('"depois de" e "vai demorar" em outras frases', () => {

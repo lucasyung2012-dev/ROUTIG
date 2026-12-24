@@ -18,6 +18,8 @@ import { LoadingState } from '@/ui/States';
 import { DECOR_DRAW, DecorArt } from './DecorArt';
 import { BuildingArt, drawBuilding, Gold, PRIZE_DRAW } from './Buildings';
 import { Growth } from './Growth';
+import { XmasTree } from '@/features/festive/art';
+import { useFestive } from '@/features/festive/useFestive';
 import { Nature } from './Nature';
 import { PrizeArt, PrizeTrail } from './Prizes';
 import { BASE, xy } from './spots';
@@ -79,6 +81,7 @@ type Focus = { kind: 'place'; id: string } | { kind: 'person'; n: number } | nul
 /** O parque de perto: passear, tocar nos lugares, plantar a muda do dia e arrumar do seu jeito. */
 export function MyParkPage() {
   const { t, settings } = useSettings();
+  const festive = useFestive();
   const period = usePeriod();
   const today = todayKey();
   const data = useLiveQuery(() => loadTown(today, settings.weekStartsOn), [today, settings.weekStartsOn]);
@@ -338,7 +341,7 @@ export function MyParkPage() {
                 <path d="M560 70h60a12 12 0 0 0 0-24 19 19 0 0 0-35-7 16 16 0 0 0-25 31z" />
               </g>
             )}
-            {fireworks && <Fireworks />}
+            {(fireworks || festive === 'newYear') && <Fireworks />}
             <path d={`M0 190Q150 120 330 172T660 150T980 168T${W} 146V300H0z`} fill={isNight ? '#33408F' : '#7FA6F2'} opacity=".7" />
             <path d={`M0 206Q300 176 600 200T${W} 194V${H}H0z`} fill={isNight ? '#1F6B62' : '#5CC98F'} />
             <g opacity={isNight ? 0.75 : 1}>
@@ -348,6 +351,15 @@ export function MyParkPage() {
                 </g>
               ))}
             </g>
+            {festive === 'xmas' && (
+              <g aria-hidden className="pointer-events-none">
+                {[[185, 226, 1.5], [530, 232, 2.5], [875, 226, 1.5]].map(([x, y, s]) => (
+                  <g key={x} transform={`translate(${x} ${y}) scale(${s})`}>
+                    <XmasTree gifts />
+                  </g>
+                ))}
+              </g>
+            )}
             <path d={`M0 300Q300 280 600 300T${W} 292V${H}H0z`} fill={isNight ? '#1B5F58' : '#4DBD83'} />
             <path d={`M0 398Q300 380 600 396T${W} 392`} stroke={isNight ? '#A98F7C' : '#F6E3BE'} strokeWidth="46" fill="none" />
             <path d={`M0 500Q300 486 600 502T${W} 496V${H}H0z`} fill={isNight ? '#175249' : '#43AF77'} />

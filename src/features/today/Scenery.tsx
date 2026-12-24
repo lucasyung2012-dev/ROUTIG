@@ -1,4 +1,6 @@
 import type { Period } from '@/features/home/HomePlaza';
+import type { Festive } from '@/domain/festive';
+import { SkyParty, XmasTree } from '@/features/festive/art';
 import { ParkScene, type Skyline } from './Park';
 
 const SKY: Record<Period, [string, string, string]> = {
@@ -9,7 +11,7 @@ const SKY: Record<Period, [string, string, string]> = {
 const STARS = [[186, 18], [222, 40], [254, 14], [204, 74], [246, 92], [8, 12], [176, 112], [282, 128], [386, 112], [12, 132], [96, 134], [366, 138]] as const;
 
 /** A paisagem do dia: céu da hora, sol ou lua, nuvens passando e a rota subindo o morro. */
-export function Scenery({ period, className, park }: { period: Period; className?: string; park?: Skyline }) {
+export function Scenery({ period, className, park, festive }: { period: Period; className?: string; park?: Skyline; festive?: Festive | null }) {
   const [a, b, c] = SKY[period];
   const night = period === 'night';
   return (
@@ -42,11 +44,18 @@ export function Scenery({ period, className, park }: { period: Period; className
           </g>
         </g>
       )}
+      {festive === 'newYear' && <SkyParty />}
       <path d="M0 196 Q70 142 150 178 T300 160 T400 178V260H0z" fill={night ? '#25445A' : '#6FAE6A'} opacity="0.75" />
       {park && <ParkScene park={park} night={night} />}
       <path d="M0 220 Q90 178 190 210 T400 200V260H0z" fill={night ? '#1B3440' : '#3F8455'} />
       <path d="M60 262C110 238 214 246 236 226S196 204 224 190 284 178 288 165" fill="none" stroke="url(#td-road)" strokeWidth="7" strokeLinecap="round" pathLength={1} strokeDasharray="1" className="animate-draw-route" opacity="0.9" />
-      <path d="M288 165v-24l15 6-15 7" fill="#EE4B7A" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
+      {festive === 'xmas' ? (
+        <g transform="translate(303 172) scale(.74)">
+          <XmasTree />
+        </g>
+      ) : (
+        <path d="M288 165v-24l15 6-15 7" fill="#EE4B7A" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
+      )}
       <path d="M0 246 Q120 218 240 244 T400 236V260H0z" fill={night ? '#12252E' : '#2B6343'} />
       {[[24, 240], [44, 246], [352, 240], [374, 236], [336, 246]].map(([x, y]) => (
         <path key={x} d={`M${x} ${y! - 26}l10 22h-20z`} fill={night ? '#0C1A21' : '#1D4A31'} />

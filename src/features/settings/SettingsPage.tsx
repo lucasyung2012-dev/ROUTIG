@@ -69,6 +69,9 @@ export function SettingsIndexPage() {
       <section aria-labelledby="sg-theme">
         <h2 id="sg-theme" className="mb-2 text-xl font-bold tracking-tight text-fg">{t('settings.appearance.theme')}</h2>
         <ThemePicker value={settings.theme} onChange={(theme) => save((s) => ({ ...s, theme }))} />
+        <div className="pt-4">
+          <Switch label={t('settings.appearance.festive')} hint={t('settings.appearance.festiveHint')} checked={settings.festive} onChange={(festive) => save((s) => ({ ...s, festive }))} />
+        </div>
       </section>
       <div className="grid items-start gap-7 lg:grid-cols-2">
         {SETTINGS_GROUPS.map(({ id, color, items }) => (

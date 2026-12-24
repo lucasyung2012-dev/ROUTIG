@@ -11,6 +11,8 @@ export const settingsSchema = z.object({
   theme: z.enum(['auto', 'light', 'dark']),
   fontSize: z.enum(['small', 'normal', 'large', 'xlarge']),
   reduceMotion: z.boolean(),
+  /** Tema das datas: Natal, Ano-novo… */
+  festive: z.boolean().default(true),
   weekStartsOn: z.union([z.literal(0), z.literal(1)]),
   onboarding: z.object({
     completed: z.boolean(),
@@ -51,6 +53,7 @@ export function defaultSettings(): Settings {
     theme: 'auto',
     fontSize: 'normal',
     reduceMotion: false,
+    festive: true,
     weekStartsOn: 1,
     onboarding: { completed: false, step: 0 },
     profile: { displayName: '', bio: '', avatarFileId: null },
@@ -86,7 +89,7 @@ export function migrateSettings(raw: unknown): Settings {
 
   const merged = {
     ...base,
-    ...pick(r, ['locale', 'theme', 'fontSize', 'reduceMotion', 'weekStartsOn']),
+    ...pick(r, ['locale', 'theme', 'fontSize', 'reduceMotion', 'festive', 'weekStartsOn']),
     schemaVersion: SETTINGS_SCHEMA_VERSION,
     onboarding: { ...base.onboarding, ...asObject(r.onboarding) },
     profile: { ...base.profile, ...asObject(r.profile) },

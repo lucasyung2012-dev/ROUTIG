@@ -72,6 +72,8 @@ import { useTaskEditor } from '@/features/tasks/TaskEditor';
 import { JournalCard } from '@/features/journal/JournalCard';
 import { lookFor, paint } from './routeLook';
 import { Scenery } from './Scenery';
+import { Garland } from '@/features/festive/art';
+import { useFestive } from '@/features/festive/useFestive';
 
 const NOTIFY_KEY = 'routig.route.notifyLater';
 const PARTY_KEY = 'routig.route.party';
@@ -99,6 +101,7 @@ export function TodayPage() {
   const quick = useQuickAdd();
   const period = usePeriod();
   const today = todayKey();
+  const festive = useFestive(today);
   const week = settings.weekStartsOn;
   const day = useLiveQuery(() => loadRouteDay(today, today, week), [today, week, period]);
   const next = useLiveQuery(() => loadRouteDay(addDays(today, 1), today, week), [today, week]);
@@ -366,7 +369,8 @@ export function TodayPage() {
   return (
     <div className="mx-auto w-full max-w-2xl min-[1080px]:max-w-none">
       <section className="relative -mx-4 -mt-6 overflow-hidden rounded-b-3xl text-white sm:mx-0 sm:mt-0 sm:rounded-3xl">
-        <Scenery period={period} park={park} className="absolute inset-0 h-full w-full" />
+        <Scenery period={period} park={park} festive={festive} className="absolute inset-0 h-full w-full" />
+        {festive && <Garland kind={festive} />}
         <div className="relative flex min-h-[13.5rem] flex-col p-5 min-[1080px]:min-h-[18rem]">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">

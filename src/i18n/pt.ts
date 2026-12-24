@@ -519,6 +519,8 @@ export const pt = {
     appearance: {
       theme: 'Tema',
       themeHint: 'O automático segue o tema do aparelho.',
+      festive: 'Enfeitar nas datas',
+      festiveHint: 'Natal e Ano-novo no Hoje, no parque e no caderno.',
     },
     language: {
       label: 'Idioma do app',

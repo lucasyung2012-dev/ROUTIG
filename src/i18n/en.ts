@@ -521,6 +521,8 @@ export const en: Messages = {
     appearance: {
       theme: 'Theme',
       themeHint: 'Automatic follows the device theme.',
+      festive: 'Dress up on holidays',
+      festiveHint: 'Christmas and New Year on Today, the park and the notebook.',
     },
     language: {
       label: 'App language',

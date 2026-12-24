@@ -23,6 +23,8 @@ import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { DayLines } from './DayLines';
 import { Tick } from './ink';
+import { PenGarland } from '@/features/festive/art';
+import { useFestive } from '@/features/festive/useFestive';
 import { Mood } from './Mood';
 import { Label, PageHead } from './pages';
 import { habitColor } from '@/features/today/routeLook';
@@ -45,6 +47,7 @@ export function DayPage({ sheet, habits, today, usual, onPrev, onNext }: Props) 
   const { t, settings } = useSettings();
   const toast = useToast();
   const { date, entry } = sheet;
+  const festive = useFestive(date);
   const [fresh, setFresh] = useState('');
   const [hint, setHint] = useState(false);
   const [open, setOpen] = useState<'sleep' | 'screen' | null>(null);
@@ -58,6 +61,7 @@ export function DayPage({ sheet, habits, today, usual, onPrev, onNext }: Props) 
   return (
     <div className="jn-grid">
       <PageHead title={capitalizeFirst(formatDateKey(date, settings.locale, { weekday: 'long', day: 'numeric' })).replace('-feira', '')} prev={t('journal.prevDay')} next={t('journal.nextDay')} onPrev={onPrev} onNext={onNext} />
+      {festive && <PenGarland kind={festive} />}
 
       <Mood key={`m${date}`} date={date} feels={entry?.feels ?? []} shown={dayMoods(entry)} />
 

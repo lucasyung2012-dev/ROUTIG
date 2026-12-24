@@ -1,6 +1,6 @@
 # ROUTIG
 
-App pessoal de rotina para um estudante, usado no iPhone (principal) e no iPad com caneta. Junta tarefas, compromissos, hábitos, objetivos, escola, foco e caderno numa rota do dia. A peça central é o "+", que entende frases ditadas em português e guarda cada coisa no lugar certo.
+App pessoal de rotina para um estudante, usado no iPhone (principal) e no iPad com caneta. Junta tarefas, compromissos, hábitos, objetivos, escola, foco e caderno numa rota do dia. O objetivo é produtividade: render mais o tempo e melhorar a pessoa. Visual e parque só servem a isso. A peça central é o "+", que entende frases ditadas em português e guarda cada coisa no lugar certo.
 Site: https://lucasyung2012-dev.github.io/ROUTIG/ (PWA, GitHub Pages). O repositório é público.
 
 ## Comandos (testados)
@@ -43,7 +43,7 @@ Site: https://lucasyung2012-dev.github.io/ROUTIG/ (PWA, GitHub Pages). O reposit
 - Priorize o que a pessoa percebe. Sem refatorar, somar bibliotecas ou criar documentos sem necessidade clara.
 - Se o pedido agregar pouco ou houver caminho mais simples, diga isso em uma frase antes de começar.
 - Decida sozinho os detalhes técnicos. Pergunte só se mudar o resultado, custar dinheiro ou for difícil de desfazer.
-- Tarefa grande: plano curto antes. Pequena: faça direto. Junte os ajustes numa lista só, não aos poucos.
+- Tarefa grande: definam tudo juntos antes; depois faça o bloco inteiro de uma vez, sem parar a cada pedaço para perguntar. Pequena: faça direto. Junte os ajustes numa lista só, não aos poucos.
 - Só diga "pronto" depois de testar. Se tiver tela, confira no tamanho de celular e mande print.
 - A mesma correção falhou duas vezes: pare, ache a causa e mude de abordagem.
 - Subagentes só para partes independentes que ganhem com isso.

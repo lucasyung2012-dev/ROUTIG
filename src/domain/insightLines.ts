@@ -21,7 +21,9 @@ export function insightLines(done: Done[], old: Done[] | null, range: { from: Da
   else out.push({ k: film.total > old.length ? 'more' : 'less', count: film.total, diff: Math.abs(film.total - old.length) });
   const top = film.top[0]!;
   if (top.count > 1) out.push({ k: 'top', title: top.title, count: top.count });
-  const end = range.to < today ? range.to : today;
+  // Hoje ainda não acabou: só entra na conta depois da primeira coisa feita.
+  const last = done.some((d) => d.date === today) ? today : addDays(today, -1);
+  const end = range.to < last ? range.to : last;
   const span = diffDays(end, range.from) + 1;
   const names = new Set(film.top.map((x) => x.title.toLowerCase()));
   // "Ficou de fora" só com o período já andado: na terça ainda dá tempo de tudo.

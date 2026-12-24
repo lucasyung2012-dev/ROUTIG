@@ -170,12 +170,13 @@ describe('Calendar (Parte 6)', () => {
   });
 });
 
-describe('Dashboard e Inbox dentro de outros', () => {
-  it('o endereço antigo do Dashboard abre o painel dentro do Insights', async () => {
+describe('Painel e Inbox', () => {
+  it('o Painel tem página própria, e o endereço antigo no Insights leva para ela', async () => {
     await finishOnboarding();
-    window.location.hash = '#/dashboard';
+    window.location.hash = '#/insights?tab=panel';
     render(<App />);
-    expect(await screen.findByRole('radio', { name: 'Painel' })).toHaveAttribute('aria-checked', 'true');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Painel' }, { timeout: 4000 })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/dashboard');
     expect(await screen.findByRole('button', { name: 'Personalizar' }, { timeout: 4000 })).toBeInTheDocument();
   }, 8000);
 

@@ -299,8 +299,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   );
 }
 
-/** Dashboard e Inbox moram dentro de outros (Insights e o "+"). */
-const PLACES = new Set([...NAV_MODULE_IDS.filter((id) => id !== 'dashboard' && id !== 'inbox'), 'settings'].map((id) => `m:${id}`));
+/** A Inbox mora dentro do "+". */
+const PLACES = new Set([...NAV_MODULE_IDS.filter((id) => id !== 'inbox'), 'settings'].map((id) => `m:${id}`));
 
 const GROUP_ICON: Partial<Record<SearchGroup, ComponentType<{ className?: string }>>> = {
   goals: Target,

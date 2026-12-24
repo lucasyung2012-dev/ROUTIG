@@ -218,7 +218,7 @@ describe('tela Hoje', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Módulos' })).toBeInTheDocument();
     const main = screen.getByRole('main');
     const links = within(main).getAllByRole('link');
-    expect(links).toHaveLength(18);
+    expect(links).toHaveLength(19);
     // O Caderno tem aba própria: fica no menu, e não aqui.
     expect(links.some((l) => l.getAttribute('href') === '#/journal')).toBe(false);
     expect(screen.getAllByRole('link', { name: 'Caderno' })[0]).toHaveAttribute('href', '#/journal');

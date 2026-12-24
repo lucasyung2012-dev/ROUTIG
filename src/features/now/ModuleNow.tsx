@@ -18,7 +18,6 @@ import { Coffee, Infinity as InfinityIcon } from 'lucide-react';
 import { ICON_KIND } from '@/domain/focusFacts';
 import { addLifts, ensureGym, gymActs, loadLive, loadPlans, startWorkout } from '@/data/gymRepo';
 import { exerciseLine, isGym, nextPlan, parseLift } from '@/domain/gym';
-import { loadHistory } from '@/data/historyRepo';
 import { createItem, softDeleteItem } from '@/data/libraryRepo';
 import { createInstrument, createSong, savePractice, softDeletePractice, softDeleteSong } from '@/data/musicRepo';
 import { createNote, emptyNoteInput, softDeleteNote } from '@/data/notesRepo';
@@ -26,7 +25,7 @@ import { createProject, markStep, projectInputOf, softDeleteProject, updateProje
 import { completeStop, createQuick } from '@/data/routeRepo';
 import { createSport, saveActivity, softDeleteActivity } from '@/data/sportsRepo';
 import { loadTasksConfig, toggleDone } from '@/data/tasksRepo';
-import { addDays, formatDateKey, startOfWeek, todayKey } from '@/domain/dates';
+import { addDays, formatDateKey, todayKey } from '@/domain/dates';
 import type { EntityRef } from '@/domain/entity';
 import type { FocusKind, FocusMode } from '@/domain/focus';
 import { minutesSaid } from '@/domain/focusTalk';
@@ -47,7 +46,7 @@ import { parseHabit } from '@/domain/quickHabit';
 import { parseSport } from '@/domain/quickSport';
 import { saidDay } from '@/domain/saidDay';
 import { cleanTitle, extractTags, parseDate, stripDateTime } from '@/domain/inbox';
-import { currentBook, routeOf, shortName } from '@/domain/route';
+import { currentBook, routeOf } from '@/domain/route';
 import { emptyActivityInput } from '@/domain/sports';
 import { isClosedKind, statusKind } from '@/domain/tasks';
 import { ReportCardDialog } from '@/features/academy/ReportCardDialog';
@@ -77,7 +76,6 @@ const CARDS: Partial<Record<NavModuleId, () => JSX.Element | null>> = {
   finance: FinanceNow,
   notes: NotesNow,
   library: LibraryNow,
-  insights: InsightsNow,
 };
 
 export function ModuleNow({ pathname }: { pathname: string }) {
@@ -699,28 +697,6 @@ function LibraryNow() {
           return true;
         }}
       />
-    </NowCard>
-  );
-}
-
-function InsightsNow() {
-  const { t, settings } = useSettings();
-  const navigate = useNavigate();
-  const today = todayKey();
-  const from = startOfWeek(today, settings.weekStartsOn);
-  const d = useLiveQuery(async () => {
-    const db = getDb();
-    const [logs, focus, goals] = await Promise.all([db.routeLogs.where('date').between(from, today, true, true).filter((l) => l.kind === 'done' && !l.deletedAt).toArray(), db.focusSessions.where('date').between(from, today, true, true).filter((s) => !s.deletedAt).toArray(), db.goals.filter((g) => !g.deletedAt && isOpenGoal(g) && !g.route?.off).toArray()]);
-    // "Retomar" só vale para o que já começou.
-    const past = await db.routeLogs.filter((l) => l.kind === 'done' && l.source === 'goal' && !l.deletedAt).toArray();
-    const touched = new Set(logs.filter((l) => l.source === 'goal').map((l) => l.refId));
-    const things = (await loadHistory()).filter((h) => h.date >= from && h.date <= today).length;
-    return { stops: things, min: focus.reduce((n, s) => n + s.actualMin, 0), idle: goals.map((g) => ({ g, last: past.filter((l) => l.refId === g.id).map((l) => l.date).sort().at(-1) })).filter((x) => !touched.has(x.g.id) && x.last).sort((a, b) => a.last!.localeCompare(b.last!)).map((x) => shortName(x.g.name))[0] ?? null };
-  }, [from, today]);
-  if (!d) return null;
-  return (
-    <NowCard id="insights" title={d.stops ? t('now.insights.stops', { count: d.stops }) : t('now.insights.empty')} sub={[d.min ? t('now.insights.focus', { count: d.min }) : '', d.idle ? t('now.insights.idle', { name: d.idle }) : ''].filter(Boolean).join(' ') || undefined}>
-      <Act onClick={() => navigate('/')}>{t('now.insights.go')}</Act>
     </NowCard>
   );
 }

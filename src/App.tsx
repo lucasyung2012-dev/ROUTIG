@@ -49,6 +49,7 @@ const FinancePage = lazy(() => import('@/features/finance/FinancePage').then((m)
 const AssetPage = lazy(() => import('@/features/finance/AssetPage').then((m) => ({ default: m.AssetPage })));
 const BookPage = lazy(() => import('@/features/library/BookPage').then((m) => ({ default: m.BookPage })));
 const LibraryPage = lazy(() => import('@/features/library/LibraryPage').then((m) => ({ default: m.LibraryPage })));
+const PanelPage = lazy(() => import('@/features/dashboard/PanelPage').then((m) => ({ default: m.PanelPage })));
 const InsightsPage = lazy(() => import('@/features/insights/InsightsPage').then((m) => ({ default: m.InsightsPage })));
 const WeeklyReportPage = lazy(() => import('@/features/insights/WeeklyReportPage').then((m) => ({ default: m.WeeklyReportPage })));
 const WeekPage = lazy(() => import('@/features/week/WeekPage').then((m) => ({ default: m.WeekPage })));
@@ -165,7 +166,7 @@ function Gate() {
               <Route path="settings" element={<SettingsIndexPage />} />
               <Route path="settings/logo" element={<LogoComparePage />} />
               <Route path="settings/:section" element={<SettingsSectionPage />} />
-              <Route path="dashboard" element={<Navigate to="/insights?tab=panel" replace />} />
+              <Route path="dashboard" element={<PanelPage />} />
               <Route path="tasks" element={<TasksPage />} />
               <Route path="calendar" element={<CalendarPage />} />
               <Route path="inbox" element={<InboxPage />} />

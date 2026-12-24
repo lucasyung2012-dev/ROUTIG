@@ -38,9 +38,11 @@ async function log(entry: Omit<ChangeEntry, 'at' | 'seq'>): Promise<void> {
 
 const idOf = (date: DateKey) => `jday-${date}`;
 
-export async function loadJournalMonth(month: string, today: DateKey): Promise<JournalMonth> {
+export const loadJournalMonth = async (month: string, today: DateKey): Promise<JournalMonth> => ({ month, ...(await loadSheets(monthDays(month), today)) });
+
+/** As folhas de uma sequência de dias, com tudo o que os módulos sabem deles. */
+export async function loadSheets(dates: readonly DateKey[], today: DateKey): Promise<Omit<JournalMonth, 'month'>> {
   const db = getDb();
-  const dates = monthDays(month);
   const [from, to] = [dates[0]!, dates[dates.length - 1]!];
   const [entries, history, habits, goals, events] = await Promise.all([
     db.journalDays.filter((d) => !d.deletedAt).toArray(),
@@ -56,7 +58,6 @@ export async function loadJournalMonth(month: string, today: DateKey): Promise<J
   const planned = events.filter((e) => !isSeason(e)).flatMap((e) => occurrencesInRange(e, from, to)).filter((o) => o.date <= today);
   const first = [...entries.map((e) => e.date), ...history.map((d) => d.date), today].sort()[0]!.slice(0, 7);
   return {
-    month,
     first,
     habits: habits
       .filter((h) => !h.archived || used.has(h.id))

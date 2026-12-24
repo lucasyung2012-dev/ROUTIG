@@ -62,6 +62,7 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 | 2026-12-22 | **O "+" entende o dia contado** (`domain/dayTalk.ts`, `data/dayTalkRepo.ts`): o que já passou vira sono, tela, humor, gasto ou linha do caderno (`JournalDay.lines`) e marca o objetivo ou hábito do mesmo assunto; o que falta entra na rota na ordem dita (`routeExtra.order`), usando o objetivo que já existe em vez de criar tarefa repetida. Capítulos só avançam quando a pessoa diz quantos. Tudo aparece antes de guardar e pode ser desfeito. |
 | 2026-12-22 | **Objetivo de leitura cria o livro na Library**, já ligado (`linkBook`); se o livro existe, só liga. |
 | 2026-12-22 | **Mais de 300 desenhos pelas palavras** (`domain/glyphs.ts` e `ui/glyphIcons.ts`): cada linha é um desenho e as palavras que o chamam, em português e inglês. É só visual, calculado na hora pelo nome (`lookFor`), então vale para o que já existia e não muda dados; `RouteIcon` continua mandando nas ligações. Parada de livro fica sempre com o livro, porque o título engana. Desenhos Lucide e Lucide Lab (ISC). |
+| 2026-12-24 | **Insights numa página só (pedido do dono do produto):** período em cima, o que aconteceu, descobertas, tempo por assunto, objetivos, hábitos, sono/humor/tela, módulos e uma sugestão. Sem abas: o Relatório antigo deu lugar à tela Relatórios, e o Painel voltou a ter página própria, no fim de Módulos. Só compara quando já havia registro antes. |
 
 ## Várias datas, calendário curto e uma cor por assunto (22/12/2026)
 

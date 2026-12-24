@@ -1,9 +1,23 @@
-import { lazy, Suspense, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { Clapperboard, ChartLine, ChevronLeft, ChevronRight, FileText, Printer, Settings2 } from 'lucide-react';
+import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { ChartLine, ChevronLeft, ChevronRight, Clapperboard, FileText, Settings2 } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useSettings } from '@/app/SettingsProvider';
-import { addDays, capitalizeFirst, formatDateKey, todayKey, type DateKey, diffDays } from '@/domain/dates';
+import { MODULE_COLORS } from '@/app/moduleColors';
+import { MODULES as DEFS } from '@/app/modules';
+import { hasFinancePin } from '@/data/financePlanRepo';
+import { loadHistory } from '@/data/historyRepo';
+import { loadSheets } from '@/data/journalRepo';
+import { loadPrivacy } from '@/data/privacyRepo';
+import { addDays, capitalizeFirst, diffDays, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
+import { discoveries, idleGoal, timeBy } from '@/domain/discoveries';
 import { FOCUS_KINDS } from '@/domain/focus';
+import { glyphOf } from '@/domain/glyphs';
+import { parentOf } from '@/domain/goalFamily';
+import { isOpenGoal, type Goal } from '@/domain/goals';
+import { matchGoal } from '@/domain/habitLink';
+import type { Done } from '@/domain/history';
+import { insightLines, type InsightLine } from '@/domain/insightLines';
 import {
   academyInsights,
   financeInsights,
@@ -21,35 +35,32 @@ import {
   type PeriodKind,
   type Range,
 } from '@/domain/insights';
-import { insightLines, type InsightLine } from '@/domain/insightLines';
-import { MODULE_COLORS } from '@/app/moduleColors';
-import { MODULES as DEFS } from '@/app/modules';
+import type { JournalSheet, JournalThing } from '@/domain/journal';
+import { routeOf, shortName } from '@/domain/route';
+import { isFinanceUnlocked } from '@/features/finance/FinanceLock';
 import { HideButton, useHideToggle } from '@/features/finance/FinancePage';
 import { Money } from '@/features/finance/financeUi';
 import { HideContext } from '@/features/finance/useFinance';
+import { countLogs, useGoalLogs } from '@/features/goals/GoalPace';
+import { OnToday } from '@/features/now/OnToday';
+import { lookFor, type Look } from '@/features/today/routeLook';
+import { BackLink } from '@/ui/BackLink';
 import { Button } from '@/ui/Button';
 import { Columns } from '@/ui/Columns';
 import { Dialog } from '@/ui/Dialog';
-import { Input, Select } from '@/ui/Field';
+import { Input } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { PageHeader } from '@/ui/PageHeader';
 import { Segmented } from '@/ui/Segmented';
 import { EmptyState, LoadingState } from '@/ui/States';
-import { Switch } from '@/ui/Switch';
 import { Surface } from '@/ui/Surface';
+import { Switch } from '@/ui/Switch';
 import { cn } from '@/ui/cn';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { loadHistory } from '@/data/historyRepo';
-import { loadPrivacy } from '@/data/privacyRepo';
-import { hasFinancePin } from '@/data/financePlanRepo';
-import { isFinanceUnlocked } from '@/features/finance/FinanceLock';
+import { Discoveries, GoalRoads, HabitGrid, Section, Self, TimeBars, useDayLabel } from './parts';
 import { useInsightsData, type InsightsRaw } from './useInsightsData';
 
 const MODULES = ['focus', 'habits', 'tasks', 'academy', 'languages', 'music', 'sports', 'projects', 'goals', 'finance'] as const;
 type Mod = (typeof MODULES)[number];
-export type InsightsModule = Mod;
-type Level = 'overview' | 'module' | 'report' | 'panel';
-const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })));
 const PREFS_KEY = 'routig.insights';
 
 /** Tudo de um período, calculado só com o que foi registrado. */
@@ -88,18 +99,20 @@ function usePrefs() {
   return [prefs, setPrefs] as const;
 }
 
-/** Insights (Parte 19): visão geral, análise por módulo e relatório, por período. */
-/** `initialModule`: abre já na análise de um módulo (setores do Observatório no parque). */
-export function InsightsPage({ initialModule }: { initialModule?: InsightsModule } = {}) {
+/** Dias olhados para achar descobertas: uma semana só é pouco para comparar. */
+const LOOK_BACK = 60;
+
+/** Insights: uma página só. O período em cima, o que aconteceu, por que, e o que fazer agora. `?view=focus` abre um módulo. */
+export function InsightsPage() {
   const { t, settings } = useSettings();
   const raw = useInsightsData();
+  const history = useLiveQuery(() => loadHistory(), []);
   const today = todayKey();
   const [params] = useSearchParams();
-  const [level, setLevel] = useState<Level>(initialModule ? 'module' : params.get('tab') === 'panel' ? 'panel' : 'overview');
+  const view = params.get('view');
   const [kind, setKind] = useState<PeriodKind>('week');
   const [anchor, setAnchor] = useState(today);
   const [custom, setCustom] = useState<Range>({ from: addDays(today, -29), to: today });
-  const [mod, setMod] = useState<Mod>(initialModule ?? 'focus');
   const [customizing, setCustomizing] = useState(false);
   const [prefs, setPrefs] = usePrefs();
   const { hide, toggle } = useHideToggle();
@@ -109,169 +122,178 @@ export function InsightsPage({ initialModule }: { initialModule?: InsightsModule
   // Semana ainda no meio: compara com o mesmo pedaço da anterior, e não com ela inteira.
   const whole = previousRange(range);
   const prev = range.to > today && range.from <= today ? { from: whole.from, to: addDays(whole.from, diffDays(today, range.from)) } : whole;
+  const end = range.to < today ? range.to : today;
+  const start = [range.from, addDays(end, 1 - LOOK_BACK)].sort()[0]!;
+  const sheets = useLiveQuery(async () => (await loadSheets(Array.from({ length: Math.max(0, diffDays(end, start) + 1) }, (_, i) => addDays(start, i)), today)).days, [start, end, today]);
   const now = useMemo(() => raw && compute(raw, range, today, settings.weekStartsOn), [raw, range.from, range.to, today, settings.weekStartsOn]);
-  const before = useMemo(() => raw && compute(raw, prev, today, settings.weekStartsOn), [raw, prev.from, prev.to, today, settings.weekStartsOn]);
-  if (!raw || !now || !before || !privacy || financePin === undefined) return <LoadingState label={t('common.loading')} lines={6} />;
+  const old = useMemo(() => raw && compute(raw, prev, today, settings.weekStartsOn), [raw, prev.from, prev.to, today, settings.weekStartsOn]);
+  // Endereço antigo do Painel.
+  if (params.get('tab') === 'panel') return <Navigate to="/dashboard" replace />;
+  if (!raw || !now || !old || !history || !sheets || !privacy || financePin === undefined) return <LoadingState label={t('common.loading')} lines={6} />;
+
+  // Sem registro desde o começo do período anterior, não há com o que comparar.
+  const first = history.reduce<DateKey | null>((m, d) => (!m || d.date < m ? d.date : m), null);
+  const before = prefs.compare && first !== null && first <= prev.from ? old : null;
 
   const shift = (n: number) => {
     if (kind === 'week') setAnchor(addDays(anchor, 7 * n));
     else if (kind === 'month') setAnchor(rangeFor('month', n > 0 ? addDays(range.to, 1) : addDays(range.from, -1), 0).from);
     else if (kind === 'year') setAnchor(`${Number(anchor.slice(0, 4)) + n}-06-15`);
   };
-  const label =
-    kind === 'week'
-      ? `${formatDateKey(range.from, settings.locale)} – ${formatDateKey(range.to, settings.locale)}`
-      : kind === 'month'
-        ? capitalizeFirst(new Intl.DateTimeFormat(settings.locale, { month: 'long', year: 'numeric' }).format(new Date(`${range.from}T12:00`)))
-        : kind === 'year'
-          ? range.from.slice(0, 4)
-          : `${formatDateKey(range.from, settings.locale, { day: 'numeric', month: 'short', year: 'numeric' })} – ${formatDateKey(range.to, settings.locale, { day: 'numeric', month: 'short', year: 'numeric' })}`;
-  // Módulos tirados do Insights pela privacidade não aparecem em lugar nenhum daqui, nem no relatório (Parte 26.1).
+  const label = kind === 'week' ? `${formatDateKey(range.from, settings.locale)} – ${formatDateKey(range.to, settings.locale)}` : kind === 'month' ? capitalizeFirst(new Intl.DateTimeFormat(settings.locale, { month: 'long', year: 'numeric' }).format(new Date(`${range.from}T12:00`))) : range.from.slice(0, 4);
+  // Módulos tirados do Insights pela privacidade não aparecem em lugar nenhum daqui (Parte 26.1).
   // Com PIN de Finanças e Finanças trancado nesta sessão, os números de Finanças também ficam de fora.
   const financeLocked = financePin && !isFinanceUnlocked();
   const locked = MODULES.filter((m) => privacy.insightsHidden.includes(m) || (m === 'finance' && financeLocked));
-  const allowed = MODULES.filter((m) => !locked.includes(m));
-  const visible = allowed.filter((m) => !prefs.hidden.includes(m));
-  const shownMod = allowed.includes(mod) ? mod : allowed[0];
+  const visible = MODULES.filter((m) => !locked.includes(m) && !prefs.hidden.includes(m));
+  const open = MODULES.find((m) => m === view && !locked.includes(m));
+
+  const period = (
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <Segmented<PeriodKind> fill label={t('insights.period')} value={kind} onChange={setKind} options={(['week', 'month', 'year', 'custom'] as const).map((k) => ({ value: k, label: t(`insights.periods.${k}`) }))} />
+      {kind !== 'custom' ? (
+        <div className="flex items-center gap-1 max-sm:justify-between">
+          <IconButton label={t('habits.prev')} icon={<ChevronLeft className="h-5 w-5" />} onClick={() => shift(-1)} />
+          <span className="min-w-40 text-center font-semibold text-fg">{label}</span>
+          <IconButton label={t('habits.next')} icon={<ChevronRight className="h-5 w-5" />} onClick={() => shift(1)} disabled={range.to >= today} />
+        </div>
+      ) : (
+        <div className="flex items-center gap-2">
+          <Input aria-label={t('insights.from')} type="date" value={custom.from} max={custom.to} onChange={(e) => e.target.value && setCustom({ ...custom, from: e.target.value })} className="h-11 min-w-0 flex-1" />
+          <span className="text-muted">–</span>
+          <Input aria-label={t('insights.to')} type="date" value={custom.to} min={custom.from} onChange={(e) => e.target.value && setCustom({ ...custom, to: e.target.value })} className="h-11 min-w-0 flex-1" />
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <HideContext.Provider value={hide}>
-      <div className="flex flex-col gap-6 print:gap-3">
-        <PageHeader
-          eyebrow={t('modules.insights')}
-          title={t('modules.insights')}
-          description={t('moduleSummary.insights')}
-          icon={<ChartLine className="h-7 w-7" aria-hidden />}
-          className="print:hidden"
-          actions={
-            <>
-              <Link to={`/film/range/${range.from}_${range.to}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-brand px-3 text-[0.9375rem] font-semibold text-white">
-                <Clapperboard className="h-4 w-4" aria-hidden />
-                {t('film.watch')}
-              </Link>
-              <Link to="/insights/weekly?dia=hoje" className="inline-flex h-11 items-center gap-2 rounded-xl bg-surface-2 px-3 text-[0.9375rem] font-semibold text-fg ring-1 ring-inset ring-line">
-                <FileText className="h-4 w-4" aria-hidden />
-                {t('weeklyReport.reports')}
-              </Link>
-              <HideButton hide={hide} toggle={toggle} />
-              <IconButton label={t('insights.customize')} icon={<Settings2 className="h-4 w-4" />} onClick={() => setCustomizing(true)} />
-            </>
-          }
-        />
-        <Segmented<Level> fill className="print:hidden" label={t('insights.level')} value={level} onChange={setLevel} options={(['overview', 'module', 'report', 'panel'] as const).map((l) => ({ value: l, label: t(`insights.levels.${l}`) }))} />
-        <Surface className={cn('flex flex-col gap-3 print:hidden', level === 'panel' && 'hidden')}>
-          <div className="flex flex-wrap items-center gap-2">
-            <Segmented<PeriodKind> fill label={t('insights.period')} value={kind} onChange={setKind} options={(['week', 'month', 'year', 'custom'] as const).map((k) => ({ value: k, label: t(`insights.periods.${k}`) }))} />
-            {kind !== 'custom' ? (
-              <div className="flex items-center gap-1 max-sm:w-full max-sm:justify-between">
-                <IconButton label={t('habits.prev')} icon={<ChevronLeft className="h-4 w-4" />} onClick={() => shift(-1)} />
-                <span className="min-w-40 text-center text-sm font-semibold text-fg">{label}</span>
-                <IconButton label={t('habits.next')} icon={<ChevronRight className="h-4 w-4" />} onClick={() => shift(1)} disabled={range.to >= today} />
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2">
-                <Input aria-label={t('insights.from')} type="date" value={custom.from} max={custom.to} onChange={(e) => e.target.value && setCustom({ ...custom, from: e.target.value })} className="h-9 w-40" />
-                <span className="text-muted">–</span>
-                <Input aria-label={t('insights.to')} type="date" value={custom.to} min={custom.from} onChange={(e) => e.target.value && setCustom({ ...custom, to: e.target.value })} className="h-9 w-40" />
-              </div>
-            )}
-          </div>
-        </Surface>
-        {financeLocked && <p className="text-xs text-muted print:hidden">{t('insights.financeLocked')}</p>}
-
-        <div className="flex flex-col gap-6 print:gap-3" data-private="insights">
-        {level === 'overview' && <Overview now={now} before={prefs.compare ? before : null} modules={visible} range={range} prev={prev} kind={kind} onOpen={(m) => (setMod(m), setLevel('module'))} />}
-        {level === 'module' && (shownMod ? <ModuleView mod={shownMod} modules={allowed} setMod={setMod} now={now} before={prefs.compare ? before : null} range={range} /> : <Surface tone="flat"><EmptyState title={t('insights.allPrivate')} /></Surface>)}
-        {level === 'panel' && (
-          <Suspense fallback={<LoadingState label={t('common.loading')} lines={4} />}>
-            <DashboardPage embedded />
-          </Suspense>
+      <div className="flex flex-col gap-5">
+        {open ? (
+          <>
+            <BackLink to="/insights">{t('modules.insights')}</BackLink>
+            <PageHeader title={t(`modules.${open}`)} actions={open === 'finance' ? <HideButton hide={hide} toggle={toggle} /> : undefined} />
+          </>
+        ) : (
+          <PageHeader title={t('modules.insights')} description={t('moduleSummary.insights')} icon={<ChartLine className="h-7 w-7" aria-hidden />} />
         )}
-        {level === 'report' && <Report now={now} before={prefs.compare ? before : null} label={label} modules={visible} />}
-        </div>
-
-        <p className="text-xs text-muted print:hidden">{t('insights.integrity')}</p>
+        {period}
+        <div data-private="insights">{open ? <ModuleView mod={open} now={now} before={before} range={range} /> : <Overview raw={raw} history={history} sheets={sheets} now={now} before={before} modules={visible} range={range} prev={prev} kind={kind} />}</div>
+        {financeLocked && <p className="text-sm text-muted">{t('insights.financeLocked')}</p>}
+        <p className="text-sm text-muted">{t('insights.integrity')}</p>
+        {!open && (
+          <Button variant="secondary" className="w-fit" icon={<Settings2 className="h-4 w-4" />} onClick={() => setCustomizing(true)}>
+            {t('insights.customize')}
+          </Button>
+        )}
         {customizing && <CustomizeDialog compare={prefs.compare} onCompare={(compare) => setPrefs({ ...prefs, compare })} hidden={prefs.hidden} locked={locked} onChange={(hidden) => setPrefs({ ...prefs, hidden })} onClose={() => setCustomizing(false)} />}
       </div>
     </HideContext.Provider>
   );
 }
 
-/* ---------- Visão geral ---------- */
+/* ---------- A página ---------- */
 
-/** Quanto mudou desde o período anterior, em palavras. */
+/** Quanto mudou desde o período anterior, em palavras. Do zero não há comparação. */
 function useDelta() {
   const { t, settings } = useSettings();
   return (now: number, before: number | null | undefined, unit = '') => {
-    if (before === null || before === undefined || now === before) return '';
+    if (!before || now === before) return '';
     const d = Math.round((now - before) * 100) / 100;
-    return t('insights.delta', { sign: d > 0 ? '+' : '−', n: Math.abs(d).toLocaleString(settings.locale), unit }).trim();
+    return t('insights.delta', { sign: d > 0 ? '+' : '−', n: Math.abs(d).toLocaleString(settings.locale), unit }).replace(/\s+/g, ' ').trim();
   };
-}
-
-/** Um módulo no período: o número grande, o que mudou e as colunas na cor dele. */
-function Block({ mod, value, unit, sub, points, range, onOpen, hideBars }: { mod: Mod; value: ReactNode; unit: string; sub: string[]; points: Array<{ date: DateKey; value: number }>; range: Range; onOpen: () => void; hideBars?: boolean }) {
-  const { t } = useSettings();
-  const Icon = DEFS[mod].icon;
-  return (
-    <button type="button" onClick={onOpen} className="flex w-full flex-col gap-3 border-t-4 pt-3 text-left transition active:scale-[0.99]" style={{ borderColor: MODULE_COLORS[mod][0] }}>
-      <span className="flex w-full items-center gap-2 font-semibold text-fg">
-        <Icon className="h-5 w-5 shrink-0" style={{ color: MODULE_COLORS[mod][0] }} aria-hidden />
-        <span className="flex-1">{t(`modules.${mod}`)}</span>
-        <ChevronRight className="h-4 w-4 text-muted" aria-hidden />
-      </span>
-      <span>
-        <span className="text-3xl font-bold tabular text-fg">{value}</span> <span className="font-medium text-muted">{unit}</span>
-        {sub.length > 0 && <span className="block text-sm text-muted">{sub.join(' · ')}</span>}
-      </span>
-      {!hideBars && (
-        <span className="block w-full">
-          <Bars points={points} range={range} color={MODULE_COLORS[mod][0]} className="h-24" />
-        </span>
-      )}
-    </button>
-  );
 }
 
 /** De que módulo veio cada coisa feita: o que está escondido no Insights não entra na conta. */
 const SOURCE_MOD: Partial<Record<string, Mod>> = { habit: 'habits', task: 'tasks', practice: 'music', sport: 'sports', language: 'languages', study: 'academy', studySession: 'academy', goal: 'goals' };
+const sourceOf = (x: JournalThing) => SOURCE_MOD[(x.line ? (x.line.ref ?? '') : x.key).split(':')[0]!];
 
-function Overview({ now, before, modules, range, prev, kind, onOpen }: { kind: PeriodKind; prev: Range; now: Computed; before: Computed | null; modules: Mod[]; range: Range; onOpen: (m: Mod) => void }) {
+/** Um módulo numa linha: o número, o que mudou e as colunas pequenas na cor dele. Tocar abre os detalhes. */
+function ModuleLine({ mod, value, unit, sub, points, range, hideBars }: { mod: Mod; value: ReactNode; unit: string; sub: string; points: Array<{ date: DateKey; value: number }>; range: Range; hideBars: boolean }) {
+  const { t, settings } = useSettings();
+  const Icon = DEFS[mod].icon;
+  const s = series(points, range, settings.weekStartsOn);
+  const top = Math.max(1, ...s.map((x) => x.value));
+  return (
+    <Link to={`/insights?view=${mod}`} className="flex min-h-16 items-center gap-3 py-2.5 transition active:scale-[0.99]">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white" style={{ background: MODULE_COLORS[mod][1] }}>
+        <Icon className="h-5 w-5" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-fg">{t(`modules.${mod}`)}</span>
+        <span className="block text-sm text-muted">
+          <b className="font-bold tabular text-fg">{value}</b> {unit}
+          {sub && `, ${sub}`}
+        </span>
+      </span>
+      {!hideBars && (
+        <span className="flex h-9 w-20 shrink-0 items-end gap-px" aria-hidden>
+          {s.map((x) => (
+            <span key={x.start} className={cn('min-w-0 flex-1 rounded-t-sm', !x.value && 'bg-surface-3')} style={x.value ? { height: `${Math.max(12, (x.value / top) * 100)}%`, backgroundColor: MODULE_COLORS[mod][0] } : { height: 2 }} />
+          ))}
+        </span>
+      )}
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden />
+    </Link>
+  );
+}
+
+interface OverviewProps {
+  raw: InsightsRaw;
+  history: Done[];
+  sheets: JournalSheet[];
+  kind: PeriodKind;
+  prev: Range;
+  now: Computed;
+  before: Computed | null;
+  modules: Mod[];
+  range: Range;
+}
+function Overview({ raw, history, sheets, now, before, modules, range, prev, kind }: OverviewProps) {
   const { t, settings } = useSettings();
   const min = t('insights.unitMin');
-  const history = useLiveQuery(() => loadHistory(), []);
   const hide = useContext(HideContext);
+  const goalLogs = useGoalLogs();
   const delta = useDelta();
+  const today = todayKey();
+  const label = useDayLabel(range);
+  const goals = useMemo(() => raw.goals.filter((g) => !g.deletedAt), [raw.goals]);
+  /** O assunto de uma coisa feita: o objetivo dela ou, sem objetivo, o tipo (leitura, jogo, celular). Comer e dormir não contam. */
+  const subject = useMemo(() => {
+    const seen = new Map<string, { key: string; name: string; look: Look } | null>();
+    const find = (x: JournalThing) => {
+      const goal = matchGoal(goals, x.title, x.icon, true);
+      if (goal && modules.includes('goals')) return { key: goal.id, name: shortName(goal.name), look: lookFor(goal.name, routeOf(goal).icon) };
+      const g = glyphOf(x.title, x.icon);
+      const group = x.icon === 'book' ? 'book' : g?.name === 'smartphone' || g?.name === 'tablet' ? 'phone' : g?.name === 'tv' ? 'tv' : g?.group;
+      if (!group || group === 'food' || group === 'sleep') return null;
+      return { key: group, name: t(`insights.subjects.${group as 'book'}`), look: lookFor(x.title, x.icon) };
+    };
+    return (x: JournalThing) => {
+      const k = `${x.icon}:${x.title}`;
+      if (!seen.has(k)) seen.set(k, find(x));
+      return seen.get(k)!;
+    };
+  }, [goals, modules, t]);
+  const allowed = useMemo(() => {
+    const ok = (x: JournalThing) => !sourceOf(x) || modules.includes(sourceOf(x)!);
+    return sheets.map((d) => ({ ...d, things: d.things.filter(ok) }));
+  }, [sheets, modules]);
+  // Hoje ainda não acabou: não entra na comparação entre dias.
+  const found = useMemo(() => discoveries(allowed.filter((d) => d.date < today), (x) => subject(x)?.name ?? null), [allowed, subject, today]);
   if (!modules.length)
     return (
       <Surface tone="flat">
         <EmptyState title={t('insights.allHidden')} />
       </Surface>
     );
-  // A mesma conta do cartão de cima, da Semana e dos filmes.
-  const inside = (r: Range) => (history ?? []).filter((d) => d.date >= r.from && d.date <= r.to && (!SOURCE_MOD[d.source] || modules.includes(SOURCE_MOD[d.source]!)));
+
+  // A mesma conta da Semana e dos filmes.
+  const inside = (r: Range) => history.filter((d) => d.date >= r.from && d.date <= r.to && (!SOURCE_MOD[d.source] || modules.includes(SOURCE_MOD[d.source]!)));
   const list = inside(range);
-  const done = list.map((d) => ({ date: d.date, value: 1 }));
-  const today = todayKey();
-  const goalPoints = list.filter((d) => d.source === 'goal').map((d) => ({ date: d.date, value: 1 }));
-  const sum = (p: Array<{ value: number }>) => Math.round(p.reduce((n, x) => n + x.value, 0));
-  const words = (m: Mod) => (m === 'goals' ? goalPoints : now[m].points);
-  /** Só entra em gráfico quem teve algo no período. O resto fica em fila, para abrir. */
-  const active = modules.filter((m) => sum(words(m)) > 0 || (m === 'academy' && now.academy.assessments > 0) || (m === 'finance' && now.finance.earned > 0));
-  const empty = modules.filter((m) => !active.includes(m));
-  const n = (x: number) => x.toLocaleString(settings.locale);
-  const c = (k: 'sessions' | 'words' | 'days' | 'graded' | 'created', count: number) => (count ? t(`insights.sub.${k}`, { count }) : '');
-  const block = (m: Mod) => {
-    const common = { mod: m, range, points: words(m), onOpen: () => onOpen(m) };
-    const total = sum(words(m));
-    const was = !before || m === 'goals' ? null : sum(before[m].points);
-    const inMinutes = m === 'focus' || m === 'academy' || m === 'languages' || m === 'music';
-    if (m === 'finance') return <Block {...common} hideBars={hide || !total} value={<Money value={now.finance.spent} currency="BRL" />} unit={t('insights.spent')} sub={[]} />;
-    if (m === 'academy' && !total) return <Block {...common} hideBars value={now.academy.assessments} unit={c('graded', now.academy.assessments).replace(/^\d+ /, '')} sub={[]} />;
-    const extra = m === 'focus' ? c('sessions', now.focus.sessions) : m === 'languages' ? c('words', now.languages.newWords) : m === 'academy' ? c('graded', now.academy.assessments) : m === 'sports' ? c('days', now.sports.activeDays) : m === 'tasks' ? c('created', now.tasks.created) : '';
-    return <Block {...common} value={n(total)} unit={inMinutes ? min : t(`insights.did.${m as 'habits'}`)} sub={[extra, delta(total, was, inMinutes ? min : '')].filter(Boolean)} />;
-  };
-  const lines = insightLines(list, before ? inside(prev) : null, range, today);
+  // Antes do primeiro registro não há dia vazio.
+  const first = history.reduce<DateKey | null>((m, d) => (!m || d.date < m ? d.date : m), null);
   const than = t(`insightLines.${range.to > today ? 'soFar' : 'than'}.${kind === 'week' || kind === 'month' ? kind : 'other'}`);
   const say = (l: InsightLine) => {
     if (l.k === 'top' || l.k === 'left') return t(`insightLines.${l.k}`, { title: l.title, count: l.count, than });
@@ -279,20 +301,85 @@ function Overview({ now, before, modules, range, prev, kind, onOpen }: { kind: P
     if (l.k === 'days') return t('insightLines.days', { count: l.count, of: l.of });
     return t(`insightLines.${l.k}`, { count: l.count, than });
   };
+  const lines = insightLines(list, before ? inside(prev) : null, { from: first && first > range.from ? first : range.from, to: range.to }, today);
+
+  const mine = allowed.filter((d) => d.date >= range.from && d.date <= range.to);
+  const names = new Map(mine.flatMap((d) => d.things.flatMap((x) => (x.done && subject(x) ? [[subject(x)!.key, subject(x)!] as const] : []))));
+  const time = timeBy(mine, (x) => (x.done ? (subject(x)?.key ?? null) : null), 10).map((r) => ({ ...r, name: names.get(r.key)?.name ?? t('insights.others'), look: names.get(r.key)?.look ?? null }));
+
+  const logsOf = (g: Goal) => countLogs(g, goals, goalLogs ?? []);
+  const active = goals.filter((g) => isOpenGoal(g) && g.status !== 'paused' && !routeOf(g).off && !parentOf(g, goals));
+  const idle = range.to >= today && modules.includes('goals') && goalLogs ? idleGoal(active, (g) => logsOf(g).map((l) => l.date).sort().at(-1), today) : null;
+
+  const sum = (p: Array<{ value: number }>) => Math.round(p.reduce((n, x) => n + x.value, 0));
+  const c = (k: 'sessions' | 'words' | 'days' | 'graded' | 'created', count: number) => (count ? t(`insights.sub.${k}`, { count }) : '');
+  // Hábitos e objetivos já têm o desenho deles em cima.
+  const rest = modules.filter((m) => m !== 'habits' && m !== 'goals');
+  const used = (m: Mod) => (m === 'goals' ? list.some((d) => d.source === 'goal') : sum(now[m].points) > 0 || (m === 'academy' && now.academy.assessments > 0) || (m === 'finance' && now.finance.earned > 0));
+  const line = (m: Exclude<Mod, 'goals'>) => {
+    const points = now[m].points;
+    const common = { mod: m, range, points };
+    const total = sum(points);
+    if (m === 'finance') return <ModuleLine {...common} hideBars={hide || !total} value={<Money value={now.finance.spent} currency="BRL" />} unit={t('insights.spent').toLowerCase()} sub="" />;
+    if (m === 'academy' && !total) return <ModuleLine {...common} hideBars value={now.academy.assessments} unit={c('graded', now.academy.assessments).replace(/^\d+ /, '')} sub="" />;
+    const inMinutes = m === 'focus' || m === 'academy' || m === 'languages' || m === 'music';
+    const was = before ? sum(before[m].points) : null;
+    return <ModuleLine {...common} hideBars={false} value={total.toLocaleString(settings.locale)} unit={inMinutes ? min : t(`insights.did.${m as 'tasks'}`)} sub={delta(total, was, inMinutes ? min : '')} />;
+  };
+  const shown = rest.filter(used);
+  const empty = modules.filter((m) => !used(m) && !(m === 'habits' && now.habits.rows.some((r) => r.consistency.total)) && !(m === 'goals' && active.length));
+  const habitRows = modules.includes('habits') ? now.habits.rows.filter((r) => !r.habit.archived && (r.consistency.total > 0 || r.logs > 0)) : [];
+
   return (
-    <div className="flex flex-col gap-5">
-      {done.length > 0 && (
-        <Surface className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            {lines.map((l, i) => (i ? <p key={l.k} className="text-pretty text-lg leading-snug text-fg">{say(l)}</p> : <h2 key={l.k} className="text-balance text-2xl font-bold leading-tight text-fg">{say(l)}</h2>))}
-          </div>
-          <Bars points={done} range={range} />
-        </Surface>
+    <div className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-x-12">
+      <section className="on-grid rounded-3xl p-5 text-white lg:col-span-2" style={{ backgroundColor: MODULE_COLORS.insights[1] }}>
+        {lines.length ? (
+          <>
+            {lines.map((l, i) => (i ? <p key={l.k} className="mt-2 text-pretty text-lg leading-snug">{say(l)}</p> : <h2 key={l.k} className="text-balance font-display text-2xl font-bold leading-tight">{say(l)}</h2>))}
+            <Columns white className="mt-4 h-36" color="#fff" format={(v) => v.toLocaleString(settings.locale)} items={series(list.map((d) => ({ date: d.date, value: 1 })), range, settings.weekStartsOn).map((x, i) => ({ key: x.start, value: x.value, label: label(x.start, i), full: formatDateKey(x.start, settings.locale), now: x.start === today }))} />
+          </>
+        ) : (
+          <h2 className="font-display text-2xl font-bold leading-tight">{t(kind === 'week' && range.to >= today ? 'insights.weekStarts' : 'insights.noneInPeriod')}</h2>
+        )}
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Link to="/insights/weekly?dia=hoje" className="inline-flex h-12 items-center gap-2 rounded-xl bg-white px-5 font-bold text-[#23233a]">
+            <FileText className="h-5 w-5" aria-hidden />
+            {t('weeklyReport.reports')}
+          </Link>
+          {lines.length > 0 && (
+            <Link to={`/film/range/${range.from}_${range.to}`} className="inline-flex h-12 items-center gap-2 rounded-xl bg-black/25 px-5 font-bold">
+              <Clapperboard className="h-5 w-5" aria-hidden />
+              {t('film.watch')}
+            </Link>
+          )}
+        </div>
+      </section>
+
+      <Discoveries list={found} days={allowed.filter((d) => first && d.date >= first && d.date < today).length} />
+      <TimeBars rows={time} />
+      {modules.includes('goals') && goalLogs && <GoalRoads goals={active} logsOf={logsOf} checkins={raw.goalCheckins.filter((x) => !x.deletedAt)} lookOf={(g) => lookFor(g.name, routeOf(g).icon)} range={range} />}
+      <HabitGrid rows={habitRows} logs={raw.habitLogs} range={range} />
+      <div className="empty:hidden lg:col-span-2">
+        <Self days={sheets.filter((d) => d.date >= range.from && d.date <= range.to)} range={range} />
+      </div>
+      {shown.length > 0 && (
+        <Section title={t('insights.byModule')}>
+          <ul className="flex flex-col divide-y divide-line/60">
+            {shown.map((m) => (
+              <li key={m}>{line(m as Exclude<Mod, 'goals'>)}</li>
+            ))}
+          </ul>
+        </Section>
       )}
-      {active.length > 0 && <div className="grid grid-cols-1 gap-x-8 gap-y-9 sm:grid-cols-2 xl:grid-cols-3">{active.map((m) => <div key={m}>{block(m)}</div>)}</div>}
+      {idle && (
+        <Section title={t('insights.nextTitle')}>
+          <p className="text-pretty text-lg leading-snug text-fg">{t('insights.idle', { name: shortName(idle.goal.name), count: idle.days })}</p>
+          <OnToday thing={{ goalId: idle.goal.id, title: shortName(idle.goal.name) }} />
+        </Section>
+      )}
       {empty.length > 0 && (
-        <section>
-          <h2 className="font-semibold text-fg">{t(active.length ? 'insights.quiet' : 'insights.startHere')}</h2>
+        <section className="lg:col-span-2">
+          <h2 className="font-semibold text-fg">{t(list.length ? 'insights.quiet' : 'insights.startHere')}</h2>
           <ul className="mt-3 flex flex-wrap gap-2">
             {empty.map((m) => {
               const Icon = DEFS[m].icon;
@@ -320,15 +407,8 @@ function Bars({ points, range, color = MODULE_COLORS.focus[0], className }: { po
   const { settings, t } = useSettings();
   const s = series(points, range, settings.weekStartsOn);
   const today = todayKey();
+  const label = useDayLabel(range);
   if (s.every((x) => x.value === 0)) return <p className="text-sm text-muted">{t('insights.noneInPeriod')}</p>;
-  const days = diffDays(range.to, range.from) + 1;
-  const label = (d: DateKey, i: number) => {
-    if (days <= 7) return capitalizeFirst(formatDateKey(d, settings.locale, { weekday: 'short' }).replace('.', ''));
-    // No mês, um número a cada cinco dias: todos juntos viram um borrão.
-    if (days <= 31) return Number(d.slice(8)) === 1 || Number(d.slice(8)) % 5 === 0 ? String(Number(d.slice(8))) : '';
-    if (days <= 120) return i % 3 ? '' : `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
-    return formatDateKey(d, settings.locale, { month: 'narrow' });
-  };
   return <Columns className={className ?? 'h-44'} color={color} format={(v) => Math.round(v).toLocaleString(settings.locale)} items={s.map((x, i) => ({ key: x.start, value: x.value, label: label(x.start, i), full: formatDateKey(x.start, settings.locale), now: x.start === today }))} />;
 }
 
@@ -342,9 +422,11 @@ function Row({ label, value, sub }: { label: ReactNode; value: ReactNode; sub?: 
   );
 }
 
-function ModuleView({ mod, modules, setMod, now, before, range }: { mod: Mod; modules: readonly Mod[]; setMod: (m: Mod) => void; now: Computed; before: Computed | null; range: Range }) {
+function ModuleView({ mod, now, before: old, range }: { mod: Mod; now: Computed; before: Computed | null; range: Range }) {
   const { t, settings } = useSettings();
   const has = now[mod].has;
+  // Nada no período anterior: sem "antes: 0".
+  const before = old && mod !== 'goals' && old[mod].points.some((p) => p.value > 0) ? old : null;
   const chartPoints: Partial<Record<Mod, Array<{ date: DateKey; value: number }>>> = {
     focus: now.focus.points,
     habits: now.habits.points,
@@ -357,13 +439,6 @@ function ModuleView({ mod, modules, setMod, now, before, range }: { mod: Mod; mo
   };
   return (
     <div className="flex flex-col gap-4">
-      <Select aria-label={t('insights.module')} value={mod} onChange={(e) => setMod(e.target.value as Mod)} className="h-10 w-auto max-w-60">
-        {modules.map((m) => (
-          <option key={m} value={m}>
-            {t(`modules.${m}`)}
-          </option>
-        ))}
-      </Select>
       {!has ? (
         <Surface tone="flat">
           <EmptyState title={t('insights.noData')} />
@@ -440,51 +515,11 @@ function ModuleView({ mod, modules, setMod, now, before, range }: { mod: Mod; mo
           </Surface>
         </>
       )}
+      <Link to={DEFS[mod].path} className="inline-flex min-h-11 w-fit items-center gap-1 font-semibold text-accent">
+        {t('insights.openModule')}
+        <ChevronRight className="h-4 w-4" aria-hidden />
+      </Link>
     </div>
-  );
-}
-
-/* ---------- Relatório por período ---------- */
-
-function Report({ now, before, label, modules }: { now: Computed; before: Computed | null; label: string; modules: Mod[] }) {
-  const { t, settings } = useSettings();
-  const cmp = (b: number | undefined) => (before && b !== undefined ? ` (${t('insights.before', { v: b })})` : '');
-  const lines: Record<Mod, string[]> = {
-    focus: now.focus.has ? [t('insights.r.focus', { min: now.focus.minutes, n: now.focus.sessions }) + cmp(before?.focus.minutes)] : [],
-    habits: now.habits.has ? [t('insights.r.habits', { n: now.habits.logs }) + cmp(before?.habits.logs), ...now.habits.rows.filter((r) => r.consistency.total).map((r) => `· ${r.habit.name}: ${t('habits.ratio', { met: r.consistency.met, total: r.consistency.total })}`)] : [],
-    tasks: now.tasks.has ? [t('insights.r.tasks', { done: now.tasks.completed, created: now.tasks.created }) + cmp(before?.tasks.completed)] : [],
-    academy: now.academy.has ? [t('insights.r.academy', { n: now.academy.assessments, min: now.academy.studyMinutes }), ...now.academy.bySubject.filter((s) => s.average !== null).map((s) => `· ${s.subject.name}: ${t('insights.avgOf', { avg: s.average!.toLocaleString(settings.locale), scale: s.scale })}`)] : [],
-    languages: now.languages.has ? [t('insights.r.languages', { min: now.languages.minutes, words: now.languages.newWords, reviews: now.languages.reviews }) + cmp(before?.languages.minutes)] : [],
-    music: now.music.has ? [t('insights.r.music', { min: now.music.minutes, n: now.music.sessions, mastered: now.music.masteredInPeriod }) + cmp(before?.music.minutes)] : [],
-    sports: now.sports.has ? [t('insights.r.sports', { n: now.sports.activities, days: now.sports.activeDays, ...now.sports.record }) + cmp(before?.sports.activities)] : [],
-    projects: now.projects.has ? [t('insights.r.projects', { n: now.projects.milestones.length }), ...now.projects.milestones.map((m) => `· ${m.title} (${m.project.name})`)] : [],
-    goals: now.goals.has ? [t('insights.r.goals', { done: now.goals.done.length, checkins: now.goals.checkins }), ...now.goals.done.map((g) => `· ${g.name}`)] : [],
-    finance: now.finance.has ? [t('insights.r.finance', { n: now.finance.transactions })] : [],
-  };
-  return (
-    <Surface className="flex flex-col gap-4 print:shadow-none print:ring-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="min-w-0 flex-1 text-lg font-semibold text-fg">{t('insights.reportTitle', { period: label })}</h2>
-        <Button size="sm" variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => window.print()} className="print:hidden">
-          {t('insights.print')}
-        </Button>
-      </div>
-      {modules.map((m) => (
-        <section key={m} className="flex flex-col gap-1 break-inside-avoid">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-subtle">{t(`modules.${m}`)}</h3>
-          {lines[m].length ? (
-            lines[m].map((l, i) => (
-              <p key={i} className="text-sm text-fg">
-                {l}
-              </p>
-            ))
-          ) : (
-            <p className="text-sm text-muted">{t('insights.noData')}</p>
-          )}
-        </section>
-      ))}
-      <p className="text-xs text-muted">{t('insights.reportFoot', { date: formatDateKey(todayKey(), settings.locale, { day: 'numeric', month: 'long', year: 'numeric' }) })}</p>
-    </Surface>
   );
 }
 

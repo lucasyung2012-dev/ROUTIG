@@ -3,7 +3,7 @@ import { Loader2, Sparkles } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { createGoal, softDeleteGoal } from '@/data/goalsRepo';
 import { setGoalRoute } from '@/data/routeRepo';
-import { addDays, diffDays, formatDateKey, todayKey } from '@/domain/dates';
+import { capitalizeFirst, addDays, diffDays, formatDateKey, todayKey } from '@/domain/dates';
 import { emptyGoalInput } from '@/domain/goals';
 import { spread } from '@/domain/routineRun';
 import { iconFor } from '@/domain/routeIcons';
@@ -46,7 +46,7 @@ export function SplitGoal({ onClose }: { onClose: () => void }) {
   };
   const save = async () => {
     try {
-      const g = await createGoal(emptyGoalInput({ name: name.trim(), type: 'stages', status: 'active', deadline: until, milestones: steps }));
+      const g = await createGoal(emptyGoalInput({ name: name.trim(), type: 'stages', status: 'active', deadline: until, milestones: steps.map((s) => ({ ...s, title: capitalizeFirst(s.title) })) }));
       const perWeek = Math.min(7, Math.max(1, Math.ceil((steps.length * 7) / Math.max(1, diffDays(until, today)))));
       await setGoalRoute(g.id, { icon: iconFor(name, 'star'), kind: 'steps', minutes: 45, perWeek, books: [], byDate: true });
       playSfx('added');

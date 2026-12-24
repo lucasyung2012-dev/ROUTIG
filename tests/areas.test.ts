@@ -3,7 +3,7 @@ import { addExit, loadExits } from '@/data/exitsRepo';
 import { RoutigDB, setDbForTests } from '@/data/db';
 import { episodes } from '@/domain/episodes';
 import { gymCard, movesOf } from '@/domain/gymCard';
-import { stepIsDue } from '@/domain/route';
+import { buildDay, stepIsDue } from '@/domain/route';
 import { spread, stepMinutes, turnOf } from '@/domain/routineRun';
 import { trophies } from '@/domain/trophies';
 import { readArea } from '@/domain/areaTalk';
@@ -24,6 +24,9 @@ describe('áreas novas', () => {
     expect(spread(2, '2026-12-24', '2026-12-24')).toEqual(['2026-12-24', '2026-12-24']);
     const g = { name: 'Jogo', route: { icon: 'star', kind: 'steps', minutes: 45, perWeek: 1, books: [], byDate: true } as const, milestones: [{ id: '1', title: 'x', done: true, date: '2027-01-01' }, { id: '2', title: 'y', done: false, date: '2027-01-10' }] };
     expect([stepIsDue({ ...g, route: { ...g.route, books: [] } }, '2027-01-09'), stepIsDue({ ...g, route: { ...g.route, books: [] } }, '2027-01-10')]).toEqual([false, true]);
+    // Em dia corrido a rota encurta, mas o passo com data continua com o nome dele.
+    const [stop] = buildDay({ date: '2027-01-10', mode: 'away', goals: [{ ...g, id: 'g', route: { ...g.route, books: [] } }], weekCount: new Map(), fixed: [], logs: [], extra: ['g'] });
+    expect(stop).toMatchObject({ title: 'y', from: 'Jogo', minutes: 5 });
     expect(stepIsDue({ name: 'Comum', milestones: [] }, '2027-01-09')).toBeNull();
   });
   it('carta da academia: semanas seguidas e o que mais treinou', () => {

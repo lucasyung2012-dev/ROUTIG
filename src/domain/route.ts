@@ -242,7 +242,7 @@ export function buildDay(o: DayInput): Stop[] {
     .map((g) => {
       const r = routeOf(g);
       const s = nextStep(g);
-      return { key: `goal:${g.id}`, source: 'goal', refId: g.id, title: load.minutes ? g.name : s.text, from: load.minutes ? '' : s.from, icon: r.icon, minutes: load.minutes ?? r.minutes, at: o.goalAt?.[g.id] ?? null, approx: !!o.goalAt?.[g.id], done: false, short: load.minutes !== null };
+      return { key: `goal:${g.id}`, source: 'goal', refId: g.id, title: load.minutes && !r.byDate ? g.name : s.text, from: load.minutes && !r.byDate ? '' : s.from, icon: r.icon, minutes: load.minutes ?? r.minutes, at: o.goalAt?.[g.id] ?? null, approx: !!o.goalAt?.[g.id], done: false, short: load.minutes !== null };
     });
 
   const both = [...o.fixed, ...goals].map((s): Stop => (s.at === null && o.planAt?.[s.key] !== undefined ? { ...s, at: o.planAt[s.key]!, approx: true, planned: true } : s));

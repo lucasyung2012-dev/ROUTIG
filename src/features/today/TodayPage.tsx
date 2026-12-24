@@ -79,6 +79,7 @@ import { JournalCard } from '@/features/journal/JournalCard';
 import { lookFor, paint } from './routeLook';
 import { Scenery } from './Scenery';
 import { Garland } from '@/features/festive/art';
+import { StudyCard } from '@/features/study/StudyCard';
 import { useFestive } from '@/features/festive/useFestive';
 
 const NOTIFY_KEY = 'routig.route.notifyLater';
@@ -425,6 +426,7 @@ export function TodayPage() {
       {/* No iPad deitado, a rota fica à esquerda e o resto do dia à direita. A folha da caneta mora no Caderno. */}
       <div className="min-[1080px]:grid min-[1080px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] min-[1080px]:items-start min-[1080px]:gap-10">
       <div className="min-w-0">
+      <StudyCard />
       <HabitRow habits={day.habits.filter((h) => !h.routine)} onToggle={toggleHabit} />
 
       {total === 0 && woke !== null ? (

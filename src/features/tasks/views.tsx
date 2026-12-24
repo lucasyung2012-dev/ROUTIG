@@ -88,6 +88,16 @@ export function useGroups(tasks: Task[], data: TasksData) {
         tone: b === 'overdue' ? 'text-danger' : b === 'today' ? 'text-accent' : undefined,
         tasks: tasks.filter((x) => dueBucket(x.dueDate, today) === b),
       })),
+    /** Agora, hoje e depois: uma lista só, na ordem de fazer. */
+    plain: (): Group[] => {
+      const now = tasks.filter((x) => !!x.dueDate && x.dueDate <= today).sort((a, b) => Number(b.dueDate === today && !!b.dueTime) - Number(a.dueDate === today && !!a.dueTime) || PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority] || a.dueDate!.localeCompare(b.dueDate!));
+      const later = tasks.filter((x) => !x.dueDate || x.dueDate > today).sort((a, b) => (a.dueDate ?? '9').localeCompare(b.dueDate ?? '9'));
+      return [
+        { key: 'now', label: t('tasks.plain.now'), tone: 'text-accent', tasks: now.slice(0, 1) },
+        { key: 'today', label: t('tasks.plain.today'), tasks: now.slice(1) },
+        { key: 'later', label: t('tasks.plain.later'), tasks: later },
+      ];
+    },
     project: (): Group[] => {
       const ids = [...new Set(tasks.map((x) => x.projectId))];
       return ids

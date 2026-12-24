@@ -4,7 +4,7 @@ import { CalendarDays, Columns3, Flag, FolderKanban, List, ListTodo, Search, Set
 import { useSettings } from '@/app/SettingsProvider';
 import { updateTask } from '@/data/tasksRepo';
 import { todayKey } from '@/domain/dates';
-import { compareTasks, EMPTY_FILTER, isClosedKind, matchesFilter, PRIORITIES, statusKind, type Priority, type Task, type TaskFilter } from '@/domain/tasks';
+import { compareTasks, EMPTY_FILTER, isClosedKind, matchesFilter, PRIORITIES, statusKind, type Priority, type Task, type TaskFilter, isOverdue } from '@/domain/tasks';
 import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
@@ -92,6 +92,7 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
   }, [data, filter, showClosed]);
 
   const g = useGroups(visible, data);
+  const late = visible.filter((x) => isOverdue(x, todayKey(), data.config));
   const done = useMemo(() => data.active.filter((x) => matchesFilter(x, { ...filter, showClosed: true }, data.config) && isClosedKind(statusKind(data.config, x.statusId))), [data, filter]);
   const left = useMemo(() => data.active.filter((x) => (!x.parentId || filter.text.trim() !== '') && matchesFilter(x, { ...filter, showClosed: false }, data.config)).length, [data, filter]);
 
@@ -226,7 +227,7 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
         ) : (
           <>
             <GroupedView
-              groups={view === 'priority' ? g.priority() : view === 'due' ? g.due().map((x) => (x.key === 'overdue' ? { ...x, action: { label: t('tasks.toToday'), run: () => void toToday(x.tasks) } } : x)) : view === 'project' ? g.project() : g.category()}
+              groups={view === 'priority' ? g.priority() : view === 'due' ? g.plain().map((x) => (x.key === (late.length > 1 ? 'today' : 'now') && late.length ? { ...x, action: { label: t('tasks.toToday'), run: () => void toToday(late) } } : x)) : view === 'project' ? g.project() : g.category()}
               data={data}
               onOpen={editor.openTask}
               onToggle={actions.toggle}

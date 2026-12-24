@@ -1,3 +1,4 @@
+import { goalProgress, isOpenGoal } from '@/domain/goals';
 import { iconFor } from '@/domain/routeIcons';
 import { lookFor, paint, visible } from '@/features/today/routeLook';
 import { useEffect, useState } from 'react';
@@ -9,7 +10,7 @@ import { getDb } from '@/data/db';
 import { financeHistory, loadPlanPrefs, restoreBudgetCategory, restoreBudgetEntry, saveBudgetCategory, saveBudgetEntry, savePlanPrefs, softDeleteBudgetCategory, softDeleteBudgetEntry, type PlanPrefs } from '@/data/financePlanRepo';
 import { FinanceRuleError } from '@/data/financeRepo';
 import { capitalizeFirst, formatDateKey, toDateKey, todayKey } from '@/domain/dates';
-import { budgetMonth, reserveTarget, type BudgetCategory, type BudgetEntry } from '@/domain/finance';
+import { budgetMonth, reserveTarget, type BudgetCategory, type BudgetEntry, type Currency } from '@/domain/finance';
 import { GoalDialog, GoalProgressView, StatusBadge } from '@/features/goals/goalsUi';
 import { useGoals } from '@/features/goals/useGoals';
 import { Button } from '@/ui/Button';
@@ -50,6 +51,43 @@ export function PlanningArea() {
 }
 
 /* ---------- Metas financeiras: são objetivos do Goals (sem duplicar) ---------- */
+
+/** O que está juntando, em blocos de ouro: cada bloco vale o mesmo tanto. */
+function GoldGoals({ currency }: { currency: Currency }) {
+  const { t } = useSettings();
+  const data = useGoals();
+  const list = data.goals.filter((g) => g.area === 'financial' && isOpenGoal(g) && g.type === 'measurable' && (g.indicators[0]?.target ?? 0) > 0).slice(0, 2);
+  if (!list.length) return null;
+  return (
+    <>
+      {list.map((g) => {
+        const p = goalProgress(g, data.checkinsOf(g.id));
+        const part = p.kind === 'percent' ? p.parts[0]! : null;
+        if (!part) return null;
+        const { target } = part.indicator;
+        const each = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].find((n) => target / n <= 30) ?? target / 30;
+        const total = Math.ceil(target / each);
+        const have = Math.min(total, Math.floor(part.current / each));
+        return (
+          <Link key={g.id} to={`/goals/${g.id}`} className="block rounded-3xl bg-[#3A2A08] p-5 text-[#FFEFC2] transition active:scale-[0.99]">
+            <h3 className="font-display text-xl font-bold leading-tight">{g.name}</h3>
+            <p className="mt-0.5 font-medium">
+              <Money value={part.current} currency={currency} /> {t('finance.gold.of')} <Money value={target} currency={currency} />
+            </p>
+            <span className="mt-4 grid grid-cols-10 gap-1" role="img" aria-label={`${p.kind === 'percent' ? p.percent : 0}%`}>
+              {Array.from({ length: total }, (_, i) => (
+                <span key={i} className={cn('aspect-square rounded-[4px]', i < have ? 'border-b-4 border-r-4 border-b-[#A8741A] border-r-[#C8922B] bg-[#FFD45C]' : 'bg-white/10')} />
+              ))}
+            </span>
+            <p className="mt-3 text-sm">
+              {t('finance.gold.each')} <Money value={each} currency={currency} />
+            </p>
+          </Link>
+        );
+      })}
+    </>
+  );
+}
 
 function FinancialGoals() {
   const { t } = useSettings();
@@ -203,6 +241,7 @@ export function MonthArea({ hide, onToggleHide }: { hide: boolean; onToggleHide:
           }}
         />
       )}
+      {month === today.slice(0, 7) && !hide && <GoldGoals currency={cur} />}
       <Surface className="flex flex-col gap-5">
         <div className="flex items-center gap-1">
           <IconButton label={t('habits.prev')} icon={<ChevronLeft className="h-5 w-5" />} onClick={() => shift(-1)} />

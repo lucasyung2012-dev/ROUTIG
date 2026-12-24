@@ -17,6 +17,7 @@ import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
 import { stepsFrom } from './Steps';
 import { IconButton } from '@/ui/IconButton';
+import { BackLink } from '@/ui/BackLink';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Switch } from '@/ui/Switch';
@@ -76,6 +77,7 @@ export function ProjectsPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <BackLink to="/goals">{t('modules.goals')}</BackLink>
       <PageHeader
         icon={
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-amber/10 text-amber">
@@ -162,6 +164,33 @@ function Drawing({ name }: { name: string }) {
     <>
       <Icon className="absolute bottom-3 left-4 h-11 w-11 text-white" />
     </>
+  );
+}
+
+/** Os projetos dentro de Objetivos: os que andam, com o próximo passo. O quadro e a linha do tempo seguem na página deles. */
+export function ProjectsHere() {
+  const { t } = useSettings();
+  const data = useProjectsData();
+  if (data.loading) return null;
+  const open = data.projects.filter((p) => !isClosedProject(p.status));
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-xl font-bold tracking-tight text-fg">{t('modules.projects')}</h2>
+        <Link to="/projects" className="flex min-h-11 items-center font-bold text-accent">
+          {t(open.length || data.projects.length ? 'splitGoal.allProjects' : 'projects.newProject')}
+        </Link>
+      </div>
+      {open.length > 0 && (
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {open.map((p) => (
+            <li key={p.id}>
+              <ProjectCard project={p} data={data} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

@@ -34,6 +34,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // O app inteiro funciona sem internet: o arquivo principal passou do limite de fábrica, de 2 MB.
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,mp3}'],
         navigateFallback: 'index.html',
         // Avisos que chegam com o app fechado (o robô só manda um código; a frase está no aparelho).

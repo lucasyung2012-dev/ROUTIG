@@ -226,7 +226,7 @@ function TodayView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Dat
   return (
     <div className="flex flex-col gap-6">
       <DayRing data={data} done={done.length} total={done.length + todo.length} />
-      {group(t('routine.title'), rows.filter((r) => r.h.steps?.length))}
+      {group(t('routine.title'), rows.filter((r) => r.h.steps?.length && !(r.st.due && !done.includes(r))))}
       {asks.map((x) => (
         <div key={x.id} className="flex flex-col gap-2">
           <p className="text-sm text-muted">{t('routine.ask', { title: x.title })}</p>

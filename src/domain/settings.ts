@@ -131,8 +131,8 @@ function filterIds(v: unknown): NavModuleId[] {
   return [...new Set(v.filter((x): x is NavModuleId => typeof x === 'string' && known.has(x)))];
 }
 
-/** Continuam existindo, fora do menu: o Painel fica no fim da tela Módulos e a Inbox, no "+". */
-const MERGED: readonly NavModuleId[] = ['dashboard', 'inbox'];
+/** Continuam existindo, fora do menu: o Painel fica no fim da tela Módulos, a Inbox no "+" e os Projetos dentro de Objetivos. */
+const MERGED: readonly NavModuleId[] = ['dashboard', 'inbox', 'projects'];
 export const isMenuModule = (id: NavModuleId) => !MERGED.includes(id);
 
 /** Módulos visíveis no menu, na ordem do usuário. */

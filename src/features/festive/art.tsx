@@ -2,6 +2,8 @@ import type { Festive } from '@/domain/festive';
 
 const BULBS = ['#FFC24B', '#EE4B7A', '#2DD4BF', '#FF7A45'];
 const GOLD = ['#FFD98A', '#FFFFFF', '#F2B84B'];
+const PARTY = ['#FFC24B', '#EE4B7A', '#2DD4BF', '#7A5CF5'];
+const EGGS = ['#F7B7CF', '#A9DDF3', '#FFE08A', '#BFE6A8'];
 
 /** O varal no alto do Hoje: luzes no Natal, bandeirinhas claras no Ano-novo. */
 export function Garland({ kind }: { kind: Festive }) {
@@ -19,8 +21,13 @@ export function Garland({ kind }: { kind: Festive }) {
                 <path d="M0 3c4 0 5 4 3 7l-3 4-3-4c-2-3-1-7 3-7z" fill={BULBS[i]} />
                 <circle cx="-1" cy="6.500" r="1.100" fill="#fff" opacity=".75" />
               </g>
+            ) : kind === 'easter' ? (
+              <g key={x} transform={`translate(${x} ${y})`}>
+                <path d="M0 1c5 0 7 7 7 10a7 7 0 0 1-14 0c0-3 2-10 7-10z" fill={EGGS[i]} />
+                <path d="M-6 9l3-2 3 2 3-2 3 2" fill="none" stroke="#fff" strokeWidth="1.600" />
+              </g>
             ) : (
-              <path key={x} d={`M${x - 7} ${y}h14l-7 13z`} fill={GOLD[i % 3]} />
+              <path key={x} d={`M${x - 7} ${y}h14l-7 13z`} fill={kind === 'newYear' ? GOLD[i % 3] : PARTY[i]} />
             );
           })}
         </pattern>
@@ -70,6 +77,36 @@ export function Burst({ x, y, r, color, delay }: { x: number; y: number; r: numb
     </g>
   );
 }
+/** Carnaval e aniversário: confete caindo longe do texto. */
+export const Confetti = () => (
+  <g>
+    {Array.from({ length: 26 }, (_, i) => (
+      <rect key={i} x={170 + ((i * 53) % 224)} y={36 + ((i * 31) % 108)} width={i % 3 ? 5 : 3} height={i % 3 ? 3 : 7} rx="1" fill={PARTY[i % 4]} transform={`rotate(${(i * 47) % 180} ${170 + ((i * 53) % 224)} ${36 + ((i * 31) % 108)})`} className="animate-twinkle" style={{ animationDelay: `${(i % 6) * 300}ms` }} />
+    ))}
+  </g>
+);
+/** O bolo do aniversário, com a base em (0,0). */
+export const Cake = () => (
+  <g>
+    <path d="M-20 0v-16a5 5 0 0 1 5-5h30a5 5 0 0 1 5 5V0z" fill="#F7B7CF" />
+    <path d="M-20-12q5 7 10 0t10 0 10 0 10 0v-4a5 5 0 0 0-5-5h-30a5 5 0 0 0-5 5z" fill="#fff" />
+    <path d="M-10-21v-10M0-21v-12M10-21v-10" stroke="#7A5CF5" strokeWidth="3" />
+    {[[-10, -34], [0, -36], [10, -34]].map(([x, y]) => (
+      <path key={x} d={`M${x} ${y! - 5}q5 5 0 8q-5-3 0-8z`} fill="#FFC24B" className="animate-twinkle" />
+    ))}
+  </g>
+);
+/** Ovos no morro, na semana da Páscoa. */
+export const HillEggs = () => (
+  <g>
+    {[[262, 206, 0], [280, 210, 1], [330, 204, 2], [214, 214, 3]].map(([x, y, i]) => (
+      <g key={x} transform={`translate(${x} ${y})`}>
+        <path d="M0-16c6 0 9 8 9 12a9 9 0 0 1-18 0c0-4 3-12 9-12z" fill={EGGS[i!]} />
+        <path d="M-8-5l4-3 4 3 4-3 4 3" fill="none" stroke="#fff" strokeWidth="2" />
+      </g>
+    ))}
+  </g>
+);
 /** Longe do texto: entre a data e a sequência, e por cima dos morros. */
 export const SkyParty = () => (
   <g>
@@ -86,9 +123,13 @@ export function PenGarland({ kind }: { kind: Festive }) {
       <path d="M2 5Q54 24 106 7T213 7T318 5" stroke="var(--jsoft)" strokeWidth="1.500" />
       {[22, 52, 82, 128, 160, 192, 236, 266, 296].map((x, i) => {
         const y = 5 + [7, 10, 7, -1, -2, -1, 7, 9, 6][i]!;
-        const c = kind === 'xmas' ? ['#E0A21B', '#E0476F', '#1FA58F'][i % 3]! : ['#E0A21B', 'var(--jpen)'][i % 2]!;
+        const c = kind === 'xmas' ? ['#E0A21B', '#E0476F', '#1FA58F'][i % 3]! : kind === 'newYear' ? ['#E0A21B', 'var(--jpen)'][i % 2]! : ['#E0476F', '#1FA58F', '#E0A21B'][i % 3]!;
         return kind === 'xmas' ? (
           <path key={x} d={`M${x} ${y}v3m0 0c5 0 6 5 4 8l-4 5-4-5c-2-3-1-8 4-8z`} stroke={c} fill={c} fillOpacity=".3" strokeWidth="1.700" />
+        ) : kind === 'easter' ? (
+          <path key={x} d={`M${x} ${y}v2m0 0c4 0 6 6 6 9a6 6 0 0 1-12 0c0-3 2-9 6-9zm-5 8l2.500-2 2.500 2 2.500-2 2.500 2`} stroke={c} strokeWidth="1.700" />
+        ) : kind !== 'newYear' ? (
+          <path key={x} d={`M${x - 7} ${y}h14l-7 14z`} stroke={c} fill={c} fillOpacity=".3" strokeWidth="1.700" />
         ) : (
           <path key={x} d={`M${x} ${y}v14M${x - 6} ${y + 3.5}l12 7M${x + 6} ${y + 3.5}l-12 7`} stroke={c} strokeWidth="1.800" />
         );

@@ -13,7 +13,7 @@ import { goalsOf, habitsFedBy, sameThing, chaptersOf, goalFor } from '@/domain/h
 import { defaultFrequency, emptyHabitInput, habitInputOf, scheduleAt, todayStatus, type Habit } from '@/domain/habits';
 import { completionTimes, isClosedKind, statusKind, emptyTaskInput, type Recurrence } from '@/domain/tasks';
 import { emptyEventInput } from '@/domain/events';
-import { usualMinutes, buildDay, computeStreak, currentBook, chapterMark, dayMode, dayPart, isRouteOver, readMark, routeOf, shortName, usualPart, type DayMode, type DayPart, type GoalRoute, type RouteLog, type Stop, type Streak } from '@/domain/route';
+import { usualMinutes, buildDay, computeStreak, currentBook, chapterMark, dayMode, dayPart, isRouteOver, readMark, routeOf, shortName, usualPart, type DayMode, type DayPart, type GoalRoute, type RouteLog, type Stop, type Streak, stepIsDue } from '@/domain/route';
 import { lightest, seasonLoad, SEASON_LOAD, type SeasonKind } from '@/domain/seasons';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { isExamTitle, studyFor, uniqueExams, type Exam } from '@/domain/study';
@@ -315,7 +315,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     const end = l.kind === 'done' && l.date === date ? ends.get(l.of ?? `${l.source}:${l.refId}`) : undefined;
     return end === undefined ? [] : [[l.id, end] as const];
   }));
-  const stops = buildDay({ date, mode, ended, goals: routed.filter((g) => !wait.has(g.id) || extra.includes(g.id)), weekCount, fixed, logs, extra, goalAt: readMinutes(extraRow?.value, date, 'at'), planAt: plan?.at, first: picks, order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts, bedtime }).filter((s) => !(s.done && s.source === 'habit' && !dayHabits.some((h) => h.routine && h.id === s.refId))).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
+  const stops = buildDay({ date, mode, ended, goals: routed.filter((g) => stepIsDue(g, date) !== false || extra.includes(g.id)).filter((g) => !wait.has(g.id) || extra.includes(g.id)), weekCount, fixed, logs, extra: [...new Set([...extra, ...routed.filter((g) => stepIsDue(g, date)).map((g) => g.id)])], goalAt: readMinutes(extraRow?.value, date, 'at'), planAt: plan?.at, first: picks, order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts, bedtime }).filter((s) => !(s.done && s.source === 'habit' && !dayHabits.some((h) => h.routine && h.id === s.refId))).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
   for (const s of stops) {
     const g = s.source === 'goal' && !s.from ? routed.find((x) => x.id === s.refId) : undefined;
     const up = g && parentOf(g, routed);

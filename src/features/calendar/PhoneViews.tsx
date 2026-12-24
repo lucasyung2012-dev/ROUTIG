@@ -108,20 +108,26 @@ interface Props {
 }
 
 /** Um dia: a semana em cima para pular de um para o outro, e a lista curta embaixo. */
-export function PhoneDay({ date, items, events, onOpen, onDay, onAdd, onMove, onFree }: Props & { onFree: (start: number) => void }) {
-  const { settings } = useSettings();
+export function PhoneDay({ date, items, events, onOpen, onDay, onAdd, onMove, onFree, week }: Props & { onFree: (start: number, title?: string, minutes?: number) => void; /** As coisas da semana inteira, para mostrar quão cheio está cada dia. */ week: CalendarItem[] }) {
+  const { t, settings } = useSettings();
   const from = startOfWeek(date, settings.weekStartsOn);
   const today = todayKey();
+  /** 10 horas marcadas enchem a barrinha. O que é do dia todo conta meia hora. */
+  const load = (d: DateKey) => Math.min(1, itemsOn(week, events, d).reduce((n, i) => n + (i.allDay || i.start === null ? 30 : Math.max(15, i.end! - i.start)), 0) / 600);
   return (
     <div className="flex flex-col gap-4" {...useSwipe(onMove)}>
       <div className="grid grid-cols-7 gap-1">
         {Array.from({ length: 7 }, (_, n) => addDays(from, n)).map((d) => (
-          <button key={d} type="button" onClick={() => onDay(d)} aria-pressed={d === date} aria-label={formatDateKey(d, settings.locale, { dateStyle: 'full' })} className={cn('flex h-14 flex-col items-center justify-center rounded-2xl transition active:scale-95', d === date ? 'bg-brand text-white' : 'bg-surface-2 text-fg', d === today && d !== date && 'ring-2 ring-inset ring-accent')}>
+          <button key={d} type="button" onClick={() => onDay(d)} aria-pressed={d === date} aria-label={formatDateKey(d, settings.locale, { dateStyle: 'full' })} className={cn('flex h-16 flex-col items-center justify-center rounded-2xl transition active:scale-95', d === date ? 'bg-brand text-white' : 'bg-surface-2 text-fg', d === today && d !== date && 'ring-2 ring-inset ring-accent')}>
             <span className={cn('text-xs font-medium', d === date ? 'text-white' : 'text-muted')}>{formatDateKey(d, settings.locale, { weekday: 'narrow' })}</span>
             <span className="text-base font-bold leading-tight tabular">{Number(d.slice(8))}</span>
+            <span className={cn('mt-1 h-1.5 w-7 overflow-hidden rounded-full', d === date ? 'bg-white/30' : 'bg-surface-3')} aria-hidden>
+              <span className={cn('block h-full rounded-full', d === date ? 'bg-white' : 'bg-accent')} style={{ width: `${load(d) * 100}%` }} />
+            </span>
           </button>
         ))}
       </div>
+      <p className="-mt-2 text-sm text-muted">{t('calendar.load')}</p>
       <section key={date} className="animate-fade-up">
         <DayHead date={date} onAdd={onAdd} />
         <DayTimeline date={date} items={itemsOn(items, events, date)} onOpen={onOpen} onFree={onFree} />

@@ -25,6 +25,7 @@ import { bestStreak } from '@/domain/route';
 import { playSfx } from '@/services/sfx';
 import { loadSyncState } from '@/data/syncRepo';
 import { Avatar } from './Avatar';
+import { Shirt, TrophyRoom, useStreakNumber } from './Shirt';
 import { formatDateKey, startOfWeek, toDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { countByWeek, emptyInterestInput, INTEREST_STATUSES, moduleEvolution, suggestInterests, type Interest, type InterestStatus, type TimelineItem, type WeekBucket } from '@/domain/interests';
 import { completionTimes } from '@/domain/tasks';
@@ -71,6 +72,7 @@ export function ProfilePage() {
     <div className="flex flex-col gap-6">
       <PageHeader title={t('profile.title')} description={t('moduleSummary.profile')} />
       <ProfileCard />
+      <TrophyRoom />
       <Life />
       <Segmented fill value={tab} onChange={choose} label={t('profile.title')} options={TABS.map((v) => ({ value: v, label: t(`profile.tabs.${v}`) }))} className="w-full sm:w-fit" />
       {tab === 'interests' && <InterestsTab />}
@@ -86,11 +88,15 @@ export function ProfileCard() {
   const { settings, t, update } = useSettings();
   const [sync] = useState(loadSyncState);
   const url = settings.profile.avatarFileId;
+  const streak = useStreakNumber();
   const name = settings.profile.displayName.trim();
   const setAvatar = (avatarFileId: string | null) => update((s) => ({ ...s, profile: { ...s.profile, avatarFileId } }));
 
   return (
-    <div className="on-grid flex flex-col items-start gap-5 rounded-3xl p-5 text-white sm:flex-row sm:items-center" style={{ backgroundColor: '#6542E0' }}>
+    <div className="flex flex-col gap-4 overflow-hidden rounded-3xl p-5 text-white" style={{ background: 'radial-gradient(circle at 50% 0,#4A4356,#17151D 70%)' }}>
+      <Shirt letter={(name || 'R').charAt(0).toUpperCase()} number={streak} className="mx-auto h-44 drop-shadow-[0_12px_18px_rgba(0,0,0,.5)]" />
+      <p className="text-center text-sm font-semibold text-white/85">{t('trophies.shirt', { count: streak })}</p>
+      <div className="flex items-start gap-5 max-sm:flex-col sm:items-center">
       <Avatar />
       <div className="min-w-0 flex-1">
         <div className="font-display text-3xl font-bold tracking-tight">{name || t('profile.noName')}</div>
@@ -113,6 +119,7 @@ export function ProfileCard() {
           <PenLine className="h-4 w-4" aria-hidden />
           {t('profile.editInSettings')}
         </Link>
+      </div>
       </div>
     </div>
   );

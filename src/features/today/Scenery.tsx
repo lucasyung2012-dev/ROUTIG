@@ -1,6 +1,6 @@
 import type { Period } from '@/features/home/HomePlaza';
 import type { Festive } from '@/domain/festive';
-import { SkyParty, XmasTree } from '@/features/festive/art';
+import { Cake, Confetti, HillEggs, SkyParty, XmasTree } from '@/features/festive/art';
 import { ParkScene, type Skyline } from './Park';
 
 const SKY: Record<Period, [string, string, string]> = {
@@ -45,6 +45,7 @@ export function Scenery({ period, className, park, festive }: { period: Period; 
         </g>
       )}
       {festive === 'newYear' && <SkyParty />}
+      {(festive === 'carnival' || festive === 'birthday') && <Confetti />}
       <path d="M0 196 Q70 142 150 178 T300 160 T400 178V260H0z" fill={night ? '#25445A' : '#6FAE6A'} opacity="0.75" />
       {park && <ParkScene park={park} night={night} />}
       <path d="M0 220 Q90 178 190 210 T400 200V260H0z" fill={night ? '#1B3440' : '#3F8455'} />
@@ -53,9 +54,14 @@ export function Scenery({ period, className, park, festive }: { period: Period; 
         <g transform="translate(303 172) scale(.74)">
           <XmasTree />
         </g>
+      ) : festive === 'birthday' ? (
+        <g transform="translate(303 172)">
+          <Cake />
+        </g>
       ) : (
         <path d="M288 165v-24l15 6-15 7" fill="#EE4B7A" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
       )}
+      {festive === 'easter' && <HillEggs />}
       <path d="M0 246 Q120 218 240 244 T400 236V260H0z" fill={night ? '#12252E' : '#2B6343'} />
       {[[24, 240], [44, 246], [352, 240], [374, 236], [336, 246]].map(([x, y]) => (
         <path key={x} d={`M${x} ${y! - 26}l10 22h-20z`} fill={night ? '#0C1A21' : '#1D4A31'} />

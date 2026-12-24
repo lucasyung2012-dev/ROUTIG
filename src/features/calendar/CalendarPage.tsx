@@ -222,7 +222,7 @@ export function CalendarPage({ initialView }: { initialView?: CalendarView } = {
       ) : view === 'month' ? (
         <MonthView anchor={anchor} items={items} handlers={handlers} />
       ) : view === 'day' ? (
-        <PhoneDay {...phoneView} onFree={(m) => handlers.onNew(anchor, m)} />
+        <PhoneDay {...phoneView} week={cal.itemsInRange(startOfWeek(anchor, settings.weekStartsOn), addDays(startOfWeek(anchor, settings.weekStartsOn), 6), { showTasks, categoryId })} onFree={(m, title, minutes) => (title ? events.newEvent({ title, start: anchor, endDate: anchor, startTime: fromMinutes(m), durationMin: minutes ?? 45 }) : handlers.onNew(anchor, m))} />
       ) : phone && view === 'week' ? (
         <PhoneWeek {...phoneView} />
       ) : view === 'week' ? (

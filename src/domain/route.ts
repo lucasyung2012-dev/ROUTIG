@@ -33,6 +33,8 @@ export interface GoalRoute {
   when?: DayPart;
   /** Cor escolhida. Sem ela, vale a do assunto. */
   color?: string;
+  /** Dividido em passos com dia: só entra no Hoje quando chega o dia do próximo. */
+  byDate?: boolean;
   /** Fora da rota (o objetivo continua existindo). */
   off?: boolean;
 }
@@ -81,7 +83,7 @@ export interface RouteGoal {
   id: string;
   name: string;
   route?: GoalRoute;
-  milestones: Array<{ id: string; title: string; done: boolean }>;
+  milestones: Array<{ id: string; title: string; done: boolean; date?: DateKey | null }>;
 }
 
 /** Quanto cada tipo de tarefa costuma levar, para quem não disse. É um chute, e a tela trata como chute. */
@@ -142,6 +144,13 @@ export function nextStep(g: RouteGoal): { text: string; from: string } {
 }
 
 /** Livro lido até o fim não pede mais paradas. */
+/** Dividido em passos com dia: o que já chegou o dia. `null` é o objetivo comum, que segue o ritmo da semana. */
+export function stepIsDue(g: Pick<RouteGoal, 'name' | 'route' | 'milestones'>, date: DateKey): boolean | null {
+  if (!g.route?.byDate) return null;
+  const m = g.milestones.find((x) => !x.done);
+  return !m ? false : !m.date || m.date <= date;
+}
+
 export const isRouteOver = (g: RouteGoal) => {
   const r = routeOf(g);
   return !!r.off || (r.kind === 'book' && r.books.length > 0 && !currentBook(r));

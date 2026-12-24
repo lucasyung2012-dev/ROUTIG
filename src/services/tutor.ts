@@ -20,6 +20,15 @@ export async function gradeOpen(q: string, model: string, said: string, locale: 
     return null;
   }
 }
+/** Divide um objetivo grande em passos pequenos, na ordem. */
+export async function splitGoal(goal: string, until: string, locale: Locale): Promise<string[]> {
+  try {
+    const r = await askRobot<{ passos?: unknown }>('/passos', { objetivo: goal.slice(0, 160), ate: until, lingua: locale === 'en' ? 'en' : 'pt' });
+    return Array.isArray(r.passos) ? r.passos.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.replace(/\s+/g, ' ').trim().slice(0, 200)).slice(0, 12) : [];
+  } catch {
+    return [];
+  }
+}
 let ready: Promise<boolean> | null = null;
 /** O robô já tem a chave da IA? Pergunta uma vez por abertura; sem internet, pergunta de novo depois. */
 export function tutorReady(): Promise<boolean> {

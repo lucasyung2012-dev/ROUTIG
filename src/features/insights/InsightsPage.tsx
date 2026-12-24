@@ -9,7 +9,7 @@ import { hasFinancePin } from '@/data/financePlanRepo';
 import { loadHistory } from '@/data/historyRepo';
 import { loadSheets } from '@/data/journalRepo';
 import { loadPrivacy } from '@/data/privacyRepo';
-import { addDays, capitalizeFirst, diffDays, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
+import { addDays, capitalizeFirst, diffDays, formatDateKey, todayKey, type DateKey, startOfWeek } from '@/domain/dates';
 import { discoveries, idleGoal, timeBy } from '@/domain/discoveries';
 import { FOCUS_KINDS } from '@/domain/focus';
 import { glyphOf } from '@/domain/glyphs';
@@ -57,6 +57,7 @@ import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { cn } from '@/ui/cn';
 import { Discoveries, GoalRoads, HabitGrid, Section, Self, TimeBars, useDayLabel } from './parts';
+import { Episodes } from './Episodes';
 import { useInsightsData, type InsightsRaw } from './useInsightsData';
 
 const MODULES = ['focus', 'habits', 'tasks', 'academy', 'languages', 'music', 'sports', 'projects', 'goals', 'finance'] as const;
@@ -179,7 +180,7 @@ export function InsightsPage() {
           <PageHeader title={t('modules.insights')} description={t('moduleSummary.insights')} icon={<ChartLine className="h-7 w-7" aria-hidden />} />
         )}
         {period}
-        <div data-private="insights">{open ? <ModuleView mod={open} now={now} before={before} range={range} /> : <Overview raw={raw} history={history} sheets={sheets} now={now} before={before} modules={visible} range={range} prev={prev} kind={kind} />}</div>
+        <div data-private="insights">{open ? <ModuleView mod={open} now={now} before={before} range={range} /> : <Overview onWeek={setAnchor} raw={raw} history={history} sheets={sheets} now={now} before={before} modules={visible} range={range} prev={prev} kind={kind} />}</div>
         {financeLocked && <p className="text-sm text-muted">{t('insights.financeLocked')}</p>}
         <p className="text-sm text-muted">{t('insights.integrity')}</p>
         {!open && (
@@ -240,6 +241,7 @@ function ModuleLine({ mod, value, unit, sub, points, range, hideBars }: { mod: M
 }
 
 interface OverviewProps {
+  onWeek: (d: DateKey) => void;
   raw: InsightsRaw;
   history: Done[];
   sheets: JournalSheet[];
@@ -250,7 +252,7 @@ interface OverviewProps {
   modules: Mod[];
   range: Range;
 }
-function Overview({ raw, history, sheets, now, before, modules, range, prev, kind }: OverviewProps) {
+function Overview({ onWeek, raw, history, sheets, now, before, modules, range, prev, kind }: OverviewProps) {
   const { t, settings } = useSettings();
   const min = t('insights.unitMin');
   const hide = useContext(HideContext);
@@ -332,6 +334,7 @@ function Overview({ raw, history, sheets, now, before, modules, range, prev, kin
 
   return (
     <div className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-x-12">
+      {kind === 'week' && <Episodes history={history.filter((d) => !SOURCE_MOD[d.source] || modules.includes(SOURCE_MOD[d.source]!))} week={startOfWeek(range.from, 1)} onWeek={onWeek} />}
       <section className="on-grid rounded-3xl p-5 text-white lg:col-span-2" style={{ backgroundColor: MODULE_COLORS.insights[1] }}>
         {lines.length ? (
           <>

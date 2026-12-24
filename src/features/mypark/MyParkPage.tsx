@@ -341,7 +341,7 @@ export function MyParkPage() {
                 <path d="M560 70h60a12 12 0 0 0 0-24 19 19 0 0 0-35-7 16 16 0 0 0-25 31z" />
               </g>
             )}
-            {(fireworks || festive === 'newYear') && <Fireworks />}
+            {(fireworks || festive === 'newYear' || festive === 'birthday') && <Fireworks />}
             <path d={`M0 190Q150 120 330 172T660 150T980 168T${W} 146V300H0z`} fill={isNight ? '#33408F' : '#7FA6F2'} opacity=".7" />
             <path d={`M0 206Q300 176 600 200T${W} 194V${H}H0z`} fill={isNight ? '#1F6B62' : '#5CC98F'} />
             <g opacity={isNight ? 0.75 : 1}>

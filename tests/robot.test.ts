@@ -309,6 +309,8 @@ describe('robô: lições', () => {
     expect((await call('/aula', pedido, 'https://outro.site')).status).toBe(403);
     vi.stubGlobal('fetch', answer({ nota: 'inventada', comentario: 'boa' }));
     expect((await call('/corrigir', { pergunta: 'O que é?', resposta: 'isso' })).json).toEqual({ nota: 'quase', comentario: 'boa' });
+    vi.stubGlobal('fetch', answer({ passos: ['Escolher o tema', 3] }));
+    expect((await call('/passos', { objetivo: 'fazer um jogo', ate: '2030-01-10' })).json).toEqual({ passos: ['Escolher o tema', '3'] });
     vi.stubGlobal('fetch', answer({}, 401));
     const ruim = await call('/aula', pedido);
     expect([ruim.status, JSON.stringify(ruim.json).includes('segredo')]).toEqual([503, false]);

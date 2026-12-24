@@ -16,6 +16,7 @@ import { childrenOf, parentOf } from '@/domain/goalFamily';
 import { GoalCard, countLogs, useGoalLogs } from './GoalPace';
 import { GoalDialog } from './goalsUi';
 import { useGoals } from './useGoals';
+import { ProjectsHere } from '@/features/projects/ProjectsPage';
 
 type Show = 'open' | 'closed' | 'all';
 const SHOW_KEY = 'routig.goals.show';
@@ -105,6 +106,8 @@ export function GoalsPage() {
           )}
         </>
       )}
+
+      <ProjectsHere />
 
       {data.trash.length > 0 && (
         <Surface tone="flat" className="flex flex-col gap-2">

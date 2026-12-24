@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { loadActiveTimer, loadFocusConfig, saveActiveTimer, saveFocusConfig, saveFocusSession } from '@/data/focusRepo';
+import { addExit } from '@/data/exitsRepo';
 import { todayKey } from '@/domain/dates';
 import {
   DEFAULT_FOCUS_CONFIG,
@@ -107,6 +108,22 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     const id = window.setInterval(tick, 250);
     return () => window.clearInterval(id);
   }, [running, setTimer]);
+
+  // Saiu do app no meio do foco: conta, sem parar nada. Uma olhada de 3 segundos não vale.
+  const focusing = running && timer?.phase === 'focus' && !timer.waiting;
+  useEffect(() => {
+    if (!focusing) return;
+    let left = 0;
+    const see = () => {
+      if (document.hidden) left = Date.now();
+      else if (left) {
+        if (Date.now() - left > 3000) void addExit(todayKey()).catch(() => undefined);
+        left = 0;
+      }
+    };
+    document.addEventListener('visibilitychange', see);
+    return () => document.removeEventListener('visibilitychange', see);
+  }, [focusing]);
 
   // Som só durante o foco correndo.
   useEffect(() => {

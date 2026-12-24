@@ -4,7 +4,7 @@ import { useCurrentAdd } from './moduleAdd';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowUp, Check, ClipboardPaste, PenLine, Play, Plus } from 'lucide-react';
+import { ArrowUp, Check, ListTree, ClipboardPaste, PenLine, Play, Plus } from 'lucide-react';
 import { MODULE_COLORS } from '@/app/moduleColors';
 import { MODULES, type NavModuleId } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
@@ -24,7 +24,6 @@ import { createNote, emptyNoteInput, softDeleteNote } from '@/data/notesRepo';
 import { createProject, markStep, projectInputOf, softDeleteProject, updateProject } from '@/data/projectsRepo';
 import { completeStop, createQuick } from '@/data/routeRepo';
 import { createSport, saveActivity, softDeleteActivity } from '@/data/sportsRepo';
-import { loadTasksConfig, toggleDone } from '@/data/tasksRepo';
 import { addDays, formatDateKey, todayKey } from '@/domain/dates';
 import type { EntityRef } from '@/domain/entity';
 import type { FocusKind, FocusMode } from '@/domain/focus';
@@ -47,7 +46,6 @@ import { saidDay } from '@/domain/saidDay';
 import { cleanTitle, extractTags, parseDate, stripDateTime } from '@/domain/inbox';
 import { currentBook, routeOf } from '@/domain/route';
 import { emptyActivityInput } from '@/domain/sports';
-import { isClosedKind, statusKind } from '@/domain/tasks';
 import { ReportCardDialog } from '@/features/academy/ReportCardDialog';
 import { useFinanceLocked } from '@/features/finance/FinanceLock';
 import { StudyPath } from '@/features/study/StudyPath';
@@ -55,6 +53,11 @@ import { PracticeHome } from '@/features/music/Practice';
 import { GymCard } from '@/features/sports/GymCard';
 import { readArea } from '@/domain/areaTalk';
 import { saveArea } from '@/data/areaRepo';
+import { RoutineCards } from '@/features/habits/RoutineCard';
+import { dayState, todayStatus } from '@/domain/habits';
+import { useHabits } from '@/features/habits/useHabits';
+import { SplitGoal } from '@/features/goals/SplitGoal';
+import { BlockHelp, ExitLine, Hyperspace } from '@/features/focus/Exits';
 import { useFocus } from '@/features/focus/FocusProvider';
 import { loadSetup } from '@/features/focus/setup';
 import { refKeyOf } from '@/features/focus/focusUi';
@@ -101,13 +104,14 @@ export function ModuleNow({ pathname }: { pathname: string }) {
 /** Onde já dá para escrever ali mesmo, o formulário é o jeito com mais campos. */
 const FORM: readonly NavModuleId[] = ['tasks', 'goals', 'habits', 'projects'];
 
-function NowCard({ id, title, sub, children, bare = false }: { /** Embaixo do cartão principal da área: só uma faixa, sem título grande. */ bare?: boolean; id: NavModuleId; title: string; sub?: string; children?: ReactNode }) {
+function NowCard({ id, title, sub, children, bare = false, back, color: own }: { /** Desenho atrás de tudo, no lugar do quadriculado. */ back?: ReactNode; color?: string; /** Embaixo do cartão principal da área: só uma faixa, sem título grande. */ bare?: boolean; id: NavModuleId; title: string; sub?: string; children?: ReactNode }) {
   const Icon = MODULES[id].icon;
   const [, color] = MODULE_COLORS[id];
   const { t } = useSettings();
   const add = useCurrentAdd();
   return (
-    <section aria-label={title} className="relative mb-6 overflow-hidden [overflow:clip] on-grid rounded-3xl p-5 text-white" style={{ backgroundColor: color }}>
+    <section aria-label={title} className={cn('relative mb-6 overflow-hidden rounded-3xl p-5 text-white [overflow:clip]', !back && 'on-grid')} style={{ backgroundColor: own ?? color }}>
+      {back}
       {!bare && <Icon className="absolute right-4 top-4 h-9 w-9 rotate-6" strokeWidth={2} aria-hidden />}
       <div className="relative">
         <h2 className={cn('line-clamp-2 max-w-[80%] font-bold leading-tight tracking-tight', bare ? 'text-lg' : 'text-2xl')}>{title}</h2>
@@ -298,22 +302,8 @@ function TasksNow() {
   const { t } = useSettings();
   const saved = useSaved();
   const today = todayKey();
-  const d = useLiveQuery(async () => {
-    const cfg = await loadTasksConfig();
-    const open = (await getDb().tasks.filter((x) => !x.deletedAt && !!x.dueDate && x.dueDate <= today).toArray()).filter((x) => !isClosedKind(statusKind(cfg, x.statusId)));
-    return open.sort((a, b) => a.dueDate!.localeCompare(b.dueDate!) || (a.dueTime ?? '99').localeCompare(b.dueTime ?? '99'));
-  }, [today]);
-  if (!d) return null;
-  const next = d[0];
-  const late = d.filter((x) => x.dueDate! < today).length;
-  const sub = [late > 0 && t('now.tasks.late', { count: late }), d.length > late && t('now.tasks.count', { count: d.length - late })].filter(Boolean).join(t('now.tasks.and'));
   return (
-    <NowCard id="tasks" title={next ? next.title : t('now.tasks.clear')} sub={next ? sub : t('now.tasks.clearSub')}>
-      {next && (
-        <Act icon={<Check className="h-5 w-5" strokeWidth={3} aria-hidden />} onClick={() => void toggleDone(next.id).then(() => saved(next.title, () => (next.recurrence ? Promise.resolve() : toggleDone(next.id)), 'done'))}>
-          {t('now.finish')}
-        </Act>
-      )}
+    <NowCard bare id="tasks" title={t('now.tasks.add')}>
       <QuickLine
         label={t('now.tasks.add')}
         placeholder={t('now.tasks.ph')}
@@ -522,7 +512,8 @@ function FocusNow() {
   };
   if (focus.timer) return null;
   return (
-    <NowCard id="focus" title={t('now.focus.title')} sub={t('now.focus.sub')}>
+    <NowCard id="focus" title={t('now.focus.title')} sub={t('now.focus.sub')} back={<span className="opacity-40"><Hyperspace /></span>} color="#120B33">
+      <ExitLine />
       {!!picks?.length && (
         <div role="group" aria-label={t('focusMore.what')} className="mb-2 flex w-full flex-wrap gap-2">
           <p className="w-full font-semibold">{t('focusMore.what')}</p>
@@ -563,16 +554,35 @@ function FocusNow() {
           return true;
         }}
       />
+      <BlockHelp />
     </NowCard>
   );
 }
 
+/** As rotinas de hoje que ainda não acabaram. */
+function TodayRoutines() {
+  const { settings } = useSettings();
+  const today = todayKey();
+  const data = useHabits();
+  const list = data.habits.filter((h) => {
+    const mine = data.logsOf(h.id);
+    return !!h.steps?.length && todayStatus(h, mine, today, settings.weekStartsOn).due && dayState(h, mine.get(today), today, today) !== 'met';
+  });
+  if (!list.length) return null;
+  return (
+    <div className="mb-6">
+      <RoutineCards due={list} />
+    </div>
+  );
+}
 function HabitsNow() {
   const { t } = useSettings();
   const saved = useSaved();
   const today = todayKey();
   return (
-    <NowCard id="habits" title={t('now.habits.title')} sub={t('now.habits.sub')}>
+    <>
+    <TodayRoutines />
+    <NowCard bare id="habits" title={t('now.habits.title')} sub={t('now.habits.sub')}>
       <QuickLine
         label={t('now.habits.title')}
         placeholder={t('now.habits.ph')}
@@ -585,17 +595,23 @@ function HabitsNow() {
         }}
       />
     </NowCard>
+    </>
   );
 }
 
 function GoalsNow() {
   const { t } = useSettings();
   const quick = useQuickAdd();
+  const [split, setSplit] = useState(false);
   return (
     <NowCard id="goals" title={t('now.goals.title')} sub={t('now.goals.sub')}>
       <Act icon={<Plus className="h-5 w-5" aria-hidden />} onClick={() => quick.open('goal')}>
         {t('now.goals.add')}
       </Act>
+      <Act soft icon={<ListTree className="h-5 w-5" aria-hidden />} onClick={() => setSplit(true)}>
+        {t('splitGoal.open')}
+      </Act>
+      {split && <SplitGoal onClose={() => setSplit(false)} />}
     </NowCard>
   );
 }

@@ -24,6 +24,7 @@ import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { WeekBars } from '@/ui/WeekBars';
+import { ExitLine, Hyperspace } from './Exits';
 import { MODULE_COLORS } from '@/app/moduleColors';
 import { bestPart, minutesByThing } from '@/domain/focusFacts';
 import { longTime } from '@/domain/route';
@@ -391,7 +392,8 @@ function ActiveSession({ onImmersive, onFinish }: { onImmersive: () => void; onF
   const done = timer.cycles === 0 ? 0 : timer.cycles % per || (timer.phase === 'focus' ? 0 : per);
   return (
     <>
-      <section aria-label={t('focus.phases.focus')} className="on-grid flex flex-col items-center gap-5 rounded-3xl px-4 py-7 text-white" style={{ backgroundColor: MODULE_COLORS.focus[1] }}>
+      <section aria-label={t('focus.phases.focus')} className="relative isolate flex flex-col items-center gap-5 overflow-hidden rounded-3xl px-4 py-7 text-white" style={{ backgroundColor: '#120B33' }}>
+        <span className="absolute inset-0 -z-10"><Hyperspace /></span>
         <div className="flex flex-col items-center gap-1">
           <SessionName />
           <PhaseLabel />
@@ -409,6 +411,7 @@ function ActiveSession({ onImmersive, onFinish }: { onImmersive: () => void; onF
           )}
         </Ring>
         <Controls onFinish={onFinish} />
+        <div className="text-center"><ExitLine /></div>
       </section>
       <section className="flex flex-col gap-4">
         <SoundPicker value={timer.sound} onChange={focus.setSound} />

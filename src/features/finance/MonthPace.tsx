@@ -23,9 +23,19 @@ export function DayBudgetCard({ cats, entries, today, limit, currency, onLimit }
         <>
           <p className="font-medium">{t(b.left < 0 ? 'finance.pace.over' : 'finance.pace.title')}</p>
           <p className="font-display text-5xl font-bold tracking-tight">
-            <Money value={b.left < 0 ? -b.left : b.perDay} currency={currency} />
+            <Money value={Math.abs(b.left)} currency={currency} />
           </p>
-          {b.left >= 0 && <p className="font-medium">{b.days === 1 ? t('finance.pace.lastDay') : t('finance.pace.until', { day: last, days: b.days })}</p>}
+          {b.left >= 0 && (
+            <p className="font-medium">
+              {b.days === 1 ? t('finance.pace.lastDay') : t('finance.pace.until', { day: last, days: b.days })}
+              {b.days > 1 && (
+                <>
+                  {'. '}
+                  <Money value={b.perDay} currency={currency} /> {t('finance.pace.each')}
+                </>
+              )}
+            </p>
+          )}
         </>
       ) : (
         <p className="font-display text-2xl font-bold tracking-tight">{t('finance.pace.ask')}</p>

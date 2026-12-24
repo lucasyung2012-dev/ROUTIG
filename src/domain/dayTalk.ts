@@ -3,7 +3,7 @@ import { gather, noPace, timeThem, type Pace } from './pace';
 import { usualMinutes } from './shelf';
 import { addDays, weekday, type DateKey } from './dates';
 import { iconFor, plain, type RouteIcon } from './routeIcons';
-import { endOf, findAfter, toldAlready, type Known } from './known';
+import { endOf, findAfter, sameSubject, toldAlready, type Known } from './known';
 import { readMoods, saysMood, type MoodId } from './moods';
 import { tidyHeard } from './heard';
 import { splitDates } from './manyDates';
@@ -725,7 +725,14 @@ function ownWhen(l: string, today: DateKey): QuickItem[] | null {
   return when.every(Boolean) && new Set(when).size > 1 ? (q as QuickItem[]) : null;
 }
 
+/** "Depois de tomar café eu arrumei…": o verbo que só diz quando foi. */
+const refsIn = (input: string): string[] => [...flat(input).matchAll(/\b(?:depois|apos) de (?:eu )?(?:me )?([a-z]+[aei]r)\b/g)].flatMap((m) => [m[1]!, plain(toPast(m[1]!))]);
+/** O que só diz quando foi e já está no dia, escrito no caderno ou marcado como feito, não entra de novo. Só se a frase traz a hora que faltava. */
+const isRef = (refs: readonly string[], x: { title: string; date: DateKey; at?: number | null }, known: readonly Known[]): boolean =>
+  refs.includes(words(x.title).find((w) => w !== 'me') ?? '') && known.some((k) => k.date === x.date && (k.at !== null || x.at == null) && (k.place === 'journal' || !!k.done) && sameSubject(k.title, x.title));
+
 export function parseAll(input: string, today: DateKey, date: DateKey = today, now = new Date().getHours() * 60 + new Date().getMinutes(), known: readonly Known[] = [], pace: Pace = noPace): DayTalk {
+  const refs = refsIn(input);
   input = aboutTime(input);
   // "Comecei a almoçar agora" ainda está acontecendo.
   const begun: string[] = [];
@@ -821,9 +828,12 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
   // "Dormir às dez e acordar às seis e meia": acordar é amanhã.
   for (const q of kept) if (date === today && q.time && q.date === today && !q.repeat.length && /^(?:acordar|levantar)\b/.test(plain(q.title)) && minutesIn(q.time) <= now) Object.assign(q, { date: addDays(today, 1), endDate: addDays(today, 1), hasDate: true });
   placeJust(out.facts, just.marks, today, now);
-  const plans = gather(kept);
+  const seen = { facts: out.facts.filter((f) => f.type !== 'did' || !isRef(refs, f, known)), plans: kept.filter((q) => q.time || !isRef(refs, q, known)) };
+  // Sozinha, a frase não é só referência.
+  const { facts, plans: rest } = seen.facts.length + seen.plans.length ? seen : { facts: out.facts, plans: kept };
+  const plans = gather(rest);
   timeThem(plans, pace);
-  return { facts: out.facts.slice(0, 40), plans: plans.slice(0, 30) };
+  return { facts: facts.slice(0, 40), plans: plans.slice(0, 30) };
 }
 
 /** A que horas dormiu, quando só se sabe a que horas acordou: o costume, se fizer sentido; senão, 8 horas antes. */

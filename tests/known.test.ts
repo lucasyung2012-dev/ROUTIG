@@ -4,6 +4,8 @@ import { inRoute, loadKnown, saveFact, savePlan } from '@/data/dayTalkRepo';
 import { addLine, loadJournalDay } from '@/data/journalRepo';
 import { createQuick, loadRouteDay } from '@/data/routeRepo';
 import { createGoal } from '@/data/goalsRepo';
+import { createHabit, setHabitLog } from '@/data/habitsRepo';
+import { emptyHabitInput } from '@/domain/habits';
 import { todayKey } from '@/domain/dates';
 import { parseAll } from '@/domain/dayTalk';
 import { emptyGoalInput } from '@/domain/goals';
@@ -21,7 +23,6 @@ describe('"depois de…" se apoia no que já está no dia', () => {
   it('a frase do print, com o pai já no caderno', () => {
     const r = read(PHRASE, [k('Fiquei com meu pai', 480, 30)]);
     expect(did(PHRASE, [k('Fiquei com meu pai', 480, 30)])).toEqual([
-      ['Fiquei com meu pai', 480, 30, true],
       ['Tomei café com meu pai', 510, 0, false],
       ['Fiquei na TV', 540, 10, false],
       ['Fiquei programando', 550, 60, false],
@@ -77,6 +78,29 @@ describe('caderno em primeira pessoa', () => {
   });
 });
 
+describe('"depois de tomar café" só diz quando foi', () => {
+  const F = 'Depois de tomar café da manhã eu arrumei os papéis antigos das 10:35 até 11:17';
+  const titles = (s: string, known: Known[] = []) => read(s, known, 677).facts.map((f) => (f.type === 'did' ? f.title : f.type));
+  const cafe = (title: string, o: Partial<Known>): Known => ({ key: 'c', date: T, title, at: null, minutes: 0, place: 'journal', ...o });
+  it('o café já contado ou já marcado não entra de novo', () => {
+    for (const k of [cafe('Tomei café', {}), cafe('Tomei café da manhã com meu pai', { at: 600 }), cafe('Café da manhã', { place: 'route', done: true }), cafe('Tomar café', { place: 'route', done: true, at: 540 })])
+      expect(titles(F, [k])).toEqual(['Arrumei os papéis antigos']);
+    expect(read(F, [cafe('Tomei café', {})], 677).facts[0]).toMatchObject({ at: 635, minutes: 42 });
+  });
+  it('a hora que faltava ainda entra', () => {
+    expect(read('depois de tomar café às 10h eu arrumei os papéis das 10:35 até 11:17', [cafe('Tomei café', {})], 677).facts[0]).toMatchObject({ title: 'Tomei café', at: 600, known: { key: 'c' } });
+  });
+  it('sem ter contado antes, o café entra', () => {
+    expect(titles(F)).toEqual(['Tomei café da manhã', 'Arrumei os papéis antigos']);
+    expect(titles(F, [cafe('Tomar café', { place: 'route', done: false })])).toHaveLength(2);
+    expect(titles(F, [cafe('Almocei', {})])).toHaveLength(2);
+  });
+  it('vale para outras coisas e para o que ainda vai fazer', () => {
+    expect(titles('depois de tomar banho eu li 20 minutos', [cafe('Tomei banho', {})])).toEqual(['Li']);
+    expect(read('depois de tomar café vou tocar violão', [cafe('Tomei café', {})], 677).plans.map((p) => p.title)).toEqual(['Tocar violão']);
+  });
+});
+
 describe('guardar', () => {
   const D = todayKey();
   beforeEach(() => setDbForTests(new RoutigDB(`known-${Math.random()}`)));
@@ -95,6 +119,11 @@ describe('guardar', () => {
     const [plan] = parseAll('depois quero lavar o carro', D, D, 600, known).plans;
     expect(inRoute({ ...plan!, kind: 'task' }, known, D)?.title).toBe('Lavar o carro');
     expect(await getDb().tasks.count()).toBe(1);
+  });
+  it('hábito e etapa marcados contam como já feitos', async () => {
+    const h = await createHabit({ ...emptyHabitInput(D), name: 'Tomar café da manhã' });
+    await setHabitLog(h.id, D, 1, '');
+    expect(parseAll('depois de tomar café da manhã eu arrumei o quarto', D, D, 677, await loadKnown([D], D)).facts).toMatchObject([{ title: 'Arrumei o quarto' }]);
   });
   it('os minutos ditos valem para o objetivo de hoje', async () => {
     const g = await createGoal({ ...emptyGoalInput(), name: 'Kumon' });

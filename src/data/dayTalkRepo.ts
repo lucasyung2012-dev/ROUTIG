@@ -7,7 +7,8 @@ import { shelfBook } from '@/domain/shelf';
 import { gradeTarget, saveGrade } from './gradeRepo';
 import { saveMoney, softDeleteBudgetEntry } from './financePlanRepo';
 import type { DayFact } from '@/domain/dayTalk';
-import type { DateKey } from '@/domain/dates';
+import { toDateKey, type DateKey } from '@/domain/dates';
+import { completionTimes } from '@/domain/tasks';
 import type { Goal } from '@/domain/goals';
 import { matchGoal, matchTask, sameThing } from '@/domain/habitLink';
 import { newId } from '@/domain/ids';
@@ -27,7 +28,18 @@ export async function loadKnown(dates: readonly DateKey[], today: DateKey): Prom
   const pages = await getDb().journalDays.where('date').anyOf([...dates]).filter((d) => !d.deletedAt).toArray();
   const told = pages.flatMap((d) => (d.lines ?? []).map((l): Known => ({ key: l.id, date: d.date, title: l.text, at: l.at, minutes: l.minutes, place: 'journal' })));
   const route = dates.includes(today) ? (await loadRouteDay(today, today, 0)).stops.map((s): Known => ({ key: s.key, date: today, title: s.title, at: s.at, minutes: s.at === null ? 0 : s.minutes, place: 'route', done: s.done })) : [];
-  return [...told, ...route];
+  // Hábitos e etapas de rotina já marcados não são paradas, mas também já aconteceram.
+  const [logs, habits, tasks] = await Promise.all([
+    getDb().habitLogs.where('date').anyOf([...dates]).filter((l) => !l.deletedAt && l.value > 0).toArray(),
+    getDb().habits.filter((h) => !h.deletedAt).toArray(),
+    getDb().tasks.filter((t) => !t.deletedAt && completionTimes(t).some((at) => dates.includes(toDateKey(new Date(at))))).toArray(),
+  ]);
+  const mark = (key: string, date: DateKey, title: string): Known => ({ key, date, title, at: null, minutes: 0, place: 'route', done: true });
+  const marked = [
+    ...logs.flatMap((l) => habits.filter((h) => h.id === l.habitId).map((h) => mark(`habit:${h.id}`, l.date, h.name))),
+    ...tasks.flatMap((t) => completionTimes(t).map((at) => mark(`task:${t.id}`, toDateKey(new Date(at)), t.title))),
+  ].filter((k) => dates.includes(k.date) && !route.some((r) => r.key === k.key && r.date === k.date));
+  return [...told, ...route, ...marked];
 }
 
 /** O sono da última folha preenchida. */

@@ -238,7 +238,7 @@ describe('Mundo 3D: secundário, fora da tela inicial', () => {
     const user = userEvent.setup();
     render(<App />);
     const nav = await screen.findByRole('navigation', { name: 'Navegação do ROUTIG' });
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Hoje', 'Módulos', 'Perfil', 'Configurações', 'Ajuda']);
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Hoje', 'Áreas', 'Perfil', 'Configurações', 'Ajuda']);
     expect(await screen.findByRole('heading', { level: 1, name: /^(Bom dia|Boa tarde|Boa noite)!$/ })).toBeInTheDocument();
     for (const name of ['Control Room', 'Campus', 'District']) expect(screen.getByRole('heading', { level: 3, name })).toBeInTheDocument();
     // A frase do dia aparece embaixo da saudação (uma das frases do Home, sem números).

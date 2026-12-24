@@ -61,6 +61,12 @@ import { saveBed, saveWake } from '@/data/nightRepo';
 import { GoodNight } from './Night';
 import { NightReview } from './NightReview';
 import { SchoolWeek } from './SchoolWeek';
+import { PlanCards } from './PlanCards';
+import { PlanSheet } from './PlanSheet';
+import { ReviewCard, WeekTryCard } from '@/features/week/WeekTryCard';
+import { isGuitar } from '@/domain/guitarPath';
+import { TrainDone } from '@/features/music/GuitarPath';
+import { loadPlan } from '@/data/planStore';
 import { closingDay, leftovers, loadClosePrefs } from '@/data/closeDayRepo';
 import { GrowPop, type Grew } from './GrowPop';
 import { HabitRow } from './HabitRow';
@@ -120,6 +126,10 @@ export function TodayPage() {
   const [ended, setEnded] = useState<{ id: string; name: string } | null>(null);
   const active = useActiveStop();
   const [journey, setJourney] = useState(false);
+  /** Qual dia está sendo montado. */
+  const [train, setTrain] = useState<{ title: string; date: string } | null>(null);
+  const [planning, setPlanning] = useState<string | null>(null);
+  const plan = useLiveQuery(() => loadPlan(today), [today]);
   /** Começou antes ou depois da hora: pergunta se as próximas vão junto. */
   const [gap, setGap] = useState<{ stop: Stop; by: number } | null>(null);
   const [sheet, setSheet] = useState<'mode' | 'streak' | 'add' | null>(null);
@@ -256,6 +266,7 @@ export function TodayPage() {
     writeActive(null);
     if (focus.timer) await focus.finish('');
     await complete(stop, minutes, date);
+    if (minutes >= 5 && isGuitar(stop.title)) setTrain({ title: stop.title, date });
   };
 
   /** A ideia sorteada vira uma parada de verdade: do objetivo dela, ou uma tarefa de hoje. */
@@ -439,6 +450,7 @@ export function TodayPage() {
             {t('today.addStop')}
           </button>
         </div>
+        <PlanCards today={today} stops={day.stops} spare={day.spare} plan={plan ?? null} running={running} free={Math.min(180, Math.max(0, Math.round(Number(query.get('free') ?? 0)) || 0))} titleOf={titleOf} onPlan={setPlanning} onStart={(s) => void begin(s)} onEdit={edit} />
         <Route onPick={(s) => setChosen(s.key)} lit={firstOpen} stops={list} wakeMeta={rested} onWake={wakeUp} nextIndex={nextIndex} burst={burst} titleOf={titleOf} onMore={(s) => (s.key === WAKE ? navigate('/journal') : setPicked(s))} activeKey={running ? active!.stop.key : null} onComplete={(s) => (running && active!.stop.key === s.key ? setJourney(true) : isSleep(s.title) && canSleep && leftovers(day.stops).length ? setReview(true) : void complete(s))} onStart={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void begin(s))} tomorrow={tomorrow ? titleOf(tomorrow) : ''} />
         </>
       )}
@@ -467,6 +479,8 @@ export function TodayPage() {
       <DayReportCard today={today} />
       <SchoolWeek today={today} stops={day.stops} onStart={(s) => void begin(s)} />
       <JournalCard today={today} evening={period === 'night'} habits={day.habits} />
+      <WeekTryCard today={today} />
+      <ReviewCard today={today} />
       <Missions today={today} onStart={(m) => void startMission(m)} />
       <div className="mt-5 grid grid-cols-2 gap-3">
         <DrawButton onClick={() => setDrawing(true)} />
@@ -551,11 +565,13 @@ export function TodayPage() {
           later={laterThan(gap.stop, day.stops).filter((s) => s.at! > gap.stop.at! + Math.max(gap.by, 0)).map((s) => ({ stop: s, title: titleOf(s) }))}
           onTake={(also) => {
             setGap(null);
-            change(t('shift.done', { count: also.length }), () => setStopTimes(also, today));
+            change(t('shift.done', { count: also.length }), () => setStopTimes(also, today, false, false));
           }}
           onClose={() => setGap(null)}
         />
       )}
+      {train && !party && !grew && !ended && <TrainDone {...train} onClose={() => setTrain(null)} />}
+      {planning && <PlanSheet date={planning} today={today} onClose={() => setPlanning(null)} titleOf={titleOf} />}
       {drawing && <DrawIdea today={today} {...drawNow()} onClose={() => setDrawing(false)} onStart={startIdea} onLater={keepIdea} />}
       {ended && !party && (
         <Dialog open onClose={() => setEnded(null)} closeLabel={t('common.close')} title={t('film.goalTitle')} size="sm">

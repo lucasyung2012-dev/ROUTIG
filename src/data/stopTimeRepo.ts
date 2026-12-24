@@ -1,7 +1,9 @@
 import type { DateKey } from '@/domain/dates';
 import { routeOf, type Stop } from '@/domain/route';
 import { emptyTaskInput } from '@/domain/tasks';
+import { toMinutes } from '@/domain/events';
 import { getDb } from './db';
+import { movePlanned } from './planStore';
 import { inputOf, updateEvent, updateOccurrence } from './eventsRepo';
 import { setSeriesTime, setTaskTime } from './repeatTimeRepo';
 import { createTask, softDeleteTask, updateTask } from './tasksRepo';
@@ -40,14 +42,14 @@ export async function setStopMinutes(stop: Stop, minutes: number): Promise<() =>
 }
 
 /** Muda várias de uma vez, só hoje. Se uma falhar, as outras voltam. */
-export async function setStopTimes(list: ReadonlyArray<{ stop: Stop; time: string }>, date: DateKey, always = false): Promise<() => Promise<unknown>> {
+export async function setStopTimes(list: ReadonlyArray<{ stop: Stop; time: string }>, date: DateKey, always = false, pinFirst = true): Promise<() => Promise<unknown>> {
   const undos: Array<() => Promise<unknown>> = [];
   const back = async () => {
     for (const u of undos.reverse()) await u();
   };
   try {
     // "Sempre" vale só para a primeira, a que a pessoa abriu.
-    for (const [i, x] of list.entries()) undos.push(await setStopTime(x.stop, date, x.time, always && i === 0));
+    for (const [i, x] of list.entries()) undos.push(x.stop.planned && !(pinFirst && i === 0) ? await movePlanned(x.stop.key, date, toMinutes(x.time)) : await setStopTime(x.stop, date, x.time, always && i === 0));
   } catch (e) {
     await back();
     throw e;

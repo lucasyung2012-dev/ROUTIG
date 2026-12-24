@@ -1,4 +1,5 @@
 import { ClockStep } from '@/ui/ClockStep';
+import { cn } from '@/ui/cn';
 import { linksOf, shelfBook } from '@/domain/shelf';
 import { LinkLine } from './Links';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -21,9 +22,9 @@ import { Face } from '@/features/journal/ink';
 import { lookFor, paint } from '@/features/today/routeLook';
 
 /** Uma hora que se corrige no próprio cartão, com o relógio do aparelho. */
-export function TimeBox({ label, value, empty, onChange }: { label: string; value: string; empty?: string; onChange: (v: string) => void }) {
+export function TimeBox({ label, value, empty, big, onChange }: { label: string; value: string; empty?: string; /** Numa lista só de horas. */ big?: boolean; onChange: (v: string) => void }) {
   return (
-    <label className="relative inline-flex h-9 items-center rounded-lg bg-surface px-2.5 text-sm font-semibold tabular text-fg focus-within:ring-2 focus-within:ring-accent">
+    <label className={cn('relative inline-flex shrink-0 items-center tabular text-fg focus-within:ring-2 focus-within:ring-accent', big ? 'h-11 w-[4.5rem] justify-center rounded-xl bg-surface-2 text-base font-bold' : 'h-9 rounded-lg bg-surface px-2.5 text-sm font-semibold')}>
       <span aria-hidden>{value || empty}</span>
       {/* O relógio do aparelho por cima, invisível: assim a hora aparece sempre em 24 horas e nunca cortada. */}
       <input

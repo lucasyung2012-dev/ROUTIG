@@ -102,6 +102,8 @@ export interface Stop {
   /** Minutos do dia; null = sem hora marcada. */
   at: number | null;
   approx: boolean;
+  /** A hora veio de "Montar meu dia": o app pode mudar quando o dia anda. */
+  planned?: true;
   /** Ninguém disse quanto leva: não dá para mostrar a hora do fim. */
   guess?: true;
   done: boolean;
@@ -173,6 +175,10 @@ export interface DayInput {
   extra?: readonly string[];
   /** "Depois vou ler": a hora, mais ou menos, dos objetivos postos hoje. */
   goalAt?: Readonly<Record<string, number>>;
+  /** Horas de "Montar meu dia", por parada. A hora que a pessoa disse vale mais. */
+  planAt?: Readonly<Record<string, number>>;
+  /** Escolhidos para a semana: num dia curto, entram antes dos outros. */
+  first?: readonly string[];
   /** A ordem que a pessoa disse para hoje (chaves das paradas): vem antes de qualquer sugestão. */
   order?: readonly string[];
   /** Parte do dia agora e a de cada objetivo: o que combina com a hora vem primeiro. */
@@ -221,6 +227,7 @@ export function buildDay(o: DayInput): Stop[] {
   const goals: Stop[] = pool
     .map((_, i) => pool[(i + shift) % n]!)
     .filter((g) => !extra.has(g.id) && !held.has(g.id) && !doneGoals.has(g.id) && (o.weekCount.get(g.id) ?? 0) < routeOf(g).perWeek)
+    .sort((a, b) => +!!o.first?.includes(b.id) - +!!o.first?.includes(a.id))
     .slice(0, Math.max(0, load.stops - doneGoals.size - held.size))
     .concat(pool.filter((g) => extra.has(g.id) && !held.has(g.id)))
     .map((g) => {
@@ -229,8 +236,9 @@ export function buildDay(o: DayInput): Stop[] {
       return { key: `goal:${g.id}`, source: 'goal', refId: g.id, title: load.minutes ? g.name : s.text, from: load.minutes ? '' : s.from, icon: r.icon, minutes: load.minutes ?? r.minutes, at: o.goalAt?.[g.id] ?? null, approx: !!o.goalAt?.[g.id], done: false, short: load.minutes !== null };
     });
 
-  const timed = [...o.fixed, ...goals].filter((f) => f.at !== null).sort((a, b) => a.at! - b.at!);
-  const flow = [...o.fixed, ...goals].filter((f) => f.at === null);
+  const both = [...o.fixed, ...goals].map((s): Stop => (s.at === null && o.planAt?.[s.key] !== undefined ? { ...s, at: o.planAt[s.key]!, approx: true, planned: true } : s));
+  const timed = both.filter((f) => f.at !== null).sort((a, b) => a.at! - b.at!);
+  const flow = both.filter((f) => f.at === null);
   if (o.now) {
     const now = DAY_PARTS.indexOf(o.now);
     // Combina com agora, sem preferência, mais tarde, já passou (continua ali, só que por último).

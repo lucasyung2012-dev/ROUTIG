@@ -36,7 +36,7 @@ export function ModulesPage() {
         </ul>
       </section>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {([...visibleModules(settings), 'dashboard'] as const).map((id, i) => {
+        {visibleModules(settings).map((id, i) => {
           const Icon = MODULES[id].icon;
           const [, b] = MODULE_COLORS[id];
           return (

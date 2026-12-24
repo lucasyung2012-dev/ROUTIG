@@ -1,4 +1,6 @@
 import { aboutTime } from './aboutTime';
+import { roughDates } from './looseTalk';
+import { weekLines } from './schoolHours';
 import { gather, noPace, timeThem, type Pace } from './pace';
 import { usualMinutes } from './shelf';
 import { addDays, weekday, type DateKey } from './dates';
@@ -732,6 +734,9 @@ const isRef = (refs: readonly string[], x: { title: string; date: DateKey; at?: 
   refs.includes(words(x.title).find((w) => w !== 'me') ?? '') && known.some((k) => k.date === x.date && (k.at !== null || x.at == null) && (k.place === 'journal' || !!k.done) && sameSubject(k.title, x.title));
 
 export function parseAll(input: string, today: DateKey, date: DateKey = today, now = new Date().getHours() * 60 + new Date().getMinutes(), known: readonly Known[] = [], pace: Pace = noPace): DayTalk {
+  const fixed = weekLines(input);
+  if (fixed) return { facts: [], plans: fixed.split('\n').flatMap((l) => (parseQuick(l, today) ? [{ ...parseQuick(l, today)!, classes: true as const }] : [])) };
+  input = roughDates(input);
   const refs = refsIn(input);
   input = aboutTime(input);
   // "Comecei a almoçar agora" ainda está acontecendo.
@@ -795,6 +800,8 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
     }
   }
   const kept = out.plans.filter((q) => !EMPTY.test(plain(q.title).trim()));
+  // "YouTube 30 minutos depois do violão": o depois é a ordem, e não o nome.
+  for (const q of kept) if (q.ends && !q.time && /\S+ \S+ depois d[oa] \S+$/i.test(q.title)) q.title = q.title.replace(/ depois d[oa] \S+$/i, '');
   // O que está acontecendo começa agora; o que vem depois segue dali.
   for (const v of [...begun, ...live.now, ...(going ? [going[1]!] : [])]) {
     const q = kept.find((x) => !x.time && x.date === today && !x.repeat.length && new RegExp(`^(?:me )?${v}\\b`).test(plain(x.title)));

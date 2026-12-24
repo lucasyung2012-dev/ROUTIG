@@ -212,13 +212,13 @@ describe('tela Hoje', () => {
     expect(await screen.findByRole('button', { name: 'Beber água', pressed: false })).toBeInTheDocument();
   });
 
-  it('Módulos reúne tudo, sem o mundo 3D', async () => {
+  it('Áreas reúne tudo, sem o mundo 3D', async () => {
     window.location.hash = '#/modules';
     await start();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Módulos' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Áreas' })).toBeInTheDocument();
     const main = screen.getByRole('main');
     const links = within(main).getAllByRole('link');
-    expect(links).toHaveLength(19);
+    expect(links).toHaveLength(18);
     // O Caderno tem aba própria: fica no menu, e não aqui.
     expect(links.some((l) => l.getAttribute('href') === '#/journal')).toBe(false);
     expect(screen.getAllByRole('link', { name: 'Caderno' })[0]).toHaveAttribute('href', '#/journal');

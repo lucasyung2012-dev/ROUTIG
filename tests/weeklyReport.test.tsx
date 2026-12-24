@@ -209,7 +209,7 @@ describe('texto do relatório', () => {
     expect(lines).toContain('• Ler 12 livros: 50% (+25 pontos no período) · 1 registro');
     // Seção sem nenhum registro diz isso, sem inventar zero.
     expect(lines).toContain('*Foco*');
-    expect(lines).toContain('Sem dados neste módulo ainda.');
+    expect(lines).toContain('Sem dados nesta área ainda.');
     expect(lines).toContain('*Comentário*');
     expect(lines).toContain('Semana puxada, mas fechei o trabalho.');
     expect(lines[lines.length - 1]).toMatch(/^_Feito no ROUTIG em .*_$/);
@@ -278,7 +278,7 @@ describe('tela do Relatório da semana', () => {
     render(<App />);
     expect((await screen.findAllByRole('heading', { name: 'Relatório da semana' })).length).toBeGreaterThan(0);
     // Sem nenhum registro: cada seção diz isso honestamente.
-    expect((await screen.findAllByText('Sem dados neste módulo ainda.')).length).toBeGreaterThanOrEqual(3);
+    expect((await screen.findAllByText('Sem dados nesta área ainda.')).length).toBeGreaterThanOrEqual(3);
     // Finanças começa fora.
     expect(screen.getByRole('switch', { name: 'Finanças' })).not.toBeChecked();
     expect(screen.getByRole('switch', { name: 'Hábitos' })).toBeChecked();

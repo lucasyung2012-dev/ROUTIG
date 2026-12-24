@@ -14,10 +14,10 @@ export const stays = (title: string): boolean => WITH_OTHERS.test(plain(title)) 
 export const startable = (title: string): boolean => /^(?!(?:ir|sair|jantar|almocar|lanchar|viajar|encontrar|buscar|levar|acordar)\b)[a-z]+(?:ar|er|ir)\b/.test(plain(title)) && !stays(title);
 
 /** As paradas com hora que vêm depois desta hoje, na ordem. */
-export function laterThan<T extends Pick<Stop, 'key' | 'at' | 'done' | 'source'>>(stop: Pick<Stop, 'key' | 'at'>, stops: readonly T[]): T[] {
+export function laterThan<T extends Pick<Stop, 'key' | 'at' | 'done' | 'source' | 'planned'>>(stop: Pick<Stop, 'key' | 'at'>, stops: readonly T[]): T[] {
   if (stop.at === null) return [];
   return stops
-    .filter((s) => s.key !== stop.key && !s.done && (s.source === 'event' || s.source === 'task') && s.at !== null && s.at >= stop.at! && s.at < 1440)
+    .filter((s) => s.key !== stop.key && !s.done && (s.source === 'event' || s.source === 'task' || s.planned) && s.at !== null && s.at >= stop.at! && s.at < 1440)
     .sort((a, b) => a.at! - b.at!);
 }
 

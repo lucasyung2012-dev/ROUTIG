@@ -13,7 +13,7 @@ const ANCHOR = new RegExp(
   'g',
 );
 /** Antes da primeira data: só o pedido ("adiciona aí que…"), sem assunto nenhum. */
-const ORDER = /^(?:(?:adicion\w*|coloc\w*|marc[ae]\w*|bot[ae]\w*|anot\w*|poe|por favor|que|ai|entao|tipo|olha|eu|quero|e|no calendario|para mim|pra mim|vai ter|tem|tenho|vou ter|add)(?![a-z])|[\s,.:;-])+/;
+const ORDER = /^(?:(?:adicion\w*|coloc\w*|marc[ae]\w*|bot[ae]\w*|anot\w*|poe|por favor|que|ai|entao|tipo|olha|eu|quero|e|no calendario|para mim|pra mim|vai ter|tem|tenho|vou ter|add|ess[ae] semana|semana que vem)(?![a-z])|[\s,.:;-])+/;
 const LEAD = /^(?:(?:que|e|eh|sera|vai ser|vai ter|vou ter|eu tenho|tenho|tem|dai|ai|tambem|la)(?![a-z])|[\s,.:;-])+/;
 const TAIL = /(?:[\s,.:;-]+|(?<![a-z])(?:e|ai|no|na|o|a|vai ter|depois))+$/;
 
@@ -42,7 +42,7 @@ function anchors(line: string): Anchor[] {
     // "25 e 26" não é "25 é".
     if (num && / (?:que )?e /.test(after.slice(0, 7)) && !/^ (?:que )?é /i.test(line.slice(end, end + 7))) continue;
     // Horas, intervalos e "toda segunda" são de outra leitura.
-    if (/(?:\b(?:ate|a|as|ao|das|entre|tod[oa]s?|tod[oa]s? [oa]s|de)|-) $/.test(before) || /^ (?:a|ate|as) (?:o )?(?:dia )?\d/.test(after) || /^\s?(?:h\b|horas?\b|min|:)/.test(after)) continue;
+    if (/(?:\b(?:ate|a|as|ao|das|entre|tod[oa]s?|tod[oa]s? [oa]s|de)|-) $/.test(before) || (/\d/.test(m[0]) ? /^ (?:a|ate|as) (?:o )?(?:dia )?\d/ : /^ (?:a|ate) (?:o )?(?:dia )?\d/).test(after) || /^\s?(?:h\b|horas?\b|min|:)/.test(after)) continue;
     const prev = out.at(-1);
     // "dia 25, sexta": a mesma data dita de dois jeitos.
     if (prev && /\d/.test(prev.text) && !/\d/.test(m[0]) && !body(line.slice(prev.end, m.index))) {

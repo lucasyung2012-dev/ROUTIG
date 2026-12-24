@@ -1,10 +1,11 @@
 import { usualMinutes as usualOf } from '@/domain/shelf';
+import { loadPlan, weekFirst } from './planStore';
 import { isWorkTitle, schoolWeek, type SchoolDay } from '@/domain/schoolWeek';
 import { loadSteps, stepsOf } from './routineRepo';
 import { getDb, touch } from './db';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
-import { capitalizeFirst, addDays, diffDays, startOfWeek, toDateKey, todayKey, type DateKey } from '@/domain/dates';
+import { capitalizeFirst, addDays, diffDays, startOfWeek, toDateKey, todayKey, type DateKey, weekday } from '@/domain/dates';
 import { coversDay, occurrencesInRange, toMinutes, type EventOccurrence } from '@/domain/events';
 import { isOpenGoal, emptyGoalInput, type Goal, type GoalArea } from '@/domain/goals';
 import { familyLogs, parentOf, waiting } from '@/domain/goalFamily';
@@ -219,6 +220,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     db.kv.get(EXTRA_KEY),
     db.kv.get(NEXT_KEY),
   ]);
+  const [plan, picks] = await Promise.all([loadPlan(date), weekFirst(date, weekStartsOn)]);
   const extra = [...new Set([...readExtra(extraRow?.value, date), ...readExtra(nextRow?.value, date)])];
   const occ = events.flatMap((e) => occurrencesInRange(e, date, date)).filter((o) => coversDay(o, date));
   const doneRefs = new Set(logs.filter((l) => l.kind === 'done' && l.date === date).flatMap((l) => [`${l.source}:${l.refId}`, l.of ?? '']));
@@ -313,7 +315,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     const end = l.kind === 'done' && l.date === date ? ends.get(l.of ?? `${l.source}:${l.refId}`) : undefined;
     return end === undefined ? [] : [[l.id, end] as const];
   }));
-  const stops = buildDay({ date, mode, ended, goals: routed.filter((g) => !wait.has(g.id) || extra.includes(g.id)), weekCount, fixed, logs, extra, goalAt: readMinutes(extraRow?.value, date, 'at'), order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts, bedtime }).filter((s) => !(s.done && s.source === 'habit' && !dayHabits.some((h) => h.routine && h.id === s.refId))).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
+  const stops = buildDay({ date, mode, ended, goals: routed.filter((g) => !wait.has(g.id) || extra.includes(g.id)), weekCount, fixed, logs, extra, goalAt: readMinutes(extraRow?.value, date, 'at'), planAt: plan?.at, first: picks, order: readOrder(extraRow?.value, date), now: date === today ? dayPart(now) : undefined, parts, bedtime }).filter((s) => !(s.done && s.source === 'habit' && !dayHabits.some((h) => h.routine && h.id === s.refId))).filter((s) => s.done || (s.source === 'goal' && extra.includes(s.refId)) || !skipped.has(`${s.source}:${s.refId}`));
   for (const s of stops) {
     const g = s.source === 'goal' && !s.from ? routed.find((x) => x.id === s.refId) : undefined;
     const up = g && parentOf(g, routed);
@@ -733,6 +735,13 @@ async function examInSubject(title: string, date: DateKey, note?: string): Promi
 
 /** Cria no módulo certo o que a frase pediu. Devolve onde ficou e como desfazer. */
 export async function createQuick(i: QuickItem): Promise<{ id: string; path: string; undo: () => Promise<unknown> }> {
+  // Aula marcada durante as férias começa no primeiro dia depois delas.
+  const off = i.classes ? await vacationEnd() : null;
+  if (off && i.date <= off) {
+    let d = addDays(off, 1);
+    while (!i.repeat.includes(weekday(d))) d = addDays(d, 1);
+    i = { ...i, date: d, endDate: d };
+  }
   const recurrence = i.yearly ? { ...weekly([]), freq: 'yearly' as const } : i.monthly ? { ...weekly([]), freq: 'monthly' as const } : i.repeat.length ? { ...weekly(i.repeat), interval: i.every ?? 1, until: i.last ?? null } : null;
   if (i.kind === 'goal') {
     // "até o fim das férias": o prazo sai das férias que já estão no Calendar.

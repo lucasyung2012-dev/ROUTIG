@@ -85,6 +85,8 @@ export interface Task extends BaseEntity {
   once?: { time: string | null } | null;
   /** Quanto leva, quando a pessoa disse. */
   minutes?: number | null;
+  /** Quantas vezes o dia dela foi empurrado para a frente. */
+  moved?: number;
   occurrences: Occurrence[];
   dependsOn: string[];
   completedAt: string | null;

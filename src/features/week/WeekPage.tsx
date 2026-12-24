@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, ChevronLeft, Copy, FileText, Share2 } from 'lucide-react';
+import { CalendarPlus, Check, ChevronLeft, Copy, FileText, FlaskConical, Share2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { loadHistory, loadWeekPlan, saveWeekPlan } from '@/data/historyRepo';
@@ -23,6 +23,10 @@ import { IconButton } from '@/ui/IconButton';
 import { LoadingState } from '@/ui/States';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { weekFacts, weekRoom } from '@/data/planRepo';
+import { spreadWeek } from '@/domain/planDay';
+import { chooseTry, factOf } from '@/domain/weekTry';
+import { TryText } from './WeekTryCard';
 
 const MOODS = ['😣', '😐', '🙂', '🤩'] as const;
 const STEPS = 4;
@@ -43,6 +47,11 @@ export function WeekPage() {
   const plan = useLiveQuery(() => loadWeekPlan(), []);
   const history = useLiveQuery(() => loadHistory(), []);
   const goals = useLiveQuery(() => getDb().goals.filter((g) => !g.deletedAt && isOpenGoal(g) && !g.route?.off).toArray(), []);
+  const shownWeek = report?.range.from ?? null;
+  const targetWeek = report ? startOfWeek(addDays(report.range.to, 3), settings.weekStartsOn) : null;
+  const facts = useLiveQuery(async () => (shownWeek ? weekFacts(shownWeek) : null), [shownWeek]);
+  const room = useLiveQuery(async () => (targetWeek ? weekRoom(targetWeek, settings.weekStartsOn) : []), [targetWeek]);
+  const [testing, setTesting] = useState(true);
   if (!report || !plan || !history || !goals) return <LoadingState label={t('common.loading')} lines={5} />;
   const { range, model, prefs } = report;
   // A mesma semana do relatório, de segunda a domingo.
@@ -52,11 +61,16 @@ export function WeekPage() {
   // As escolhas valem na semana que começa depois deste domingo.
   const target = startOfWeek(addDays(range.to, 3), settings.weekStartsOn);
   const chosen = picks ?? (plan.week === target ? plan.goalIds : []);
+  const mine = chosen.flatMap((id) => goals.filter((g) => g.id === id));
+  const spread = spreadWeek(mine.map((g) => ({ id: g.id, perWeek: Math.min(7, routeOf(g).perWeek), minutes: routeOf(g).minutes })), room ?? []);
+  const was = plan.try && plan.try.week === startOfWeek(range.from, settings.weekStartsOn) ? plan.try : null;
+  const did = was && facts ? factOf(was, facts) : 0;
+  const tryNext = facts ? chooseTry(facts, target, chosen, was?.kind ?? null) : null;
   const text = reportToText(model, t);
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
   const finish = async () => {
-    await saveWeekPlan({ ...plan, week: target, goalIds: chosen.filter((id) => goals.some((g) => g.id === id)), closed: range.to, moods: mood ? { ...plan.moods, [range.to]: mood } : plan.moods });
+    await saveWeekPlan({ ...plan, week: target, goalIds: chosen.filter((id) => goals.some((g) => g.id === id)), days: spread, try: testing ? tryNext : null, closed: range.to, moods: mood ? { ...plan.moods, [range.to]: mood } : plan.moods });
     if (note) await saveReportPrefs({ ...prefs, comment: note });
     playSfx('streak');
     setStep(3);
@@ -134,6 +148,19 @@ export function WeekPage() {
                 })}
               </ul>
             )}
+            {was && (
+              <div className="flex items-center gap-4 rounded-3xl bg-surface-2 p-4">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-accent text-white">
+                  <FlaskConical className="h-6 w-6" aria-hidden />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-bold leading-tight text-fg">
+                    <TryText x={was} />
+                  </p>
+                  <p className="text-sm text-muted">{t(did > was.was ? 'weekTry.worked' : did === was.was ? 'weekTry.same' : 'weekTry.worse', { was: was.was, now: did })}</p>
+                </div>
+              </div>
+            )}
             <Button variant="primary" size="lg" onClick={() => setStep(1)}>
               {t('week.next')}
             </Button>
@@ -183,6 +210,51 @@ export function WeekPage() {
                 );
               })}
             </ul>
+            {mine.length > 0 && !!room?.length && (
+              <section aria-label={t('weekTry.spread')} className="rounded-3xl bg-surface-2 p-4">
+                <h2 className="font-bold text-fg">{t('weekTry.spread')}</h2>
+                <p className="text-sm text-muted">{t('weekTry.spreadSub')}</p>
+                <ul className="mt-3 grid grid-cols-7 gap-1.5">
+                  {room.map((d) => (
+                    <li key={d.date} className="flex flex-col items-center gap-1.5 text-xs font-semibold text-muted" aria-label={`${formatDateKey(d.date, settings.locale, { weekday: 'long' })}: ${mine.filter((g) => spread[g.id]?.includes(d.date)).map((g) => g.name).join(', ') || t('weekTry.freeDay')}`}>
+                      {formatDateKey(d.date, settings.locale, { weekday: 'narrow' })}
+                      {mine.filter((g) => spread[g.id]?.includes(d.date)).map((g) => {
+                        const look = lookFor(g.name, routeOf(g).icon);
+                        const Icon = look.icon;
+                        return (
+                          <span key={g.id} style={paint(look)} className="flex h-9 w-9 animate-pop items-center justify-center rounded-xl text-white" aria-hidden>
+                            <Icon className="h-4 w-4" />
+                          </span>
+                        );
+                      })}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <button type="button" onClick={() => quick.open()} className="flex min-h-14 items-center gap-3 rounded-3xl bg-surface-2 p-4 text-left transition active:scale-[0.98]">
+              <CalendarPlus className="h-6 w-6 shrink-0 text-accent" aria-hidden />
+              <span>
+                <span className="block font-bold leading-tight text-fg">{t('weekTry.differs')}</span>
+                <span className="block text-sm text-muted">{t('weekTry.differsSub')}</span>
+              </span>
+            </button>
+            {tryNext && (
+              <section aria-label={t('weekTry.offer')} className="rounded-3xl bg-surface-2 p-4">
+                <h2 className="font-bold text-fg">{t('weekTry.offer')}</h2>
+                <p className="mt-1 text-lg font-semibold leading-snug text-fg">
+                  <TryText x={tryNext} />
+                </p>
+                <p className="text-sm text-muted">{t(`weekTry.why.${tryNext.kind}`, { n: tryNext.was, name: tryNext.name ?? '' })}</p>
+                <div role="group" aria-label={t('weekTry.offer')} className="mt-3 grid grid-cols-2 gap-2">
+                  {[true, false].map((v) => (
+                    <button key={String(v)} type="button" aria-pressed={testing === v} onClick={() => setTesting(v)} className={cn('min-h-11 rounded-xl font-semibold transition active:scale-95', testing === v ? 'bg-accent text-white' : 'bg-surface-3 text-fg')}>
+                      {t(v ? 'weekTry.yes' : 'weekTry.no')}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
             {goals.length < 3 && <Button onClick={() => quick.open('goal')}>{t('now.goals.add')}</Button>}
             <Button variant="primary" size="lg" onClick={() => void finish()}>
               {t('week.finish')}

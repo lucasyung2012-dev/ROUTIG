@@ -1,4 +1,5 @@
 import { getDb } from './db';
+import type { WeekTry } from '@/domain/weekTry';
 import { nowIso } from '@/domain/ids';
 import { startOfWeek, addDays, toDateKey, type DateKey } from '@/domain/dates';
 import { isOpenGoal } from '@/domain/goals';
@@ -74,6 +75,17 @@ export async function loadHistory(withEchoes = false): Promise<Done[]> {
   }
   // Livro com objetivo já entra pela rota; sem ele, cada dia de leitura conta uma vez.
   for (const b of books) for (const [date, n] of Object.entries(b.readLog!)) if (n > 0 && !b.refs.some((r) => r.type === 'goal') && isNew(`read:${b.id}:${date}`, date, b.title, 'book')) out.push({ date, title: b.title, icon: 'book', minutes: 0, source: 'library', refId: b.id });
+  // Objetivo dentro de outro, os dois no mesmo dia: é o mesmo treino, e conta uma vez com o tempo somado.
+  if (!withEchoes) {
+    const inner = await db.goals.filter((g) => !!g.parentId && !g.deletedAt).toArray();
+    for (const g of inner)
+      for (const d of out.filter((x) => x.source === 'goal' && x.refId === g.id && !x.echo)) {
+        const top = out.find((x) => x.source === 'goal' && x.refId === g.parentId && x.date === d.date && !x.echo);
+        if (!top) continue;
+        top.minutes += d.minutes;
+        d.echo = true;
+      }
+  }
   return out.filter((d) => d.title && (withEchoes || !d.echo));
 }
 
@@ -120,13 +132,17 @@ export interface WeekPlan {
   closed: DateKey | null;
   /** Como foi cada semana revisada: 1 a 4. */
   moods: Record<DateKey, number>;
+  /** Em que dias cada escolha ficou. */
+  days?: Record<string, DateKey[]>;
+  /** A mudança que a pessoa topou testar. */
+  try?: WeekTry | null;
 }
 const KEY = 'weekPlan';
 const date = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 export async function loadWeekPlan(): Promise<WeekPlan> {
   const r = ((await getDb().kv.get(KEY))?.value ?? {}) as Partial<Record<keyof WeekPlan, unknown>>;
   const moods = r.moods && typeof r.moods === 'object' ? Object.fromEntries(Object.entries(r.moods as Record<string, unknown>).filter((e): e is [string, number] => !!date(e[0]) && typeof e[1] === 'number')) : {};
-  return { week: date(r.week), closed: date(r.closed), goalIds: Array.isArray(r.goalIds) ? r.goalIds.filter((x): x is string => typeof x === 'string').slice(0, 3) : [], moods };
+  return { week: date(r.week), closed: date(r.closed), goalIds: Array.isArray(r.goalIds) ? r.goalIds.filter((x): x is string => typeof x === 'string').slice(0, 3) : [], moods, ...(r.days && typeof r.days === 'object' ? { days: r.days as Record<string, DateKey[]> } : {}), ...(r.try && typeof r.try === 'object' ? { try: r.try as WeekTry } : {}) };
 }
 export const saveWeekPlan = async (p: WeekPlan) => void (await getDb().kv.put({ key: KEY, value: p, updatedAt: nowIso() }));
 

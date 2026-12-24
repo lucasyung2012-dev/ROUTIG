@@ -1,4 +1,6 @@
 import { TitleBox } from './TitleBox';
+import { freeTime } from '@/domain/looseTalk';
+import { longTime } from '@/domain/route';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -222,10 +224,12 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const over = !!day && day < today;
   // Num dia que já passou, tudo é lembrança: não há o que mandar fazer.
   const fix = useMemo(() => spokenFix(text), [text]);
+  const spare = over || asGoal ? null : freeTime(text);
   const said = useMemo(() => {
+    if (spare) return { rest: '', acts: [], habits: [] };
     const all = over || asGoal ? { acts: [], rest: fix.text } : takeActs(fix.text, today);
     return { rest: all.rest, acts: all.acts.filter((a) => a.type !== 'habit'), habits: all.acts.flatMap((a) => (a.type === 'habit' ? [habitItem(a, today)] : [])) };
-  }, [fix, today, over, asGoal]);
+  }, [fix, today, over, asGoal, spare]);
   const learned = useLiveQuery(loadLearned, []) ?? {};
   const holidays = useLiveQuery(vacationEnd, []) ?? null;
   const [picking, setPicking] = useState('');
@@ -319,6 +323,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     if (i.kind === 'goal') return [t('quickAdd.perWeek', { count: goalDays(i) }), t('quickAdd.minutes', { count: i.durationMin }), i.chapters ? t('quickAdd.chapters', { count: i.chapters }) : i.steps ? t('quickAdd.steps') : ''].filter(Boolean).join(' · ');
     const names = i.repeat.map((d) => new Intl.DateTimeFormat(settings.locale, { weekday: 'short' }).format(new Date(2026, 0, 4 + d, 12)));
     const each = i.every ? ` · ${t('acts.biweekly')}` : '';
+    if (i.classes && holidays) return `${t('quickAdd.every', { days: names.join(', ') })}, ${i.time}${i.kind === 'event' && i.ends ? ` – ${fromMinutes(toMinutes(i.time!) + i.durationMin)}` : ''} · ${t('quickAdd.afterBreak')}`;
     const when = i.repeat.length === 7 ? t('quickAdd.daily') : names.length ? `${t('quickAdd.every', { days: names.join(', ') })}${each}` : i.kind === 'habit' ? (i.perWeek && i.perWeek < 7 ? t('quickAdd.perWeek', { count: i.perWeek }) : t('quickAdd.daily')) : i.due ? t('quickAdd.byDay', { day: dayName(i.date) }) : dayName(i.date);
     if (i.last) return `${[when, i.time].filter(Boolean).join(', ')} · ${t('quickAdd.byDay', { day: dayName(i.last) })}`;
     if (!i.time) return when;
@@ -491,6 +496,11 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
           className="w-full resize-none rounded-2xl bg-surface-2 px-4 py-3 text-lg leading-snug text-fg outline-none ring-2 ring-inset ring-line transition placeholder:text-muted focus:ring-accent"
         />
         <Dictate onText={(said) => setText((x) => (x.trim() ? `${x.trim()}\n${said}` : said))} />
+        {spare && (
+          <Button variant="primary" size="lg" onClick={() => (onClose(), navigate(`/?free=${spare}`))}>
+            {t('plan.freeGo', { time: longTime(spare) })}
+          </Button>
+        )}
         <ActCards acts={acts} found={found} chosen={chosen} onChoose={(raw, key) => setChosen((x) => ({ ...x, [raw]: key }))} onRemove={(raw) => setGone((x) => [...x, raw])} onAdd={(raw, fresh) => setText((x) => (x.includes(raw) ? x.replace(raw, fresh) : fresh))} onClose={onClose} before={async () => !(items.length + heard.length + toRun.length) || !!(await save())} today={today} busy={busyOf(0)} />
         {items.length + heard.length + toRun.length > 0 ? (
           <>

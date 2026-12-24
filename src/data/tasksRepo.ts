@@ -1,4 +1,5 @@
 import { getDb, touch, touchById } from './db';
+import { todayKey } from '@/domain/dates';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
 import {
@@ -208,6 +209,12 @@ export async function updateTask(id: string, patch: Partial<TaskInput>): Promise
     const at = nowIso();
     let next: Task = { ...current, ...data, updatedAt: at, rev: current.rev + 1 };
     let completedOccurrence: UpdateResult['completedOccurrence'];
+    // Já era para hoje (ou antes) e foi para a frente: conta como adiada. Voltar atrás desconta.
+    if (!current.recurrence && current.dueDate && next.dueDate && next.dueDate !== current.dueDate) {
+      const now = todayKey();
+      if (next.dueDate > current.dueDate && current.dueDate <= now) next.moved = (current.moved ?? 0) + 1;
+      else if (next.dueDate < current.dueDate && next.dueDate <= now && current.moved) next.moved = current.moved - 1;
+    }
 
     if (nowKind === 'done' && !wasClosed && next.recurrence && next.dueDate) {
       const date = next.dueDate;
@@ -356,4 +363,11 @@ function pickInput(t: Task): TaskInput {
     recurrence: t.recurrence,
     dependsOn: t.dependsOn,
   };
+}
+
+/** A pessoa decidiu o que fazer com a que vivia sendo adiada: a conta recomeça. */
+export async function forgetMoves(id: string): Promise<void> {
+  const db = getDb();
+  const t = await db.tasks.get(id);
+  if (t) await db.tasks.put({ ...t, moved: 0, rev: t.rev + 1, updatedAt: nowIso() });
 }

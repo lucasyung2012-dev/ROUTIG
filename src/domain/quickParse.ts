@@ -59,6 +59,8 @@ export interface QuickItem {
   inside?: string[];
   /** Último dia do que se repete: "toda quarta até março". */
   last?: DateKey;
+  /** Horário de aula: nas férias, só começa depois delas. */
+  classes?: true;
   /** Volta todo ano (aniversários). */
   yearly?: boolean;
   /** "Todo dia 10": uma vez por mês. */

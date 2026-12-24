@@ -9,7 +9,7 @@ import { saveReportPrefs } from '@/data/weeklyReportRepo';
 import { addDays, diffDays, todayKey } from '@/domain/dates';
 import { buildPdf } from '@/domain/pdf';
 import { COMMENT_MAX, CORE_SECTIONS, OPTIONAL_SECTIONS, canGoNext, reportWeek, type ReportPeriodKind, type ReportPrefs, type ReportSection } from '@/domain/weeklyReport';
-import { saveFile } from '@/features/files/saveFile';
+import { saveFile, saveFiles } from '@/features/files/saveFile';
 import { useNotifications } from '@/features/notifications/NotificationsProvider';
 import { Button } from '@/ui/Button';
 import { Field, Input, Textarea } from '@/ui/Field';
@@ -79,7 +79,7 @@ export function WeeklyReportPage() {
   /** O recado do dia é só daquele dia: não vira o ponto de partida da semana. */
   const [dayNote, setDayNote] = useState('');
   const [comment, setComment] = useState<string | null>(null);
-  const [image, setImage] = useState<Blob | null>(null);
+  const [image, setImage] = useState<Blob[] | null>(null);
 
   const report = useReport(kind, offset, kind === 'day' ? dayNote : comment);
   const prefs = report?.prefs;
@@ -134,8 +134,9 @@ export function WeeklyReportPage() {
   };
   const sendImage = async () => {
     if (!image) return;
-    const file = new File([image], `${model.title} - ${model.period}.png`.replace(/[\\/:*?"<>|]/g, ''), { type: 'image/png' });
-    if ((await saveFile(file)) === 'saved') toast.show(t('weeklyReport.send.imageReady'), 'success');
+    const name = `${model.title} - ${model.period}`.replace(/[\\/:*?"<>|]/g, '');
+    const files = image.map((b, i) => new File([b], `${name}${image.length > 1 ? ` (${i + 1})` : ''}.png`, { type: 'image/png' }));
+    if ((await saveFiles(files)) === 'saved') toast.show(t('weeklyReport.send.imageReady'), 'success');
   };
   const pdf = async () => {
     const bytes = buildPdf(reportToPdfLines(model, t));

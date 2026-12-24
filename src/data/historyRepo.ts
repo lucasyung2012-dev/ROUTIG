@@ -9,7 +9,7 @@ import { childrenOf, familyLogs, parentOf } from '@/domain/goalFamily';
 import { buildMissions, type Mission } from '@/domain/missions';
 import { sameThing } from '@/domain/habitLink';
 import { currentBook, isRouteOver, routeOf, shortName } from '@/domain/route';
-import { iconFor } from '@/domain/routeIcons';
+import { iconFor, plain } from '@/domain/routeIcons';
 import { completionTimes, isClosedKind, statusKind } from '@/domain/tasks';
 import { countedDays, loadExams, oncePerDay } from './routeRepo';
 import { loadTasksConfig } from './tasksRepo';
@@ -43,10 +43,14 @@ export async function loadHistory(withEchoes = false): Promise<Done[]> {
   const linked = new Set(logs.filter((l) => l.session && l.source === 'goal').map((l) => l.session));
   const out: Done[] = logs.filter((l) => !l.session || l.source === 'goal').map((l) => ({ date: l.date, title: l.title, icon: l.icon, minutes: l.minutes, source: l.source ?? 'task', refId: l.refId ?? '', ...stampOf(l.createdAt, l.date), from: { table: 'routeLogs', id: l.id } }));
   const seen = new Set(out.map((d) => `${d.source}:${d.refId}:${d.date}`));
+  // A tarefa que cumpriu um objetivo já entrou pelo objetivo, mesmo marcada depois da meia-noite.
+  for (const l of logs) if (l.of?.startsWith('task:')) for (const d of [l.date, toDateKey(new Date(l.createdAt))]) seen.add(`${l.of}:${d}`);
   const push = (d: Done) => !seen.has(`${d.source}:${d.refId}:${d.date}`) && out.push(d);
   const echoes = new Set(logs.flatMap((l) => (l.fed ?? []).map((f) => `${f.id}:${l.date}`)));
   const nameOf = (l: Array<{ id: string; name: string }>, id: string) => l.find((x) => x.id === id)?.name ?? '';
-  for (const t of tasks) for (const at of completionTimes(t)) if (at) push({ date: toDateKey(new Date(at)), title: t.title, icon: iconFor(t.title, 'task'), minutes: 0, source: 'task', refId: t.id, ...stampOf(at, toDateKey(new Date(at))), from: { table: 'tasks', id: t.id } });
+  // Marcada só na lista, com o mesmo nome do que o objetivo já registrou no dia: também é a mesma coisa.
+  const goalDay = new Set(logs.filter((l) => l.source === 'goal').map((l) => `${plain(shortName(l.title))}:${l.date}`));
+  for (const t of tasks) for (const at of completionTimes(t)) if (at && !goalDay.has(`${plain(shortName(t.title))}:${toDateKey(new Date(at))}`)) push({ date: toDateKey(new Date(at)), title: t.title, icon: iconFor(t.title, 'task'), minutes: 0, source: 'task', refId: t.id, ...stampOf(at, toDateKey(new Date(at))), from: { table: 'tasks', id: t.id } });
   for (const h of habitLogs) if (h.value > 0) push({ date: h.date, title: nameOf(habits, h.habitId), icon: iconFor(nameOf(habits, h.habitId), 'habit'), minutes: 0, source: 'habit', refId: h.habitId, from: { table: 'habitLogs', id: h.id }, ...(echoes.has(`${h.habitId}:${h.date}`) ? { echo: true as const } : {}) });
   // "Já fiz" no Hoje e depois os detalhes no módulo: é a mesma coisa, conta uma vez.
   const told = logs.filter((l) => (l.source === 'goal' || l.source === 'event' || l.source === 'task') && !l.session);

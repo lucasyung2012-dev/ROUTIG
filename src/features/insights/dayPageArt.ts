@@ -12,7 +12,7 @@ export interface DayPageArt {
   date: string;
   note: string;
   boxes: Array<{ label: string; value: string; color: string }>;
-  route: { title: string; rows: PageRow[]; empty: string };
+  route: { title: string; rows: PageRow[]; empty: string; hide?: true };
   habits: { title: string; rows: Array<{ name: string; color: string }> };
   goals: { title: string; rows: Array<PageRow & { share: number }> };
   extra: Array<{ title: string; lines: string[] }>;
@@ -26,7 +26,6 @@ const TALL = 360;
 const L = 44;
 const R = 20;
 const INK = '#23233a';
-const SOFT = '#5d5d78';
 const PEN = '#2450c4';
 const PAPER = '#fffefa';
 const font = (n: number) => `${n}px "Patrick Hand", "Comic Sans MS", cursive`;
@@ -108,9 +107,13 @@ function badge(g: G, row: PageRow, x: number, y: number, r: number) {
 
 const GAP = 26;
 /** Desenha (ou só mede, sem `paint`) e devolve a altura da folha. Com mais de uma coluna, sai no formato de uma foto. */
-function run(g: G, a: DayPageArt, height: number, W = TALL, cols = 1): number {
+function run(g: G, a: DayPageArt, height: number, W = TALL, cols = 1, bold = false): number {
   const paint = height > 0;
   const full = W - L - R;
+  const SOFT = bold ? '#3d3d57' : '#5d5d78';
+  const sub = bold ? 18 : 16;
+  // Em colunas, o desenho encosta mais na margem e sobra lugar para o nome.
+  const gut = cols > 1 ? 60 : 78;
   const inner = (full - GAP * (cols - 1)) / cols;
   // Onde a coluna de agora começa.
   let X = L;
@@ -121,6 +124,13 @@ function run(g: G, a: DayPageArt, height: number, W = TALL, cols = 1): number {
     g.fillStyle = color;
     g.textAlign = align;
     g.fillText(s, x, at);
+    // Na foto, a letra sai mais cheia, para ler de longe.
+    if (bold) {
+      g.strokeStyle = color;
+      g.lineWidth = size / 42;
+      g.lineJoin = 'round';
+      g.strokeText(s, x, at);
+    }
   };
   const lines = (s: string, x: number, size: number, color: string, width: number, gap = size * 1.18) => {
     g.font = font(size);
@@ -167,14 +177,15 @@ function run(g: G, a: DayPageArt, height: number, W = TALL, cols = 1): number {
     }
   }
 
+  const rowTall = (row: PageRow, n: number) => Math.max(cols > 1 ? 48 : 54, n * 22 + (row.sub ? 18 : 0) + (cols > 1 ? 8 : 14));
   const path = (rows: readonly PageRow[]) => {
   const at: Array<{ x: number; y: number; row: PageRow; lines: string[] }> = [];
   g.font = font(20);
   let top = y - 6;
   rows.forEach((row, i) => {
-    const l = wrap(g, row.title, inner - 78);
-    const h = Math.max(cols > 1 ? 48 : 54, l.length * 22 + (row.sub ? 18 : 0) + (cols > 1 ? 8 : 14));
-    at.push({ x: X + (i % 2 ? 44 : 20), y: top + h / 2, row, lines: l });
+    const l = wrap(g, row.title, inner - gut);
+    const h = rowTall(row, l.length);
+    at.push({ x: X + (i % 2 ? (cols > 1 ? 32 : 44) : 19), y: top + h / 2, row, lines: l });
     top += h;
   });
   const road = () => {
@@ -196,31 +207,27 @@ function run(g: G, a: DayPageArt, height: number, W = TALL, cols = 1): number {
     const tall = p.lines.length * 22 + (p.row.sub ? 18 : 0);
     let ty = p.y - tall / 2 + 17;
     for (const l of p.lines) {
-      text(l, X + 78, ty, 20, INK);
+      text(l, X + gut, ty, 20, INK);
       ty += 22;
     }
-    if (p.row.sub) text(p.row.sub, X + 78, ty - 3, 16, SOFT);
+    if (p.row.sub) text(p.row.sub, X + gut, ty - 3, sub, SOFT);
   }
   y = top + 4;
   };
 
   text(a.title, L, y, 16, SOFT);
   y += 31;
-  const boxesW = cols > 1 ? Math.min(full * 0.52, a.boxes.length * 112) : full;
-  const head = y;
-  lines(a.date, L, 30, INK, cols > 1 ? full - boxesW - GAP : full + 8, 32);
+  lines(a.date, L, 30, INK, full + 8, 32);
   if (a.note) {
     y -= 8;
     text(a.note, L, y, 17, SOFT);
     y += 20;
   }
   if (a.boxes.length) {
-    const after = y;
-    y = cols > 1 ? head - 41 : y - 10;
-    const left = W - R - boxesW;
-    const w = (boxesW - 8 * (a.boxes.length - 1)) / a.boxes.length;
+    y -= 10;
+    const w = (full - 8 * (a.boxes.length - 1)) / a.boxes.length;
     a.boxes.forEach((b, i) => {
-      const x = left + i * (w + 8);
+      const x = L + i * (w + 8);
       if (paint) {
         g.fillStyle = PAPER;
         g.beginPath();
@@ -231,19 +238,30 @@ function run(g: G, a: DayPageArt, height: number, W = TALL, cols = 1): number {
       text(b.label, x + w / 2, y + 21, 15, SOFT, 'center');
       text(b.value, x + w / 2, y + 47, 24, INK, 'center');
     });
-    y = cols > 1 ? Math.max(after - 14, y + 62) : y + 66;
+    y += 66;
   }
 
-  heading(a.route.title);
-  if (!a.route.rows.length) lines(a.route.empty, L, 18, SOFT, inner);
+  if (!a.route.hide) heading(a.route.title);
+  if (a.route.hide) y -= 14;
+  else if (!a.route.rows.length) lines(a.route.empty, L, 18, SOFT, inner);
   else {
     const start = y;
-    const size = Math.ceil(a.route.rows.length / cols);
+    // As colunas terminam quase juntas, mesmo com nomes compridos de um lado.
+    g.font = font(20);
+    const tall = a.route.rows.map((x) => rowTall(x, wrap(g, x.title, inner - gut).length));
+    const all = tall.reduce((n, h) => n + h, 0);
+    const parts: PageRow[][] = Array.from({ length: cols }, () => []);
+    let sum = 0;
+    a.route.rows.forEach((x, i) => {
+      parts[Math.min(cols - 1, Math.floor(((sum + tall[i]! / 2) / all) * cols))]!.push(x);
+      sum += tall[i]!;
+    });
     let low = y;
-    for (let c = 0; c * size < a.route.rows.length; c++) {
+    for (const [c, rows] of parts.entries()) {
+      if (!rows.length) continue;
       X = L + c * (inner + GAP);
       y = start;
-      path(a.route.rows.slice(c * size, (c + 1) * size));
+      path(rows);
       low = Math.max(low, y);
     }
     X = L;
@@ -254,9 +272,10 @@ function run(g: G, a: DayPageArt, height: number, W = TALL, cols = 1): number {
     ...(a.habits.rows.length ? [() => {
     if (a.habits.rows.length) {
       heading(a.habits.title);
-      const w = (inner - 12) / 2;
-      for (let i = 0; i < a.habits.rows.length; i += 2) {
-        const pair = a.habits.rows.slice(i, i + 2);
+      const pairs = inner < 260 ? 1 : 2;
+      const w = pairs === 1 ? inner : (inner - 12) / 2;
+      for (let i = 0; i < a.habits.rows.length; i += pairs) {
+        const pair = a.habits.rows.slice(i, i + pairs);
         g.font = font(18);
         const said = pair.map((h) => wrap(g, h.name, w - 34));
         pair.forEach((h, k) => {
@@ -293,7 +312,8 @@ function run(g: G, a: DayPageArt, height: number, W = TALL, cols = 1): number {
         const top = y;
         said.forEach((l, n) => text(l, X + 48, y + n * 22, 20, INK));
         y += said.length * 22 - 4;
-        text(r.sub, X + 48, y, 16, SOFT);
+        lines(r.sub, X + 48, sub, SOFT, inner - 48, 20);
+        y -= 20;
         y += 8;
         if (paint) {
           badge(g, r, X + 19, (top - 16 + y + 10) / 2, 18);
@@ -346,7 +366,7 @@ function run(g: G, a: DayPageArt, height: number, W = TALL, cols = 1): number {
   X = L;
   y = Math.max(...ends);
   y += 14;
-  lines(a.footer, L, 14, SOFT, full);
+  if (a.footer) lines(a.footer, L, 14, SOFT, full);
   return y + 8;
 }
 
@@ -355,30 +375,48 @@ export function drawDayPage(canvas: HTMLCanvasElement, a: DayPageArt): boolean {
   return paintOn(canvas, a, TALL, 1);
 }
 
-/** Mais alta que isto, a conversa corta e as Fotos encolhem. */
-const PHOTO = 4 / 3;
-/** A folha para mandar: a menor largura que cabe no formato de uma foto, para a letra sair a maior possível. */
-export function drawDayPhoto(canvas: HTMLCanvasElement, a: DayPageArt): boolean {
-  const g = typeof Path2D === 'undefined' ? null : canvas.getContext('2d');
-  if (!g) return false;
-  let best = { w: TALL, cols: 1 };
-  for (let w = TALL; w <= 1260; w += 18) {
-    const cols = w < 520 ? 1 : Math.max(2, Math.floor((w - L - R + GAP) / 270));
-    best = { w, cols };
-    if (run(g, a, 0, w, cols) <= w * PHOTO) break;
+/** Mais alta que isto, a conversa corta. Mais larga que isto, a letra fica pequena no celular de quem recebe. */
+const PHOTO = 1.5;
+const WIDE = 522;
+const fit = (g: G, a: DayPageArt): { w: number; cols: number } | null => {
+  for (let w = TALL; w <= WIDE; w += 18) for (const cols of w < 468 ? [1] : [1, 2]) if (run(g, a, 0, w, cols, true) <= w * PHOTO) return { w, cols };
+  return null;
+};
+/** As folhas para mandar, com letra grande: uma só no dia curto; no cheio, a rota primeiro e o resto na seguinte. */
+export function drawDayPhotos(a: DayPageArt, pageOf: (n: number, total: number) => string): HTMLCanvasElement[] {
+  const g = typeof Path2D === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+  if (!g) return [];
+  const rest: DayPageArt = { ...a, note: '', boxes: [], route: { ...a.route, rows: [], hide: true } };
+  const bare: DayPageArt = { ...a, habits: { ...a.habits, rows: [] }, goals: { ...a.goals, rows: [] }, extra: [], left: { ...a.left, rows: [] }, message: { ...a.message, text: '' }, footer: '' };
+  let pages = [a];
+  if (!fit(g, a)) {
+    const { rows } = a.route;
+    // A rota se divide em quantas folhas precisar para a letra continuar grande.
+    let n = 1;
+    const part = (k: number): DayPageArt => ({ ...bare, ...(k ? { note: '', boxes: [] } : {}), route: { ...a.route, rows: rows.slice(Math.ceil((rows.length * k) / n), Math.ceil((rows.length * (k + 1)) / n)) } });
+    while (n < 6 && !Array.from({ length: n }, (_, k) => part(k)).every((p) => fit(g, p))) n++;
+    const more = a.habits.rows.length + a.goals.rows.length + a.extra.length + a.left.rows.length + a.message.text.length > 0;
+    pages = [...Array.from({ length: n }, (_, k) => part(k)), ...(more ? [rest] : [])];
+    if (!more) pages[pages.length - 1]!.footer = a.footer;
+    pages = pages.map((p, k) => ({ ...p, title: `${p.title} · ${pageOf(k + 1, pages.length)}` }));
   }
-  return paintOn(canvas, a, best.w, best.cols, best.w * PHOTO);
+  return pages.map((p) => {
+    const { w, cols } = fit(g, p) ?? { w: WIDE, cols: 2 };
+    const c = document.createElement('canvas');
+    paintOn(c, p, w, cols, true);
+    return c;
+  });
 }
 
-function paintOn(canvas: HTMLCanvasElement, a: DayPageArt, w: number, cols: number, least = 0): boolean {
+function paintOn(canvas: HTMLCanvasElement, a: DayPageArt, w: number, cols: number, bold = false): boolean {
   if (typeof Path2D === 'undefined') return false;
   const g = canvas.getContext('2d');
   if (!g) return false;
-  const h = Math.ceil(Math.max(run(g, a, 0, w, cols), Math.min(least, run(g, a, 0, w, cols) + 60)));
+  const h = Math.ceil(run(g, a, 0, w, cols, bold));
   const k = h > 4000 ? 2 : 3;
   canvas.width = w * k;
   canvas.height = h * k;
   g.scale(k, k);
-  run(g, a, h, w, cols);
+  run(g, a, h, w, cols, bold);
   return true;
 }

@@ -7,7 +7,7 @@ import { clock, hoursText, sleepHours, type JournalSheet } from '@/domain/journa
 import { longTime } from '@/domain/route';
 import type { ReportSection } from '@/domain/weeklyReport';
 import { habitColor, lookFor, paint } from '@/features/today/routeLook';
-import { drawDayPage, drawDayPhoto } from './dayPageArt';
+import { drawDayPage, drawDayPhotos } from './dayPageArt';
 import { BULLET, dayThings, type ReportModel } from './weeklyReport';
 
 const NIGHT = { title: 'dormir', icon: 'star' as const };
@@ -16,7 +16,7 @@ const NIGHT = { title: 'dormir', icon: 'star' as const };
  * O relatório do dia como folha do caderno. A tela mostra a própria imagem que será enviada:
  * humor, frase, foto e tempo de tela não entram nela. Quem usa leitor de tela lê a versão em texto.
  */
-export function DaySheet({ model, sheet, locked, commentTitle, onImage }: { model: ReportModel; sheet: JournalSheet; locked: ReadonlySet<ReportSection>; commentTitle: string; onImage: (b: Blob | null) => void }) {
+export function DaySheet({ model, sheet, locked, commentTitle, onImage }: { model: ReportModel; sheet: JournalSheet; locked: ReadonlySet<ReportSection>; commentTitle: string; onImage: (b: Blob[] | null) => void }) {
   const { t } = useSettings();
   const all = useLiveQuery(() => loadDayGoals(sheet.date), [sheet.date]);
   const goals = useMemo(() => (locked.has('goals') ? [] : all), [locked, all]);
@@ -62,9 +62,12 @@ export function DaySheet({ model, sheet, locked, commentTitle, onImage }: { mode
         message: { title: commentTitle, text: model.comment ?? '' },
         footer: model.footer,
       };
-      // Na tela, comprida e fácil de ler; para mandar, no formato de uma foto.
-      const photo = document.createElement('canvas');
-      if (drawDayPage(c, art) && drawDayPhoto(photo, art)) photo.toBlob((b) => alive && give.current(b), 'image/png');
+      // Na tela, comprida e fácil de ler; para mandar, em fotos de letra grande.
+      if (!drawDayPage(c, art)) return;
+      const photos = drawDayPhotos(art, (n, total) => t('park2d.of', { n, total }));
+      const files = await Promise.all(photos.map((x) => new Promise<Blob | null>((ok) => x.toBlob(ok, 'image/png'))));
+      const ready = files.filter((b): b is Blob => !!b);
+      if (alive && ready.length === photos.length && ready.length) give.current(ready);
     };
     void go();
     return () => {

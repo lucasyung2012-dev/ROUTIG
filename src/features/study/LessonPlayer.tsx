@@ -71,7 +71,8 @@ export function LessonPlayer({ title, color, explain = [], example = '', asks, a
     playSfx(right ? 'done' : 'tap');
     if (!(ask!.id in first)) setFirst((f) => ({ ...f, [ask!.id]: right }));
     // Resposta aberta não se repete: a explicação do lado já ensinou.
-    if (!right && ask!.kind !== 'open') setQueue((q) => [...q, ask!]);
+    // Volta no máximo 2 vezes: o que não entrou hoje volta na próxima revisão.
+    if (!right && ask!.kind !== 'open') setQueue((q) => (q.filter((x) => x.id === ask!.id).length < 3 ? [...q, ask!] : q));
   };
   const answer = (v: Said) => {
     if (shown || !ask) return;

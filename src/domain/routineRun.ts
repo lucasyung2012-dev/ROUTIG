@@ -12,7 +12,7 @@ export function turnOf<S extends { id: string; done: boolean }>(steps: readonly 
 }
 /** Divide o caminho até o prazo em partes iguais, com o último passo no dia do prazo. */
 export function spread(count: number, from: string, to: string): string[] {
-  const day = (d: string) => Math.round(Date.parse(`${d}T12:00:00Z`) / 864e5);
+  const day = (d: string) => Math.floor(Date.parse(`${d}T12:00:00Z`) / 864e5);
   const a = day(from);
   const n = Math.max(0, day(to) - a);
   return Array.from({ length: count }, (_, i) => new Date((a + Math.round((n * (i + 1)) / count)) * 864e5).toISOString().slice(0, 10));

@@ -154,7 +154,7 @@ export function StudyPath({ only }: { /** Só idiomas, na página de Idiomas. */
               <div className="min-w-0 flex-1">
                 <h3 className="font-display text-xl font-bold leading-tight">{topic.title}</h3>
                 <p className="mt-0.5 leading-snug text-[#5A5470]">
-                  {state === 'new' ? t(topic.hard ? 'study.hardNext' : 'study.newNext') : state === 'due' ? (topic.wrong.length ? t('study.dueWrong', { count: topic.wrong.length }) : t('study.dueNext')) : t('study.keptUntil', { date: formatDateKey(topic.due, settings.locale) })}
+                  {state === 'new' ? t(topic.hard ? 'study.hardNext' : 'study.newNext') : state === 'due' ? (topic.wrong.length ? t('study.dueWrong', { count: topic.wrong.length }) : t('study.dueNext')) : topic.step < 1 ? t('study.keptSoon') : t('study.keptUntil', { date: formatDateKey(topic.due, settings.locale) })}
                 </p>
               </div>
               <button

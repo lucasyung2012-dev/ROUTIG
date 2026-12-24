@@ -136,7 +136,7 @@ function book(s: string, p: string, date: DateKey): AreaSaid | null {
   m ??= /^(?:eu )?(?:comprei|ganhei|peguei) o livro (.+)$/.exec(p) ?? /^(?:adicion\w*|coloc\w*|bot\w*|poe|guard\w*) (?:o livro )?(.+?)(?: d[eo] livro)? na (?:minha )?(?:biblioteca|estante)$/.exec(p) ?? /^(?:adicion\w*|coloc\w*) o livro (.+)$/.exec(p);
   if (!m) return null;
   const title = cut(s, p, m[1]!, p.indexOf(m[1]!)).replace(/^livro /i, '').replace(/\s+de novo$/i, '');
-  return !title || /^(?:um |o |meu |outro )*(?:livro|capitulo|pagina|revista)\b|^\d|\bcapitulos?\b|\bpaginas?\b/.test(plain(title)) || title.length > 120 ? null : { k: 'book', title: cap(title), status, date };
+  return !title || /^(?:um |o |meu |outro )*(?:livro|capitulo|pagina|revista)\b|^\d|^(?:as|a partir das|la pelas|umas|por volta d\w+|desde(?: as)?|de|faz|ha) \d|^(?:ontem|hoje|agora|de novo|cedo|tarde|mais|muito|e|mas|quando|depois|antes|faz|ha|na|no|em)\b|\bcapitulos?\b|\bpaginas?\b/.test(plain(title)) || title.length > 120 ? null : { k: 'book', title: cap(title), status, date };
 }
 
 const LANG = 'alemao|ingles|espanhol|frances|italiano|mandarim';

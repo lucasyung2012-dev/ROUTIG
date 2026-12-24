@@ -1,3 +1,4 @@
+import { OnToday } from '@/features/now/OnToday';
 import { BackLink as BackTo } from '@/ui/BackLink';
 import { useState, type FormEvent } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
@@ -45,6 +46,7 @@ export function SongPage() {
             <IconButton label={t('songPage.edit')} icon={<PenLine className="h-5 w-5" />} onClick={() => setEditing(true)} className="text-white hover:bg-white/15 hover:text-white" />
           </div>
           <Played song={song} data={data} />
+          <OnToday tone="white" className="mt-2" thing={{ title: t('onToday.song', { name: song.name }), module: 'music' }} />
         </header>
       </div>
 

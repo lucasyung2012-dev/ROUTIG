@@ -1,7 +1,8 @@
+import { useModuleAdd } from '@/features/now/moduleAdd';
 import { useEffect, useMemo, useState } from 'react';
 import { purgeForever } from '@/data/trashRepo';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { CalendarDays, ChevronLeft, ChevronRight, Columns3, Flag, FolderKanban, GanttChart, LayoutGrid, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Columns3, Flag, FolderKanban, GanttChart, LayoutGrid, RotateCcw, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { createProject, restoreProject, updateProject, projectInputOf } from '@/data/projectsRepo';
 import { addMonths, formatDateKey, monthGrid, startOfMonth, todayKey, capitalizeFirst } from '@/domain/dates';
@@ -60,6 +61,7 @@ export function ProjectsPage() {
   const location = useLocation();
   // "+ Criar → Projeto" chega aqui pedindo para abrir a criação.
   const [creating, setCreating] = useState(() => !!(location.state as { create?: boolean } | null)?.create);
+  useModuleAdd(t('projects.newProject'), () => setCreating(true));
   const [trashOpen, setTrashOpen] = useState(false);
 
   useEffect(() => {
@@ -85,9 +87,6 @@ export function ProjectsPage() {
         actions={
           <>
             {data.trash.length > 0 && <IconButton label={t('projects.trash')} icon={<Trash2 className="h-5 w-5" />} onClick={() => setTrashOpen(true)} />}
-            <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => setCreating(true)}>
-              {t('projects.newProject')}
-            </Button>
           </>
         }
       />
@@ -120,11 +119,6 @@ export function ProjectsPage() {
           icon={<FolderKanban className="h-6 w-6" aria-hidden />}
           title={t('projects.emptyTitle')}
           body={t('projects.emptyBody')}
-          action={
-            <Button variant="primary" icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => setCreating(true)}>
-              {t('projects.newProject')}
-            </Button>
-          }
         />
       ) : view === 'list' ? (
         <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">

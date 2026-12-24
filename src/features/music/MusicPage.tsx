@@ -1,3 +1,4 @@
+import { useModuleAdd } from '@/features/now/moduleAdd';
 import { useState } from 'react';
 import { PurgeButton } from '@/features/trash/PurgeButton';
 import { Link } from 'react-router-dom';
@@ -23,6 +24,7 @@ export function MusicPage() {
   const toast = useToast();
   const data = useMusic();
   const [adding, setAdding] = useState(false);
+  useModuleAdd(t('music.addInstrument'), () => setAdding(true));
   if (data.loading) return <LoadingState label={t('common.loading')} lines={4} />;
   const weekAgo = addDays(todayKey(), -6);
   const hasGuitar = data.instruments.some((i) => i.kind === 'guitar');
@@ -43,13 +45,6 @@ export function MusicPage() {
         title={t('modules.music')}
         description={t('moduleSummary.music')}
         icon={<Guitar className="h-7 w-7" aria-hidden />}
-        actions={
-          data.instruments.length > 0 && (
-            <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
-              {t('music.addInstrument')}
-            </Button>
-          )
-        }
       />
 
       {data.instruments.length === 0 ? (

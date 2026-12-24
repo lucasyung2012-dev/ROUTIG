@@ -1,3 +1,4 @@
+import { useModuleAdd } from '@/features/now/moduleAdd';
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { BookOpenCheck, CalendarRange, ChevronLeft, CircleHelp, FileUp, GraduationCap, Layers, NotebookPen, PenLine, Plus, Settings2, Users, type LucideIcon } from 'lucide-react';
@@ -51,6 +52,8 @@ export function AcademyPage() {
   const [newAssessment, setNewAssessment] = useState(false);
   const [importing, setImporting] = useState(false);
 
+  const adds = !!data.year && !data.loading && data.subjects.length > 0 && !VIEWS.some((v) => v === params.get('view'));
+  useModuleAdd(adds ? t('academy.assessment.new') : null, () => setNewAssessment(true));
   if (data.loading) return <LoadingState label={t('common.loading')} lines={5} />;
 
   const year = data.year;
@@ -81,13 +84,6 @@ export function AcademyPage() {
         title={view ? t(view === 'progress' ? 'academy.dash.tabProgress' : 'academy.year.settings') : year ? `${year.label}${year.grade ? ` · ${year.grade}` : ''}` : t('modules.academy')}
         description={year?.institution || t('moduleSummary.academy')}
         icon={<GraduationCap className="h-7 w-7" aria-hidden />}
-        actions={
-          year && !view && (
-            <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} disabled={data.subjects.length === 0} onClick={() => setNewAssessment(true)}>
-              {t('academy.assessment.new')}
-            </Button>
-          )
-        }
       />
 
       {!year ? (

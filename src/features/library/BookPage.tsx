@@ -1,3 +1,4 @@
+import { OnToday } from '@/features/now/OnToday';
 import { BackLink as BackTo } from '@/ui/BackLink';
 import { StartFocus } from '@/features/focus/StartFocus';
 import { useState, type FormEvent } from 'react';
@@ -71,6 +72,7 @@ export function BookPage() {
       <div className="duo flex flex-col gap-7">
       {over && <Finished item={item} next={d.next} />}
       {!over && s.goal && <StartFocus refTo={{ type: 'goal', id: s.goal.id }} icon="book" variant="secondary" />}
+      {!over && <OnToday thing={s.goal && s.book ? { goalId: s.goal.id, title: item.title } : { title: t('onToday.book', { name: item.title }), module: 'library' }} />}
       {dividing || (!over && !s.chapters && s.unit !== 'none') ? (
         <HowMany item={item} s={s} onDone={() => setDividing(false)} />
       ) : (
@@ -256,7 +258,7 @@ function Chapters({ item, s }: { item: LibraryItem; s: BookState }) {
                 type="button"
                 aria-pressed={on}
                 aria-label={t('bookPage.chapter', { ...words, n })}
-                disabled={busy}
+                disabled={busy && !on}
                 onClick={() => (on ? setOpen(n) : void go(n))}
                 className={cn('flex aspect-square w-full items-center justify-center rounded-lg text-sm font-bold tabular transition active:scale-90', on ? 'text-white' : n === s.read + 1 ? 'border-2 border-accent text-accent' : 'border-2 border-line text-muted')}
                 style={on ? { backgroundColor: color } : undefined}

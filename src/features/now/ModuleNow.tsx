@@ -1,7 +1,10 @@
+import { HereNext, HereToday, hasToday } from './HereToday';
+import { OnToday } from './OnToday';
+import { useCurrentAdd } from './moduleAdd';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowUp, Check, ClipboardPaste, Play, Plus } from 'lucide-react';
+import { ArrowUp, Check, ClipboardPaste, PenLine, Play, Plus } from 'lucide-react';
 import { MODULE_COLORS } from '@/app/moduleColors';
 import { MODULES, type NavModuleId } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
@@ -81,14 +84,26 @@ export function ModuleNow({ pathname }: { pathname: string }) {
   const path = pathname.replace(/\/+$/, '');
   const id = (Object.keys(CARDS) as NavModuleId[]).find((m) => MODULES[m].path === path);
   const Card = id && CARDS[id];
-  return Card ? <Card key={id} /> : null;
+  if (!Card) return null;
+  return (
+    <>
+      {hasToday(id) && <HereToday key={`${id}-today`} id={id} />}
+      <Card key={id} />
+      {hasToday(id) && <HereNext key={`${id}-next`} id={id} />}
+    </>
+  );
 }
 
 /* ---------- Peças ---------- */
 
+/** Onde já dá para escrever ali mesmo, o formulário é o jeito com mais campos. */
+const FORM: readonly NavModuleId[] = ['tasks', 'goals', 'habits', 'projects'];
+
 function NowCard({ id, title, sub, children }: { id: NavModuleId; title: string; sub?: string; children?: ReactNode }) {
   const Icon = MODULES[id].icon;
   const [, color] = MODULE_COLORS[id];
+  const { t } = useSettings();
+  const add = useCurrentAdd();
   return (
     <section aria-label={title} className="relative mb-6 overflow-hidden [overflow:clip] on-grid rounded-3xl p-5 text-white" style={{ backgroundColor: color }}>
       <Icon className="absolute right-4 top-4 h-9 w-9 rotate-6" strokeWidth={2} aria-hidden />
@@ -96,6 +111,12 @@ function NowCard({ id, title, sub, children }: { id: NavModuleId; title: string;
         <h2 className="line-clamp-2 max-w-[80%] text-2xl font-bold leading-tight tracking-tight">{title}</h2>
         {sub && <p className="mt-1 max-w-[80%] text-white/90">{sub}</p>}
         {children && <div className="mt-4 flex flex-wrap gap-2">{children}</div>}
+        {add && (
+          <button type="button" onClick={add.run} aria-label={add.label} className="-mb-2 mt-1 flex min-h-11 w-fit items-center gap-2 font-semibold transition active:scale-95">
+            <PenLine className="h-4 w-4" aria-hidden />
+            {FORM.includes(id) ? t('onToday.form', { what: add.label }) : add.label}
+          </button>
+        )}
       </div>
     </section>
   );
@@ -134,7 +155,7 @@ function QuickLine({ label, placeholder, run }: { label: string; placeholder: st
   return (
     <form onSubmit={(e) => void submit(e)} className="w-full">
       <div className="flex items-center gap-2 rounded-2xl bg-white p-1.5 pl-4 focus-within:ring-4 focus-within:ring-white/40">
-        <input aria-label={label} aria-invalid={bad} value={text} maxLength={200} onChange={(e) => (setBad(false), setText(e.target.value))} placeholder={placeholder} enterKeyHint="done" className="h-10 min-w-0 flex-1 bg-transparent text-base text-[#1B1840] outline-none placeholder:text-[#6B6788]" />
+        <input data-quick-line aria-label={label} aria-invalid={bad} value={text} maxLength={200} onChange={(e) => (setBad(false), setText(e.target.value))} placeholder={placeholder} enterKeyHint="done" className="h-10 min-w-0 flex-1 bg-transparent text-base text-[#1B1840] outline-none placeholder:text-[#6B6788]" />
         <button type="submit" aria-label={t('now.send')} disabled={!text.trim()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2B2350] text-white transition active:scale-90 disabled:opacity-35">
           <ArrowUp className="h-5 w-5" aria-hidden />
         </button>
@@ -661,6 +682,7 @@ function LibraryNow() {
           {t('now.library.read', { ...unitWords(t, book.unit), n: book.read + 1 })}
         </Act>
       )}
+      {(d.goal || d.item) && <OnToday tone="white" thing={d.goal ? { goalId: d.goal.id, title: book?.title ?? d.goal.name } : { title: t('onToday.book', { name: d.item!.title }), module: 'library' }} />}
       <QuickLine
         label={t('now.library.add')}
         placeholder={t('now.library.ph')}

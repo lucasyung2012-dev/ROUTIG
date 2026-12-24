@@ -1,3 +1,4 @@
+import { OnToday } from '@/features/now/OnToday';
 import { BackLink as BackTo } from '@/ui/BackLink';
 import { StartFocus } from '@/features/focus/StartFocus';
 import { useState, type ReactNode } from 'react';
@@ -106,7 +107,10 @@ function SubjectDetail({ subject, data }: { subject: Subject; data: AcademyData 
         </div>
       </div>
 
-      <StartFocus refTo={{ type: 'subject', id: subject.id }} icon="study" />
+      <div className="flex flex-wrap gap-2">
+        <StartFocus refTo={{ type: 'subject', id: subject.id }} icon="study" />
+        <OnToday thing={{ title: t('onToday.subject', { name: subject.name }), subjectId: subject.id, module: 'academy' }} />
+      </div>
 
       <TabGrid label={subject.name} tabs={TABS} value={tab} onChange={setTab} name={(id) => t(`academy.subject.groups.${id}`)} />
 

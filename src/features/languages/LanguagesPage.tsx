@@ -1,3 +1,4 @@
+import { useModuleAdd } from '@/features/now/moduleAdd';
 import { useState } from 'react';
 import { PurgeButton } from '@/features/trash/PurgeButton';
 import { Link } from 'react-router-dom';
@@ -25,6 +26,7 @@ export function LanguagesPage() {
   const toast = useToast();
   const data = useLanguages();
   const [adding, setAdding] = useState(false);
+  useModuleAdd(t('languages.add'), () => setAdding(true));
   if (data.loading) return <LoadingState label={t('common.loading')} lines={4} />;
   const today = todayKey();
   const weekAgo = addDays(today, -6);
@@ -42,11 +44,6 @@ export function LanguagesPage() {
         title={t('modules.languages')}
         description={t('moduleSummary.languages')}
         icon={<Languages className="h-7 w-7" aria-hidden />}
-        actions={
-          <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
-            {t('languages.add')}
-          </Button>
-        }
       />
 
       {data.languages.length === 0 ? (

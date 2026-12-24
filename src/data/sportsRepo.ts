@@ -1,3 +1,4 @@
+import { closeToday } from './onTodayRepo';
 import { getDb, touchById } from './db';
 import { linkSession, unlinkSession } from './routeRepo';
 import { newId, nowIso } from '@/domain/ids';
@@ -96,7 +97,10 @@ export async function saveActivity(id: string | null, input: ActivityInput, toda
     await log({ entityType: 'sportActivity', entityId: a.id, action: 'create', note: a.type });
     return a;
   });
-  if (!id) await linkActivity(saved);
+  if (!id) {
+    await linkActivity(saved);
+    if (saved.planId) await closeToday('sports', [saved.title], saved.date);
+  }
   return saved;
 }
 const linkActivity = async (a: SportActivity) => linkSession(a.id, (await getDb().sports.get(a.sportId))?.name ?? '', 'sport', a.date, a.durationMin ?? 0);

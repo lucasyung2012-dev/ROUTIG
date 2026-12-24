@@ -137,7 +137,7 @@ describe('Tasks (Parte 7)', () => {
     window.location.hash = '#/tasks';
     const user = userEvent.setup();
     render(<App />);
-    const input = await screen.findByRole('textbox', { name: 'Adicionar tarefa e apertar Enter' });
+    const input = await screen.findByRole('textbox', { name: 'Nova tarefa' });
     await user.type(input, 'Estudar vocabulário de alemão{Enter}');
     expect(await screen.findByRole('button', { name: 'Concluir: Estudar vocabulário de alemão' })).toBeInTheDocument();
   });
@@ -147,7 +147,7 @@ describe('Tasks (Parte 7)', () => {
     window.location.hash = '#/tasks';
     const user = userEvent.setup();
     render(<App />);
-    const input = await screen.findByRole('textbox', { name: 'Adicionar tarefa e apertar Enter' });
+    const input = await screen.findByRole('textbox', { name: 'Nova tarefa' });
     await user.type(input, 'Praticar violão{Enter}');
     await user.click(await screen.findByRole('button', { name: 'Concluir: Praticar violão' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Concluir: Praticar violão' })).not.toBeInTheDocument());

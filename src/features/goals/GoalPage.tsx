@@ -1,3 +1,4 @@
+import { OnToday } from '@/features/now/OnToday';
 import { TabGrid } from '@/ui/TabGrid';
 import { BackLink as BackTo } from '@/ui/BackLink';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -191,6 +192,7 @@ function Hero({ goal, data }: { goal: Goal; data: GoalsData }) {
           {open ? (
             <>
               <StartFocus refTo={{ type: 'goal', id: goal.id }} icon={r.icon} minutes={r.minutes} />
+              {(goal.status === 'active' || goal.status === 'planned') && <OnToday thing={{ goalId: goal.id, title: goal.name }} />}
               <Button variant={reached ? 'primary' : 'secondary'} icon={<Check className="h-4 w-4" />} onClick={() => (pace && pace.left > 0 && !sure ? setSure(true) : status('done'))}>
                 {sure && pace && pace.left > 0 ? t('goals.pace.sure', { left: say(pace, null).left }) : t('goals.finish')}
               </Button>

@@ -1,3 +1,4 @@
+import { closeToday } from './onTodayRepo';
 import { bookState, datesOf, logOf, redated, type BookState, type BookUnit } from '@/domain/books';
 import { todayKey, type DateKey } from '@/domain/dates';
 import type { Goal } from '@/domain/goals';
@@ -39,6 +40,7 @@ async function setLog(id: string, after: Log, nameOf: NameOf): Promise<void> {
   if (!s.goal || !s.book) {
     for (const d of lost) await unlinkSession(session(id, d));
     for (const d of won) await linkSession(session(id, d), item.title, 'book', d, 0, rhythmOf(s));
+    for (const d of won) await closeToday('library', [item.title], d);
     return;
   }
   const goal = s.goal.id;
@@ -90,6 +92,7 @@ export async function readTo(id: string, to: number, nameOf: NameOf, date: DateK
     await patchBook(id, { read: n });
     await trackChapters(id, n - s.read, date, n >= s.chapters);
     if (first) await linkSession(session(id, date), item.title, 'book', date, 0, rhythmOf(s));
+    if (n > s.read) await closeToday('library', [item.title], date);
     undo.push(async () => {
       await trackChapters(id, s.read - n, date);
       await patchBook(id, { read: s.read, readStatus: item.readStatus });

@@ -1,7 +1,8 @@
+import { useModuleAdd } from '@/features/now/moduleAdd';
 import { useEffect, useState } from 'react';
 import { PurgeButton } from '@/features/trash/PurgeButton';
 import { Link } from 'react-router-dom';
-import { Archive, ChevronLeft, ChevronRight, Pause, Plus, Repeat, RotateCcw, Sparkles } from 'lucide-react';
+import { Archive, ChevronLeft, ChevronRight, Pause, Repeat, RotateCcw, Sparkles } from 'lucide-react';
 import { habitColor } from '@/features/today/routeLook';
 import { useSettings } from '@/app/SettingsProvider';
 import { restoreHabit, setHabitArchived } from '@/data/habitsRepo';
@@ -59,6 +60,7 @@ export function HabitsPage({ initialView }: { initialView?: HabitsView } = {}) {
 
   const openLog = (habit: Habit, date: DateKey) => setLogging({ habit, date });
   const tap = useTapDay(openLog);
+  useModuleAdd(t('habits.new'), () => setCreating({}));
   if (data.loading) return <LoadingState label={t('common.loading')} lines={5} />;
   const categories = [...new Set([...data.habits, ...data.archived].map((h) => h.category).filter(Boolean))].sort();
   const open = (habit: Habit, date: DateKey) => tap(habit, date, data.logsOf(habit.id).get(date));
@@ -70,11 +72,6 @@ export function HabitsPage({ initialView }: { initialView?: HabitsView } = {}) {
         title={t('modules.habits')}
         description={t('moduleSummary.habits')}
         icon={<Repeat className="h-7 w-7" aria-hidden />}
-        actions={
-          <Button variant="secondary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setCreating({})}>
-            {t('habits.new')}
-          </Button>
-        }
       />
 
       {data.habits.length === 0 && data.archived.length === 0 ? (
@@ -85,9 +82,6 @@ export function HabitsPage({ initialView }: { initialView?: HabitsView } = {}) {
             body={t('habits.empty')}
             action={
               <div className="flex flex-col items-center gap-3">
-                <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setCreating({})}>
-                  {t('habits.new')}
-                </Button>
                 <span className="text-xs text-muted">{t('habits.examplesHint')}</span>
                 <div className="flex flex-wrap justify-center gap-2">
                   {HABIT_EXAMPLES.map((ex) => (

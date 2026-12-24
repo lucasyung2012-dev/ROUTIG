@@ -1,3 +1,4 @@
+import { closeToday } from './onTodayRepo';
 import { getDb, touchById } from './db';
 import { partsProgress, type SongPart } from '@/domain/songs';
 import { linkSession, unlinkSession } from './routeRepo';
@@ -215,7 +216,10 @@ export async function savePractice(id: string | null, input: PracticeInput): Pro
     await log({ entityType: 'practice', entityId: p.id, action: 'create', note: `${p.durationMin}` });
     return p;
   });
-  if (!id) await linkPractice(saved);
+  if (!id) {
+    await linkPractice(saved);
+    await closeToday('music', (await db.songs.bulkGet(saved.songIds)).flatMap((s) => (s ? [s.name] : [])), saved.date);
+  }
   return saved;
 }
 const linkPractice = async (p: PracticeSession) => linkSession(p.id, (await getDb().instruments.get(p.instrumentId))?.name ?? '', 'music', p.date, p.durationMin);

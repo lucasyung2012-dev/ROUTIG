@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Columns3, Flag, FolderKanban, List, ListTodo, Plus, Search, Settings2, Shapes, SlidersHorizontal, Timer, Trash2 } from 'lucide-react';
+import { useModuleAdd } from '@/features/now/moduleAdd';
+import { useEffect, useMemo, useState } from 'react';
+import { CalendarDays, Columns3, Flag, FolderKanban, List, ListTodo, Search, Settings2, Shapes, SlidersHorizontal, Timer, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
-import { createTask, updateTask } from '@/data/tasksRepo';
-import { addDays, todayKey } from '@/domain/dates';
-import { compareTasks, EMPTY_FILTER, emptyTaskInput, isClosedKind, matchesFilter, PRIORITIES, statusKind, type Priority, type Task, type TaskFilter } from '@/domain/tasks';
+import { updateTask } from '@/data/tasksRepo';
+import { todayKey } from '@/domain/dates';
+import { compareTasks, EMPTY_FILTER, isClosedKind, matchesFilter, PRIORITIES, statusKind, type Priority, type Task, type TaskFilter } from '@/domain/tasks';
 import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
@@ -55,14 +56,12 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
   const actions = useTaskActions(data);
   const [chosen, setView] = useState<ViewId>(() => initialView ?? readView());
   const [filter, setFilter] = useState<TaskFilter>(() => ({ ...EMPTY_FILTER, showClosed: !!closed }));
-  const [quick, setQuick] = useState('');
-  const [quickDue, setQuickDue] = useState<'' | 'today' | 'tomorrow'>('');
+  useModuleAdd(t('tasks.newTask'), () => editor.newTask({ listId: filter.listId && filter.listId !== 'none' ? filter.listId : null }));
   const [trashOpen, setTrashOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const tablet = useMedia('(min-width: 768px)');
   const [tab, setTab] = useState<'open' | 'done'>(closed ? 'done' : 'open');
-  const quickRef = useRef<HTMLInputElement>(null);
   const view: ViewId = tablet || SMALL.includes(chosen) ? chosen : 'due';
 
   useEffect(() => {
@@ -79,7 +78,7 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
       const el = e.target as HTMLElement;
       if (e.key === 'n' && !e.metaKey && !e.ctrlKey && !['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) && !el.isContentEditable) {
         e.preventDefault();
-        quickRef.current?.focus();
+        document.querySelector<HTMLInputElement>('[data-quick-line]')?.focus();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -96,21 +95,6 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
   const done = useMemo(() => data.active.filter((x) => matchesFilter(x, { ...filter, showClosed: true }, data.config) && isClosedKind(statusKind(data.config, x.statusId))), [data, filter]);
   const left = useMemo(() => data.active.filter((x) => (!x.parentId || filter.text.trim() !== '') && matchesFilter(x, { ...filter, showClosed: false }, data.config)).length, [data, filter]);
 
-  const addQuick = async () => {
-    const title = quick.trim();
-    if (!title) return;
-    const today = todayKey();
-    const listId = filter.listId && filter.listId !== 'none' ? filter.listId : null;
-    // Limpa na hora: quem digita rápido já pode escrever a próxima sem perder texto.
-    setQuick('');
-    try {
-      await createTask(emptyTaskInput({ title, listId, dueDate: quickDue === 'today' ? today : quickDue === 'tomorrow' ? addDays(today, 1) : null }));
-      toast.show(t('tasks.added'));
-    } catch (e) {
-      setQuick((cur) => cur || title);
-      actions.reportError(e);
-    }
-  };
 
   /** As atrasadas passam para hoje de uma vez; quem errou desfaz. */
   const toToday = async (list: Task[]) => {
@@ -179,44 +163,9 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
         actions={
           <>
             {data.trash.length > 0 && <IconButton label={t('tasks.trashButton')} icon={<Trash2 className="h-5 w-5" />} onClick={() => setTrashOpen(true)} />}
-            <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => editor.newTask({ listId: filter.listId && filter.listId !== 'none' ? filter.listId : null })}>
-              {t('tasks.newTask')}
-            </Button>
           </>
         }
       />
-
-      {/* Criação rápida. No celular, o cartão do topo já tem esse campo. */}
-      <div className="hidden flex-col gap-2 rounded-2xl bg-surface p-2 shadow-soft ring-1 ring-line/70 xl:flex xl:flex-row xl:items-center">
-        <div className="flex min-w-0 flex-1 items-center gap-2 px-2">
-          <Plus className="h-5 w-5 shrink-0 text-accent" aria-hidden />
-          <input
-            ref={quickRef}
-            value={quick}
-            onChange={(e) => setQuick(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') void addQuick();
-            }}
-            maxLength={300}
-            aria-label={t('tasks.quickAddPlaceholder')}
-            placeholder={t('tasks.quickAddPlaceholder')}
-            className="h-11 min-w-0 flex-1 bg-transparent text-[0.9375rem] text-fg placeholder:text-subtle focus:outline-none"
-          />
-        </div>
-        <div className="flex items-center gap-1 px-1" role="group" aria-label={t('tasks.quickAddDate')}>
-          {(['today', 'tomorrow'] as const).map((d) => (
-            <button
-              key={d}
-              type="button"
-              aria-pressed={quickDue === d}
-              onClick={() => setQuickDue((v) => (v === d ? '' : d))}
-              className={cn('h-9 rounded-lg px-3 text-sm font-medium ring-1 transition', quickDue === d ? 'bg-accent/15 text-accent ring-accent/40' : 'text-muted ring-line hover:text-fg')}
-            >
-              {t(`tasks.due.${d}`)}
-            </button>
-          ))}
-        </div>
-      </div>
 
       {!nothing && (
           <div className="flex items-center gap-2">

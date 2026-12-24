@@ -1,3 +1,4 @@
+import { useModuleAdd } from '@/features/now/moduleAdd';
 import { useState } from 'react';
 import { isGym } from '@/domain/gym';
 import { PurgeButton } from '@/features/trash/PurgeButton';
@@ -26,6 +27,7 @@ export function SportsPage() {
   const toast = useToast();
   const data = useSports();
   const [adding, setAdding] = useState(false);
+  useModuleAdd(t('sports.addSport'), () => setAdding(true));
   if (data.loading) return <LoadingState label={t('common.loading')} lines={4} />;
   const missing = SPORT_PRESETS.filter((p) => !data.sports.some((s) => s.name.toLowerCase() === p.name.toLowerCase()));
   const addPresets = async () => {
@@ -41,13 +43,6 @@ export function SportsPage() {
         title={t('modules.sports')}
         description={t('moduleSummary.sports')}
         icon={<Trophy className="h-7 w-7" aria-hidden />}
-        actions={
-          data.sports.length > 0 && (
-            <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
-              {t('sports.addSport')}
-            </Button>
-          )
-        }
       />
       {data.sports.length === 0 ? (
         <Surface tone="flat">

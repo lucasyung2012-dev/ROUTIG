@@ -1,3 +1,4 @@
+import { OnToday } from '@/features/now/OnToday';
 import { CalendarClock, Check, Flag, ListChecks, Lock, Paperclip, Repeat } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { capitalizeFirst, diffDays, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
@@ -119,6 +120,7 @@ export function TaskRow({ task, data, onOpen, onToggle, compact = false, hideDay
         </div>
       </button>
       {!closed && !compact && task.checklist.length > 0 && <Steps of={{ source: 'task', refId: task.id }} items={task.checklist} onAll={() => onToggle(task)} className="order-last basis-full pl-10" />}
+      {!closed && !compact && !overdue && !task.recurrence && task.dueDate !== today && <OnToday tone="line" thing={{ taskId: task.id, title: task.title }} stops={[]} className="order-last ml-10" />}
       {!compact && (
         <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white', closed && 'opacity-40')} style={paint(look)} aria-hidden>
           <look.icon className="h-5 w-5" />

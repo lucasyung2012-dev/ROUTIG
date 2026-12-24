@@ -7,7 +7,7 @@ import { clock, hoursText, sleepHours, type JournalSheet } from '@/domain/journa
 import { longTime } from '@/domain/route';
 import type { ReportSection } from '@/domain/weeklyReport';
 import { habitColor, lookFor, paint } from '@/features/today/routeLook';
-import { drawDayPage } from './dayPageArt';
+import { drawDayPage, drawDayPhoto } from './dayPageArt';
 import { BULLET, dayThings, type ReportModel } from './weeklyReport';
 
 const NIGHT = { title: 'dormir', icon: 'star' as const };
@@ -45,7 +45,7 @@ export function DaySheet({ model, sheet, locked, commentTitle, onImage }: { mode
       if (!alive || !c) return;
       const icon = (k: string) => words.current?.querySelector<SVGSVGElement>(`[data-row="${CSS.escape(k)}"] svg`) ?? null;
       const tint = (l: ReturnType<typeof lookFor>) => ({ color: paint(l).backgroundColor, ink: l.ink ?? '#ffffff' });
-      const ok = drawDayPage(c, {
+      const art = {
         title: model.title,
         date: model.period.replace('-feira', ''),
         note: model.partial ?? '',
@@ -61,8 +61,10 @@ export function DaySheet({ model, sheet, locked, commentTitle, onImage }: { mode
         left: { title: t('weeklyReport.day.left'), rows: left },
         message: { title: commentTitle, text: model.comment ?? '' },
         footer: model.footer,
-      });
-      if (ok) c.toBlob((b) => alive && give.current(b), 'image/png');
+      };
+      // Na tela, comprida e fácil de ler; para mandar, no formato de uma foto.
+      const photo = document.createElement('canvas');
+      if (drawDayPage(c, art) && drawDayPhoto(photo, art)) photo.toBlob((b) => alive && give.current(b), 'image/png');
     };
     void go();
     return () => {

@@ -1,3 +1,4 @@
+import { OnToday } from '@/features/now/OnToday';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -63,6 +64,7 @@ export function GymPanel({ sport, acts, onOpen }: { sport: Sport; acts: SportAct
             <Play className="h-5 w-5 fill-current" aria-hidden />
             {t(live ? 'gym.resume' : did ? 'gym.startNow' : 'gym.start')}
           </button>
+          {!live && !did && <OnToday tone="white" className="w-full justify-center" thing={{ title: t('onToday.workout', { name: next!.name }), module: 'sports' }} />}
         </section>
       ) : (
         <section className="flex flex-col gap-3 on-grid rounded-3xl p-5 text-white" style={{ backgroundColor: '#0D6B4B' }}>

@@ -134,7 +134,7 @@ export function WeeklyReportPage() {
   };
   const sendImage = async () => {
     if (!image) return;
-    const file = new File([image], `routig-${range.from}.png`, { type: 'image/png' });
+    const file = new File([image], `${model.title} - ${model.period}.png`.replace(/[\\/:*?"<>|]/g, ''), { type: 'image/png' });
     if ((await saveFile(file)) === 'saved') toast.show(t('weeklyReport.send.imageReady'), 'success');
   };
   const pdf = async () => {

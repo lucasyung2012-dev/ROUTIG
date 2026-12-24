@@ -1,8 +1,9 @@
+import { useModuleAdd } from '@/features/now/moduleAdd';
 import { useMemo, useState } from 'react';
 import { purgeForever } from '@/data/trashRepo';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { BookOpen, FileUp, Folder, Library, Plus, RotateCcw, Star, Trash2 } from 'lucide-react';
+import { BookOpen, FileUp, Folder, Library, RotateCcw, Star, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { deleteCollection, restoreItem, saveCollection } from '@/data/libraryRepo';
@@ -36,6 +37,7 @@ export function LibraryPage() {
   const [group, setGroup] = useState<(typeof GROUPS)[number]['id'] | null>(null);
   const goals = useLiveQuery(() => getDb().goals.filter((g) => !g.deletedAt).toArray(), []) ?? [];
   const [editing, setEditing] = useState<{ item?: LibraryItem } | null>(null);
+  useModuleAdd(t('library.add'), () => setEditing({}));
   const [importing, setImporting] = useState(false);
   const [collectionDialog, setCollectionDialog] = useState<{ c?: LibraryCollection } | null>(null);
   const live = useMemo(() => (all ?? []).filter((i) => !i.deletedAt), [all]);
@@ -64,9 +66,6 @@ export function LibraryPage() {
         icon={<Library className="h-7 w-7" aria-hidden />}
         actions={
           <>
-            <Button variant="primary" icon={<Plus className="h-5 w-5" />} onClick={() => setEditing({})}>
-              {t('library.add')}
-            </Button>
             <Button variant="secondary" icon={<FileUp className="h-5 w-5" />} onClick={() => setImporting(true)}>
               {t('library.files')}
             </Button>
@@ -135,13 +134,13 @@ export function LibraryPage() {
       )}
 
       {live.length === 0 ? (
-        <button type="button" onClick={() => setEditing({})} className="flex flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-line p-8 text-center transition active:scale-[0.98]">
+        <div className="flex flex-col items-center gap-3 p-8 text-center">
           <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent text-white">
             <BookOpen className="h-8 w-8" aria-hidden />
           </span>
           <span className="text-lg font-bold text-fg">{t('library.emptyTitle')}</span>
           <span className="text-muted">{t('library.empty')}</span>
-        </button>
+        </div>
       ) : rest.length === 0 ? (
         !reading.length && (
           <Surface tone="flat">

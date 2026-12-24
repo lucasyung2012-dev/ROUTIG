@@ -5,6 +5,8 @@ import { completeStop, createQuick, loadRouteDay, setDayMode } from '@/data/rout
 import { loadHistory } from '@/data/historyRepo';
 import { loadJournalMonth } from '@/data/journalRepo';
 import { toggleDone } from '@/data/tasksRepo';
+import { createHabit, setHabitLog } from '@/data/habitsRepo';
+import { emptyHabitInput } from '@/domain/habits';
 import { todayKey } from '@/domain/dates';
 import type { QuickItem } from '@/domain/quickParse';
 
@@ -14,6 +16,29 @@ const sheet = async () => {
   const d = (await loadJournalMonth(T.slice(0, 7), T)).days.find((x) => x.date === T)!;
   return { things: d.things.filter((x) => x.done).map((x) => [x.title, x.minutes]), count: d.count };
 };
+
+describe('o violão contou duas vezes', () => {
+  beforeEach(async () => {
+    await Promise.all(getDb().tables.map((t) => t.clear()));
+    await setDayMode(T, 'free');
+  });
+  const play = (id: string) => completeStop({ key: `goal:${id}`, source: 'goal', refId: id, title: 'Tocar violão', from: '', icon: 'music', minutes: 30, at: null, approx: false, done: false, short: false }, T, 30);
+  it('hábito marcado à mão e depois o objetivo do mesmo assunto é uma coisa só', async () => {
+    const goal = await quick({ kind: 'goal', title: 'Tocar violão', icon: 'music', perWeek: 4 });
+    const h = await createHabit({ ...emptyHabitInput(T), name: 'Tocar violão' });
+    await setHabitLog(h.id, T, 1, '');
+    await play(goal.id);
+    expect(await loadHistory()).toMatchObject([{ source: 'goal', title: 'Tocar violão', minutes: 30 }]);
+    expect(await sheet()).toEqual({ things: [['Tocar violão', 30]], count: 1 });
+  });
+  it('outro hábito do dia continua contando', async () => {
+    const goal = await quick({ kind: 'goal', title: 'Tocar violão', icon: 'music', perWeek: 4 });
+    const h = await createHabit({ ...emptyHabitInput(T), name: 'Beber água' });
+    await setHabitLog(h.id, T, 1, '');
+    await play(goal.id);
+    expect((await sheet()).count).toBe(2);
+  });
+});
 
 describe('"Ler Hunger Games" saiu duas vezes na folha, com um capítulo lido', () => {
   beforeEach(async () => {

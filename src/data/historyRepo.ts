@@ -51,7 +51,9 @@ export async function loadHistory(withEchoes = false): Promise<Done[]> {
   // Marcada só na lista, com o mesmo nome do que o objetivo já registrou no dia: também é a mesma coisa.
   const goalDay = new Set(logs.filter((l) => l.source === 'goal').map((l) => `${plain(shortName(l.title))}:${l.date}`));
   for (const t of tasks) for (const at of completionTimes(t)) if (at && !goalDay.has(`${plain(shortName(t.title))}:${toDateKey(new Date(at))}`)) push({ date: toDateKey(new Date(at)), title: t.title, icon: iconFor(t.title, 'task'), minutes: 0, source: 'task', refId: t.id, ...stampOf(at, toDateKey(new Date(at))), from: { table: 'tasks', id: t.id } });
-  for (const h of habitLogs) if (h.value > 0) push({ date: h.date, title: nameOf(habits, h.habitId), icon: iconFor(nameOf(habits, h.habitId), 'habit'), minutes: 0, source: 'habit', refId: h.habitId, from: { table: 'habitLogs', id: h.id }, ...(echoes.has(`${h.habitId}:${h.date}`) ? { echo: true as const } : {}) });
+  // Hábito marcado à mão no mesmo dia do objetivo do mesmo assunto: é a mesma coisa feita, e conta uma vez.
+  const byGoal = (h: { habitId: string; date: DateKey }) => logs.some((l) => l.source === 'goal' && l.date === h.date && sameThing(nameOf(habits, h.habitId), l.title, l.icon));
+  for (const h of habitLogs) if (h.value > 0) push({ date: h.date, title: nameOf(habits, h.habitId), icon: iconFor(nameOf(habits, h.habitId), 'habit'), minutes: 0, source: 'habit', refId: h.habitId, from: { table: 'habitLogs', id: h.id }, ...(echoes.has(`${h.habitId}:${h.date}`) || byGoal(h) ? { echo: true as const } : {}) });
   // "Já fiz" no Hoje e depois os detalhes no módulo: é a mesma coisa, conta uma vez.
   const told = logs.filter((l) => (l.source === 'goal' || l.source === 'event' || l.source === 'task') && !l.session);
   const isNew = (id: string, date: DateKey, title: string, icon: Done['icon']) => {

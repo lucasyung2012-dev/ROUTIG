@@ -2763,6 +2763,7 @@ export const pt = {
     failed: 'Não consegui escrever agora. Tente de novo ou use o microfone do teclado.',
   },
   dayTalk: {
+    moves: 'Já estava no dia: muda só a hora',
     already: 'já está no caderno',
     again: 'Foi outra vez',
     inRoute: 'já está na rota de hoje',

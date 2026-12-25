@@ -21,6 +21,15 @@ const mins = (h?: string, a?: string, b?: string, half?: string) => Number(h) * 
 /** Até uma hora de diferença; "11h30, meio-dia" chega aqui já em número. */
 const near = (a: number, b: number) => b > a && b - a <= 60;
 
+/** "Almocei em família, que acabou por volta das 14:50" diz o fim, e não o começo. */
+export function endSaid(input: string): string {
+  const end = `(?:,? (?:que|e|e (?:isso|ele|ela)) |, )(?:so )?(?:acabou|terminou|durou ate|foi ate) (?:(?:por|em) volta d[ae]s? |la pel[ao]s? |perto das |mais ou menos |quase )*(?:as |a |umas |ao )?(?=\\d{1,2}(?::\\d\\d|\\s?h)?(?!\\d)|mei[oa][- ])`;
+  let s = swap(input, new RegExp(`\\b(?:depois|apos) d[eo] (almoco|jantar|lanche)((?: (?!que\\b)[a-z]+){0,4})(?=${end})`), (m, own) => `${{ almoco: 'almocei', jantar: 'jantei', lanche: 'lanchei' }[m[1]!]}${own.slice(m[0].indexOf(m[1]!) + m[1]!.length).slice(0, m[2]!.length)}`);
+  // "O almoço acabou às 14:50", "o almoço foi até 14:50".
+  s = swap(s, /(?<=^|[\n.;,] ?)(?:hoje )?(?:[oa] |meu )?(almoco|jantar|lanche)((?: (?!que\b|e\b)[a-z]+){0,4}?) (?:so )?(?:(?:acabou|terminou) (?:(?:por|em) volta d[ae]s? |la pel[ao]s? |as |a |umas |ao )+|(?:foi|durou) ate (?:as |a |umas |ao |o )*)(?=\d|mei[oa][- ])/, (m, own) => `${{ almoco: 'almocei', jantar: 'jantei', lanche: 'lanchei' }[m[1]!]}${own.slice(m[0].indexOf(m[1]!) + m[1]!.length).slice(0, m[2]!.length)} até ${/volta|la pel|umas/.test(m[0]) ? 'umas ' : ''}`);
+  s = swap(s, new RegExp(end), (m) => (/volta|la pel|perto|mais ou|quase|umas/.test(m[0]) ? ' até umas ' : ' até '));
+  return s;
+}
 export function aboutTime(input: string): string {
   // "Por volta das 4", "perto das 4 horas", "lá pelas 4": tudo vira "umas 4h".
   let s = swap(input, /\b(?:por|em|a) volta da hora do (almoco|jantar)\b/, (m) => (m[1] === 'almoco' ? 'umas 12h30' : 'umas 20h'));

@@ -63,6 +63,7 @@ const misheard = (text: string): string => {
   s = swap(s, /(?<=[a-z0-9]) (?:e )?(?:(?:hoje|agora) )?eu (?:(?:ainda|tambem) )*(quero|vou|irei|preciso|tenho que)(?: (?:ainda|tambem))*(?= [a-z]+r\b)/, (m) => (/(?:^|[\s,.;])(?:que|se|quando|porque|onde|como|hoje|amanha|ontem|agora|depois|ai|entao|domingo|segunda|terca|quarta|quinta|sexta|sabado|feira|tambem|ainda|mas|so)$/.test(flat(s).slice(0, m.index)) ? null : ` depois ${m[1]}`));
   s = swap(s, /\b(?:ainda|tambem) (quero|vou|irei|preciso|tenho que)(?= )/, (m) => m[1]!);
   s = swap(s, /\b(quero|vou|irei|preciso|tenho que) (?:(?:ainda|tambem) )+(?=[a-z]+r\b)/, (m) => `${m[1]} `);
+  s = swap(s, /\b(?:psicina|picina|pscina|piscna)(s?)\b/, (m) => `piscina${m[1]}`);
   s = swap(s, /\b(?:irie|iriei|irey|irrei|hirei|ireii)(?= [a-z]+r\b)/, () => 'irei');
   s = swap(s, /\b(?:depois|e|ai) iria(?= [a-z]+r\b)/, (m) => m[0].replace('iria', 'irei'));
   return swap(s, /^(?:(?:amanha|hoje) )?(?:eu )?iria (?=(?:n[ao]|pr[ao]|para|ao?) )/, (_, own) => own.slice(0, -5) + 'ir ');

@@ -2765,6 +2765,7 @@ export const en: Messages = {
     failed: 'I couldn’t write that down now. Try again or use the keyboard microphone.',
   },
   dayTalk: {
+    moves: 'Already on this day: only the time changes',
     already: 'already in your notebook',
     again: 'It was another time',
     inRoute: 'already on today’s route',

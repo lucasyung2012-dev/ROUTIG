@@ -14,7 +14,7 @@ import { matchGoal, matchTask, sameThing } from '@/domain/habitLink';
 import { newId } from '@/domain/ids';
 import type { JournalPatch } from '@/domain/journal';
 import type { QuickItem } from '@/domain/quickParse';
-import { sameSubject, type Known } from '@/domain/known';
+import { sameSubject, toldAlready, type Known } from '@/domain/known';
 import { currentBook, routeOf, type Stop } from '@/domain/route';
 
 type Undo = () => Promise<unknown>;
@@ -27,7 +27,19 @@ export const openTasks = async () => getDb().tasks.filter((t) => !t.deletedAt &&
 export async function loadKnown(dates: readonly DateKey[], today: DateKey): Promise<Known[]> {
   const pages = await getDb().journalDays.where('date').anyOf([...dates]).filter((d) => !d.deletedAt).toArray();
   const told = pages.flatMap((d) => (d.lines ?? []).map((l): Known => ({ key: l.id, date: d.date, title: l.text, at: l.at, minutes: l.minutes, place: 'journal' })));
-  const route = dates.includes(today) ? (await loadRouteDay(today, today, 0)).stops.map((s): Known => ({ key: s.key, date: today, title: s.title, at: s.at, minutes: s.at === null ? 0 : s.minutes, place: 'route', done: s.done })) : [];
+  // De hoje, a rota inteira; dos dias que passaram, só os compromissos.
+  const days = await Promise.all(dates.filter((d) => d <= today).map(async (date) => (await loadRouteDay(date, today, 0)).stops.filter((s) => date === today || s.source === 'event').map((s) => ({ ...s, date }))));
+  const stops = days.flat();
+  const route = stops.map((s): Known => ({ key: s.key, date: s.date, title: s.title, at: s.at, minutes: s.at === null ? 0 : s.minutes, place: 'route', done: s.done }));
+  // O compromisso já feito guarda a hora dele no calendário.
+  for (const k of route) {
+    const s = k.done ? stops.find((x) => x.key === k.key && x.date === k.date) : undefined;
+    if (s?.source !== 'event') continue;
+    const cut = s.refId.lastIndexOf(':');
+    const e = await getDb().events.get(s.refId.slice(0, cut));
+    const time = e?.overrides[s.refId.slice(cut + 1)]?.startTime ?? e?.startTime;
+    if (time) Object.assign(k, { at: toMinutes(time), minutes: s.minutes });
+  }
   // Hábitos e etapas de rotina já marcados não são paradas, mas também já aconteceram.
   const [logs, habits, tasks] = await Promise.all([
     getDb().habitLogs.where('date').anyOf([...dates]).filter((l) => !l.deletedAt && l.value > 0).toArray(),
@@ -73,7 +85,7 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
   if (f.known) {
     // Já está no caderno: só completa a hora que faltava.
     const line = (await loadJournalDay(f.date))?.lines?.find((l) => l.id === f.known!.key);
-    if (!line || f.at === null || (line.at !== null && (line.minutes > 0 || !f.minutes))) return async () => undefined;
+    if (!line || f.at === null || (!f.moved && line.at !== null && (line.minutes > 0 || !f.minutes))) return async () => undefined;
     await addLine(f.date, { ...line, at: f.at, minutes: f.minutes, approx: f.approx });
     return () => addLine(f.date, line);
   }
@@ -84,6 +96,9 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
   const task = !grade && f.date === o.today ? matchTask(await openTasks(), f.title) : undefined;
   const goal = grade || task || f.icon === 'food' ? undefined : matchGoal(await openGoals(), f.title, f.icon, true);
   let ref: string | undefined;
+  // O compromisso do calendário de que a pessoa está falando: vale como feito, e não vira outra linha.
+  const route = grade ? [] : (await loadRouteDay(f.date, o.today, 0)).stops.filter((s) => s.source === 'event');
+  const event = route.find((s) => toldAlready([{ key: s.key, date: f.date, title: s.title, at: s.at, minutes: s.minutes, place: 'journal' }], f));
   /** O livro da estante: "li o capítulo 5" anda nele. Com objetivo, só o contado em páginas; os outros andam pelo objetivo. */
   const onShelf = async () => {
     if (f.icon !== 'book') return;
@@ -107,6 +122,10 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
     const done = await db.routeLogs.where('date').equals(f.date).filter((l) => l.kind === 'done' && l.source === 'goal' && l.refId === goal.id && !l.deletedAt).count();
     // "short": quantos capítulos ou qual passo, só quando a pessoa disse.
     if (!done) undo.push(await completeStop({ key: ref, source: 'goal', refId: goal.id, title: goal.name, from: '', icon: r.icon, minutes: f.minutes, at: null, approx: false, done: false, short: true }, f.date));
+    if (!done && event && !event.done) {
+      const row = (await db.routeLogs.where('date').equals(f.date).filter((l) => l.kind === 'done' && l.refId === goal.id && !l.deletedAt).toArray()).at(-1);
+      if (row) await db.routeLogs.put({ ...row, of: `event:${event.refId}` });
+    }
     const book = r.kind === 'book' ? currentBook(r) : undefined;
     const ended = /^(?:terminei|acabei|finished)\b/i.test(f.title) && /\b(?:livro|book)\b/i.test(f.title + (sameThing(book?.title ?? '', f.title, f.icon) ? ' livro' : ''));
     // "Li 20 páginas" de um livro contado em capítulos marca a leitura, sem inventar capítulo.
@@ -117,6 +136,10 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
     }
     if (f.pages) await onShelf();
   } else if (!grade) {
+    if (event) {
+      ref = `event:${event.refId}`;
+      if (!event.done) undo.push(await completeStop(event, f.date, f.minutes || event.minutes));
+    }
     await onShelf();
     for (const h of await db.habits.filter((x) => !x.deletedAt && !x.archived).toArray()) {
       if (!sameThing(h.name, f.title, f.icon)) continue;

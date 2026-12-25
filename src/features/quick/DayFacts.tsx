@@ -63,7 +63,7 @@ export interface CardEdit {
 /** O que já aconteceu, com o nome e a hora que a pessoa acertou. Mudar só o começo leva o fim junto. */
 export function editedFact(f: DayFact, e: CardEdit | undefined): DayFact {
   if (!e || f.type !== 'did') return f;
-  if (e.again) f = { ...f, known: undefined };
+  if (e.again) f = { ...f, known: undefined, moved: undefined };
   const title = e.title?.trim() || f.title;
   const at = e.time ? toMinutes(e.time) : f.at;
   const minutes = e.end && at !== null ? (toMinutes(e.end) - at + 1440) % 1440 || f.minutes : f.minutes || (at !== null && f.until && f.until > at ? f.until - at : 0);
@@ -83,7 +83,7 @@ export function factText(f: DayFact, sleep: [number, number], o: { t: T; locale:
   if (f.type === 'mood') return { title: f.text, sub: join(f.moods.map((m) => t(`journal.moods.${m}`)).join(' + '), day) };
   if (f.type === 'money') return { title: `${f.money.kind === 'income' ? '+' : '−'}${new Intl.NumberFormat(locale, { style: 'currency', currency: 'BRL' }).format(f.money.amount)}`, sub: join(f.money.title, t('modules.finance'), day) };
   const goal = f.icon === 'food' ? undefined : matchGoal(o.goals, f.title, f.icon, true);
-  if (f.known) return { title: f.title, sub: t('dayTalk.already') };
+  if (f.known && !f.moved) return { title: f.title, sub: t('dayTalk.already') };
   return { title: f.title, sub: join(f.at !== null && `${f.approx ? '≈ ' : ''}${fromMinutes(f.at)}${f.minutes > 0 ? ` – ${fromMinutes((f.at + f.minutes) % 1440)}` : ''}`, f.minutes > 0 && hoursText(f.minutes / 60), day, goal && t('dayTalk.marks', { name: goal.name })) || t('dayTalk.noTime') };
 }
 
@@ -146,12 +146,13 @@ export function DayFacts({ facts, fixed, onEdit, goals, today, sleepOf, onSleep,
                   </p>
                   {known && (
                     <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm font-medium text-muted">
-                      {t('dayTalk.already')}
+                      {t(did.moved ? 'dayTalk.moves' : 'dayTalk.already')}
                       <button type="button" onClick={() => onEdit(f, { again: true })} className="-my-2 min-h-11 px-1 font-semibold text-accent">
                         {t('dayTalk.again')}
                       </button>
                     </p>
                   )}
+                  {!known && did.moved && <p className="mt-1 text-sm font-medium text-accent">{t('dayTalk.moves')}</p>}
                   {grade && did.type === 'did' && <GradeLine title={did.title} date={did.date} />}
                   {task && <p className="mt-1 text-sm font-medium text-accent">{t('dayTalk.closes', { name: task.title })}</p>}
                   <LinkLine goal={own} habits={fed} book={book} />

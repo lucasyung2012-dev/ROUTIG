@@ -23,3 +23,11 @@ export function laterThan<T extends Pick<Stop, 'key' | 'at' | 'done' | 'source' 
 
 /** A hora nova, ou null quando passaria da meia-noite. */
 export const shifted = (at: number, by: number): string | null => (at + by >= 0 && at + by < 1440 ? fromMinutes(at + by) : null);
+
+/** Compromisso que já terminou e ninguém disse se aconteceu. O app pergunta, e não marca sozinho. */
+export const passed = (s: Pick<Stop, 'source' | 'done' | 'at' | 'minutes' | 'title'>, now: number): boolean => s.source === 'event' && !s.done && s.at !== null && s.at + s.minutes <= now && !isSleep(s.title);
+/** O que já passou fica logo depois do que foi feito, e não no meio do que ainda falta. */
+export function pastFirst<T extends Parameters<typeof passed>[0]>(stops: readonly T[], now: number): T[] {
+  const old = stops.filter((s) => passed(s, now));
+  return [...stops.filter((s) => s.done), ...old, ...stops.filter((s) => !s.done && !old.includes(s))];
+}

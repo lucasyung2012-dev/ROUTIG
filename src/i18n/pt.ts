@@ -2608,6 +2608,9 @@ export const pt = {
     ideas: { water: 'Beber água', bed: 'Arrumar a cama', sleep: 'Dormir cedo', phone: 'Menos celular' },
   },
   today: {
+    missedIt: 'Não deu',
+    missed: '{title}: não deu desta vez.',
+    over: 'já passou',
     countsFor: 'vale para {name}',
     routeTitle: 'Sua rota',
     anyOrder: 'Faltam {time} · na ordem que quiser',

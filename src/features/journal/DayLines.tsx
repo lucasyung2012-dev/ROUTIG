@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ChevronRight, Clock, Eraser, Moon, PenLine, Sun, Trash2 } from 'lucide-react';
+import { Check, ChevronRight, Clock, Eraser, Moon, PenLine, Sun, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { fixThing, saveJournalDay } from '@/data/journalRepo';
+import { completeStop, loadRouteDay, skipStop } from '@/data/routeRepo';
 import { eraseDay, eraseThing } from '@/data/eraseRepo';
 import { addDays, todayKey, type DateKey } from '@/domain/dates';
 import { fromMinutes, toMinutes } from '@/domain/events';
@@ -21,7 +22,7 @@ import { Label } from './pages';
 
 /** A rotina do dia, em ordem de hora. O que a pessoa contou se corrige com um toque. */
 export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: { date: DateKey; things: JournalThing[]; habits: number; empty: string; woke: number | null; slept: number | null; onSleep: () => void }) {
-  const { t } = useSettings();
+  const { t, settings } = useSettings();
   const quick = useQuickAdd();
   const events = useEventEditor();
   const [edit, setEdit] = useState<DayRow | null>(null);
@@ -45,7 +46,18 @@ export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: 
   const late = open.filter(gone);
   const next = open.filter((x) => !gone(x));
   const rows = dayRows(done, { wake: woke, bed: slept });
-  const list = (all: Array<JournalThing | DayRow>) => (
+  // O que estava marcado e já passou: a pessoa diz se aconteceu, e a parada da rota leva junto o objetivo dela.
+  const settle = async (x: JournalThing, did: boolean) => {
+    try {
+      const stop = (await loadRouteDay(date, todayKey(), settings.weekStartsOn)).stops.find((s) => !s.done && s.source === 'event' && s.refId.startsWith(`${x.event}:`));
+      if (!stop) return;
+      const undo = did ? await completeStop(stop, date) : await skipStop(stop, date);
+      toast.show(t(did ? 'today.done' : 'today.missed', { title: shortName(x.title) }), 'success', { label: t('today.undo'), run: () => void undo() });
+    } catch (e) {
+      toast.show(t(failKey(e)), 'error');
+    }
+  };
+  const list = (all: Array<JournalThing | DayRow>, ask = false) => (
     <ul className="px-4 pt-1">
       {all.map((x) => {
         const { icon: Icon, from } = lookFor(x.title, x.icon);
@@ -57,6 +69,17 @@ export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: 
               <span className="min-w-0 flex-1">{shortName(x.title)}</span>
               {x.minutes > 0 && x.done && <span className="shrink-0 text-base text-[var(--jsoft)]">{hoursText(x.minutes / 60)}</span>}
             </button>
+            {ask && x.event && (
+              <div className="flex gap-2 pb-2 pl-16">
+                <button type="button" onClick={() => void settle(x, true)} aria-label={`${t('today.already')}: ${x.title}`} className="flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[var(--jsoft)] px-4 text-base transition active:scale-95">
+                  <Check className="h-5 w-5 text-success" strokeWidth={3} aria-hidden />
+                  {t('today.already')}
+                </button>
+                <button type="button" onClick={() => void settle(x, false)} aria-label={`${t('today.missedIt')}: ${x.title}`} className="min-h-11 px-3 text-base text-[var(--jsoft)] transition active:scale-95">
+                  {t('today.missedIt')}
+                </button>
+              </div>
+            )}
           </li>
         );
       })}
@@ -95,7 +118,7 @@ export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: 
       {late.length > 0 && (
         <>
           <Label>{t('journal.wasPlanned')}</Label>
-          {list(late)}
+          {list(late, true)}
         </>
       )}
       {next.length > 0 && (

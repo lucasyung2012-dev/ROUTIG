@@ -834,7 +834,7 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
       }
       if (!q.time || q.date !== today || q.repeat.length || am || q.kind === 'habit') continue;
       const at = minutesIn(q.time);
-      if (at < 60 || at >= 720 || at + q.durationMin > now || at + 720 <= now || MORNING.test(plain(q.title))) continue;
+      if (at < 60 || at >= 720 || at + q.durationMin > now || at + 720 <= now || MORNING.test(plain(q.title)) || (at >= 600 && /\b(?:almoc\w*|brunch|lunch)\b/.test(plain(q.title))) || /\bcafe da manha\b/.test(plain(q.title))) continue;
       q.time = `${String(Math.floor(at / 60) + 12).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`;
     }
   }

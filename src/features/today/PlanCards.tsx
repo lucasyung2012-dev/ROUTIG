@@ -8,6 +8,7 @@ import type { SpareGoal } from '@/data/routeRepo';
 import { forgetMoves, updateTask } from '@/data/tasksRepo';
 import { addDays, diffDays, startOfWeek, type DateKey } from '@/domain/dates';
 import { fromMinutes } from '@/domain/events';
+import { passed } from '@/domain/shift';
 import { isSleep } from '@/domain/night';
 import { behind, fitsNow } from '@/domain/planDay';
 import { longTime, shortName, type Stop } from '@/domain/route';
@@ -87,7 +88,7 @@ export function PlanCards({ today, stops, spare, plan, running, free, titleOf, o
 
   if (now >= 19 * 60 && next === null) return <Card icon={<Moon className="h-6 w-6" aria-hidden />} title={t('plan.tomorrow')} sub={t('plan.tomorrowSub')} onClick={() => onPlan(tomorrow)} />;
   const loose = open.filter((s) => s.at === null).length;
-  if (!plan && now < 21 * 60 && loose >= 2) return <Card icon={<CalendarClock className="h-6 w-6" aria-hidden />} title={t('plan.make')} sub={t('plan.makeSub', { count: open.length })} onClick={() => onPlan(today)} strong />;
+  if (!plan && now < 21 * 60 && loose >= 2) return <Card icon={<CalendarClock className="h-6 w-6" aria-hidden />} title={t('plan.make')} sub={t('plan.makeSub', { count: open.filter((s) => !passed(s, now)).length })} onClick={() => onPlan(today)} strong />;
   if (plan && open.length)
     return (
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">

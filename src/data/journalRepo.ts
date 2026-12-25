@@ -44,12 +44,13 @@ export const loadJournalMonth = async (month: string, today: DateKey): Promise<J
 export async function loadSheets(dates: readonly DateKey[], today: DateKey): Promise<Omit<JournalMonth, 'month'>> {
   const db = getDb();
   const [from, to] = [dates[0]!, dates[dates.length - 1]!];
-  const [entries, history, habits, goals, events] = await Promise.all([
+  const [entries, history, habits, goals, events, skips] = await Promise.all([
     db.journalDays.filter((d) => !d.deletedAt).toArray(),
     loadHistory(true),
     db.habits.filter((h) => !h.deletedAt).sortBy('order'),
     db.goals.filter((g) => !g.deletedAt).toArray(),
     db.events.filter((e) => !e.deletedAt).toArray(),
+    db.routeLogs.where('date').between(from, to, true, true).filter((l) => l.kind === 'skip' && l.source === 'event' && !l.deletedAt).toArray(),
   ]);
   const inMonth = history.filter((d) => d.date >= from && d.date <= to);
   const used = new Set(inMonth.filter((d) => d.source === 'habit').map((d) => d.refId));
@@ -73,7 +74,8 @@ export async function loadSheets(dates: readonly DateKey[], today: DateKey): Pro
         if (o.date !== date) continue;
         const same = things.find((x) => !x.time && /^(?:event|goal):/.test(x.key) && x.title === o.title);
         if (same) same.time = o.startTime;
-        else things.push({ key: `plan:${o.event.id}`, event: o.event.id, title: o.title, icon: iconFor(o.title, 'star'), done: false, time: o.startTime, minutes: o.durationMin });
+        // A pessoa disse que não aconteceu: não fica mais esperando resposta.
+        else if (!skips.some((l) => l.date === date && l.refId === `${o.event.id}:${o.seriesDate}`)) things.push({ key: `plan:${o.event.id}`, event: o.event.id, title: o.title, icon: iconFor(o.title, 'star'), done: false, time: o.startTime, minutes: o.durationMin });
       }
       // As linhas contadas entram na ordem delas; a que marcou um objetivo é a mesma coisa que a parada dele.
       const lines = entries.find((e) => e.date === date)?.lines ?? [];

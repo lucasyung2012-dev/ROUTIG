@@ -11,7 +11,7 @@ import { loadTown, type Town } from '@/data/townRepo';
 import { startWorkout } from '@/data/gymRepo';
 import { isGymStop } from '@/domain/gym';
 import { setStopMinutes, setStopTimes } from '@/data/stopTimeRepo';
-import { laterThan, startable } from '@/domain/shift';
+import { laterThan, passed, pastFirst, startable } from '@/domain/shift';
 import { completeStop, loadRouteDay, loadStreak, removeStop, renameStop, setDayMode, setExtraStop, skipStop, uncheckStop, type DayHabit } from '@/data/routeRepo';
 import { createTask, softDeleteTask } from '@/data/tasksRepo';
 import { addDays, capitalizeFirst, diffDays, formatDateKey, todayKey, weekday, type DateKey } from '@/domain/dates';
@@ -349,7 +349,9 @@ export function TodayPage() {
   const doneCount = day.stops.filter((s) => s.done).length;
   const total = day.stops.length;
   const woke = day.wake;
-  const list: Stop[] = woke === undefined ? day.stops : [{ key: WAKE, source: 'task', refId: '', title: t('night.wake'), from: '', icon: 'habit', minutes: 0, at: woke, approx: false, done: woke !== null, short: false }, ...day.stops];
+  const clock = new Date().getHours() * 60 + new Date().getMinutes();
+  const route = pastFirst(day.stops, clock);
+  const list: Stop[] = woke === undefined ? route : [{ key: WAKE, source: 'task', refId: '', title: t('night.wake'), from: '', icon: 'habit', minutes: 0, at: woke, approx: false, done: woke !== null, short: false }, ...route];
   const rested = day.bed !== null && woke != null ? t('night.hours', { time: hoursText(sleepHours({ bed: day.bed, wake: woke })!) }) : day.bed !== null ? t('night.sleptAt', { bed: clockText(day.bed) }) : '';
   const wakeUp = (then?: () => void) =>
     void saveWake(today, new Date().getHours() * 60 + new Date().getMinutes())
@@ -363,10 +365,11 @@ export function TodayPage() {
   const firstOpen = list.findIndex((s) => !s.done);
   // A pessoa pode puxar qualquer parada para agora; sem isso, vale a sugestão da hora.
   const at = list.findIndex((s) => !s.done && s.key === (running ? active!.stop.key : chosen));
-  const nextIndex = at < 0 ? firstOpen : at;
-  const clock = new Date().getHours() * 60 + new Date().getMinutes();
+  // O compromisso que já passou só pergunta se aconteceu: quem tem a vez é o que ainda dá para fazer.
+  const ahead = list.findIndex((s) => !s.done && !passed(s, clock));
+  const nextIndex = at >= 0 ? at : ahead >= 0 ? ahead : firstOpen;
   // Um compromisso que já passou não conta mais no tempo que falta.
-  const leftMin = day.stops.reduce((n, s) => n + (s.done || isSleep(s.title) || (s.source === 'event' && s.at !== null && s.at + s.minutes <= clock) ? 0 : s.minutes), 0);
+  const leftMin = day.stops.reduce((n, s) => n + (s.done || isSleep(s.title) || passed(s, clock) ? 0 : s.minutes), 0);
   // Das 20h em diante dá para fechar o dia, mesmo sem "Dormir" na rota.
   const canSleep = (clock >= 20 * 60 || clock < 4 * 60) && slept === false;
   const offerClose = closeAt > 0 && (clock >= closeAt * 60 || clock < 4 * 60) && slept === false;
@@ -453,7 +456,7 @@ export function TodayPage() {
           </button>
         </div>
         <PlanCards today={today} stops={day.stops} spare={day.spare} plan={plan ?? null} running={running} free={Math.min(180, Math.max(0, Math.round(Number(query.get('free') ?? 0)) || 0))} titleOf={titleOf} onPlan={setPlanning} onStart={(s) => void begin(s)} onEdit={edit} />
-        <Route onPick={(s) => setChosen(s.key)} lit={firstOpen} stops={list} wakeMeta={rested} onWake={wakeUp} nextIndex={nextIndex} burst={burst} titleOf={titleOf} onMore={(s) => (s.key === WAKE ? navigate('/journal') : setPicked(s))} activeKey={running ? active!.stop.key : null} onComplete={(s) => (running && active!.stop.key === s.key ? setJourney(true) : isSleep(s.title) && canSleep && leftovers(day.stops).length ? setReview(true) : void complete(s))} onStart={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void begin(s))} tomorrow={tomorrow ? titleOf(tomorrow) : ''} />
+        <Route clock={clock} onMissed={(s) => change(t('today.missed', { title: titleOf(s) }), () => skipStop(s, today))} onPick={(s) => setChosen(s.key)} lit={firstOpen} stops={list} wakeMeta={rested} onWake={wakeUp} nextIndex={nextIndex} burst={burst} titleOf={titleOf} onMore={(s) => (s.key === WAKE ? navigate('/journal') : setPicked(s))} activeKey={running ? active!.stop.key : null} onComplete={(s) => (running && active!.stop.key === s.key ? setJourney(true) : isSleep(s.title) && canSleep && leftovers(day.stops).length ? setReview(true) : void complete(s))} onStart={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void begin(s))} tomorrow={tomorrow ? titleOf(tomorrow) : ''} />
         </>
       )}
       {old && (
@@ -630,10 +633,12 @@ const mainBtn = 'flex h-12 shrink-0 items-center gap-2 rounded-2xl bg-brand px-5
 const ROW = 88;
 const NEXT_ROW = 156;
 const END_ROW = 96;
-const rowOf = (s: Stop, next: boolean) => (next ? NEXT_ROW : ROW) + (!s.done && s.inside?.length ? s.inside.length * STEP_H + 12 : 0);
+/** O compromisso que passou, com os dois botões. */
+const ASK_ROW = 142;
+const rowOf = (s: Stop, next: boolean, clock: number) => (next ? NEXT_ROW : passed(s, clock) ? ASK_ROW : ROW) + (!s.done && s.inside?.length ? s.inside.length * STEP_H + 12 : 0);
 
 /** A rota desenhada: o caminho aceso avança até a próxima parada. */
-function Route({ wakeMeta, onWake, onPick, lit: litTo, stops, nextIndex, burst, titleOf, activeKey, onComplete, onStart, onMore, tomorrow }: { /** Quanto dormiu, ou a que horas foi dormir. */ wakeMeta: string; onWake: (then?: () => void) => void; onPick: (s: Stop) => void; lit: number; onMore: (s: Stop) => void; stops: Stop[]; nextIndex: number; burst: string | null; titleOf: (s: Stop) => string; activeKey: string | null; onComplete: (s: Stop) => void; onStart: (s: Stop) => void; tomorrow: string }) {
+function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, nextIndex, burst, titleOf, activeKey, onComplete, onStart, onMore, tomorrow }: { /** Agora, em minutos. */ clock: number; onMissed: (s: Stop) => void; /** Quanto dormiu, ou a que horas foi dormir. */ wakeMeta: string; onWake: (then?: () => void) => void; onPick: (s: Stop) => void; lit: number; onMore: (s: Stop) => void; stops: Stop[]; nextIndex: number; burst: string | null; titleOf: (s: Stop) => string; activeKey: string | null; onComplete: (s: Stop) => void; onStart: (s: Stop) => void; tomorrow: string }) {
   const { t, settings } = useSettings();
   const navigate = useNavigate();
   const arrived = nextIndex < 0;
@@ -644,7 +649,7 @@ function Route({ wakeMeta, onWake, onPick, lit: litTo, stops, nextIndex, burst, 
   const { d, height, lit, points } = useMemo(() => {
     let y = 0;
     const pts = stops.map((_, i) => {
-      const h = rowOf(stops[i]!, i === nextIndex);
+      const h = rowOf(stops[i]!, i === nextIndex, clock);
       const p = { x: i % 2 ? 58 : 34, y: y + (i === nextIndex ? 52 : ROW / 2) };
       y += h;
       return p;
@@ -661,7 +666,7 @@ function Route({ wakeMeta, onWake, onPick, lit: litTo, stops, nextIndex, burst, 
     }
     const upTo = litTo < 0 ? pts.length - 1 : litTo;
     return { d: path, height: y + END_ROW, lit: len[upTo]! / (len.at(-1) || 1), points: pts };
-  }, [stops, nextIndex, litTo]);
+  }, [stops, nextIndex, litTo, clock]);
   const end = points.at(-1)!;
   return (
     <div className="relative mt-4">
@@ -675,11 +680,13 @@ function Route({ wakeMeta, onWake, onPick, lit: litTo, stops, nextIndex, burst, 
       <ol>
         {stops.map((s, i) => {
           const isNext = i === nextIndex;
+          const over = passed(s, clock);
+          const did = t(/^(?!ir\b|sair\b)\S+(?:ar|er|ir)\b/i.test(s.title) || s.goal ? 'today.already' : 'today.went');
           const look = lookFor(s.title, s.icon);
           const Icon = look.icon;
           const size = isNext ? 68 : 52;
           const p = points[i]!;
-          const top = p.y - points.slice(0, i).reduce((n, _, k) => n + rowOf(stops[k]!, k === nextIndex), 0);
+          const top = p.y - points.slice(0, i).reduce((n, _, k) => n + rowOf(stops[k]!, k === nextIndex, clock), 0);
           // O capítulo vai na linha de baixo: um nome comprido não esconde qual é.
           const chapter = s.short ? null : readMark(s.from);
           const own = !s.done && s.goal && plain(s.goal.name) !== plain(s.title) ? shortName(s.goal.name) : '';
@@ -689,9 +696,9 @@ function Route({ wakeMeta, onWake, onPick, lit: litTo, stops, nextIndex, burst, 
           const had = s.done && s.inside?.length ? listOf(s.inside.map((x) => x.text), settings.locale) : '';
           // "16:00 até 17:30": só quando a duração foi dita, e não chutada.
           const span = !s.done && s.at !== null && s.at >= 0 && !s.approx && !s.guess && s.minutes > 0 && !isSleep(s.title);
-          const meta = s.key === WAKE ? [s.done ? t('today.at', { time: clockText(s.at!) }) : '', wakeMeta].filter(Boolean).join(' · ') : [chapter && !own ? t('today.chapterOnly', { ...unitWords(t, chapter.unit), n: chapter.n }) : '', s.done ? [t('today.doneLabel'), had].filter(Boolean).join(' · ') : s.at !== null ? span ? t('today.span', { from: fromMinutes(s.at), to: fromMinutes((s.at + s.minutes) % 1440) }) : `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.inside && !s.done ? t('quickAdd.insideCount', { done: s.inside.filter((c) => c.done).length, all: s.inside.length }) : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', !s.done && !isSleep(s.title) ? (own && (chapter ? t('today.chapterOnly', { ...unitWords(t, chapter.unit), n: chapter.n }) : own)) || (span ? '' : t('today.minutes', { count: s.minutes })) : ''].filter(Boolean).join(' · ');
+          const meta = s.key === WAKE ? [s.done ? t('today.at', { time: clockText(s.at!) }) : '', wakeMeta].filter(Boolean).join(' · ') : [chapter && !own ? t('today.chapterOnly', { ...unitWords(t, chapter.unit), n: chapter.n }) : '', s.done ? [t('today.doneLabel'), had].filter(Boolean).join(' · ') : s.at !== null ? span ? t('today.span', { from: fromMinutes(s.at), to: fromMinutes((s.at + s.minutes) % 1440) }) : `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.inside && !s.done ? t('quickAdd.insideCount', { done: s.inside.filter((c) => c.done).length, all: s.inside.length }) : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', !s.done && !isSleep(s.title) ? (own && (chapter ? t('today.chapterOnly', { ...unitWords(t, chapter.unit), n: chapter.n }) : own)) || (span ? '' : t('today.minutes', { count: s.minutes })) : '', over ? t('today.over') : ''].filter(Boolean).join(' · ');
           return (
-            <li key={s.key} data-stop={s.key} {...hold(s.key)} className="relative animate-fade-up pl-[104px] pr-12 [-webkit-touch-callout:none] [touch-action:pan-y] select-none" style={{ height: rowOf(s, isNext), animationDelay: `${Math.min(i, 7) * 55}ms` }}>
+            <li key={s.key} data-stop={s.key} {...hold(s.key)} className="relative animate-fade-up pl-[104px] pr-12 [-webkit-touch-callout:none] [touch-action:pan-y] select-none" style={{ height: rowOf(s, isNext, clock), animationDelay: `${Math.min(i, 7) * 55}ms` }}>
               <button
                 type="button"
                 disabled={s.done}
@@ -729,10 +736,17 @@ function Route({ wakeMeta, onWake, onPick, lit: litTo, stops, nextIndex, burst, 
                         {t('night.title')}
                       </button>
                     ) : s.source === 'event' && !startable(s.title) ? (
+                      <>
                       <button type="button" onClick={() => onComplete(s)} className={mainBtn}>
                         <Check className="h-5 w-5" strokeWidth={3} aria-hidden />
-                        {t(/^(?!ir\b|sair\b)\S+(?:ar|er|ir)\b/i.test(s.title) || s.goal ? 'today.already' : 'today.went')}
+                        {did}
                       </button>
+                      {over && (
+                        <button type="button" onClick={() => onMissed(s)} className="h-12 shrink-0 rounded-2xl bg-surface-2 px-4 font-semibold text-fg transition active:scale-95">
+                          {t('today.missedIt')}
+                        </button>
+                      )}
+                      </>
                     ) : (
                       <>
                         <button type="button" onClick={() => onStart(s)} className={mainBtn}>
@@ -750,6 +764,17 @@ function Route({ wakeMeta, onWake, onPick, lit: litTo, stops, nextIndex, burst, 
                   </div>
                 )}
               </div>
+              {over && !isNext && (
+                <div className="-mr-12 -mt-1 flex gap-2">
+                  <button type="button" onClick={() => onComplete(s)} aria-label={`${did}: ${title}`} className="flex h-11 items-center gap-1.5 rounded-2xl bg-surface-2 px-4 font-semibold text-fg transition active:scale-95">
+                    <Check className="h-5 w-5 text-success" strokeWidth={3} aria-hidden />
+                    {did}
+                  </button>
+                  <button type="button" onClick={() => onMissed(s)} aria-label={`${t('today.missedIt')}: ${title}`} className="h-11 rounded-2xl px-4 font-semibold text-muted transition active:scale-95">
+                    {t('today.missedIt')}
+                  </button>
+                </div>
+              )}
               {!s.done && !!s.inside?.length && <Steps of={s} items={s.inside} onAll={() => onComplete(s)} />}
               <button type="button" onClick={() => onMore(s)} aria-label={t('stop.more', { title })} className="absolute right-0 flex h-11 w-11 items-center justify-center rounded-full text-muted transition hover:bg-surface-2 active:scale-90" style={{ top: isNext ? 18 : ROW / 2 - 22 }}>
                 <MoreHorizontal className="h-5 w-5" aria-hidden />

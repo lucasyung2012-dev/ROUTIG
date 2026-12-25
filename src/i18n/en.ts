@@ -2610,6 +2610,9 @@ export const en: Messages = {
     ideas: { water: 'Drink water', bed: 'Make the bed', sleep: 'Go to bed early', phone: 'Less phone' },
   },
   today: {
+    missedIt: "Didn't happen",
+    missed: '{title}: not this time.',
+    over: 'already over',
     span: '{from} to {to}',
     countsFor: 'counts for {name}',
     routeTitle: 'Your route',

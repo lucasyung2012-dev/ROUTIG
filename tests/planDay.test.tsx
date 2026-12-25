@@ -81,7 +81,12 @@ it('na tela: monta, confirma e as horas aparecem na rota', async () => {
   for (const s of ['arrumar o quarto', 'lavar o carro']) await createQuick(parseQuick(s, T())!);
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: /Montar meu dia/ }, { timeout: 5000 }));
+  // Antes de montar, pergunta os compromissos. O que ficou escrito também entra.
+  const ask = await screen.findByRole('dialog', { name: /O que você já sabe/ });
+  fireEvent.change(await within(ask).findByRole('textbox'), { target: { value: 'cinema com meu pai às 19h' } });
+  fireEvent.click(within(ask).getByRole('button', { name: 'Montar o dia' }));
   const box = await screen.findByRole('dialog', { name: /Seu dia montado/ });
+  expect(await within(box).findByText('Cinema com meu pai')).toBeInTheDocument();
   expect(within(box).getByLabelText(/Hora de Arrumar o quarto/)).toBeInTheDocument();
   fireEvent.click(within(box).getByRole('button', { name: 'Fechar meu dia' }));
   await waitFor(async () => expect((await loadRouteDay(T(), T(), 1)).stops.filter((s) => s.planned)).toHaveLength(2));

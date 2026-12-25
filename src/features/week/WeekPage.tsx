@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarPlus, Check, ChevronLeft, Copy, FileText, FlaskConical, Share2 } from 'lucide-react';
+import { Check, ChevronLeft, Copy, FileText, FlaskConical, Share2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { loadHistory, loadWeekPlan, saveWeekPlan } from '@/data/historyRepo';
@@ -24,12 +24,14 @@ import { LoadingState } from '@/ui/States';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { weekFacts, weekRoom } from '@/data/planRepo';
+import { saveKnown } from '@/data/knownDayRepo';
+import { KnownAsk, withText, type Draft } from '@/features/plan/KnownAsk';
 import { spreadWeek } from '@/domain/planDay';
-import { chooseTry, factOf } from '@/domain/weekTry';
+import { chooseTry, factOf, weekDays } from '@/domain/weekTry';
 import { TryText } from './WeekTryCard';
 
 const MOODS = ['😣', '😐', '🙂', '🤩'] as const;
-const STEPS = 4;
+const STEPS = 5;
 
 /** A semana em 2 minutos: ver a semana, dizer como foi, escolher três coisas e mandar o relatório para a família. */
 export function WeekPage() {
@@ -52,6 +54,9 @@ export function WeekPage() {
   const facts = useLiveQuery(async () => (shownWeek ? weekFacts(shownWeek) : null), [shownWeek]);
   const room = useLiveQuery(async () => (targetWeek ? weekRoom(targetWeek, settings.weekStartsOn) : []), [targetWeek]);
   const [testing, setTesting] = useState(true);
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [told, setTold] = useState('');
+  const [saving, setSaving] = useState(false);
   if (!report || !plan || !history || !goals) return <LoadingState label={t('common.loading')} lines={5} />;
   const { range, model, prefs } = report;
   // A mesma semana do relatório, de segunda a domingo.
@@ -69,11 +74,29 @@ export function WeekPage() {
   const text = reportToText(model, t);
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
+  // Os compromissos entram antes de espalhar os objetivos: assim eles já contam no tempo de cada dia.
+  const keep = async () => {
+    setSaving(true);
+    try {
+      const items = withText(drafts, told, weekDays(target).find((d) => d >= today)!);
+      if (items.length) {
+        const undo = await saveKnown(items);
+        toast.show(t('knownDay.saved'), 'success', { label: t('today.undo'), run: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) });
+      }
+      setDrafts([]);
+      setTold('');
+      setStep(3);
+    } catch {
+      toast.show(t('today.failed'), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
   const finish = async () => {
     await saveWeekPlan({ ...plan, week: target, goalIds: chosen.filter((id) => goals.some((g) => g.id === id)), days: spread, try: testing ? tryNext : null, closed: range.to, moods: mood ? { ...plan.moods, [range.to]: mood } : plan.moods });
     if (note) await saveReportPrefs({ ...prefs, comment: note });
     playSfx('streak');
-    setStep(3);
+    setStep(4);
   };
   const sent = () => {
     if (range.to === reportWeek(today).to) void saveReportPrefs({ ...prefs, lastSentFor: range.to });
@@ -190,6 +213,18 @@ export function WeekPage() {
         {step === 2 && (
           <>
             <div>
+              <h1 className="text-3xl font-bold tracking-tight text-fg">{t('knownDay.title')}</h1>
+              <p className="mt-1 text-muted">{t('knownDay.leadWeek')}</p>
+            </div>
+            <KnownAsk dates={weekDays(target).filter((d) => d >= today)} drafts={drafts} onDrafts={setDrafts} text={told} onText={setTold} />
+            <Button variant="primary" size="lg" disabled={saving} onClick={() => void keep()}>
+              {t('week.next')}
+            </Button>
+          </>
+        )}
+        {step === 3 && (
+          <>
+            <div>
               <h1 className="text-3xl font-bold tracking-tight text-fg">{t('week.pick')}</h1>
               <p className="mt-1 text-muted">{t(goals.length ? 'week.pickHint' : 'week.noGoals')}</p>
             </div>
@@ -232,13 +267,6 @@ export function WeekPage() {
                 </ul>
               </section>
             )}
-            <button type="button" onClick={() => quick.open()} className="flex min-h-14 items-center gap-3 rounded-3xl bg-surface-2 p-4 text-left transition active:scale-[0.98]">
-              <CalendarPlus className="h-6 w-6 shrink-0 text-accent" aria-hidden />
-              <span>
-                <span className="block font-bold leading-tight text-fg">{t('weekTry.differs')}</span>
-                <span className="block text-sm text-muted">{t('weekTry.differsSub')}</span>
-              </span>
-            </button>
             {tryNext && (
               <section aria-label={t('weekTry.offer')} className="rounded-3xl bg-surface-2 p-4">
                 <h2 className="font-bold text-fg">{t('weekTry.offer')}</h2>
@@ -261,7 +289,7 @@ export function WeekPage() {
             </Button>
           </>
         )}
-        {step === 3 && (
+        {step === 4 && (
           <>
             <div className="flex flex-col items-center gap-4 pt-4 text-center">
               <span className="relative flex h-28 w-28 animate-pop items-center justify-center rounded-full bg-brand text-white">

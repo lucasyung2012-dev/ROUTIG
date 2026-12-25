@@ -9,6 +9,9 @@ import { forgetMoves, updateTask } from '@/data/tasksRepo';
 import { addDays, diffDays, startOfWeek, type DateKey } from '@/domain/dates';
 import { fromMinutes } from '@/domain/events';
 import { passed } from '@/domain/shift';
+import { kindOfDay } from '@/data/knownDayRepo';
+import { loadRouteDay } from '@/data/routeRepo';
+import { kindName } from '@/features/plan/KnownAsk';
 import { isSleep } from '@/domain/night';
 import { behind, fitsNow } from '@/domain/planDay';
 import { longTime, shortName, type Stop } from '@/domain/route';
@@ -23,6 +26,7 @@ export function PlanCards({ today, stops, spare, plan, running, free, titleOf, o
   const toast = useToast();
   const tomorrow = addDays(today, 1);
   const next = useLiveQuery(() => loadPlan(tomorrow), [tomorrow]);
+  const kind = useLiveQuery(async () => kindOfDay(await loadRouteDay(tomorrow, today, settings.weekStartsOn)), [tomorrow, today, settings.weekStartsOn]);
   const d = new Date();
   const now = d.getHours() * 60 + d.getMinutes();
   const open = stops.filter((s) => !s.done && !isSleep(s.title));
@@ -56,6 +60,9 @@ export function PlanCards({ today, stops, spare, plan, running, free, titleOf, o
       />
     );
 
+  // De noite, perguntar do amanhã vem antes do resto.
+  if (now >= 19 * 60 && next === null) return <Card icon={<Moon className="h-6 w-6" aria-hidden />} title={t('plan.tomorrow')} sub={kind ? t('knownDay.card', { kind: kindName(kind, t) }) : t('plan.tomorrowSub')} onClick={() => onPlan(tomorrow)} />;
+
   const it = stuck ? open.find((s) => s.source === 'task' && s.refId === stuck.id) : undefined;
   if (stuck && it) {
     const decide = async (dueDate: DateKey | null, said: 'plan.stuckMoved' | 'plan.stuckDropped') => {
@@ -86,7 +93,6 @@ export function PlanCards({ today, stops, spare, plan, running, free, titleOf, o
     );
   }
 
-  if (now >= 19 * 60 && next === null) return <Card icon={<Moon className="h-6 w-6" aria-hidden />} title={t('plan.tomorrow')} sub={t('plan.tomorrowSub')} onClick={() => onPlan(tomorrow)} />;
   const loose = open.filter((s) => s.at === null).length;
   if (!plan && now < 21 * 60 && loose >= 2) return <Card icon={<CalendarClock className="h-6 w-6" aria-hidden />} title={t('plan.make')} sub={t('plan.makeSub', { count: open.filter((s) => !passed(s, now)).length })} onClick={() => onPlan(today)} strong />;
   if (plan && open.length)

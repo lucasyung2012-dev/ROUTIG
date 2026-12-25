@@ -576,7 +576,7 @@ export function TodayPage() {
         />
       )}
       {train && !party && !grew && !ended && <TrainDone date={train.date} onClose={() => setTrain(null)} />}
-      {planning && <PlanSheet date={planning} today={today} onClose={() => setPlanning(null)} titleOf={titleOf} />}
+      {planning && <PlanSheet asked={planning === today && !!plan} date={planning} today={today} onClose={() => setPlanning(null)} titleOf={titleOf} />}
       {drawing && <DrawIdea today={today} {...drawNow()} onClose={() => setDrawing(false)} onStart={startIdea} onLater={keepIdea} />}
       {ended && !party && (
         <Dialog open onClose={() => setEnded(null)} closeLabel={t('common.close')} title={t('film.goalTitle')} size="sm">

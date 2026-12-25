@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarCheck, MonitorPlay, Plus, X } from 'lucide-react';
+import { CalendarCheck, CalendarPlus, MonitorPlay, Plus, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { applyPlan, loadPlanInput } from '@/data/planRepo';
 import { loadPlanPrefs, savePlanPrefs } from '@/data/planStore';
@@ -13,6 +13,8 @@ import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
 import { useToast } from '@/ui/toast';
+import { KnownAsk, withText, type Draft } from '@/features/plan/KnownAsk';
+import { saveKnown } from '@/data/knownDayRepo';
 import { TimeBox } from '@/features/quick/DayFacts';
 import { lookFor, paint } from './routeLook';
 
@@ -20,7 +22,7 @@ const TREATS = [0, 30, 60] as const;
 const timeBox = 'h-11 w-[4.5rem] shrink-0 rounded-xl px-2 text-center text-base font-bold tabular text-fg';
 
 /** O dia pronto para conferir: mudar uma hora ou tirar uma coisa refaz o resto na hora. Só vale quando a pessoa confirma. */
-export function PlanSheet({ date, today, titleOf, onClose }: { date: DateKey; today: DateKey; titleOf: (s: Stop) => string; onClose: () => void }) {
+export function PlanSheet({ date, today, asked, titleOf, onClose }: { date: DateKey; today: DateKey; /** Já montou este dia: vai direto ao plano. */ asked: boolean; titleOf: (s: Stop) => string; onClose: () => void }) {
   const { t, settings } = useSettings();
   const toast = useToast();
   // Uma fotografia do dia: enquanto a folha está aberta, nada se mexe sozinho.
@@ -32,6 +34,9 @@ export function PlanSheet({ date, today, titleOf, onClose }: { date: DateKey; to
   const [until, setUntil] = useState<number | null>(null);
   const [treat, setTreat] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(!asked);
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [text, setText] = useState('');
   useEffect(() => {
     if (!prefs) return;
     setUntil((x) => x ?? prefs.until);
@@ -45,6 +50,35 @@ export function PlanSheet({ date, today, titleOf, onClose }: { date: DateKey; to
     return planDay(things, { from: input.from, until: end, treat: tv });
   }, [input, pins, forced, out, end, tv]);
   if (!input || !plan || !prefs) return null;
+
+  if (asking) {
+    const told = drafts.length > 0 || !!text.trim();
+    const next = async () => {
+      if (busy) return;
+      setBusy(true);
+      try {
+        const undo = told ? await saveKnown(withText(drafts, text, date)) : null;
+        if (undo) toast.show(t('knownDay.saved'), 'success', { label: t('today.undo'), run: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) });
+        setDrafts([]);
+        setText('');
+        setAsking(false);
+      } catch {
+        toast.show(t('today.failed'), 'error');
+      } finally {
+        setBusy(false);
+      }
+    };
+    return (
+      <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('knownDay.title')} description={t('knownDay.lead')} brand>
+        <div className="flex flex-col gap-5 pb-4">
+          <KnownAsk dates={[date]} drafts={drafts} onDrafts={setDrafts} text={text} onText={setText} />
+          <Button variant="primary" size="lg" className="w-full" disabled={busy} icon={<CalendarCheck className="h-5 w-5" aria-hidden />} onClick={() => void next()}>
+            {t(told || input.things.some((x) => x.source === 'event') ? 'knownDay.go' : 'knownDay.goNone')}
+          </Button>
+        </div>
+      </Dialog>
+    );
+  }
 
   const of = new Map(input.things.map((x) => [x.key, x]));
   const rows = [
@@ -76,6 +110,9 @@ export function PlanSheet({ date, today, titleOf, onClose }: { date: DateKey; to
   return (
     <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t(tomorrow ? 'plan.titleTomorrow' : 'plan.title')} description={rows.length ? t('plan.lead') : undefined} brand>
       <div className="flex flex-col gap-5 pb-4">
+        <Button className="w-full" icon={<CalendarPlus className="h-5 w-5" aria-hidden />} onClick={() => setAsking(true)}>
+          {t('knownDay.more')}
+        </Button>
         {!input.things.length ? (
           <div className="py-8 text-center">
             <p className="text-xl font-bold text-fg">{t('plan.empty')}</p>

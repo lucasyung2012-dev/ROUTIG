@@ -2496,6 +2496,7 @@ export const en: Messages = {
   },
   journal: {
     moodMonth: 'Mood of the month',
+    afterMidnight: 'day {day}',
     addTime: 'Add the time',
     loose: 'No time',
     noTime: 'Remove the time',
@@ -8099,7 +8100,7 @@ export const en: Messages = {
   },
   weeklyReport: {
     reports: 'Reports',
-    day: { route: 'The day\'s route', wake: 'Woke up', sleep: 'Slept', count: 'Things done', bed: 'Went to sleep', percent: '{n}% of the way', week: '{done} of {total} days this week', message: 'Message', messageHint: 'It shows at the end of the page.', did: 'What I did', slept: 'Woke up at {time}, slept {hours}', woke: 'Woke up at {time}', none: 'Nothing written for this day yet.', left: 'Left for later', note: 'Anything to say?', notePh: 'How was the day?', private: 'Your mood, sentence, photo and screen time from the journal stay out of the report.', send: 'Send the daily report', see: 'See the daily report', seeWeek: 'Close the week', readyToday: 'Today\'s report is ready', readyLast: 'Yesterday\'s report is ready', readySub: 'See how it went and send it to anyone.' },
+    day: { after: '{time} on day {day}', route: 'The day\'s route', wake: 'Woke up', sleep: 'Slept', count: 'Things done', bed: 'Went to sleep', percent: '{n}% of the way', week: '{done} of {total} days this week', message: 'Message', messageHint: 'It shows at the end of the page.', did: 'What I did', slept: 'Woke up at {time}, slept {hours}', woke: 'Woke up at {time}', none: 'Nothing written for this day yet.', left: 'Left for later', note: 'Anything to say?', notePh: 'How was the day?', private: 'Your mood, sentence, photo and screen time from the journal stay out of the report.', send: 'Send the daily report', see: 'See the daily report', seeWeek: 'Close the week', readyToday: 'Today\'s report is ready', readyLast: 'Yesterday\'s report is ready', readySub: 'See how it went and send it to anyone.' },
     title: 'Weekly report',
     description: 'A summary to send to anyone you like (your parents, for example), only with what you logged.',
     backToInsights: 'Back to Insights',

@@ -1,3 +1,4 @@
+import { dayRows, type DayRow } from '@/domain/dayRows';
 import { addDays, capitalizeFirst, formatDateKey, toDateKey, type DateKey } from '@/domain/dates';
 import { occurrencesInRange, type CalendarEvent } from '@/domain/events';
 import { FOCUS_KINDS } from '@/domain/focus';
@@ -325,15 +326,21 @@ export function periodLabel(kind: ReportPeriodKind, r: Range, locale: string): s
 /** De que parte do relatório veio cada coisa feita. O que não tem parte fica de fora, como no texto. */
 export const PART: Partial<Record<string, ReportSection>> = { habit: 'habits', task: 'tasks', practice: 'music', sport: 'sports', language: 'languages', study: 'academy', studySession: 'academy', goal: 'goals', event: 'calendar' };
 
-/** O que foi feito no dia, na ordem do caderno. Humor, frase, foto e tempo de tela são da pessoa e ficam de fora. */
-export const dayThings = (sheet: JournalSheet, locked?: ReadonlySet<ReportSection>) => sheet.things.filter((x) => x.done && !locked?.has(PART[(x.line?.ref ?? x.key).split(':')[0]!] ?? 'calendar'));
+/** O que foi feito no dia, com os nomes, as horas e a ordem do caderno. Humor, frase, foto e tempo de tela são da pessoa e ficam de fora. */
+export function dayThings(sheet: JournalSheet, locked?: ReadonlySet<ReportSection>): DayRow[] {
+  const done = sheet.things.filter((x) => x.done && !locked?.has(PART[(x.line?.ref ?? x.key).split(':')[0]!] ?? 'calendar'));
+  const { timed, loose } = dayRows(done, { wake: sheet.entry?.wake ?? null, bed: sheet.nextBed ?? null });
+  return [...timed, ...loose];
+}
+/** "00:48 do dia 25": passou da meia-noite, mas ainda era a noite desta folha. */
+export const rowTime = (x: Pick<DayRow, 'time' | 'approx' | 'next'>, date: DateKey, t: Translate): string => (!x.time ? '' : `${x.approx ? '≈ ' : ''}${x.next ? t('weeklyReport.day.after', { time: x.time, day: Number(addDays(date, 1).slice(8)) }) : x.time}`);
 
 function dayBlocks(d: ReportData, o: ReportOptions, t: Translate): ReportBlock[] {
   const sheet = o.sheet;
   const ok = (s: ReportSection) => !o.locked?.has(s);
   const out: ReportBlock[] = [];
   const things = sheet ? dayThings(sheet, o.locked) : [];
-  const lines = things.map((x) => `${BULLET}${x.time ? `${x.approx ? '≈ ' : ''}${x.time} – ` : ''}${x.title}${x.minutes ? ` (${fmtMin(x.minutes, t)})` : ''}`);
+  const lines = things.map((x) => `${BULLET}${x.time ? `${rowTime(x, o.range.from, t)} – ` : ''}${x.title}${x.minutes ? ` (${fmtMin(x.minutes, t)})` : ''}`);
   const wake = sheet?.entry?.wake ?? null;
   const slept = sleepHours(sheet?.entry ?? null);
   if (wake !== null) lines.unshift(BULLET + (slept === null ? t('weeklyReport.day.woke', { time: clock(wake) }) : t('weeklyReport.day.slept', { time: clock(wake), hours: hoursText(slept) })));

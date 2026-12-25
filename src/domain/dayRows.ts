@@ -13,6 +13,8 @@ export interface DayRow extends JournalThing {
   also: JournalThing[];
   /** A hora é um palpite do app. */
   guessed?: true;
+  /** Foi depois da meia-noite, antes de dormir: já era o dia seguinte. */
+  next?: true;
 }
 /** Acordou e dormiu, em minutos do dia. */
 export interface DayEnds {
@@ -88,7 +90,8 @@ export function dayRows(things: readonly JournalThing[], o: DayEnds = {}): { tim
     return { ...base, title: didTitle(name.title), icon: name.icon, time: first?.time ?? null, approx: first?.approx, minutes: from === null ? Math.max(...all.map((x) => x.minutes)) : end - from || Math.max(...all.map((x) => x.minutes)), also: rest };
   });
   // Depois da meia-noite, antes de dormir, ainda é o fim deste dia.
-  const order = (r: DayRow) => start(r)! + (o.wake && start(r)! < Math.min(300, o.wake) ? 1440 : 0);
+  const late = (r: DayRow) => start(r)! < 300 && (o.wake ? start(r)! < o.wake : o.bed != null && o.bed < 720 && start(r)! <= o.bed);
+  const order = (r: DayRow) => start(r)! + (late(r) ? 1440 : 0);
   const timed = rows.filter((r) => r.time);
   const loose: DayRow[] = [];
   const put = (r: DayRow, at: number) => timed.push({ ...r, time: fromMinutes(Math.max(0, Math.round(at)) % 1440), approx: true, guessed: true });
@@ -98,7 +101,7 @@ export function dayRows(things: readonly JournalThing[], o: DayEnds = {}): { tim
     if (at === null) loose.push(r);
     else put(r, at);
   }
-  return { timed: timed.sort((a, b) => order(a) - order(b)), loose };
+  return { timed: timed.sort((a, b) => order(a) - order(b)).map((r) => (late(r) ? { ...r, next: true as const } : r)), loose };
 }
 
 /** Quando deve ter sido: antes da academia para a qual se arrumou, na hora em que foi marcado, ou depois do que contou antes. */

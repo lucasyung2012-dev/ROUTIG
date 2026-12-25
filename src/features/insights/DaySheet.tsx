@@ -8,7 +8,7 @@ import { longTime } from '@/domain/route';
 import type { ReportSection } from '@/domain/weeklyReport';
 import { habitColor, lookFor, paint } from '@/features/today/routeLook';
 import { drawDayPage, drawDayPhotos } from './dayPageArt';
-import { BULLET, dayThings, type ReportModel } from './weeklyReport';
+import { BULLET, dayThings, rowTime, type ReportModel } from './weeklyReport';
 
 const NIGHT = { title: 'dormir', icon: 'star' as const };
 
@@ -31,8 +31,8 @@ export function DaySheet({ model, sheet, locked, commentTitle, onImage }: { mode
   const extra = model.blocks.filter((b) => b.id === 'focus' || b.id === 'academy');
   const wake = sheet.entry?.wake ?? null;
   const slept = sleepHours(sheet.entry);
-  const rows = things.map((x) => ({ key: x.key, look: lookFor(x.title, x.icon), title: x.title, time: x.time ? `${x.approx ? '≈ ' : ''}${x.time}` : '', long: x.minutes ? longTime(x.minutes) : '' }));
-  if (sheet.nextBed != null) rows.push({ key: 'bed', look: lookFor(NIGHT.title, NIGHT.icon), title: t('weeklyReport.day.bed'), time: clock(sheet.nextBed), long: '' });
+  const rows = things.map((x) => ({ key: x.key, look: lookFor(x.title, x.icon), title: x.title, time: rowTime(x, sheet.date, t), long: x.minutes ? longTime(x.minutes) : '' }));
+  if (sheet.nextBed != null) rows.push({ key: 'bed', look: lookFor(NIGHT.title, NIGHT.icon), title: t('weeklyReport.day.bed'), time: rowTime({ time: clock(sheet.nextBed), ...(sheet.nextBed < 720 ? { next: true as const } : {}) }, sheet.date, t), long: '' });
   const goalSub = (g: NonNullable<typeof goals>[number]) => [g.minutes ? longTime(g.minutes) : '', g.percent !== null ? t('weeklyReport.day.percent', { n: g.percent }) : t('weeklyReport.day.week', { done: g.days, total: g.perWeek })].filter(Boolean).join(' · ');
 
   useEffect(() => {

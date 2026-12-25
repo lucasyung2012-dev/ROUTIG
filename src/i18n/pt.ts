@@ -2494,6 +2494,7 @@ export const pt = {
   },
   journal: {
     moodMonth: 'Humor do mês',
+    afterMidnight: 'dia {day}',
     addTime: 'Pôr a hora',
     loose: 'Sem hora',
     noTime: 'Tirar a hora',
@@ -8097,7 +8098,7 @@ export const pt = {
   },
   weeklyReport: {
     reports: 'Relatórios',
-    day: { route: 'A rota do dia', wake: 'Acordei', sleep: 'Dormi', count: 'Coisas feitas', bed: 'Fui dormir', percent: '{n}% do caminho', week: '{done} de {total} dias na semana', message: 'Recado', messageHint: 'Aparece no fim da folha.', did: 'O que fiz', slept: 'Acordei às {time}, dormi {hours}', woke: 'Acordei às {time}', none: 'Nada anotado neste dia ainda.', left: 'Ficou para depois', note: 'Quer dizer alguma coisa?', notePh: 'Como foi o dia?', private: 'O humor, a frase, a foto e o tempo de tela do caderno não vão no relatório.', send: 'Mandar o relatório do dia', see: 'Ver o relatório do dia', seeWeek: 'Fechar a semana', readyToday: 'O relatório de hoje está pronto', readyLast: 'O relatório de ontem está pronto', readySub: 'Veja como foi e mande para quem quiser.' },
+    day: { after: '{time} do dia {day}', route: 'A rota do dia', wake: 'Acordei', sleep: 'Dormi', count: 'Coisas feitas', bed: 'Fui dormir', percent: '{n}% do caminho', week: '{done} de {total} dias na semana', message: 'Recado', messageHint: 'Aparece no fim da folha.', did: 'O que fiz', slept: 'Acordei às {time}, dormi {hours}', woke: 'Acordei às {time}', none: 'Nada anotado neste dia ainda.', left: 'Ficou para depois', note: 'Quer dizer alguma coisa?', notePh: 'Como foi o dia?', private: 'O humor, a frase, a foto e o tempo de tela do caderno não vão no relatório.', send: 'Mandar o relatório do dia', see: 'Ver o relatório do dia', seeWeek: 'Fechar a semana', readyToday: 'O relatório de hoje está pronto', readyLast: 'O relatório de ontem está pronto', readySub: 'Veja como foi e mande para quem quiser.' },
     title: 'Relatório da semana',
     description: 'Um resumo para mandar a quem você quiser (seus pais, por exemplo), só com o que você registrou.',
     backToInsights: 'Voltar ao Insights',

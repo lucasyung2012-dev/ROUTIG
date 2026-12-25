@@ -52,7 +52,7 @@ export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: 
         return (
           <li key={x.key}>
             <button type="button" onClick={() => (x.event ? events.openEvent(x.event, date) : setEdit({ also: [], ...x }))} className="flex min-h-11 w-full items-start gap-2 py-2 text-left text-lg leading-snug">
-              <span className="w-14 shrink-0 text-base tabular-nums text-[var(--jsoft)]">{x.time ? `${x.approx ? '≈' : ''}${x.time}` : x.done && <Clock className="mt-1 h-5 w-5 opacity-60" aria-label={t('journal.addTime')} />}</span>
+              <span className="w-14 shrink-0 text-base tabular-nums text-[var(--jsoft)]">{x.time ? `${x.approx ? '≈' : ''}${x.time}` : x.done && <Clock className="mt-1 h-5 w-5 opacity-60" aria-label={t('journal.addTime')} />}{'next' in x && x.next && <small className="block text-xs leading-none">{t('journal.afterMidnight', { day: Number(addDays(date, 1).slice(8)) })}</small>}</span>
               <Icon className="mt-1 h-5 w-5 shrink-0" style={{ color: visible(from) }} aria-hidden />
               <span className="min-w-0 flex-1">{shortName(x.title)}</span>
               {x.minutes > 0 && x.done && <span className="shrink-0 text-base text-[var(--jsoft)]">{hoursText(x.minutes / 60)}</span>}
@@ -75,7 +75,7 @@ export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: 
       {done.length ? null : woke !== null || slept !== null ? null : <p className="px-4 pt-1 text-lg leading-snug text-[var(--jsoft)]">{empty}</p>}
       {slept !== null && (
         <button type="button" onClick={() => setBed(true)} className="flex min-h-11 w-full items-start gap-2 px-4 py-2 text-left text-lg leading-snug">
-          <span className="w-14 shrink-0 text-base tabular-nums text-[var(--jsoft)]">{fromMinutes(slept)}</span>
+          <span className="w-14 shrink-0 text-base tabular-nums text-[var(--jsoft)]">{fromMinutes(slept)}{slept < 720 && <small className="block text-xs leading-none">{t('journal.afterMidnight', { day: Number(addDays(date, 1).slice(8)) })}</small>}</span>
           <Moon className="mt-1 h-5 w-5 shrink-0 text-[#7c6cf5]" aria-hidden />
           {t('journal.wentToBed')}
         </button>

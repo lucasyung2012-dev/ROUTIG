@@ -4,7 +4,8 @@ import { addLine, fixThing, loadJournalMonth } from '@/data/journalRepo';
 import { completeStop, createQuick } from '@/data/routeRepo';
 import { addDays, todayKey } from '@/domain/dates';
 import { dayRows, didTitle } from '@/domain/dayRows';
-import type { JournalThing } from '@/domain/journal';
+import type { JournalSheet, JournalThing } from '@/domain/journal';
+import { dayThings, rowTime } from '@/features/insights/weeklyReport';
 import { parseQuick } from '@/domain/quickParse';
 import type { Stop } from '@/domain/route';
 
@@ -52,6 +53,16 @@ describe('a lista do dia', () => {
       thing('Arrumar o quarto', '20:05', 10),
     ]);
     expect(timed).toHaveLength(8);
+  });
+  it('voltou da festa à 0h48, antes de dormir: é a última coisa do dia, e não a primeira', () => {
+    const list = [told('Voltei pra casa', '00:48', 31), thing('Tomar café da manhã', '10:11', 23), told('Festa de véspera de Natal', '19:07', 330)];
+    const order = (o: Parameters<typeof dayRows>[1]) => dayRows(list, o).timed.map((x) => [x.title, !!x.next]);
+    const right = [['Tomei café da manhã', false], ['Festa de véspera de Natal', false], ['Voltei pra casa', true]];
+    expect(order({ wake: 601 })).toEqual(right);
+    expect(order({ wake: null, bed: 144 })).toEqual(right);
+    const sheet = { date: '2026-12-24', things: list, habits: [], nextBed: 144, count: 3, entry: { wake: 601, bed: 1 } } as unknown as JournalSheet;
+    expect(dayThings(sheet).map((x) => x.title)).toEqual(right.map((x) => x[0]));
+    expect(rowTime(dayThings(sheet)[2]!, sheet.date, (k, v) => `${k} ${v?.time} ${v?.day}`)).toBe('weeklyReport.day.after 00:48 25');
   });
   it('sem hora fica separado', () => {
     const { timed, loose } = dayRows([thing('Kumon', null, 7), told('Almocei', '14:00', 30)]);

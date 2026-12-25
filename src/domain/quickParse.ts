@@ -297,9 +297,13 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     else if (!repeat.length)
       for (let i = 0; i < 7 && !date; i++)
         if (x.take(new RegExp(`${B}(?:(?:n[ao]|d[eao]|on|esse|essa|nesse|nessa|neste|nesta|este|esta|pr[oa]xim[oa]) )*(?:${WEEKDAYS[i]})(?: que vem)?(?: (?:bem )?cedo(?= [a-z]))?${E}`))) date = addDays(today, (i - weekday(today) + 7) % 7 || 7);
-    if (!date && !due && x.take(word('natal|christmas'))) {
-      date = dayOf(25, 12, today);
-      x.s += ' Natal';
+    if (!date && !due && /(?<![a-z])(?:natal|christmas)(?![a-z])/.test(x.p)) {
+      const eve = /(?<![a-z])(?:vespera d[eo] natal|christmas eve)(?![a-z])/.test(x.p);
+      // Dito na madrugada do dia 25, a véspera foi ontem.
+      if (/^\s*(?:comprar|embrulhar|encomendar|escolher|montar|buy|wrap) /.test(x.p)) due = dayOf(24, 12, today);
+      else date = eve ? dayOf(24, 12, addDays(today, -1)) : dayOf(25, 12, today);
+      // "Festa de Natal com os primos": faz parte do nome e fica no lugar. Só "no Natal" é a data.
+      if (!eve && !/(?<![a-z])(?:de|do|natal na?|christmas) ?(?:natal|christmas)?(?![a-z])/.test(x.p) && x.take(word('(?:n?o )?(?:natal|christmas)'))) x.s += ' Natal';
     }
   }
 
@@ -388,7 +392,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
 
   const icon = iconFor(input);
   const vacation = /\b(ferias|vacation|holidays)\b/.test(all);
-  const away = vacation || (icon === 'trip' && !/^\s*(?!viajar|ir\b)[a-z]+(?:ar|er|ir)\b/.test(all)) || /\b(feriado|natal|ano novo|ano-novo|reveillon)\b/.test(all);
+  const away = !due && (vacation || (icon === 'trip' && !/^\s*(?!viajar|ir\b)[a-z]+(?:ar|er|ir)\b/.test(all)) || /\b(feriado|natal|ano novo|ano-novo|reveillon)\b/.test(all));
   // Prova com dia marcado ocupa o dia no calendário, não é uma tarefa de riscar.
   const exam = /^(?:(?:tenho|tem|vou ter|a|uma|minha) )*(?:prova|simulado|recuperacao)\b/.test(all.trim()) && !due;
   const appointment = /^(?:ir (?:no |na |ao |a )?)?(?:dentista|medic[oa]|consulta|exame|reuniao|cinema|show|teatro|festa|vacina|oftalmo|dermato|psicolog[oa]|fisioterapia|dentist|doctor|appointment|meeting)\b/.test(all.trim());

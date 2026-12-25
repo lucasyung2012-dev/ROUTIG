@@ -738,6 +738,9 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
   if (fixed) return { facts: [], plans: fixed.split('\n').flatMap((l) => (parseQuick(l, today) ? [{ ...parseQuick(l, today)!, classes: true as const }] : [])) };
   input = roughDates(input);
   const refs = refsIn(input);
+  // "Festa das 19:07 até agora": o fim é a hora de agora, e então já aconteceu.
+  const nowSaid = /\b(?:das?|do|desde(?: as| o)?|a partir d[aeo]s?|de) (?:\d|mei[oa]|uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze)[^,.;\n]{0,24}? ate agora\b/.test(flat(input));
+  if (nowSaid) input = input.replace(/(?<![a-zà-ú])at[ée] agora(?: mesmo| h[áa] pouco)?/i, `até ${String(Math.floor(now / 60)).padStart(2, '0')}:${String(now % 60).padStart(2, '0')}`);
   input = aboutTime(input);
   // "Comecei a almoçar agora" ainda está acontecendo.
   const begun: string[] = [];
@@ -798,6 +801,11 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
       // Várias coisas para fazer são paradas do dia; objetivo novo se diz sozinho ou com o ritmo.
       out.plans.push(...l2.map((q) => (l2.length > 1 && q.kind === 'goal' && q.perWeek === null && !q.chapters && !q.untilSeason && !q.deadline && !/objetivo|meta/i.test(l) ? { ...q, kind: 'task' as const } : q)));
     }
+  }
+  if (nowSaid && date === today) {
+    // Começou "às 19h" e agora é 1h: foi ontem.
+    for (const q of out.plans) if (q.time && q.date >= today && !q.repeat.length && minutesIn(q.time) > now) Object.assign(q, { date: addDays(today, -1), endDate: addDays(today, -1), hasDate: true });
+    for (const f of out.facts) if (f.type === 'did' && f.date === today && f.at !== null && f.at > now) f.date = addDays(today, -1);
   }
   const kept = out.plans.filter((q) => !EMPTY.test(plain(q.title).trim()));
   // "YouTube 30 minutos depois do violão": o depois é a ordem, e não o nome.

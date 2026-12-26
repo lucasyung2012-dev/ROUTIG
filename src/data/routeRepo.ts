@@ -130,6 +130,8 @@ export interface DayHabit {
   name: string;
   color: string;
   done: boolean;
+  /** Quanto da meta já foi, de 0 a 1: "10 de 30 minutos". */
+  part?: number;
   /** O objetivo de que ele faz parte, quando tem. */
   goalName: string | null;
   goalIcon: RouteIcon | null;
@@ -256,7 +258,7 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
     // Dois objetivos para o mesmo hábito (dois livros e "Ler"): a bolinha fica com a cor dela.
     const own = goalsOf(h, goals);
     const g = own.length === 1 ? own[0] : undefined;
-    dayHabits.push({ id: h.id, name: h.name, color: h.color, done, goalName: g?.name ?? null, goalIcon: g ? routeOf(g).icon : null, ...(h.steps?.length ? { routine: true as const } : {}) });
+    dayHabits.push({ id: h.id, name: h.name, color: h.color, done, ...(v > 0 && !done ? { part: Math.min(1, v / (scheduleAt(h, today)?.target ?? 1)) } : {}), goalName: g?.name ?? null, goalIcon: g ? routeOf(g).icon : null, ...(h.steps?.length ? { routine: true as const } : {}) });
     if (h.steps?.length && !done) {
       const time = h.time ? nightAt(h.name, toMinutes(h.time)) : /\b(?:dormir|deitar|noite|sleep|bed|night)\b/i.test(h.name) ? 22 * 60 : null;
       fixed.push({ ...base, key: `habit:${h.id}`, source: 'habit', refId: h.id, title: h.name, icon: iconFor(h.name, 'habit'), minutes: usualOf(h.name, 15), at: time, approx: !h.time, guess: true, inside: stepsOf(h, steps) });
@@ -342,6 +344,19 @@ export async function loadRouteDay(date: DateKey, today: DateKey, weekStartsOn: 
   ]);
   const seen = stops.filter((s) => !(s.done && isSleep(s.title) && gone.has(s.key)));
   const sheet = date === today ? await db.journalDays.where('date').equals(today).filter((x) => !x.deletedAt).first() : undefined;
+  // A hora do que já foi: a contada no caderno vale mais que a marcada.
+  const planned = new Map<string, { at: number; minutes: number; approx: boolean }>([
+    ...timed.map((o) => [`event:${o.event.id}:${o.seriesDate}`, { at: nightAt(o.title, toMinutes(o.startTime!)), minutes: o.durationMin, approx: false }] as const),
+    ...tasks.filter((t) => t.dueTime && t.dueDate === date).map((t) => [`task:${t.id}`, { at: nightAt(t.title, toMinutes(t.dueTime!)), minutes: t.minutes ?? 0, approx: false }] as const),
+  ]);
+  const ofLog = new Map(logs.map((l) => [l.id, l.of]));
+  for (const s of seen) {
+    if (!s.done) continue;
+    const refs = [`${s.source}:${s.refId}`, ofLog.get(s.key) ?? ''];
+    const told = sheet?.lines?.find((l) => l.ref && refs.includes(l.ref) && l.at !== null);
+    const when = told ? { at: told.at!, minutes: told.minutes, approx: told.approx } : refs.flatMap((r) => planned.get(r) ?? [])[0];
+    if (when) s.when = when;
+  }
   // Quem anota o sono quase sempre também acorda quase sempre: o dia começa por aí.
   const lately = date === today && (await db.journalDays.where('date').between(addDays(today, -7), today, true, false).filter((x) => !x.deletedAt && (x.wake !== null || x.bed !== null)).count()) > 1;
   const tracks = lately || seen.length < stops.length || (sheet?.bed ?? null) !== null || (!bedtime && seen.some((s) => !s.done && s.source !== 'goal' && isSleep(s.title)));
@@ -435,8 +450,8 @@ async function feed(habits: Habit[], date: DateKey, minutes: number, force?: str
     const target = plan.target ?? 1;
     const cur = (await db.habitLogs.where('[habitId+date]').equals([h.id, date]).filter((l) => !l.deletedAt).first());
     const had = cur?.value ?? 0;
-    // Marcado pela própria bolinha: vale a meta inteira. Nota quem dá é a pessoa.
-    const value = h.id === force ? (h.method === 'check' ? 1 : Math.max(1, target)) - had : h.method === 'check' ? 1 - had : h.method === 'duration' ? Math.round(minutes) : h.method === 'quantity' ? 1 : 0;
+    // Marcado pela própria bolinha, ou feito sem dizer quanto tempo: vale a meta inteira. Nota quem dá é a pessoa.
+    const value = h.id === force ? (h.method === 'check' ? 1 : Math.max(1, target)) - had : h.method === 'check' ? 1 - had : h.method === 'duration' ? (minutes > 0 ? Math.round(minutes) : target - had) : h.method === 'quantity' ? 1 : 0;
     if (value <= 0) continue;
     await setHabitLog(h.id, date, had + value, cur?.note ?? '');
     fed.push({ id: h.id, value });

@@ -696,7 +696,7 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
           const had = s.done && s.inside?.length ? listOf(s.inside.map((x) => x.text), settings.locale) : '';
           // "16:00 até 17:30": só quando a duração foi dita, e não chutada.
           const span = !s.done && s.at !== null && s.at >= 0 && !s.approx && !s.guess && s.minutes > 0 && !isSleep(s.title);
-          const meta = s.key === WAKE ? [s.done ? t('today.at', { time: clockText(s.at!) }) : '', wakeMeta].filter(Boolean).join(' · ') : [chapter && !own ? t('today.chapterOnly', { ...unitWords(t, chapter.unit), n: chapter.n }) : '', s.done ? [t('today.doneLabel'), had].filter(Boolean).join(' · ') : s.at !== null ? span ? t('today.span', { from: fromMinutes(s.at), to: fromMinutes((s.at + s.minutes) % 1440) }) : `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.inside && !s.done ? t('quickAdd.insideCount', { done: s.inside.filter((c) => c.done).length, all: s.inside.length }) : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', !s.done && !isSleep(s.title) ? (own && (chapter ? t('today.chapterOnly', { ...unitWords(t, chapter.unit), n: chapter.n }) : own)) || (span ? '' : t('today.minutes', { count: s.minutes })) : '', over ? t('today.over') : ''].filter(Boolean).join(' · ');
+          const meta = s.key === WAKE ? [s.done ? t('today.at', { time: clockText(s.at!) }) : '', wakeMeta].filter(Boolean).join(' · ') : [chapter && !own ? t('today.chapterOnly', { ...unitWords(t, chapter.unit), n: chapter.n }) : '', s.done ? [whenText(s, t), had].filter(Boolean).join(' · ') : s.at !== null ? span ? t('today.span', { from: fromMinutes(s.at), to: fromMinutes((s.at + s.minutes) % 1440) }) : `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.inside && !s.done ? t('quickAdd.insideCount', { done: s.inside.filter((c) => c.done).length, all: s.inside.length }) : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', !s.done && !isSleep(s.title) ? (own && (chapter ? t('today.chapterOnly', { ...unitWords(t, chapter.unit), n: chapter.n }) : own)) || (span ? '' : t('today.minutes', { count: s.minutes })) : '', over ? t('today.over') : ''].filter(Boolean).join(' · ');
           return (
             <li key={s.key} data-stop={s.key} {...hold(s.key)} className="relative animate-fade-up pl-[104px] pr-12 [-webkit-touch-callout:none] [touch-action:pan-y] select-none" style={{ height: rowOf(s, isNext, clock), animationDelay: `${Math.min(i, 7) * 55}ms` }}>
               <button
@@ -962,4 +962,11 @@ function NotifyCard() {
       </Button>
     </aside>
   );
+}
+
+/** "12:30 até 14:50": a hora do que já foi feito. Sem saber, só "Feito". */
+function whenText({ when: w }: Stop, t: ReturnType<typeof useSettings>['t']): string {
+  if (!w) return t('today.doneLabel');
+  const from = fromMinutes(w.at % 1440);
+  return `${w.approx ? '≈ ' : ''}${w.minutes > 0 ? t('today.span', { from, to: fromMinutes((w.at + w.minutes) % 1440) }) : t('today.at', { time: from })}`;
 }

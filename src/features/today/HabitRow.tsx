@@ -126,7 +126,7 @@ function Bubble({ habit: h, onDone, onShort }: { habit: DayHabit; onDone: () => 
         <span className={cn('relative flex h-[4.25rem] w-[4.25rem] items-center justify-center transition-transform duration-300', holding && 'scale-90')}>
           <svg viewBox="0 0 68 68" className="absolute inset-0 -rotate-90" aria-hidden>
             <circle cx="34" cy="34" r={R} fill="none" stroke="rgb(var(--surface-3))" strokeWidth="5" />
-            <circle cx="34" cy="34" r={R} fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" strokeDasharray={len} strokeDashoffset={h.done || holding ? 0 : len} style={{ transition: `stroke-dashoffset ${holding ? HOLD : 200}ms linear` }} />
+            <circle cx="34" cy="34" r={R} fill="none" stroke={color} strokeWidth="5" strokeLinecap={h.part || h.done || holding ? 'round' : 'butt'} strokeDasharray={len} strokeDashoffset={h.done || holding ? 0 : len * (1 - (h.part ?? 0))} style={{ transition: `stroke-dashoffset ${holding ? HOLD : 200}ms linear` }} />
           </svg>
           <span key={String(h.done)} className={cn('flex h-12 w-12 items-center justify-center rounded-full', h.done && 'animate-pop text-white')} style={h.done ? { backgroundColor: color } : { color, backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)` }}>
             {h.done ? <Check className="h-6 w-6" strokeWidth={3} aria-hidden /> : <Icon className="h-6 w-6" aria-hidden />}

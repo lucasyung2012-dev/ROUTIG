@@ -109,6 +109,8 @@ export interface Stop {
   /** Ninguém disse quanto leva: não dá para mostrar a hora do fim. */
   guess?: true;
   done: boolean;
+  /** Feita: a que horas foi, quando se sabe. */
+  when?: { at: number; minutes: number; approx: boolean };
   /** Versão curta (dia corrido ou fora): não avança capítulo nem passo. */
   short: boolean;
   /** O objetivo que este compromisso ou tarefa também cumpre. */

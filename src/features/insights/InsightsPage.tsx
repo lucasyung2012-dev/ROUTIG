@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
-import { ChartLine, ChevronLeft, ChevronRight, Clapperboard, FileText, Settings2 } from 'lucide-react';
+import { ChartLine, ChevronLeft, ChevronRight, Clapperboard, PartyPopper, FileText, Settings2 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useSettings } from '@/app/SettingsProvider';
 import { MODULE_COLORS } from '@/app/moduleColors';
@@ -259,6 +259,7 @@ function Overview({ onWeek, raw, history, sheets, now, before, modules, range, p
   const goalLogs = useGoalLogs();
   const delta = useDelta();
   const today = todayKey();
+  const year = today.slice(5) <= '01-15' ? Number(today.slice(0, 4)) - 1 : Number(today.slice(0, 4));
   const label = useDayLabel(range);
   const goals = useMemo(() => raw.goals.filter((g) => !g.deletedAt), [raw.goals]);
   /** O assunto de uma coisa feita: o objetivo dela ou, sem objetivo, o tipo (leitura, jogo, celular). Comer e dormir não contam. */
@@ -348,6 +349,10 @@ function Overview({ onWeek, raw, history, sheets, now, before, modules, range, p
           <Link to="/insights/weekly?dia=hoje" className="inline-flex h-12 items-center gap-2 rounded-xl bg-white px-5 font-bold text-[#23233a]">
             <FileText className="h-5 w-5" aria-hidden />
             {t('weeklyReport.reports')}
+          </Link>
+          <Link to={`/film/year/${year}`} className="inline-flex h-12 items-center gap-2 rounded-xl bg-black/25 px-5 font-bold">
+            <PartyPopper className="h-5 w-5" aria-hidden />
+            {t('film.year.title', { year })}
           </Link>
           {lines.length > 0 && (
             <Link to={`/film/range/${range.from}_${range.to}`} className="inline-flex h-12 items-center gap-2 rounded-xl bg-black/25 px-5 font-bold">

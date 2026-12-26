@@ -16,6 +16,7 @@ import { LoadingState } from '@/ui/States';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { ChordDiagram, ChordSheetView, SongDialog, VideoLink } from './musicUi';
+import { SongNotebook } from './SongNotebook';
 import { useMusic, type MusicData } from './useMusic';
 
 const h2 = 'text-xl font-bold tracking-tight text-fg';
@@ -62,6 +63,7 @@ export function SongPage() {
         </div>
       </section>
 
+      <SongNotebook song={song} />
       <Parts song={song} />
       <Chords song={song} ins={ins} data={data} />
 

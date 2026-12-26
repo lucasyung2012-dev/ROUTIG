@@ -6,6 +6,7 @@ import { Clapperboard, Clock3, Flag, Pause, Play, RotateCcw, Trophy, X } from 'l
 import { useSettings } from '@/app/SettingsProvider';
 import { loadFilm, type FilmKind } from '@/data/historyRepo';
 import { loadTown } from '@/data/townRepo';
+import { loadYear } from '@/data/yearRepo';
 import { addDays, diffDays, formatDateKey, todayKey } from '@/domain/dates';
 import { reducedMotion, usePeriod } from '@/features/home/period';
 import { useQuickAdd } from '@/features/quick/QuickAdd';
@@ -14,6 +15,7 @@ import { lookFor, paint } from '@/features/today/routeLook';
 import { Scenery } from '@/features/today/Scenery';
 import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
+import { yearScenes } from './yearScenes';
 import { LoadingState } from '@/ui/States';
 
 const SCENE_MS = 4200;
@@ -27,7 +29,10 @@ export function FilmPage() {
   const quick = useQuickAdd();
   const period = usePeriod();
   const today = todayKey();
-  const data = useLiveQuery(() => loadFilm(kind as FilmKind, id, today), [kind, id, today]);
+  const year = kind === 'year' ? Number(id) : null;
+  const y = useLiveQuery(async () => (year ? loadYear(year, today) : null), [year, today]);
+  const other = useLiveQuery(async () => (year ? null : loadFilm(kind as FilmKind, id, today)), [kind, id, year, today]);
+  const data = useMemo(() => (year ? y && { title: t('film.year.title', { year }), from: y.from, to: y.to, film: y.film, goals: y.goals } : other), [year, y, other, t]);
   const park = useLiveQuery(() => loadTown(today, settings.weekStartsOn), [today, settings.weekStartsOn]);
   const [scene, setScene] = useState(0);
   // Com "menos movimento", as cenas só passam no toque.
@@ -48,7 +53,7 @@ export function FilmPage() {
             <Clapperboard className="h-16 w-16 animate-hop" aria-hidden />
             <p className="animate-fade-up text-lg font-semibold">{t('film.presents')}</p>
             <h1 className="animate-pop text-balance text-5xl font-bold leading-[1.05] tracking-tight">{title}</h1>
-            <p className="animate-fade-up text-lg">{t('film.dates', { from: date(data.from), to: date(data.to) })}</p>
+            <p className="animate-fade-up text-lg">{t(year === Number(today.slice(0, 4)) ? 'film.year.until' : 'film.dates', { from: date(data.from), to: date(data.to) })}</p>
           </>
         ),
       },
@@ -66,7 +71,8 @@ export function FilmPage() {
         </>
       ),
     });
-    const span = Math.min(56, diffDays(data.to < today ? data.to : today, data.from) + 1);
+    if (y) list.push(...yearScenes(y, t, settings.locale));
+    const span = y ? 0 : Math.min(56, diffDays(data.to < today ? data.to : today, data.from) + 1);
     if (span > 2) {
       const end = data.to < today ? data.to : today;
       list.push({
@@ -155,7 +161,7 @@ export function FilmPage() {
         ),
       });
     return list;
-  }, [data, f, park, settings.locale, t, today]);
+  }, [data, f, park, settings.locale, t, today, y, year]);
 
   const total = scenes.length + (f?.total ? 1 : 0);
   const last = total > 0 && scene >= total - 1;
@@ -182,7 +188,7 @@ export function FilmPage() {
   }, [total]);
 
   if (data === undefined || !park) return <LoadingState label={t('common.loading')} lines={5} />;
-  if (!data) return <p className="text-muted">{t('film.missing')}</p>;
+  if (!data) return <p className="text-muted">{year ? t('film.year.few', { year }) : t('film.missing')}</p>;
   const ending = last && !!f?.total;
   return createPortal(
     <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('film.label', { title: data.title || t('film.period') })} className="fixed inset-0 z-[65] flex flex-col overflow-hidden text-white outline-none" style={{ background: ending ? '#0B1030' : BG[scene % BG.length] }}>
@@ -216,8 +222,8 @@ export function FilmPage() {
             <Confetti count={44} reach={260} />
             <Flag className="h-14 w-14 animate-hop fill-[#EE4B7A]" aria-hidden />
           </span>
-          <p className="mt-4 animate-pop text-4xl font-bold tracking-tight">{t('film.end')}</p>
-          <p className="mt-2 max-w-sm text-lg">{t('film.endBody')}</p>
+          <p className="mt-4 animate-pop text-4xl font-bold tracking-tight">{year ? t('film.year.end', { next: year + 1 }) : t('film.end')}</p>
+          <p className="mt-2 max-w-sm text-lg">{t(year ? 'film.year.endBody' : 'film.endBody')}</p>
           <div className="mt-auto flex w-full max-w-sm flex-col gap-2.5">
             <button
               type="button"

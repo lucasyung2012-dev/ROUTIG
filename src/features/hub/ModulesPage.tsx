@@ -3,11 +3,26 @@ import { CircleHelp, Settings, Trash2, UserRound } from 'lucide-react';
 import { MODULE_COLORS } from '@/app/moduleColors';
 import { MODULES } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { loadAreaFacts, type AreaFact } from '@/data/areaFacts';
+import { todayKey } from '@/domain/dates';
+import { AreaArt } from './AreaArt';
 import { visibleModules } from '@/domain/settings';
 
 /** Todos os módulos numa tela só, com Configurações, perfil e ajuda no topo. */
 export function ModulesPage() {
   const { t, settings } = useSettings();
+  const today = todayKey();
+  const facts = useLiveQuery(() => loadAreaFacts(today, settings.weekStartsOn), [today, settings.weekStartsOn]);
+  const say = (f: AreaFact): string => {
+    if (f.k === 'next') return t(f.day === 'today' ? 'hub.facts.nextToday' : 'hub.facts.nextTomorrow', { title: f.title, time: f.time });
+    if (f.k === 'exam') return f.n === 0 ? t('hub.facts.examToday', { title: f.title }) : t('hub.facts.exam', { title: f.title, count: f.n });
+    if (f.k === 'sport') return f.n === 0 ? t('hub.facts.sportToday', { title: f.title }) : t('hub.facts.sport', { title: f.title, count: f.n });
+    if (f.k === 'song' || f.k === 'read' || f.k === 'note') return f.title;
+    if (f.k === 'habits') return t('hub.facts.habits', { done: f.n, total: f.of ?? f.n });
+    if (f.k === 'clear') return t('hub.facts.clear');
+    return 'n' in f ? t(`hub.facts.${f.k}`, { count: f.n ?? 0 }) : '';
+  };
   const account = [
     { to: '/settings', label: t('hub.settings'), icon: Settings, spin: true },
     { to: '/profile', label: t('hub.profile'), icon: UserRound, spin: false },
@@ -24,10 +39,10 @@ export function ModulesPage() {
         <h2 id="hub-you" className="sr-only">
           {t('hub.you')}
         </h2>
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <ul className="grid grid-cols-[1.3fr_1fr_1fr_1fr] gap-2 sm:gap-3">
           {account.map(({ to, label, icon: Icon, spin }) => (
             <li key={to}>
-              <Link to={to} className="group flex h-16 items-center justify-center gap-2.5 rounded-3xl bg-surface-2 px-2 text-center font-semibold text-fg transition active:scale-95">
+              <Link to={to} className="group flex h-[4.75rem] flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-2 px-1 text-center text-[0.72rem] font-semibold text-fg min-[380px]:text-xs sm:text-sm transition active:scale-95">
                 <Icon className={spin ? 'h-6 w-6 text-accent transition-transform duration-500 group-hover:rotate-90 group-active:rotate-180' : 'h-6 w-6 text-accent transition-transform group-active:scale-125'} aria-hidden />
                 {label}
               </Link>
@@ -37,14 +52,14 @@ export function ModulesPage() {
       </section>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {visibleModules(settings).map((id, i) => {
-          const Icon = MODULES[id].icon;
+          const fact = facts?.[id];
           const [, b] = MODULE_COLORS[id];
           return (
             <li key={id} className="animate-pop" style={{ animationDelay: `${i * 32}ms` }}>
-              <Link to={MODULES[id].path} className="on-grid group relative flex h-32 flex-col justify-end overflow-hidden rounded-3xl p-4 text-white transition duration-200 hover:-translate-y-0.5 active:scale-95" style={{ backgroundColor: b }}>
-                <Icon className="absolute -right-4 -top-4 h-24 w-24 rotate-12 opacity-25 transition duration-300 group-hover:rotate-0 group-hover:scale-110 group-active:rotate-0" strokeWidth={1.6} aria-hidden />
-                <span className="font-bold leading-tight">{t(`modules.${id}`)}</span>
-                <span className="text-sm leading-tight text-white/90">{t(`hub.lines.${id}`)}</span>
+              <Link to={MODULES[id].path} className="on-grid group relative flex h-44 flex-col justify-end overflow-hidden rounded-3xl p-4 text-white transition duration-200 hover:-translate-y-0.5 active:scale-95" style={{ backgroundColor: b }}>
+                <AreaArt id={id} className="absolute right-0 top-1 h-[6.25rem] w-auto transition duration-300 group-hover:scale-105 group-active:scale-110" />
+                <span className="relative text-lg font-bold leading-tight">{t(`modules.${id}`)}</span>
+                <span className="relative line-clamp-2 min-h-[2.2rem] text-sm font-medium leading-tight text-white/90">{fact ? say(fact) : t(`hub.lines.${id}`)}</span>
               </Link>
             </li>
           );

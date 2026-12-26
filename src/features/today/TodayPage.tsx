@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { BellRing, CalendarHeart, Check, Clapperboard, FileText, Flag, Gift, Moon, MoreHorizontal, Play, Plus, SlidersHorizontal, Sparkles, Sprout, Sun, X } from 'lucide-react';
+import { enoughYear, yearOffer } from '@/data/yearRepo';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { setGoalStatus } from '@/data/goalsRepo';
@@ -896,9 +897,13 @@ function FilmCard({ today }: { today: DateKey }) {
     const done = list.length ? await loadHistory() : [];
     return list.sort((a, b) => b.endDate.localeCompare(a.endDate)).find((e) => done.some((d) => d.date >= e.start && d.date <= e.endDate)) ?? null;
   }, [today, seen]);
-  if (!season) return null;
+  const year = yearOffer(today);
+  const yearKey = year ? `year:${year}` : '';
+  const showYear = useLiveQuery(async () => !!year && !seen.includes(yearKey) && enoughYear(await loadHistory(), year), [year, yearKey, seen]);
+  const card = season ? { key: season.id, to: `/film/season/${season.id}`, title: t('film.card', { name: season.title }), sub: t('film.cardSub') } : showYear && year ? { key: yearKey, to: `/film/year/${year}`, title: t('film.year.card', { year }), sub: t('film.year.cardSub') } : null;
+  if (!card) return null;
   const hide = () => {
-    const next = [season.id, ...seen].slice(0, 30);
+    const next = [card.key, ...seen].slice(0, 30);
     setSeen(next);
     try {
       localStorage.setItem(SEEN_KEY, JSON.stringify(next));
@@ -908,11 +913,11 @@ function FilmCard({ today }: { today: DateKey }) {
   };
   return (
     <div className="relative">
-      <Link to={`/film/season/${season.id}`} onClick={hide} className={cn(cardClass, 'on-grid bg-[#C93D6E] pr-14')}>
+      <Link to={card.to} onClick={hide} className={cn(cardClass, 'on-grid bg-[#C93D6E] pr-14')}>
         <Clapperboard className="h-9 w-9 shrink-0 animate-float" aria-hidden />
         <span>
-          <span className="block text-lg font-bold leading-tight">{t('film.card', { name: season.title })}</span>
-          <span className="block text-sm">{t('film.cardSub')}</span>
+          <span className="block text-lg font-bold leading-tight">{card.title}</span>
+          <span className="block text-sm">{card.sub}</span>
         </span>
       </Link>
       <button type="button" onClick={hide} aria-label={t('film.dismiss')} className="absolute right-2 top-6 flex h-11 w-11 items-center justify-center rounded-full text-white">

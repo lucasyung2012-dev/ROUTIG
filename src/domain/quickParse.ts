@@ -167,6 +167,19 @@ const word = (w: string) => new RegExp(`${B}(?:${w})${E}`);
 const dm = (d: DateKey) => `${+d.slice(8)}/${+d.slice(5, 7)}`;
 const PRACTICE = /^\s*(?:(?:tocar|praticar|treinar) |(?:estudar|aprender|falar) (?:alemao|chines|mandarim|ingles|espanhol|frances|japones|coreano|italiano)|(?:ir (?:na|a|pra|para a) |fazer )?(?:academia|kumon|musculacao|yoga|natacao|esportes?|exercicios?)\b|correr\b|meditar\b|(?:practice|play the|play guitar|work out|study german|study chinese)\b)/;
 
+const WD = 'domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado';
+/** "Viagem para a praia sexta a domingo", "vou viajar de sexta até domingo": os dois dias viram datas. */
+function tripDays(s: string, today: DateKey): string {
+  if (!/\b(?:viag(?:em|ens)|viaj\w+|acampa\w*|excurs[ãa]o|trip)\b/i.test(s)) return s;
+  s = s.replace(/\b(?:(?:eu )?(?:vou|irei) )?estar viajando\b/i, 'viagem');
+  return s.replace(new RegExp(`(?:\\b(?:de|da|na|no) )?(?<!\\p{L})(${WD})(?:-feira)? (?:a|à|ao|at[ée])(?: [oa])? (${WD})(?:-feira)?(?!\\p{L})`, 'iu'), (_m, a: string, b: string) => {
+    const n = (w: string) => ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'].indexOf(plain(w));
+    const from = addDays(today, (n(a) - weekday(today) + 7) % 7);
+    return `de ${dm(from)} a ${dm(addDays(from, (n(b) - n(a) + 7) % 7 || 7))}`;
+  });
+}
+/** Filme e jogo na TV duram umas duas horas. */
+const LONG_WATCH = /^(?:assistir|ver)\b.*\b(?:filmes?|jogo|star wars|la la land|vingadores|marvel|jogos vorazes|hunger games|cidade de deus|tropa de elite|de volta para o futuro|back to the future)\b|^jogo d[oae]\b/;
 export function parseQuick(input: string, today: DateKey): QuickItem | null {
   input = longDays(input);
   // "Urgente: pagar a conta", "pagar a conta sexta, urgente". No meio do nome fica como foi dito.
@@ -187,6 +200,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     const q = parseQuick(input.replace(gap[0], 'qqgap'), today);
     return q && { ...q, title: q.title.replace(/qqgap/i, gap[0]), repeat: q.repeat.length ? q.repeat : [0, 1, 2, 3, 4, 5, 6], hasDate: true };
   }
+  input = tripDays(input, today);
   const x = new Text(` ${input.replace(/\s+/g, ' ').trim()} `);
   if (!x.s.trim()) return null;
   const seasonSaid = x.take(/,?\s(?:ate|antes d[oe]|until|by) (?:o |the )?(?:fim|final|end) (?:d[ae]s? |of (?:the |my )?)(?:minhas )?(?:ferias|vacation|holidays)/);
@@ -422,7 +436,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     date: first,
     endDate: endDate ?? first,
     time: start === null ? null : fromMinutes(start),
-    durationMin: Math.min(24 * 60, Math.max(5, duration ?? (kind === 'goal' ? 25 : (icon === 'food' || icon === 'party') && kind !== 'task' ? 120 : 60))),
+    durationMin: Math.min(24 * 60, Math.max(5, duration ?? (kind === 'goal' ? 25 : ((icon === 'food' || icon === 'party') && kind !== 'task') || (kind === 'event' && LONG_WATCH.test(plain(title))) ? 120 : 60))),
     approx: approx && start !== null,
     repeat,
     hasDate: !!date || repeat.length > 0,

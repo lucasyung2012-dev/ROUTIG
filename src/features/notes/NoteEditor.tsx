@@ -237,6 +237,7 @@ function MetaRow({ draft, data, onChange }: { draft: NoteInput; data: NotesData;
   const goals = useLiveQuery(() => getDb().goals.filter((g) => !g.deletedAt).toArray(), []);
   const instruments = useLiveQuery(() => getDb().instruments.filter((i) => !i.deletedAt).toArray(), []);
   const sports = useLiveQuery(() => getDb().sports.filter((s) => !s.deletedAt).toArray(), []);
+  const songs = useLiveQuery(() => getDb().songs.filter((s) => !s.deletedAt).toArray(), []);
   const linkLabel = (type: string, id: string) =>
     type === 'task'
       ? cal.tasks.byId.get(id)?.title
@@ -254,7 +255,9 @@ function MetaRow({ draft, data, onChange }: { draft: NoteInput; data: NotesData;
                   ? instruments?.find((i) => i.id === id)?.name
                   : type === 'sport'
                     ? sports?.find((s) => s.id === id)?.name
-                    : undefined;
+                    : type === 'song'
+                      ? songs?.find((s) => s.id === id)?.name
+                      : undefined;
   const openLink = (type: string, id: string) => {
     if (type === 'task') tasks.openTask(id);
     else if (type === 'event') events.openEvent(id, cal.events.find((e) => e.id === id)?.start ?? '');
@@ -264,6 +267,7 @@ function MetaRow({ draft, data, onChange }: { draft: NoteInput; data: NotesData;
     else if (type === 'goal') navigate(`/goals/${id}`);
     else if (type === 'instrument') navigate(`/music/${id}`);
     else if (type === 'sport') navigate(`/sports/${id}`);
+    else if (type === 'song') navigate(`/music/${songs?.find((s) => s.id === id)?.instrumentId}/songs/${id}`);
   };
 
   return (

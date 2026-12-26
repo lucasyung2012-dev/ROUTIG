@@ -33,7 +33,8 @@ export function shortTitle(raw: string): { title: string; note?: string } {
 const SAID: Record<string, QuickKind> = { compromisso: 'event', evento: 'event', tarefa: 'task', habito: 'habit', objetivo: 'goal', meta: 'goal' };
 /** "…, não, é um hábito": a última coisa dita troca de tipo, e a correção sai do texto. */
 export function spokenFix(input: string): { text: string; kind: QuickKind | null } {
-  const text = dictate(input);
+  // "Às 10 e pouco" é lá pelas 10.
+  const text = dictate(input.replace(/(?<=\b(?:\d{1,2}(?:[:h]\d{2})?(?: horas?)?|meia-?\s?noite|meio-?\s?dia|uma|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)) e (?:pouc[oa]s?|pouquinho)(?![\p{L}])/giu, ''));
   const m = /(?:^|[\s,.;]+)(?:(?:n[ãa]o|na verdade|ali[áa]s|isso|ele|ela)[\s,.]+)*(?:(?:n[ãa]o )?[ée] (?:isso|(?:um |uma )?(?:compromisso|evento|tarefa|h[áa]bito|objetivo|meta))[\s,.]+)?(?:[ée]|era|vira|muda (?:para|pra)) (?:um |uma )?(compromisso|evento|tarefa|h[áa]bito|objetivo|meta)[\s.!]*$/i.exec(text);
   const rest = m ? text.slice(0, m.index).trim() : '';
   // "Qual é a meta" não é correção: precisa sobrar o que corrigir.

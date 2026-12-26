@@ -36,7 +36,7 @@ const LOOK: Partial<Record<Act['type'], [LucideIcon, string]>> = {
   remind: [BellRing, 'bg-[#D0450E]'],
   remove: [Trash2, 'bg-[#B3264A]'],
 };
-const AREA_LOOK: Record<Extract<Act, { type: 'area' }>['area']['k'], [LucideIcon, string]> = { lesson: [GraduationCap, 'bg-[#6A35D4]'], song: [Music, 'bg-[#A32A60]'], gym: [Dumbbell, 'bg-[#0D6B4B]'], match: [Trophy, 'bg-[#0D6B4B]'], book: [BookOpen, 'bg-[#2F4FC4]'], word: [Languages, 'bg-[#0B7168]'], routine: [ListOrdered, 'bg-[#0A6672]'] };
+const AREA_LOOK: Record<Extract<Act, { type: 'area' }>['area']['k'], [LucideIcon, string]> = { lesson: [GraduationCap, 'bg-[#6A35D4]'], song: [Music, 'bg-[#A32A60]'], tip: [Music, 'bg-[#A32A60]'], gym: [Dumbbell, 'bg-[#0D6B4B]'], match: [Trophy, 'bg-[#0D6B4B]'], book: [BookOpen, 'bg-[#2F4FC4]'], word: [Languages, 'bg-[#0B7168]'], routine: [ListOrdered, 'bg-[#0A6672]'] };
 export function ActIcon({ act }: { act: Act }) {
   const [Icon, bg] = (act.type === 'area' ? AREA_LOOK[act.area.k] : LOOK[act.type]) ?? [ArrowRight, 'bg-[#5B34D6]'];
   return (
@@ -95,6 +95,7 @@ export async function runAct(a: Act, thing: Thing | undefined, today: DateKey, t
       stuckLine: (name) => t('area.played', { name }),
       learnedLine: (topic, subject) => t('area.learned', { topic, subject }),
       gymLine: t('area.gymLine'),
+      teacher: t('songNotes.teacher'),
       matchLine: (sport) => t('area.matchLine', { sport }),
       hardTitle: t('area.hardTitle'),
     });
@@ -115,6 +116,7 @@ export function useActText(today: DateKey) {
     const sub = (...x: string[]) => [...x, day].filter(Boolean).join(' · ');
     if (a.k === 'lesson') return { title: a.topic || t('area.hardTitle'), sub: sub(a.subject, t(a.hard ? 'area.hard' : 'area.lesson')) };
     if (a.k === 'song') return { title: a.name || a.part, sub: sub(a.is === 'stuck' ? t('area.song.stuck', { part: a.part || t('area.there') }) : t(`area.song.${a.is}`)) };
+    if (a.k === 'tip') return { title: a.text, sub: sub(t('area.tip')) };
     if (a.k === 'gym') return { title: a.moves.map((m) => (m.minutes ? `${m.name} ${short(m.minutes)}` : m.name)).join(', '), sub: sub(t('area.gym')) };
     if (a.k === 'match') return { title: [a.sport, a.score].filter(Boolean).join(' '), sub: sub(a.outcome ? t(`area.match.${a.outcome}`) : '') };
     if (a.k === 'book') return { title: a.title, sub: sub(t(`area.book.${a.status}`)) };

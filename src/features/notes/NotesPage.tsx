@@ -181,16 +181,17 @@ function NoteCard({ note: n, notebook, active, date }: { note: Note; notebook?: 
   const ready = todos.filter((b) => b.type === 'todo' && b.checked).length;
   return (
     <li className="min-w-0">
-      <Link to={`/notes/${n.id}`} aria-current={active ? 'page' : undefined} className={cn('flex h-full flex-col overflow-hidden rounded-2xl shadow-soft ring-1 transition active:scale-[0.98] max-lg:min-h-32', active ? 'bg-accent/10 ring-accent/50' : 'bg-surface ring-line/60')}>
+      <Link to={`/notes/${n.id}`} aria-current={active ? 'page' : undefined} className={cn('note-paper relative flex h-full flex-col overflow-hidden rounded-[4px_4px_18px_4px] shadow-soft transition active:scale-[0.98] max-lg:min-h-44', active && 'outline outline-[3px] outline-offset-2 outline-accent')}>
+        <span className="absolute inset-x-0 top-0 z-10 h-1.5" style={{ backgroundColor: notebook?.color ?? '#D9A441' }} aria-hidden />
         {url ? <img src={url} alt="" className="h-24 w-full object-cover" /> : art?.type === 'drawing' ? <Sketch strokes={art.strokes} height={art.height} /> : null}
         <span className="flex flex-1 flex-col p-3.5">
-          <span className="flex items-start gap-2">
-            <span className="line-clamp-2 min-w-0 flex-1 font-semibold leading-snug text-fg">{n.title || t('notes.untitled')}</span>
-            {n.favorite && <Star className="mt-0.5 h-4 w-4 shrink-0 fill-amber text-amber" aria-label={t('notes.favorites')} />}
+          <span className="flex items-start gap-2 pt-0.5">
+            <span className="line-clamp-2 min-w-0 flex-1 font-display text-lg font-bold leading-tight">{n.title || t('notes.untitled')}</span>
+            {n.favorite && <Star className="mt-0.5 h-4 w-4 shrink-0 fill-[#D98A00] text-[#D98A00]" aria-label={t('notes.favorites')} />}
           </span>
-          {notePreview(n) && <span className={cn('mt-1 text-sm leading-snug text-muted', url || art ? 'line-clamp-2' : 'line-clamp-4')}>{notePreview(n)}</span>}
-          {tagsOf(n).length > 0 && <span className="mt-2 line-clamp-1 text-sm font-semibold text-accent">{tagsOf(n).map((x) => `#${x}`).join(' ')}</span>}
-          <span className="mt-auto flex items-center gap-1.5 pt-2.5 text-xs text-muted">
+          {notePreview(n) && <span className={cn('font-hand mt-1.5 text-[1.05rem] leading-[1.3] text-[#3c3c55]', url || art ? 'line-clamp-2' : 'line-clamp-5')}>{notePreview(n)}</span>}
+          {tagsOf(n).length > 0 && <span className="mt-2 line-clamp-1 text-sm font-semibold text-[#5B34C9]">{tagsOf(n).map((x) => `#${x}`).join(' ')}</span>}
+          <span className="mt-auto flex items-center gap-1.5 pt-2.5 text-xs font-medium text-[#55556b]">
             {notebook && <span className="h-3.5 w-2.5 shrink-0 rounded-[2px_4px_4px_2px]" style={{ backgroundColor: notebook.color }} aria-hidden />}
             <span className="min-w-0 flex-1 truncate">{notebook ? notebook.name : date}</span>
             {todos.length > 0 ? <span className="shrink-0 tabular">{t('journal.ofTotal', { done: ready, total: todos.length })}</span> : notebook && <span className="shrink-0">{date}</span>}

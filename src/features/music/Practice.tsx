@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ExternalLink, Minus, Play, Plus, Square } from 'lucide-react';
+import { ChevronRight, ExternalLink, Minus, Play, Plus, Square } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
@@ -8,6 +8,7 @@ import { endPractice, ensureGuitar, loadSongNow, loadTheory, openSongs, saveTheo
 import { createSong, patchSong } from '@/data/musicRepo';
 import { diffDays, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { isOpenGoal } from '@/domain/goals';
+import { lastTip } from '@/data/songNoteRepo';
 import { halfDone, isGuitar, partAt, songToday } from '@/domain/guitarPath';
 import { emptySongInput, type Song } from '@/domain/music';
 import { parseSong } from '@/domain/songs';
@@ -67,8 +68,9 @@ export function PracticeHome() {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [round, setRound] = useState<{ skill: TheorySkill; asks: TheoryAsk[] } | null>(null);
+  const now = songToday(songs ?? []);
+  const tip = useLiveQuery(async () => (now ? lastTip(now.id, t('songNotes.teacher')) : null), [now?.id, t]);
   if (!songs || !log || goal === undefined) return null;
-  const now = songToday(songs);
   const rest = halfDone(songs, now?.id);
   const asked = now?.askedOn && diffDays(today, now.askedOn) <= 14 ? now.askedOn : null;
   const begin = () => {
@@ -103,8 +105,22 @@ export function PracticeHome() {
     <section aria-label={t('practice.title')} className="flex flex-col gap-6">
       <div className="rounded-[2rem] bg-[#A32A60] p-5 text-white">
         <p className="font-semibold text-white/90">{now?.stuck ? t('practice.fromStuck') : asked ? t('practice.asked', { date: formatDateKey(asked, settings.locale) }) : t('practice.today')}</p>
-        <h2 className="font-display text-3xl font-bold leading-tight">{now?.name ?? t('practice.noSong')}</h2>
+        <h2 className="font-display text-3xl font-bold leading-tight">{now ? (
+            <Link to={`/music/${now.instrumentId}/songs/${now.id}`} className="flex min-h-11 items-center gap-1.5">
+              {now.name}
+              <ChevronRight className="h-7 w-7 shrink-0 text-white/80" aria-hidden />
+            </Link>
+          ) : (
+            t('practice.noSong')
+          )}
+        </h2>
         {now?.stuck?.part && <p className="mt-0.5 text-lg font-semibold text-[#FFD45C]">{now.stuck.part}</p>}
+        {tip && now && (
+          <Link to={`/music/${now.instrumentId}/songs/${now.id}`} className="mt-2 block rounded-2xl bg-black/20 px-3.5 py-2.5 leading-snug">
+            <span className="block text-sm font-semibold text-white/85">{t('songNotes.teacher')}</span>
+            <span className="line-clamp-3">{tip}</span>
+          </Link>
+        )}
         <Staff hot={!!now?.stuck} />
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button type="button" onClick={begin} className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-white text-lg font-bold text-[#7A1F45] transition active:scale-[0.98]">

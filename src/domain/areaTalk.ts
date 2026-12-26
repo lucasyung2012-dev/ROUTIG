@@ -13,6 +13,7 @@ export interface GymMove {
 export type AreaSaid =
   | { k: 'lesson'; subject: string; topic: string; date: DateKey; /** "Não entendi". */ hard?: true }
   | { k: 'song'; /** Vazio: a música que está treinando. */ name: string; is: SongSaid; part: string; date: DateKey }
+  | { k: 'tip'; /** O que o professor de música falou, para a nota da música de agora. */ text: string; date: DateKey }
   | { k: 'gym'; moves: GymMove[]; at: number | null; date: DateKey }
   | { k: 'match'; sport: string; score: string; outcome: 'win' | 'loss' | 'draw' | null; minutes: number | null; date: DateKey }
   | { k: 'book'; title: string; status: 'reading' | 'want'; date: DateKey }
@@ -85,6 +86,13 @@ function song(s: string, p: string, date: DateKey): AreaSaid | null {
   }
   if ((m = /^(?:eu )?comecei (?:a (?:tocar|aprender) (?:a musica )?|a musica )(.+)$/.exec(p)) && (/tocar|musica/.test(p) || /violao/.test(p))) return make(cut(s, p, m[1]!, m[0].length - m[1]!.length), 'started');
   return null;
+}
+
+/** "O professor falou pra tocar mais devagar": é um recado, e não o nome de uma música. */
+function tip(s: string, p: string, date: DateKey): AreaSaid | null {
+  const m = /^(?:[oa] )?(?:meu |minha )?profess?ora?( de (?:violao|guitarra|piano|musica))? (?:me )?(?:falou|disse|pediu|mandou|recomendou|corrigiu)(?: (?:pra|para) (?:eu |mim )?| que (?:e (?:pra|para) )?(?:eu )?| )(.+)$/.exec(p);
+  const how = m && /^(?:(?:eu|tenho|preciso|devo|que|de|a|tocar|treinar|estudar|praticar|tocasse|fazer) )*(?:mais|bem|devagar|sem|com (?:o |a )?(?:metronomo|polegar|mao|pulso|dedos?|calma)|usar|contar|prestar|relaxar|cuidar|melhorar|o ritmo|a postura|os? dedos?|o polegar|a mao|escalas?)\b/.test(m[2]!);
+  return how ? { k: 'tip', text: cap(tidy(s.slice(s.length - m![2]!.length))), date } : null;
 }
 
 const MOVES: ReadonlyArray<readonly [RegExp, string]> = [
@@ -170,7 +178,7 @@ export function readArea(input: string, today: DateKey): AreaSaid | null {
   if (day.date > today) return null;
   const s = tidy(day.text.replace(/\s+/g, ' ')).replace(/^(?:hoje|ent[ãa]o|a[íi]|tipo)[\s,]+/i, '');
   const p = flat(s);
-  return lesson(s, p, day.date) ?? song(s, p, day.date) ?? match(s, p, today, day.date) ?? gym(p.replace(/[,.]/g, ' ').replace(/\s+/g, ' '), day.date) ?? book(s, p, day.date);
+  return lesson(s, p, day.date) ?? tip(s, p, day.date) ?? song(s, p, day.date) ?? match(s, p, today, day.date) ?? gym(p.replace(/[,.]/g, ' ').replace(/\s+/g, ' '), day.date) ?? book(s, p, day.date);
 }
 
 /** "Trabalho de história pra entregar dia 20, com pesquisa, slides e ensaio": o trabalho e os passos dele. */

@@ -12,7 +12,8 @@ import { activityInputOf, emptyActivityInput } from '@/domain/sports';
 import { findBooks } from '@/services/bookSearch';
 import { getDb } from './db';
 import { saveFact } from './dayTalkRepo';
-import { saySong } from './guitarRepo';
+import { loadSongNow, saySong } from './guitarRepo';
+import { addSongEntry } from './songNoteRepo';
 import { ensureGym, gymActs } from './gymRepo';
 import { createHabit, softDeleteHabit } from './habitsRepo';
 import { createLanguage, createVocab, softDeleteVocab } from './languagesRepo';
@@ -37,7 +38,7 @@ export async function dressBook(id: string, said: string): Promise<boolean> {
   return true;
 }
 
-export async function saveArea(a: AreaSaid, today: DateKey, text: { stuckLine: (name: string) => string; learnedLine: (topic: string, subject: string) => string; gymLine: string; matchLine: (sport: string) => string; hardTitle: string }): Promise<Undo> {
+export async function saveArea(a: AreaSaid, today: DateKey, text: { stuckLine: (name: string) => string; learnedLine: (topic: string, subject: string) => string; gymLine: string; matchLine: (sport: string) => string; hardTitle: string; teacher?: string }): Promise<Undo> {
   const undo: Undo[] = [];
   const db = getDb();
   switch (a.k) {
@@ -53,6 +54,12 @@ export async function saveArea(a: AreaSaid, today: DateKey, text: { stuckLine: (
       undo.push(r.undo);
       // O professor passar a música não quer dizer que já tocou.
       if (a.is !== 'again' && a.is !== 'new') undo.push(await told(text.stuckLine(r.song.name), 'music', a.date, today));
+      break;
+    }
+    case 'tip': {
+      const song = await loadSongNow();
+      if (!song) throw new Error('no_song');
+      undo.push(await addSongEntry(song, 'teacher', a.text, a.date, text.teacher ?? 'Professor'));
       break;
     }
     case 'gym': {

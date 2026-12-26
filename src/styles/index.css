@@ -1,5 +1,6 @@
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/gabarito';
+@import '@fontsource/patrick-hand/latin-400.css';
 
 @tailwind base;
 @tailwind components;
@@ -345,4 +346,15 @@ input[type='checkbox']:disabled {
     break-inside: avoid;
     margin-bottom: 1.5rem;
   }
+}
+
+/* Folha de verdade: papel claro e quadriculado, com tinta escura, em qualquer tema. */
+.note-paper {
+  color: #23233a;
+  background-color: #fbf8ef;
+  background-image: linear-gradient(rgb(70 95 150 / 0.13) 1px, transparent 1px), linear-gradient(90deg, rgb(70 95 150 / 0.13) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.font-hand {
+  font-family: 'Patrick Hand', 'Gabarito Variable', cursive;
 }

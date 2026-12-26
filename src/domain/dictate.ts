@@ -20,7 +20,7 @@ const DAY = '(?:hoje|amanha|depois de amanha|domingo|segunda|terca|quarta|quinta
 /** Coisas que se quer fazer: ditadas em fila, sem vírgula, cada uma começa num destes verbos. */
 const DO = 'fazer|estudar|tocar|ler|ir|jogar|lavar|arrumar|tomar|treinar|escrever|comprar|assistir|terminar|limpar|praticar|correr|almocar|jantar|dormir|desenhar|programar|ligar|organizar|revisar|passear|cozinhar|acordar|sair|escovar|ver|beber|comer|mandar|pagar|levar|buscar|pegar|guardar|dobrar|varrer|regar|descansar|meditar|caminhar|nadar|malhar|montar|gravar|editar|trocar|visitar|brincar|devolver|entregar|lanchar|escutar|ouvir|cantar|pintar|alongar|preparar|dar|aprender|responder|imprimir|carregar';
 /** Antes destas palavras a ação ainda é a mesma: "para estudar", "vou ler". */
-const HOLD = /(?:^|[\s,.])(?:quero|vou|vai|ia|preciso|posso|consigo|conseguir|tentar|comecar|voltar|poder|deixar|para|pra|pro|de|a|que|e|ou|depois|sem|por|nao|me|ate|antes|ir|vamos|so|tambem|ja|agora|hoje|amanha|\d)[\s,]*$/;
+const HOLD = /(?:^|[\s,.])(?:quero|vou|vai|ia|preciso|posso|consigo|conseguir|tentar|comecar|voltar|poder|deixar|do|no|para|pra|pro|de|a|que|e|ou|depois|sem|por|nao|me|ate|antes|ir|vamos|so|tambem|ja|agora|hoje|amanha|\d)[\s,]*$/;
 
 /** "Estudar alemão fazer Kumon ir na academia" → uma por linha. */
 function queue(s: string, again: string): string {

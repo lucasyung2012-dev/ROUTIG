@@ -15,6 +15,8 @@ export interface DayRow extends JournalThing {
   guessed?: true;
   /** Foi depois da meia-noite, antes de dormir: já era o dia seguinte. */
   next?: true;
+  /** Aconteceu dentro da linha de cima. */
+  inner?: true;
 }
 /** Acordou e dormiu, em minutos do dia. */
 export interface DayEnds {
@@ -76,7 +78,7 @@ export function dayRows(things: readonly JournalThing[], o: DayEnds = {}): { tim
       for (const g of others) first.push(...groups.splice(groups.indexOf(g), 1)[0]!);
     }
   }
-  const rows = groups.map((all): DayRow => {
+  const every = groups.map((all): DayRow => {
     const base = all.find((x) => x.line) ?? all[0]!;
     const rest = all.filter((x) => x !== base);
     if (!rest.length) return { ...base, title: didTitle(base.title), also: [] };
@@ -89,6 +91,16 @@ export function dayRows(things: readonly JournalThing[], o: DayEnds = {}): { tim
     const name = [...all].sort((a, b) => fit(b) - fit(a) || Number(!!b.line) - Number(!!a.line))[0]!;
     return { ...base, title: didTitle(name.title), icon: name.icon, time: first?.time ?? null, approx: first?.approx, minutes: from === null ? Math.max(...all.map((x) => x.minutes)) : end - from || Math.max(...all.map((x) => x.minutes)), also: rest };
   });
+  // O que foi feito dentro de outra coisa anda com ela. Se ela foi apagada, volta a ser uma linha comum.
+  const has = (r: DayRow, id: string) => [r, ...r.also].some((x) => x.line?.id === id);
+  const parentOf = (r: DayRow) => every.find((p) => p !== r && !!r.line?.of && has(p, r.line.of) && !p.line?.of);
+  const kids = every.filter((r) => parentOf(r));
+  const rows = every
+    .filter((r) => !kids.includes(r))
+    .map((r) => {
+      const first = r.time ? null : kids.filter((k) => parentOf(k)!.key === r.key && k.time).sort((a, b) => start(a)! - start(b)!)[0];
+      return first ? { ...r, time: first.time, approx: true, guessed: true as const } : r;
+    });
   // Depois da meia-noite, antes de dormir, ainda é o fim deste dia.
   const late = (r: DayRow) => start(r)! < 300 && (o.wake ? start(r)! < o.wake : o.bed != null && o.bed < 720 && start(r)! <= o.bed);
   const order = (r: DayRow) => start(r)! + (late(r) ? 1440 : 0);
@@ -101,7 +113,11 @@ export function dayRows(things: readonly JournalThing[], o: DayEnds = {}): { tim
     if (at === null) loose.push(r);
     else put(r, at);
   }
-  return { timed: timed.sort((a, b) => order(a) - order(b)).map((r) => (late(r) ? { ...r, next: true as const } : r)), loose };
+  const family = (r: DayRow): DayRow[] => [
+    r,
+    ...kids.filter((k) => parentOf(k)!.key === r.key).sort((a, b) => (start(a) ?? 1441) - (start(b) ?? 1441)).map((k): DayRow => ({ ...k, inner: true, ...(k.time && late(k) ? { next: true as const } : {}) })),
+  ];
+  return { timed: timed.sort((a, b) => order(a) - order(b)).map((r) => (late(r) ? { ...r, next: true as const } : r)).flatMap(family), loose: loose.flatMap(family) };
 }
 
 /** Quando deve ter sido: antes da academia para a qual se arrumou, na hora em que foi marcado, ou depois do que contou antes. */
@@ -118,7 +134,7 @@ function whenOf(r: DayRow, timed: DayRow[], free: DayRow[], things: readonly Jou
   }
   if (r.line) {
     // Contado sem hora: vem depois do que foi contado antes.
-    const told = things.filter((x) => x.line);
+    const told = things.filter((x) => x.line && !x.line.of);
     const i = told.findIndex((x) => x.key === r.key);
     const prev = told.slice(0, i).reverse().find((x) => x.time);
     const next = told.slice(i + 1).find((x) => x.time);

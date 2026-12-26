@@ -2571,6 +2571,7 @@ export const en: Messages = {
     slept: 'You slept {time}. It is in the notebook.',
   },
   journal: {
+    insideOf: 'Happened during:',
     moodMonth: 'Mood of the month',
     afterMidnight: 'day {day}',
     addTime: 'Add the time',

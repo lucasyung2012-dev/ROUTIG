@@ -62,7 +62,7 @@ export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: 
       {all.map((x) => {
         const { icon: Icon, from } = lookFor(x.title, x.icon);
         return (
-          <li key={x.key}>
+          <li key={x.key} className={'inner' in x && x.inner ? 'ml-6 border-l-2 border-[var(--jsoft)] pl-2' : undefined}>
             <button type="button" onClick={() => (x.event ? events.openEvent(x.event, date) : setEdit({ also: [], ...x }))} className="flex min-h-11 w-full items-start gap-2 py-2 text-left text-lg leading-snug">
               <span className="w-14 shrink-0 text-base tabular-nums text-[var(--jsoft)]">{x.time ? `${x.approx ? '≈' : ''}${x.time}` : x.done && <Clock className="mt-1 h-5 w-5 opacity-60" aria-label={t('journal.addTime')} />}{'next' in x && x.next && <small className="block text-xs leading-none">{t('journal.afterMidnight', { day: Number(addDays(date, 1).slice(8)) })}</small>}</span>
               <Icon className="mt-1 h-5 w-5 shrink-0" style={{ color: visible(from) }} aria-hidden />
@@ -133,7 +133,7 @@ export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: 
           {t('journal.wipe')}
         </button>
       )}
-      {edit && <RowDialog key={edit.key} date={date} row={edit} after={lastEnd(rows.timed)} onOpen={(x) => setEdit({ ...x, also: [] })} onClose={() => setEdit(null)} onErase={() => erase(eraseThing(date, edit), t('journal.erased', { title: edit.title }))} />}
+      {edit && <RowDialog key={edit.key} date={date} row={edit} after={lastEnd(rows.timed.filter((x) => !x.inner))} outers={rows.timed.filter((x) => !x.inner && x.line && x.key !== edit.key)} hasInner={[...rows.timed, ...rows.loose].some((x) => x.inner && x.line?.of === edit.line?.id)} onOpen={(x) => setEdit({ ...x, also: [] })} onClose={() => setEdit(null)} onErase={() => erase(eraseThing(date, edit), t('journal.erased', { title: edit.title }))} />}
       {bed && slept !== null && (
         <Dialog open onClose={() => setBed(false)} closeLabel={t('common.close')} title={t('journal.wentToBed')} size="sm">
           <div className="flex flex-col gap-3 pb-4">
@@ -158,7 +158,7 @@ export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: 
 const lastEnd = (l: DayRow[]) => (l.length ? Math.min(1435, toMinutes(l.at(-1)!.time!) + l.at(-1)!.minutes) : 12 * 60);
 
 /** Corrigir uma coisa do dia: nome, começo e fim. As anotações repetidas aparecem embaixo. */
-function RowDialog({ date, row, after, onOpen, onClose, onErase }: { date: DateKey; row: DayRow; after: number; onOpen: (x: JournalThing) => void; onClose: () => void; onErase: () => void }) {
+function RowDialog({ date, row, after, outers, hasInner, onOpen, onClose, onErase }: { date: DateKey; row: DayRow; after: number; /** As outras linhas do dia, dentro das quais isto pode ter sido. */ outers: DayRow[]; hasInner: boolean; onOpen: (x: JournalThing) => void; onClose: () => void; onErase: () => void }) {
   const { t } = useSettings();
   const toast = useToast();
   const [text, setText] = useState(row.title);
@@ -166,7 +166,11 @@ function RowDialog({ date, row, after, onOpen, onClose, onErase }: { date: DateK
   const [minutes, setMinutes] = useState(row.minutes);
   const [exact, setExact] = useState(!row.approx);
   const guess = row.stamp !== undefined ? Math.max(0, row.stamp - row.minutes) : after;
-  const save = () => void fixThing(date, row, { text: text.trim(), at, minutes, approx: at !== null && !exact }).then(onClose, (e: unknown) => toast.show(t(failKey(e)), 'error'));
+  const [of, setOf] = useState(row.line?.of ?? null);
+  // Só o que estava acontecendo nessa hora, ou logo antes: poucos botões.
+  const before = at === null ? [] : outers.filter((x) => toMinutes(x.time!) <= at);
+  const around = [...new Set([...outers.filter((x) => x.line!.id === row.line?.of), ...before.filter((x) => toMinutes(x.time!) + x.minutes >= at!).slice(-2), ...before.slice(-1)])];
+  const save = () => void fixThing(date, row, { of, text: text.trim(), at, minutes, approx: at !== null && !exact }).then(onClose, (e: unknown) => toast.show(t(failKey(e)), 'error'));
   return (
     <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('dayTalk.fix')} size="sm">
       <div className="flex flex-col gap-4 pb-4">
@@ -186,6 +190,16 @@ function RowDialog({ date, row, after, onOpen, onClose, onErase }: { date: DateK
                 {t('journal.noTime')}
               </button>
             </p>
+          </div>
+        )}
+        {!hasInner && around.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <p className="text-sm text-muted">{t('journal.insideOf')}</p>
+            {around.map((x) => (
+              <Button key={x.key} variant={of === x.line!.id ? 'primary' : 'secondary'} aria-pressed={of === x.line!.id} onClick={() => setOf(of === x.line!.id ? null : x.line!.id)}>
+                {shortName(x.title)}
+              </Button>
+            ))}
           </div>
         )}
         {row.also.length > 0 && (

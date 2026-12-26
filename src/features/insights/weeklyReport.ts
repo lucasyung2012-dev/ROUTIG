@@ -340,7 +340,7 @@ function dayBlocks(d: ReportData, o: ReportOptions, t: Translate): ReportBlock[]
   const ok = (s: ReportSection) => !o.locked?.has(s);
   const out: ReportBlock[] = [];
   const things = sheet ? dayThings(sheet, o.locked) : [];
-  const lines = things.map((x) => `${BULLET}${x.time ? `${rowTime(x, o.range.from, t)} – ` : ''}${x.title}${x.minutes ? ` (${fmtMin(x.minutes, t)})` : ''}`);
+  const lines = things.map((x) => `${BULLET}${x.inner ? '↳ ' : ''}${x.time ? `${rowTime(x, o.range.from, t)} – ` : ''}${x.title}${x.minutes ? ` (${fmtMin(x.minutes, t)})` : ''}`);
   const wake = sheet?.entry?.wake ?? null;
   const slept = sleepHours(sheet?.entry ?? null);
   if (wake !== null) lines.unshift(BULLET + (slept === null ? t('weeklyReport.day.woke', { time: clock(wake) }) : t('weeklyReport.day.slept', { time: clock(wake), hours: hoursText(slept) })));

@@ -33,6 +33,8 @@ export interface JournalLine {
   ref?: string;
   /** Outras anotações da mesma coisa que esta linha juntou ("event:id:data", "task:id"). */
   also?: string[];
+  /** A linha dentro da qual isto aconteceu ("Monopoly" dentro do shopping). */
+  of?: string;
 }
 /** Com hora, entra no lugar certo; sem hora, fica depois do que foi contado antes. */
 export function placeLine(lines: readonly JournalLine[], l: JournalLine): JournalLine[] {

@@ -173,13 +173,14 @@ async function retime(row: RouteLog, minutes: number): Promise<void> {
 
 const refOf = (x: JournalThing): string | undefined => x.line?.ref ?? (x.line ? undefined : x.key.replace(/:\d+$/, ''));
 /** Corrige uma coisa feita, venha de onde vier. O que era repetido vira uma linha só. */
-export async function fixThing(date: DateKey, x: JournalThing & { also?: JournalThing[] }, p: { text: string; at: number | null; minutes: number; approx: boolean }): Promise<void> {
+export async function fixThing(date: DateKey, x: JournalThing & { also?: JournalThing[] }, p: { text: string; at: number | null; minutes: number; approx: boolean; /** Dentro de qual linha; null tira. */ of?: string | null }): Promise<void> {
   const others = x.also ?? [];
   const refs = [x, ...others].flatMap((y) => [refOf(y), ...(y.line?.also ?? [])]).filter((r): r is string => !!r);
   const ref = refs.find((r) => r.startsWith('goal:')) ?? refs[0];
   const also = [...new Set(refs)].filter((r) => r !== ref);
   const old = x.line ?? { id: newId('jl'), icon: x.icon };
-  const line: JournalLine = { id: old.id, icon: x.title === p.text ? old.icon : iconFor(p.text, old.icon), text: p.text, at: p.at, approx: p.approx, minutes: p.minutes, ...(ref ? { ref } : {}), ...(also.length ? { also } : {}) };
+  const of = p.of === undefined ? x.line?.of : (p.of ?? undefined);
+  const line: JournalLine = { id: old.id, icon: x.title === p.text ? old.icon : iconFor(p.text, old.icon), text: p.text, at: p.at, approx: p.approx, minutes: p.minutes, ...(ref ? { ref } : {}), ...(also.length ? { also } : {}), ...(of ? { of } : {}) };
   const gone = new Set(others.flatMap((y) => (y.line ? [y.line.id] : [])));
   await setLines(date, (all) => placeLine(all.filter((l) => !gone.has(l.id)), line));
   const row = x.from?.table === 'routeLogs' ? await getDb().routeLogs.get(x.from.id) : undefined;

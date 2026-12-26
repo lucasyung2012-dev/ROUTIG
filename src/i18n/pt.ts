@@ -2569,6 +2569,7 @@ export const pt = {
     slept: 'Você dormiu {time}. Está no caderno.',
   },
   journal: {
+    insideOf: 'Aconteceu dentro de:',
     moodMonth: 'Humor do mês',
     afterMidnight: 'dia {day}',
     addTime: 'Pôr a hora',

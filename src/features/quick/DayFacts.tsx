@@ -115,7 +115,7 @@ export function DayFacts({ facts, fixed, onEdit, goals, today, sleepOf, onSleep,
   const habits = useLiveQuery(() => getDb().habits.filter((h) => !h.deletedAt && !h.archived).toArray(), []) ?? [];
   return (
     <ul aria-label={t('dayTalk.done')} className="flex flex-col divide-y divide-line/60 overflow-hidden rounded-3xl bg-surface-2">
-      {facts.map((f) => {
+      {facts.map((f, n) => {
         const { title, sub } = factText(fixed(f), sleepOf(f), { t, locale: settings.locale, today, goals });
         const did = fixed(f);
         const known = did.type === 'did' && !!did.known;
@@ -127,7 +127,7 @@ export function DayFacts({ facts, fixed, onEdit, goals, today, sleepOf, onSleep,
         const book = talk?.icon === 'book' ? shelfBook(library, talk.title, 'book', own?.id) : undefined;
         const day = f.date === today ? '' : f.date === addDays(today, -1) ? t('dayTalk.yesterday') : formatDateKey(f.date, settings.locale, { day: 'numeric', month: 'short' });
         return (
-          <li key={factKey(f)} className="flex flex-wrap items-center gap-3 py-2 pl-3 pr-1">
+          <li key={factKey(f)} className={cn('flex flex-wrap items-center gap-3 py-2 pr-1', f.type === 'did' && f.inner && facts.slice(0, n).some((x) => x.type === 'did' && !x.inner) ? 'pl-9' : 'pl-3')}>
             <FactIcon fact={did} />
             <div className="min-w-0 flex-1">
               {did.type === 'did' ? (

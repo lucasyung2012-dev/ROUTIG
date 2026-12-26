@@ -64,7 +64,7 @@ export async function usualSleep(): Promise<[number, number]> {
 const namesOther = (title: string) => /(?:p[áa]ginas?|cap[ií]tulos?|edi[çc](?:[ãa]o|[õo]es)|partes?)(?: \d+)? d[eoa]s? (?!(?:hoje|ontem|(?:meu |um )?livro)\b)/i.test(title);
 
 /** Guarda no caderno uma coisa que já aconteceu e marca o objetivo ou o hábito do mesmo assunto. `sleep` já vem completo. */
-export async function saveFact(f: DayFact, o: { sleep: [number, number]; category: string; today: DateKey; gradeName?: (subject: string) => string }): Promise<Undo> {
+export async function saveFact(f: DayFact, o: { sleep: [number, number]; category: string; today: DateKey; gradeName?: (subject: string) => string; /** A linha dentro da qual isto aconteceu. */ parent?: string; /** Diz qual linha ficou no caderno. */ onLine?: (id: string) => void }): Promise<Undo> {
   if (f.type === 'money') {
     const e = await saveMoney(f.money, o.category, f.date, o.today);
     return () => softDeleteBudgetEntry(e.id);
@@ -85,8 +85,13 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
   if (f.known) {
     // Já está no caderno: só completa a hora que faltava.
     const line = (await loadJournalDay(f.date))?.lines?.find((l) => l.id === f.known!.key);
-    if (!line || f.at === null || (!f.moved && line.at !== null && (line.minutes > 0 || !f.minutes))) return async () => undefined;
-    await addLine(f.date, { ...line, at: f.at, minutes: f.minutes, approx: f.approx });
+    if (line) o.onLine?.(line.id);
+    const into = line && o.parent && o.parent !== line.id && !line.of ? { of: o.parent } : {};
+    if (!line) return async () => undefined;
+    if (f.at === null || (!f.moved && line.at !== null && (line.minutes > 0 || !f.minutes))) {
+      if (!('of' in into)) return async () => undefined;
+      await addLine(f.date, { ...line, ...into });
+    } else await addLine(f.date, { ...line, at: f.at, minutes: f.minutes, approx: f.approx, ...into });
     return () => addLine(f.date, line);
   }
   const undo: Undo[] = [];
@@ -150,7 +155,8 @@ export async function saveFact(f: DayFact, o: { sleep: [number, number]; categor
     }
   }
   const id = newId('jl');
-  await addLine(f.date, { id, text: f.at === null && f.until ? `${f.title} até ${Math.floor(f.until / 60)}:${String(f.until % 60).padStart(2, '0')}` : f.title, icon: f.icon, at: f.at, approx: f.approx, minutes: f.minutes, ...(ref ? { ref } : {}) });
+  await addLine(f.date, { id, text: f.at === null && f.until ? `${f.title} até ${Math.floor(f.until / 60)}:${String(f.until % 60).padStart(2, '0')}` : f.title, icon: f.icon, at: f.at, approx: f.approx, minutes: f.minutes, ...(ref ? { ref } : {}), ...(o.parent ? { of: o.parent } : {}) });
+  o.onLine?.(id);
   undo.push(() => removeLine(f.date, id));
   return async () => {
     for (const u of undo.reverse()) await u();

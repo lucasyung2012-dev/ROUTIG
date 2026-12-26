@@ -1,3 +1,4 @@
+import { cn } from '@/ui/cn';
 import { TitleBox } from './TitleBox';
 import { freeTime } from '@/domain/looseTalk';
 import { longTime } from '@/domain/route';
@@ -149,7 +150,7 @@ function SavedRoute({ saved, describe, onRemove, onAnother, onClose, onDismiss }
             const Icon = i ? look.icon : Inbox;
             const name = title ?? i?.title ?? t('quickAdd.keptTitle');
             return (
-              <li key={`${n}-${name}`} className="relative flex animate-fade-up items-center gap-3" style={{ animationDelay: `${n * 90}ms` }}>
+              <li key={`${n}-${name}`} className={cn('relative flex animate-fade-up items-center gap-3', fact?.type === 'did' && fact.inner && n > 0 && 'pl-8')} style={{ animationDelay: `${n * 90}ms` }}>
                 {act ? (
                   <ActIcon act={act} />
                 ) : fact ? (
@@ -382,11 +383,15 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
         toast.show(t(e instanceof HabitRuleError && e.code === 'duplicate' ? 'habits.errors.duplicate' : 'quickAdd.failed', { title: about.title }), 'error');
       }
     }
-    for (const h of heard) {
+    let outer: string | undefined;
+    for (const h of all.facts) {
+      const inner = h.type === 'did' && !!h.inner;
+      if (!inner) outer = undefined;
+      if (!heard.includes(h)) continue;
       const f = fixedFact(h);
       const about = factText(f, sleepOf(h), { t, locale: settings.locale, today, goals });
       try {
-        const undo = await saveFact(f, { sleep: sleepOf(h), today, category: f.type === 'money' ? t(`now.finance.cats.${f.money.category}`) : '', gradeName: (name) => t('dayTalk.gradeName', { name }) });
+        const undo = await saveFact(f, { sleep: sleepOf(h), today, category: f.type === 'money' ? t(`now.finance.cats.${f.money.category}`) : '', gradeName: (name) => t('dayTalk.gradeName', { name }), ...(inner ? { parent: outer } : { onLine: (id: string) => (outer = id) }) });
         done.push({ item: null, fact: f, title: about.title, sub: about.sub, undo });
       } catch {
         left.push(about.title);

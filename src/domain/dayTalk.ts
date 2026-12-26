@@ -1,3 +1,4 @@
+import { groupInside } from './insideDay';
 import { aboutTime, endSaid } from './aboutTime';
 import { roughDates } from './looseTalk';
 import { weekLines } from './schoolHours';
@@ -23,7 +24,7 @@ export type DayFact =
   | { type: 'screen'; date: DateKey; hours: number }
   | { type: 'mood'; date: DateKey; moods: MoodId[]; text: string }
   | { type: 'money'; date: DateKey; money: QuickMoney }
-  | { type: 'did'; date: DateKey; title: string; icon: RouteIcon; at: number | null; approx: boolean; minutes: number; chapters: number | null; upTo: number | null; /** Os números são de páginas. */ pages?: true; until?: number; /** Já está no caderno: não entra de novo. */ known?: Known; /** Já estava no dia, e a pessoa disse outro fim. */ moved?: true | undefined; after?: string; /** Desde que chegou: começa na chegada e, sem outro fim, vai até agora. */ since?: true; /** Aconteceu durante a coisa de antes. */ within?: true };
+  | { type: 'did'; date: DateKey; title: string; icon: RouteIcon; at: number | null; approx: boolean; minutes: number; chapters: number | null; upTo: number | null; /** Os números são de páginas. */ pages?: true; until?: number; /** Já está no caderno: não entra de novo. */ known?: Known; /** Já estava no dia, e a pessoa disse outro fim. */ moved?: true | undefined; after?: string; /** Desde que chegou: começa na chegada e, sem outro fim, vai até agora. */ since?: true; /** Aconteceu durante a coisa de antes. */ within?: true; /** Faz parte da coisa de antes, que não é de dentro de nada. */ inner?: true };
 
 export interface DayTalk {
   facts: DayFact[];
@@ -529,6 +530,7 @@ export function parseTalk(input: string, today: DateKey, date: DateKey = today, 
     }
   }
   flowPast(out.facts, nowAt ?? firstTime(out.plans, today), today, clockNow, known);
+  groupInside(out.facts);
   flowNext(out.plans);
   return out.facts.length || out.plans.length ? out : null;
 }
@@ -775,6 +777,8 @@ function sinceAndDuring(s: string): string {
     s = swapPlain(s, new RegExp(`(?<![a-z])(?:to|tou|estou) (?=[a-z]+ndo\\b[^,.;\\n]* desde )`), 'fiquei ', () => undefined);
     s = swapPlain(s, since, 'qqdesde', () => undefined);
   }
+  // "Dentro do shopping eu fui no Monopoly", "lá a gente comeu": também foi durante.
+  s = swapPlain(s, /(?<=[a-z0-9])[\s,.;]+(?:(?:e|ai|dai|entao)[\s,]+)*(?:la dentro|la|dentro d[aeo]s? [a-z ]{2,30}?|enquanto isso),? +(?:(?:eu|nos|a gente) +(?=[a-z])|(?=(?:fui|fomos|comi|comemos|vi|vimos|joguei|jogamos|fiz|fizemos|fiquei|ficamos|comprei|compramos|almocei|almocamos|jantei|jantamos|assisti|assistimos) ))/, '. qqmeio ', () => undefined);
   return swapPlain(s, /,?\s+(?:e\s+)?durante\s+(?:(?:isso|esse tempo|este tempo),?\s+(?=[a-z])|(?:nos|a gente|eu)\s+(?=[a-z]))/, '. qqmeio ', () => undefined);
 }
 

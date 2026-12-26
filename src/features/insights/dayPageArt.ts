@@ -6,6 +6,8 @@ export interface PageRow {
   ink: string;
   title: string;
   sub: string;
+  /** Aconteceu dentro da linha de cima: menor e mais para dentro. */
+  inner?: boolean;
 }
 export interface DayPageArt {
   title: string;
@@ -183,7 +185,7 @@ function run(g: G, a: DayPageArt, height: number, W = TALL, cols = 1, bold = fal
   g.font = font(20);
   let top = y - 6;
   rows.forEach((row, i) => {
-    const l = wrap(g, row.title, inner - gut);
+    const l = wrap(g, row.title, inner - gut - (row.inner ? 18 : 0));
     const h = rowTall(row, l.length);
     at.push({ x: X + (i % 2 ? (cols > 1 ? 32 : 44) : 19), y: top + h / 2, row, lines: l });
     top += h;
@@ -203,14 +205,15 @@ function run(g: G, a: DayPageArt, height: number, W = TALL, cols = 1, bold = fal
     g.setLineDash([]);
   }
   for (const p of at) {
-    if (paint) badge(g, p.row, p.x, p.y, 19);
+    if (paint) badge(g, p.row, p.x, p.y, p.row.inner ? 14 : 19);
     const tall = p.lines.length * 22 + (p.row.sub ? 18 : 0);
+    const tx = X + gut + (p.row.inner ? 18 : 0);
     let ty = p.y - tall / 2 + 17;
     for (const l of p.lines) {
-      text(l, X + gut, ty, 20, INK);
+      text(l, tx, ty, 20, INK);
       ty += 22;
     }
-    if (p.row.sub) text(p.row.sub, X + gut, ty - 3, sub, SOFT);
+    if (p.row.sub) text(p.row.sub, tx, ty - 3, sub, SOFT);
   }
   y = top + 4;
   };

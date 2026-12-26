@@ -31,8 +31,8 @@ export function DaySheet({ model, sheet, locked, commentTitle, onImage }: { mode
   const extra = model.blocks.filter((b) => b.id === 'focus' || b.id === 'academy');
   const wake = sheet.entry?.wake ?? null;
   const slept = sleepHours(sheet.entry);
-  const rows = things.map((x) => ({ key: x.key, look: lookFor(x.title, x.icon), title: x.title, time: rowTime(x, sheet.date, t), long: x.minutes ? longTime(x.minutes) : '' }));
-  if (sheet.nextBed != null) rows.push({ key: 'bed', look: lookFor(NIGHT.title, NIGHT.icon), title: t('weeklyReport.day.bed'), time: rowTime({ time: clock(sheet.nextBed), ...(sheet.nextBed < 720 ? { next: true as const } : {}) }, sheet.date, t), long: '' });
+  const rows = things.map((x) => ({ key: x.key, look: lookFor(x.title, x.icon), title: x.title, time: rowTime(x, sheet.date, t), long: x.minutes ? longTime(x.minutes) : '', inner: !!x.inner }));
+  if (sheet.nextBed != null) rows.push({ key: 'bed', look: lookFor(NIGHT.title, NIGHT.icon), title: t('weeklyReport.day.bed'), time: rowTime({ time: clock(sheet.nextBed), ...(sheet.nextBed < 720 ? { next: true as const } : {}) }, sheet.date, t), long: '', inner: false });
   const goalSub = (g: NonNullable<typeof goals>[number]) => [g.minutes ? longTime(g.minutes) : '', g.percent !== null ? t('weeklyReport.day.percent', { n: g.percent }) : t('weeklyReport.day.week', { done: g.days, total: g.perWeek })].filter(Boolean).join(' · ');
 
   useEffect(() => {
@@ -54,7 +54,7 @@ export function DaySheet({ model, sheet, locked, commentTitle, onImage }: { mode
           ...(slept !== null ? [{ label: t('weeklyReport.day.sleep'), value: hoursText(slept), color: '#6a7cf0' }] : []),
           { label: t('weeklyReport.day.count'), value: String(things.length), color: '#30a46c' },
         ],
-        route: { title: t('weeklyReport.day.route'), empty: t('weeklyReport.day.none'), rows: rows.map((r) => ({ icon: icon(r.key), ...tint(r.look), title: r.title, sub: [r.time, r.long].filter(Boolean).join(' · ') })) },
+        route: { title: t('weeklyReport.day.route'), empty: t('weeklyReport.day.none'), rows: rows.map((r) => ({ icon: icon(r.key), ...tint(r.look), title: r.title, inner: r.inner, sub: [r.time, r.long].filter(Boolean).join(' · ') })) },
         habits: { title: t('weeklyReport.sections.habits'), rows: habits.map((name) => ({ name, color: habitColor({ name }) })) },
         goals: { title: t('weeklyReport.sections.goals'), rows: goals.map((g) => ({ icon: icon(`g${g.id}`), ...tint(lookFor(g.name, g.icon)), title: g.name, sub: goalSub(g), share: g.percent !== null ? g.percent / 100 : Math.min(1, g.days / Math.max(1, g.perWeek)) })) },
         extra: extra.map((b) => ({ title: b.title, lines: b.lines })),

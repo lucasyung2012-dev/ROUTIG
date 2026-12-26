@@ -200,7 +200,7 @@ archive: organizar?, organizei?, arrumar?, arrumei?, arrumacao, guardar?, organi
 lamp-desk: lampada, luminaria, luz, lamp
 paint-roller: parede, pintar a casa, pintar o quarto, reforma
 key-round: chave, key, senha, password
-door-open: sair de casa, chegar em casa, cheguei em casa
+door-open: sair de casa, chegar em casa, cheguei em casa, voltei?, voltamos?, voltou?
 air-vent: ar-condicionado, ar condicionado
 flower-2: jardim, jardinagem, flor*, garden*, flower
 cactus: cacto, suculenta, cactus

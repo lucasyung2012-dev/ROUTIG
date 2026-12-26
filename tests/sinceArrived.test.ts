@@ -11,9 +11,8 @@ describe('"desde que cheguei", "durante" e "e voltamos"', () => {
     expect(said('Depois do almoço em família eu fui no shopping cidade São Paulo e durante nós fomos pro Monopoly Experience das 14:40 até 15:50 , depois ficamos no shopping até 16:20 e voltamos. Ficamos em casa e eu fiquei mexendo na minha conta do YouTube e meus vídeos desde a hora que cheguei em casa até agora')).toEqual([
       ['Fui no shopping cidade São Paulo', null, 0],
       ['Fomos pro Monopoly Experience', 880, 70],
-      ['Ficamos no shopping', 950, 30],
       ['Voltamos', 980, 0],
-      ['Ficamos em casa', 980, 0],
+      ['Ficamos em casa', 980, 163],
       ['Fiquei mexendo na minha conta do YouTube e meus vídeos', 980, 163],
     ]);
   });

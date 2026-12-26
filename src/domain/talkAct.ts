@@ -332,7 +332,7 @@ function readOrder(input: string, today: DateKey): Act | null {
   /* ---------- Mudar e apagar ---------- */
   if (/^(?:desfaz|desfazer|apaga|cancela|exclui|deleta|socorro|teste|sei la|nada)$|^apag\w* (?:ess[ea]|isso|o ultimo|a ultima|est[ea])\b/.test(p)) return { raw, type: 'dunno' };
   if (/^(?:hoje )?nao (?:quero|vou) fazer nada\b/.test(p)) return { raw, type: 'dunno' };
-  if ((m = /^troc\w* (?:[oa] )?(.+?) por ([a-z].+)$/.exec(p))) {
+  if ((m = /^troc\w* (?:[oa] )?(.+?) por (?!(?:dia|semana|mes|ano)\b)([a-z].+)$/.exec(p))) {
     const what = parseQuick(s.slice(p.indexOf(m[1]!), p.indexOf(m[1]!) + m[1]!.length), today);
     // "Troca o Kumon por sexta": é o dia que muda, e não o nome.
     const day = parseQuick(`qq ${s.slice(s.length - m[2]!.length)}`, today);
@@ -400,7 +400,7 @@ function readOrder(input: string, today: DateKey): Act | null {
     }
   }
   // "Não vou mais no cinema", "não preciso mais comprar pão".
-  if ((m = /^(?:(?:eu|hoje|amanha|ja) )*nao (?:vou|irei|preciso|quero|vai ter|tem|tenho)(?: mais)?(?: conseguir| poder)?(?: ter| ir| de)? ?(?:n?[oa]s? |ao |para |pra |que )?(.+)$/.exec(p)) && !/\b(?:nada|sei|consigo)\b/.test(p)) {
+  if ((m = /^(?:(?:eu|hoje|amanha|ja) )*nao (?:vou|irei|preciso|quero|vai ter|tem|tenho)(?: mais)?(?: conseguir| poder)?(?: (?:ter|ir|de)\b)? ?(?:n?[oa]s? |ao |para |pra |que )?(.+)$/.exec(p)) && !/\b(?:nada|sei|consigo)\b/.test(p)) {
     const what = parseQuick(`${s.slice(s.length - m[1]!.length)}${/^(?:eu )?(?:hoje|amanha)\b/.exec(p)?.[0] ? ` ${/^(?:eu )?hoje/.test(p) ? 'hoje' : 'amanhã'}` : ''}`, today);
     if (what) return { raw, type: 'remove', q: what.title, date: what.hasDate ? what.date : null, soft: false, not: true };
   }

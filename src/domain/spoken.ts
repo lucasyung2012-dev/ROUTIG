@@ -9,7 +9,7 @@ const M = `(?:(?:vinte|trinta|quarenta|cinquenta) e cinco|${Object.keys(TENS).jo
 const flat = (s: string) => [...s].map((c) => (plain(c).length === 1 ? plain(c) : c)).join('');
 const minutes = (m: string) => m.split(' e ').reduce((n, w) => n + TENS[w]!, 0);
 /** O que vem depois de uma hora de verdade; "das duas provas" e "ler três livros" ficam como estão. */
-const AFTER = `(?=\\s*(?:$|[,.;!]|(?:da|de) (?:manha|tarde|noite|madrugada)|horas?\\b|h\\b|e meia\\b|(?:as|ate|a) (?:as )?(?:\\d|${H}|mei[oa])|(?:eu|vou|irei|quero|fui|fiz|depois|ai|entao)\\b|[a-z]+(?:ar|er|ir|ei)\\b))`;
+const AFTER = `(?=\\s*(?:$|[,.;!]|(?:da|de) (?:manha|tarde|noite|madrugada)|horas?\\b|h\\b|e meia\\b|(?:as|ate|a) (?:as )?(?:\\d|${H}|mei[oa])|(?:eu|vou|irei|quero|preciso|tenho|fui|fiz|li|vi|comi|depois|ai|entao)\\b|[a-z]+(?:ar|er|ir|ei)\\b))`;
 
 export function spokenHours(s: string): string {
   let out = s.replace(/,(?=[^\s\d])/g, ', ');

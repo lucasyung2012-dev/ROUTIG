@@ -32,14 +32,18 @@ export interface DayTalk {
 }
 
 const DID =
-  /^(?:fomos|fizemos|jogamos|ganhamos|perdemos|empatamos|vencemos|assistimos|vimos|comemos|almocamos|jantamos|saimos|treinamos|fiz|fui|li|vi|comi|bebi|corri|escrevi|dormi|sai|assisti|tive|estive|aprendi|usei|conclui|vendi|venci|cumpri|decidi|resolvi|consegui|conheci|recebi|subi|abri|perdi|desci|sofri|tirei|comprei|virei|entrei|parei|esperei|encontrei|melhorei|demorei|preparei|adorei|paguei|devolvi|escolhi|respondi|atendi|corrigi|imprimi|construi|descobri|pedi|dividi|discuti|agradeci|assumi|cozi|vesti|servi|parti|reuni|repeti|transferi|did|went|woke|slept|played|studied|worked|watched|spent|finished|started|practiced|trained|[a-z]{2,}[^raeio\s]ei|[a-z]{2,}(?:e|i|o)ei)$/;
-const NOT_DID = new Set(['sei', 'lei', 'rei', 'hei']);
+  /^(?:mexi|dei|pus|trouxe|quis|cochilei|fomos|fizemos|jogamos|ganhamos|perdemos|empatamos|vencemos|assistimos|vimos|comemos|almocamos|jantamos|saimos|treinamos|fiz|fui|li|vi|comi|bebi|corri|escrevi|dormi|sai|assisti|tive|estive|aprendi|usei|conclui|vendi|venci|cumpri|decidi|resolvi|consegui|conheci|recebi|subi|abri|perdi|desci|sofri|tirei|comprei|virei|entrei|parei|esperei|encontrei|melhorei|demorei|preparei|adorei|paguei|devolvi|escolhi|respondi|atendi|corrigi|imprimi|construi|descobri|pedi|dividi|discuti|agradeci|assumi|cozi|vesti|servi|parti|reuni|repeti|transferi|did|went|woke|slept|played|studied|worked|watched|spent|finished|started|practiced|trained|[a-z]{2,}[^raeio\s]ei|[a-z]{2,}(?:e|i|o)ei)$/;
+const NOT_DID = new Set(['sei', 'lei', 'rei', 'hei', 'volei']);
+/** "A gente nadou", "chegamos em casa", "meu amigo veio aqui", "o treino foi das 5 às 6": também já aconteceu. */
+const WE = /^(?:(?:e|ai|dai|hoje|ontem|depois|entao) )*(?:(?:a gente|nos) (?:ja )?(?!vai\b|ta\b)[a-z]+(?:ou|eu|iu)\b|(?:nos )?(?:chegamos|ficamos|viajamos|pegamos|voltamos|paramos|passamos|nadamos|brincamos|conversamos|andamos|passeamos|compramos|tomamos|encontramos|visitamos|estudamos|descansamos|dormimos|acordamos|corremos|bebemos|subimos|tocamos|demos|fomos)\b)/;
+const THEY = /^(?:(?:e|ai|dai|hoje|ontem|depois|entao) )*(?:teve|caiu|choveu|faltou|(?:[oa]s?|meus?|minhas?|um|uma) (?:[a-z]+ ){1,3}?(?:veio|vieram|passou aqui|apareceu aqui|comprou|trouxe|fez|me deu|me contou|me chamou|me levou|me levaram|me buscou|me ligou|me ajudou|terminou|acabou|comecou|ganhou|perdeu|empatou|chegou|foi (?:(?=[a-z]+[aei]r\b)|d[aeo]s? |as |ate |no |na |em )))\b/;
+const LATER_ON = /\b(?:amanha|semana que vem|mes que vem|ano que vem|que vem|todo dia|toda)\b/;
 const words = (s: string) => plain(s).split(/[^a-z0-9]+/).filter(Boolean);
 /** O verbo no passado aparece logo no começo do pedaço. */
 /** "O jantar foi bom", "a prova foi difícil": é o que achou do que já passou. O dia inteiro é humor, e não entra aqui. */
 const FELT = 'bom|boa|bons|boas|legal|legais|otim[oa]|incrivel|incriveis|divertid[oa]|dificil|dificeis|facil|faceis|chat[oa]|ruim|ruins|pessim[oa]|horrivel|pesad[oa]|cansativ[oa]|tranquil[oa]|delicios[oa]|gostos[oa]|demais|top|massa|maravilhos[oa]|longo|longa|normal';
 const OPINION = new RegExp(`^(?:(?:hoje|ontem|e|mas),? )*(?:[oa]s?|meus?|minhas?) (?!dia\\b)[a-z][a-z ]*? (?:(?:hoje|ontem|de hoje|de ontem) )?(?:foi|foram|tava|tavam|estava|estavam) (?:(?:muito|bem|super|meio|mais ou menos|tao|um pouco) )*(?:${FELT})\\b`);
-const isPast = (s: string) => OPINION.test(plain(s).trim()) || words(s).slice(0, 5).some((w) => DID.test(w) && !NOT_DID.has(w) && !isFuture(w));
+const isPast = (s: string) => OPINION.test(plain(s).trim()) || ((WE.test(plain(s).trim()) || THEY.test(plain(s).trim())) && !LATER_ON.test(plain(s))) || words(s).slice(0, 5).some((w) => DID.test(w) && !NOT_DID.has(w) && !isFuture(w));
 
 /* ---------- "Acabei de…", "faz 20 minutos": a hora é dita sem número ---------- */
 
@@ -530,6 +534,8 @@ export function parseTalk(input: string, today: DateKey, date: DateKey = today, 
     }
   }
   flowPast(out.facts, nowAt ?? firstTime(out.plans, today), today, clockNow, known);
+  // "O treino foi das 5 às 6": o nome é "O treino".
+  for (const f of out.facts) if (f.type === 'did') f.title = f.title.replace(/^([OA]s? .+) (?:foi|foram)$/, '$1');
   groupInside(out.facts);
   flowNext(out.plans);
   return out.facts.length || out.plans.length ? out : null;
@@ -820,7 +826,9 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
     }
     // "Gastei 20 no lanche e 15 no uber", "o lanche custou 18 reais", "meu pai me deu 50 reais".
     const paid = flat(l).trim();
-    const cash = (/^(?:(?:hoje|ontem|eu) )*(?:gastei|paguei|ganhei|recebi|vendi|comprei|comi|tomei|dividi|dividimos|rachei|rachamos)\b(?!\D*$)/.test(paid) && !/\b(?:depois|acordei|almocei|agora)\b/.test(paid)) || /^(?:minha )?(?:mesada|salario) (?:de )?(?:r\$ ?)?\d/.test(paid) || /^(?:[oa]s? |meu |minha )?.{2,40} (?:custou|custaram|me (?:deu|deram|pagou|mandou)) (?:r\$ ?)?(?:\d|[a-z ]+ reais)/.test(paid) ? parseMonies(l) : [];
+    // "Tomei banho às 7 por 30 minutos": os números são da hora, e não do preço.
+    const priced = /\d/.test(paid.replace(/\b(?:as|das|da|ate|pelas|umas|desde) (?:as |umas )?\d{1,2}(?::\d\d| ?h(?:oras?)?(?:\d\d)?(?![a-z]))?(?: e meia)?(?! ?(?:reais|real|conto|pila|,\d))|\b\d{1,3} ?(?:minutos?|min|horas?)\b/g, ' '));
+    const cash = (priced && /^(?:(?:hoje|ontem|eu) )*(?:gastei|paguei|ganhei|recebi|vendi|comprei|comi|tomei|dividi|dividimos|rachei|rachamos)\b(?!\D*$)/.test(paid) && !/\b(?:depois|acordei|almocei|agora)\b/.test(paid)) || /^(?:minha )?(?:mesada|salario) (?:de )?(?:r\$ ?)?\d/.test(paid) || /^(?:[oa]s? |meu |minha )?.{2,40} (?:custou|custaram|me (?:deu|deram|pagou|mandou)) (?:r\$ ?)?(?:\d|[a-z ]+ reais)/.test(paid) ? parseMonies(l) : [];
     if (cash.length) {
       const d = date === today && /\bontem\b/.test(paid) ? addDays(today, -1) : date;
       out.facts.push(...cash.map((money): DayFact => ({ type: 'money', date: d, money: { ...money, title: money.title.replace(/\s*\bontem\b\s*/i, ' ').trim() } })));

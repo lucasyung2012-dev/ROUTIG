@@ -1,6 +1,7 @@
 import { wordsToNumber } from './heard';
 import { everyday } from './dictateDay';
 import { flat, swap } from './swap';
+import { tidySpeech } from './tidySpeech';
 
 /**
  * O que o ditado do celular escreve errado: ponto final no meio da ideia, número e hora por extenso, "né" e "tipo",
@@ -56,11 +57,21 @@ const FOOD = '(?:pao|paes|leite|ovos?|arroz|feijao|macarrao|carne|frango|queijo|
 /** O ditado do iPhone troca letras no "irei" e no "vou". */
 const misheard = (text: string): string => {
   // "Vó" com acento é a avó.
+  // "À 1 da tarde" se lê como "às 13h".
+  text = text.replace(/(^|[\s,.;])à (?=\d|uma(?![\p{L}]))/giu, (_, b: string) => `${b}às `);
+  // "Das 8 e 55 às 9 e 5": os minutos ditos com "e".
+  text = swap(text, /(?<!entre )\b((?:as|das?|ate|pelas|umas|do) )([01]?\d|2[0-3]) e (5|[0-5]\d)(?![\d:]|[.,]\d|h| ?(?:minutos?|min|reais|real|conto|%|paginas?|capitulos?|exercicios?|vezes|anos|pessoas)\b)/, (m, own) => `${own.slice(0, m[1]!.length)}${m[2]}:${m[3]!.padStart(2, '0')}`);
+  // "Depois das 9:10 até 9:40 fiz lição": o "depois" só liga; a hora é da lição.
+  text = swap(text, /(^|[a-z0-9](?= )|[,.;\n]) ?(?:(?:e|ai|dai) )*(?:ai |dai )?depois (?=d(?:as?|o|e) \S+(?: da (?:manha|tarde|noite)| e meia)? (?:ate as|ate|as|a) \S+(?: da (?:manha|tarde|noite)| e meia)?,? (?:(?:eu|nos|a gente|ja|me) )*(?:vou|quero|irei|preciso|tenho|fui|fiz|li|vi|comi|[a-z]{3,}ei|[a-z]{3,}amos)\b)/, (m, own) => (m[1] ? `${own.slice(0, m[1].length)}${/[a-z0-9]/.test(m[1]) ? '. ' : ' '}` : ''));
   let s = swap(text, /\bvo(?= (?!por\b)[a-z]+r\b)/, (_, own) => (/ó/i.test(own) ? own : 'vou'));
   // "Tô com fome, vou jantar": a tarefa é jantar.
   s = swap(s, /^(?:eu )?(?:to|estou) com [a-z]+,? (?=(?:eu )?(?:vou|preciso|quero) )/, () => '');
   // "…hoje eu ainda quero também estudar": começa outra coisa, e "ainda" e "também" não são do nome.
-  s = swap(s, /(?<=[a-z0-9]) (?:e )?(?:(?:hoje|agora) )?eu (?:(?:ainda|tambem) )*(quero|vou|irei|preciso|tenho que)(?: (?:ainda|tambem))*(?= [a-z]+r\b)/, (m) => (/(?:^|[\s,.;])(?:que|se|quando|porque|onde|como|hoje|amanha|ontem|agora|depois|ai|entao|domingo|segunda|terca|quarta|quinta|sexta|sabado|feira|tambem|ainda|mas|so)$/.test(flat(s).slice(0, m.index)) ? null : ` depois ${m[1]}`));
+  // "Às 8h55 eu vou…": a hora na frente é dessa coisa, e não da anterior.
+  const T = `(?:\\d{1,2}(?::\\d\\d|h(?:\\d\\d)?)?|${HOUR})(?: e (?:meia|${MIN}))?(?: da ${PART})?`;
+  const alone = new RegExp(`(?:^|[,.;\\n] ?| (?=(?:e|ai|dai|depois) ))(?:(?:e|ai|dai|depois|entao|hoje|amanha) )*(?:(?:as|das?|do|de|ate|pelas|umas|desde|a) )+${T}(?: (?:as|ate|ate as|a) ${T})?$`);
+  const onlyTime = (before: string) => alone.test(before);
+  s = swap(s, /(?<=[a-z0-9]) (?:e )?(?:(?:hoje|agora) )?eu (?:(?:ainda|tambem) )*(quero|vou|irei|preciso|tenho que)(?: (?:ainda|tambem))*(?= [a-z]+r\b)/, (m) => (/(?:^|[\s,.;])(?:que|se|quando|porque|onde|como|hoje|amanha|ontem|agora|depois|ai|entao|domingo|segunda|terca|quarta|quinta|sexta|sabado|feira|tambem|ainda|mas|so)$/.test(flat(s).slice(0, m.index)) || onlyTime(flat(s).slice(0, m.index)) ? null : ` depois ${m[1]}`));
   s = swap(s, /\b(?:ainda|tambem) (quero|vou|irei|preciso|tenho que)(?= )/, (m) => m[1]!);
   s = swap(s, /\b(quero|vou|irei|preciso|tenho que) (?:(?:ainda|tambem) )+(?=[a-z]+r\b)/, (m) => `${m[1]} `);
   s = swap(s, /\b(?:psicina|picina|pscina|piscna)(s?)\b/, (m) => `piscina${m[1]}`);
@@ -187,4 +198,4 @@ function line(input: string, now: Date): string {
   return s.replace(/ +/g, ' ').trim();
 }
 
-export const dictate = (input: string, now = new Date()): string => input.split('\n').map((l) => line(l, now)).join('\n');
+export const dictate = (input: string, now = new Date()): string => input.split('\n').flatMap((l) => (AS_SAID.test(flat(l)) ? [l] : tidySpeech(l, now).split('\n'))).map((l) => line(l, now)).join('\n');

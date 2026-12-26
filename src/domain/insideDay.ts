@@ -56,9 +56,13 @@ export function groupInside(facts: DayFact[]): void {
     for (const [n, x] of rest.entries()) {
       if (x.inner) continue;
       const stop = endOf(x);
+      // "Lá eu nadei e joguei tênis", "almocei lá": continua no mesmo lugar.
+      const there = WENT.test(said) && !MOVED.test(plain(x.title)) && (/ la$/.test(plain(x.title)) || (n > 0 && !!rest[n - 1]!.inner && !!rest[n - 1]!.within && x.at === null));
       const within = sure && x.at !== null && x.at >= from && x.at < to && (stop ?? x.at) <= to && (home || WENT.test(said));
       const atHome = home && !MOVED.test(plain(x.title)) && (x.since || (n === 0 && (x.at === null || x.approx)));
-      if (x.within || within || atHome) x.inner = true;
+      if (there && x.approx) Object.assign(x, { at: null, approx: false });
+      if (there && n > 0 && !/ la$/.test(plain(x.title))) x.within = true;
+      if (there || x.within || within || atHome) x.inner = true;
       else break;
       if (atHome) {
         if (f.at === null && x.at !== null) Object.assign(f, { at: x.at, approx: true });

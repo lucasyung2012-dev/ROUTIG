@@ -8,6 +8,7 @@ import { addDays, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
 import type { DayKind, DayKindId } from '@/domain/dayKind';
 import { fromMinutes, toMinutes } from '@/domain/events';
 import { fromIdea, readKnown } from '@/domain/knownSaid';
+import type { Stop } from '@/domain/route';
 import type { QuickItem } from '@/domain/quickParse';
 import { TimeBox } from '@/features/quick/DayFacts';
 import { lookFor, paint } from '@/features/today/routeLook';
@@ -73,6 +74,12 @@ export function KnownAsk({ dates, drafts, onDrafts, text, onText }: { dates: rea
       (undos) => toast.show(t('knownDay.noSchoolDone'), 'success', { label: t('today.undo'), run: () => void Promise.all(undos.map((u) => u())) }),
       () => toast.show(t('today.failed'), 'error'),
     );
+  // Contado sem querer: sai só deste dia, e dá para voltar.
+  const drop = (s: Stop, date: DateKey) =>
+    void skipStop(s, date).then(
+      (undo) => toast.show(t('knownDay.dropped', { title: s.title }), 'success', { label: t('today.undo'), run: () => void undo() }),
+      () => toast.show(t('today.failed'), 'error'),
+    );
   const dayName = (d: DateKey) => (d === today ? t('tasks.due.today') : d === addDays(today, 1) ? t('knownDay.tomorrow') : formatDateKey(d, settings.locale, { weekday: 'long' }));
 
   return (
@@ -127,6 +134,9 @@ export function KnownAsk({ dates, drafts, onDrafts, text, onText }: { dates: rea
                   {s.title}
                   <span className="block text-sm font-normal tabular text-muted">{s.minutes ? t('today.span', { from: fromMinutes(s.at! % 1440), to: fromMinutes((s.at! + s.minutes) % 1440) }) : fromMinutes(s.at! % 1440)}</span>
                 </span>
+                <button type="button" onClick={() => drop(s, day.date)} aria-label={t('plan.remove', { title: s.title })} className="flex h-11 w-9 shrink-0 items-center justify-center text-muted transition active:scale-90">
+                  <X className="h-5 w-5" aria-hidden />
+                </button>
               </li>
             );
           })}

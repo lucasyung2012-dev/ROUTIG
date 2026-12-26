@@ -1,4 +1,5 @@
 import { addDays, diffDays, startOfWeek, toDateKey, todayKey, type DateKey } from '@/domain/dates';
+import { nowIso } from '@/domain/ids';
 import { isSleep, isWake } from '@/domain/night';
 import { mealAt, type PlanThing } from '@/domain/planDay';
 import { familyLogs } from '@/domain/goalFamily';
@@ -10,8 +11,8 @@ import { weekDays, type TryFacts } from '@/domain/weekTry';
 import { getDb } from './db';
 import { usualSleep } from './dayTalkRepo';
 import { loadPace } from './paceRepo';
-import { loadPlan, plannedDays, putPlan, weekFirst, type DayPlan } from './planStore';
-import { loadExams, loadRouteDay, oncePerDay, skipStop, type RouteDay } from './routeRepo';
+import { loadPlan, plannedDays, putPlan, weekFirst, type DayPlan, type PlanOut } from './planStore';
+import { dropLog, loadExams, loadRouteDay, oncePerDay, skipStop, type RouteDay } from './routeRepo';
 import { updateTask } from './tasksRepo';
 
 export interface PlanInput {
@@ -74,26 +75,72 @@ export async function loadPlanInput(date: DateKey, weekStartsOn: 0 | 1, now = ne
 export async function applyPlan(date: DateKey, plan: DayPlan, out: readonly Stop[]): Promise<() => Promise<void>> {
   const before = await loadPlan(date);
   const undos: Array<() => Promise<unknown>> = [() => putPlan(date, before)];
+  // Montar de novo não esquece o que o plano de antes tirou.
+  const gone: PlanOut[] = before ? await tookOut(date, before) : [];
   const back = async () => {
     for (const u of [...undos].reverse()) await u();
   };
+  const skip = async (s: Stop) => {
+    undos.push(await skipStop(s, date));
+    const row = (await skipsOf(date)).find((l) => l.source === s.source && l.refId === s.refId);
+    if (row) gone.push({ source: 'skip', id: row.id, of: `${s.source}:${s.refId}` });
+  };
   try {
-    await putPlan(date, plan);
     for (const s of out) {
       if (s.source === 'task') {
         const t = await getDb().tasks.get(s.refId);
-        if (!t || t.recurrence) undos.push(await skipStop(s, date));
+        if (!t || t.recurrence) await skip(s);
         else {
           await updateTask(t.id, { dueDate: addDays(date, 1) });
           undos.push(() => updateTask(t.id, { dueDate: t.dueDate }));
+          gone.push({ source: 'task', id: t.id, due: t.dueDate });
         }
-      } else if (s.source === 'goal') undos.push(await skipStop(s, date));
+      } else if (s.source === 'goal') await skip(s);
     }
+    await putPlan(date, { ...plan, out: gone });
   } catch (e) {
     await back();
     throw e;
   }
   return back;
+}
+
+const skipsOf = (date: DateKey) => getDb().routeLogs.where('date').equals(date).filter((l) => l.kind === 'skip' && !l.deletedAt).toArray();
+/** O que o plano tirou do dia. Os de antes não anotavam: valem as saídas dos segundos logo depois de guardar o plano. */
+async function tookOut(date: DateKey, plan: DayPlan): Promise<PlanOut[]> {
+  if (plan.out) return plan.out;
+  const at = Date.parse((await getDb().kv.get('dayPlans'))?.updatedAt ?? '');
+  const near = (x: string) => Date.parse(x) - at >= -50 && Date.parse(x) - at < 5000;
+  const skips = (await skipsOf(date)).filter((l) => (l.source === 'goal' || l.source === 'task') && near(l.createdAt));
+  const tasks = await getDb().tasks.filter((t) => !t.deletedAt && !t.recurrence && !t.completedAt && t.dueDate === addDays(date, 1) && near(t.updatedAt)).toArray();
+  return [...skips.map((l): PlanOut => ({ source: 'skip', id: l.id, of: `${l.source}:${l.refId}` })), ...tasks.map((t): PlanOut => ({ source: 'task', id: t.id, due: date }))];
+}
+/** Volta o dia ao que era antes de montar: sem as horas, e com tudo o que tinha saído. Devolve como refazer. */
+export async function undoPlan(date: DateKey): Promise<() => Promise<void>> {
+  const db = getDb();
+  const plan = await loadPlan(date);
+  if (!plan) return async () => undefined;
+  const out = await tookOut(date, plan);
+  const redo: Array<() => Promise<unknown>> = [];
+  await putPlan(date, null);
+  for (const o of out) {
+    if (o.source === 'skip') {
+      const row = (await skipsOf(date)).find((l) => l.id === o.id);
+      if (!row) continue;
+      await dropLog(row.id);
+      redo.push(async () => db.routeLogs.put({ ...row, rev: ((await db.routeLogs.get(row.id))?.rev ?? row.rev) + 1, updatedAt: nowIso() }));
+      continue;
+    }
+    const t = await db.tasks.get(o.id);
+    // Se a pessoa já mexeu no dia da tarefa, vale o que ela escolheu.
+    if (!t || t.deletedAt || t.completedAt || t.dueDate !== addDays(date, 1)) continue;
+    await updateTask(t.id, { dueDate: o.due });
+    redo.push(() => updateTask(t.id, { dueDate: t.dueDate }));
+  }
+  return async () => {
+    for (const r of redo) await r();
+    await putPlan(date, { ...plan, out });
+  };
 }
 
 const DAY_USE = 14 * 60;

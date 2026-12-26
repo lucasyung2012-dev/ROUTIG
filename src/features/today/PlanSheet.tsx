@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { CalendarCheck, CalendarPlus, MonitorPlay, Plus, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { applyPlan, loadPlanInput } from '@/data/planRepo';
-import { loadPlanPrefs, savePlanPrefs } from '@/data/planStore';
+import { loadPlan, loadPlanPrefs, savePlanPrefs } from '@/data/planStore';
 import type { DateKey } from '@/domain/dates';
 import { fromMinutes, toMinutes } from '@/domain/events';
 import { planDay } from '@/domain/planDay';
@@ -22,7 +22,7 @@ const TREATS = [0, 30, 60] as const;
 const timeBox = 'h-11 w-[4.5rem] shrink-0 rounded-xl px-2 text-center text-base font-bold tabular text-fg';
 
 /** O dia pronto para conferir: mudar uma hora ou tirar uma coisa refaz o resto na hora. Só vale quando a pessoa confirma. */
-export function PlanSheet({ date, today, asked, titleOf, onClose }: { date: DateKey; today: DateKey; /** Já montou este dia: vai direto ao plano. */ asked: boolean; titleOf: (s: Stop) => string; onClose: () => void }) {
+export function PlanSheet({ date, today, titleOf, onClose }: { date: DateKey; today: DateKey; titleOf: (s: Stop) => string; onClose: () => void }) {
   const { t, settings } = useSettings();
   const toast = useToast();
   // Uma fotografia do dia: enquanto a folha está aberta, nada se mexe sozinho.
@@ -34,7 +34,9 @@ export function PlanSheet({ date, today, asked, titleOf, onClose }: { date: Date
   const [until, setUntil] = useState<number | null>(null);
   const [treat, setTreat] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState(!asked);
+  const [asking, setAsking] = useState<boolean | null>(null);
+  // Quem já montou este dia vai direto ao plano.
+  const made = useLiveQuery(async () => !!(await loadPlan(date)), [date]);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [text, setText] = useState('');
   useEffect(() => {
@@ -49,9 +51,9 @@ export function PlanSheet({ date, today, asked, titleOf, onClose }: { date: Date
     const things = input.things.filter((x) => !out.includes(x.key)).map((x) => ({ ...x, at: pins[x.key] ?? x.at, weight: x.weight + (forced.includes(x.key) ? 100 : 0) }));
     return planDay(things, { from: input.from, until: end, treat: tv });
   }, [input, pins, forced, out, end, tv]);
-  if (!input || !plan || !prefs) return null;
+  if (!input || !plan || !prefs || made === undefined) return null;
 
-  if (asking) {
+  if (asking ?? !made) {
     const told = drafts.length > 0 || !!text.trim();
     const next = async () => {
       if (busy) return;

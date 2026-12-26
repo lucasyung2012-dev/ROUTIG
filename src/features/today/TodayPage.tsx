@@ -61,7 +61,7 @@ import { saveBed, saveWake } from '@/data/nightRepo';
 import { GoodNight } from './Night';
 import { NightReview } from './NightReview';
 import { SchoolWeek } from './SchoolWeek';
-import { PlanCards } from './PlanCards';
+import { PlanBack, PlanCards } from './PlanCards';
 import { PlanSheet } from './PlanSheet';
 import { ReviewCard, WeekTryCard } from '@/features/week/WeekTryCard';
 import { isGuitar } from '@/domain/guitarPath';
@@ -442,6 +442,9 @@ export function TodayPage() {
           <Button variant="primary" size="lg" className="mt-6 h-14 px-8 text-lg" onClick={() => (day.hasGoals ? setSheet('add') : quick.open('goal'))}>
             {t(day.hasGoals ? 'today.addStop' : 'today.emptyAction')}
           </Button>
+          <div className="w-full text-left">
+            <PlanBack today={today} plan={plan ?? null} onPlan={setPlanning} />
+          </div>
         </div>
       ) : (
         <>
@@ -456,6 +459,7 @@ export function TodayPage() {
           </button>
         </div>
         <PlanCards today={today} stops={day.stops} spare={day.spare} plan={plan ?? null} running={running} free={Math.min(180, Math.max(0, Math.round(Number(query.get('free') ?? 0)) || 0))} titleOf={titleOf} onPlan={setPlanning} onStart={(s) => void begin(s)} onEdit={edit} />
+        {!running && <PlanBack today={today} plan={plan ?? null} onPlan={setPlanning} />}
         <Route clock={clock} onMissed={(s) => change(t('today.missed', { title: titleOf(s) }), () => skipStop(s, today))} onPick={(s) => setChosen(s.key)} lit={firstOpen} stops={list} wakeMeta={rested} onWake={wakeUp} nextIndex={nextIndex} burst={burst} titleOf={titleOf} onMore={(s) => (s.key === WAKE ? navigate('/journal') : setPicked(s))} activeKey={running ? active!.stop.key : null} onComplete={(s) => (running && active!.stop.key === s.key ? setJourney(true) : isSleep(s.title) && canSleep && leftovers(day.stops).length ? setReview(true) : void complete(s))} onStart={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void begin(s))} tomorrow={tomorrow ? titleOf(tomorrow) : ''} />
         </>
       )}
@@ -576,7 +580,7 @@ export function TodayPage() {
         />
       )}
       {train && !party && !grew && !ended && <TrainDone date={train.date} onClose={() => setTrain(null)} />}
-      {planning && <PlanSheet asked={planning === today && !!plan} date={planning} today={today} onClose={() => setPlanning(null)} titleOf={titleOf} />}
+      {planning && <PlanSheet date={planning} today={today} onClose={() => setPlanning(null)} titleOf={titleOf} />}
       {drawing && <DrawIdea today={today} {...drawNow()} onClose={() => setDrawing(false)} onStart={startIdea} onLater={keepIdea} />}
       {ended && !party && (
         <Dialog open onClose={() => setEnded(null)} closeLabel={t('common.close')} title={t('film.goalTitle')} size="sm">

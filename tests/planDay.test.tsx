@@ -2,8 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from '@/App';
 import { RoutigDB, setDbForTests, getDb } from '@/data/db';
-import { applyPlan, loadPlanInput, weekFacts } from '@/data/planRepo';
-import { loadPlan } from '@/data/planStore';
+import { applyPlan, loadPlanInput, undoPlan, weekFacts } from '@/data/planRepo';
+import { loadPlan, putPlan } from '@/data/planStore';
 import { createQuick, loadRouteDay } from '@/data/routeRepo';
 import { saveSettings } from '@/data/settingsRepo';
 import { updateTask } from '@/data/tasksRepo';
@@ -77,6 +77,33 @@ it('guarda o plano, tira o que não coube e desfaz tudo', async () => {
   expect(await getDb().tasks.get(b!.stop.refId)).toMatchObject({ dueDate: T(), moved: 0 });
   expect(await loadPlan(T())).toBeNull();
 });
+// "Eu montei o dia sem querer, só que eu não consigo voltar."
+it('desfaz o plano depois, mesmo montado duas vezes ou antes de o app anotar o que saiu', async () => {
+  await createQuick({ ...parseQuick('tocar violão', T())!, kind: 'goal' });
+  for (const s of ['arrumar o quarto', 'lavar o carro']) await createQuick(parseQuick(s, T())!);
+  const day = async () => (await loadRouteDay(T(), T(), 1)).stops.map((s) => [s.title, s.at]).sort();
+  const was = await day();
+  const open = async (name: RegExp) => (await loadPlanInput(T(), 1)).things.find((x) => name.test(x.title))!;
+  const [car, guitar, room] = [await open(/carro/), await open(/viol/i), await open(/quarto/)];
+  const twice = async () => {
+    await applyPlan(T(), { at: { [room.key]: 840, [guitar.key]: 900 }, treat: null }, [car.stop]);
+    await applyPlan(T(), { at: { [room.key]: 840 }, treat: null }, [guitar.stop]);
+  };
+  await twice();
+  expect(await day()).toHaveLength(1);
+  const redo = await undoPlan(T());
+  expect(await day()).toEqual(was);
+  expect(await loadPlan(T())).toBeNull();
+  await redo();
+  expect(await day()).toHaveLength(1);
+  await undoPlan(T());
+  // Plano guardado pela versão antiga: sem a lista do que saiu.
+  await applyPlan(T(), { at: { [room.key]: 840 }, treat: null }, [car.stop, guitar.stop]);
+  const { out: _, ...old } = (await loadPlan(T()))!;
+  await putPlan(T(), old);
+  await undoPlan(T());
+  expect(await day()).toEqual(was);
+});
 it('na tela: monta, confirma e as horas aparecem na rota', async () => {
   for (const s of ['arrumar o quarto', 'lavar o carro']) await createQuick(parseQuick(s, T())!);
   render(<App />);
@@ -90,6 +117,10 @@ it('na tela: monta, confirma e as horas aparecem na rota', async () => {
   expect(within(box).getByLabelText(/Hora de Arrumar o quarto/)).toBeInTheDocument();
   fireEvent.click(within(box).getByRole('button', { name: 'Fechar meu dia' }));
   await waitFor(async () => expect((await loadRouteDay(T(), T(), 1)).stops.filter((s) => s.planned)).toHaveLength(2));
+  const made = await screen.findByRole('region', { name: 'Seu dia está montado' });
+  fireEvent.click(within(made).getByRole('button', { name: 'Desfazer' }));
+  await waitFor(async () => expect((await loadRouteDay(T(), T(), 1)).stops.filter((s) => s.planned)).toHaveLength(0));
+  expect(await screen.findByRole('button', { name: /Montar meu dia/ })).toBeInTheDocument();
 }, 15000);
 it('adiada três vezes: o app pergunta o que fazer', async () => {
   await createQuick(parseQuick('arrumar o armário', T())!);

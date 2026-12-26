@@ -636,7 +636,7 @@ export async function addReading(goalId: string, title: string, date: DateKey, m
   await completeStop({ key: `goal:${goalId}`, source: 'goal', refId: goalId, title, from: '', icon: 'book', minutes: minutes ?? routeOf(goal).minutes, at: null, approx: false, done: false, short: true }, date);
 }
 
-async function dropLog(id: string): Promise<void> {
+export async function dropLog(id: string): Promise<void> {
   const db = getDb();
   await db.transaction('rw', db.routeLogs, db.changelog, async () => {
     const row = await db.routeLogs.get(id);

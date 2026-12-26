@@ -1109,6 +1109,7 @@ export const en: Messages = {
     holidays: { newYear: 'New Year', carnival: 'Carnival', ashes: 'Ash Wednesday', goodFriday: 'Good Friday', easter: 'Easter', tiradentes: 'Tiradentes Day', labour: 'Labour Day', corpus: 'Corpus Christi', independence: 'Independence Day', aparecida: 'Our Lady of Aparecida', souls: "All Souls' Day", republic: 'Republic Day', black: 'Black Awareness Day', xmasEve: 'Christmas Eve', xmas: 'Christmas', nyEve: "New Year's Eve" },
   },
   knownDay: {
+    dropped: '{title} is off this day.',
     saved: 'Plans saved.',
     title: 'What do you already know?',
     lead: 'Tell me your plans. Then I fit in the rest.',
@@ -1133,6 +1134,11 @@ export const en: Messages = {
     card: 'Tomorrow: {kind}. Tell me what you have',
   },
   plan: {
+    isMade: 'Your day is planned',
+    isReady: 'Tomorrow is ready',
+    undo: 'Undo',
+    undone: 'Back to how it was before planning.',
+    redoIt: 'Plan it again',
     freeGo: 'See what fits in {time}',
     freeFor: 'Enough for: {what}.',
     title: 'Your day, planned',

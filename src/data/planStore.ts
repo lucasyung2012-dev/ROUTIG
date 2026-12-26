@@ -8,7 +8,10 @@ export interface DayPlan {
   at: Record<string, number>;
   /** Tempo de tela com hora marcada. */
   treat: { at: number; minutes: number } | null;
+  /** O que o plano tirou do dia, para dar para voltar atrás depois. Tarefa leva o dia em que estava. */
+  out?: PlanOut[];
 }
+export type PlanOut = { source: 'task'; id: string; due: DateKey | null } | { source: 'skip'; id: string; of: string };
 const KEY = 'dayPlans';
 const isPlan = (v: unknown): v is DayPlan => !!v && typeof v === 'object' && !!(v as DayPlan).at && typeof (v as DayPlan).at === 'object';
 

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarClock, Hourglass, Moon, RotateCcw } from 'lucide-react';
+import { CalendarClock, Hourglass, Moon, RotateCcw, Undo2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
+import { undoPlan } from '@/data/planRepo';
 import { loadPlan, type DayPlan } from '@/data/planStore';
 import type { SpareGoal } from '@/data/routeRepo';
 import { forgetMoves, updateTask } from '@/data/tasksRepo';
@@ -95,16 +96,46 @@ export function PlanCards({ today, stops, spare, plan, running, free, titleOf, o
 
   const loose = open.filter((s) => s.at === null).length;
   if (!plan && now < 21 * 60 && loose >= 2) return <Card icon={<CalendarClock className="h-6 w-6" aria-hidden />} title={t('plan.make')} sub={t('plan.makeSub', { count: open.filter((s) => !passed(s, now)).length })} onClick={() => onPlan(today)} strong />;
-  if (plan && open.length)
-    return (
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-        {plan.treat && plan.treat.at + plan.treat.minutes > now && <p className="text-sm font-medium text-muted">{t('plan.treatAt', { time: fromMinutes(plan.treat.at), length: longTime(plan.treat.minutes) })}</p>}
-        <button type="button" onClick={() => onPlan(today)} className="min-h-11 text-sm font-bold text-accent transition active:scale-95">
+  return null;
+}
+
+/** O que já foi montado, sempre com como mudar e como voltar atrás. */
+export function PlanBack({ today, plan, onPlan }: { today: DateKey; plan: DayPlan | null; onPlan: (date: DateKey) => void }) {
+  const { t } = useSettings();
+  const toast = useToast();
+  const tomorrow = addDays(today, 1);
+  const next = useLiveQuery(() => loadPlan(tomorrow), [tomorrow]);
+  const d = new Date();
+  const now = d.getHours() * 60 + d.getMinutes();
+  const undo = async (date: DateKey) => {
+    try {
+      const redo = await undoPlan(date);
+      toast.show(t('plan.undone'), 'success', { label: t('plan.redoIt'), run: () => void redo().catch(() => toast.show(t('today.failed'), 'error')) });
+    } catch {
+      toast.show(t('today.failed'), 'error');
+    }
+  };
+  const row = (date: DateKey, title: string, sub: string) => (
+    <section key={date} aria-label={title} className="mt-3 rounded-3xl bg-surface-2 p-4">
+      <p className="font-bold leading-tight text-fg">{title}</p>
+      {sub && <p className="text-sm text-muted">{sub}</p>}
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button type="button" className={chip} onClick={() => onPlan(date)}>
           {t('plan.change')}
         </button>
+        <button type="button" className={cn(chip, 'gap-2')} onClick={() => void undo(date)}>
+          <Undo2 className="h-4 w-4 shrink-0" aria-hidden />
+          {t('plan.undo')}
+        </button>
       </div>
-    );
-  return null;
+    </section>
+  );
+  return (
+    <>
+      {plan && row(today, t('plan.isMade'), plan.treat && plan.treat.at + plan.treat.minutes > now ? t('plan.treatAt', { time: fromMinutes(plan.treat.at), length: longTime(plan.treat.minutes) }) : '')}
+      {next && row(tomorrow, t('plan.isReady'), '')}
+    </>
+  );
 }
 
 const lower = (s: string) => {

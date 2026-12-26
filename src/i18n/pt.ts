@@ -1107,6 +1107,7 @@ export const pt = {
     holidays: { newYear: 'Ano-novo', carnival: 'Carnaval', ashes: 'Quarta-feira de Cinzas', goodFriday: 'Sexta-feira Santa', easter: 'Páscoa', tiradentes: 'Tiradentes', labour: 'Dia do Trabalho', corpus: 'Corpus Christi', independence: 'Independência', aparecida: 'Nossa Senhora Aparecida', souls: 'Finados', republic: 'Proclamação da República', black: 'Consciência Negra', xmasEve: 'Véspera de Natal', xmas: 'Natal', nyEve: 'Véspera de Ano-novo' },
   },
   knownDay: {
+    dropped: '{title} saiu deste dia.',
     saved: 'Compromissos guardados.',
     title: 'O que você já sabe?',
     lead: 'Conte os compromissos. Depois eu encaixo o resto.',
@@ -1131,6 +1132,11 @@ export const pt = {
     card: 'Amanhã: {kind}. Me conte o que já tem',
   },
   plan: {
+    isMade: 'Seu dia está montado',
+    isReady: 'Amanhã está pronto',
+    undo: 'Desfazer',
+    undone: 'Voltou a ser como antes de montar.',
+    redoIt: 'Montar de novo',
     freeGo: 'Ver o que cabe em {time}',
     freeFor: 'Dá para {what}.',
     title: 'Seu dia montado',

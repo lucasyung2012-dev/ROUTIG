@@ -23,7 +23,7 @@ export type DayFact =
   | { type: 'screen'; date: DateKey; hours: number }
   | { type: 'mood'; date: DateKey; moods: MoodId[]; text: string }
   | { type: 'money'; date: DateKey; money: QuickMoney }
-  | { type: 'did'; date: DateKey; title: string; icon: RouteIcon; at: number | null; approx: boolean; minutes: number; chapters: number | null; upTo: number | null; /** Os números são de páginas. */ pages?: true; until?: number; /** Já está no caderno: não entra de novo. */ known?: Known; /** Já estava no dia, e a pessoa disse outro fim. */ moved?: true | undefined; after?: string };
+  | { type: 'did'; date: DateKey; title: string; icon: RouteIcon; at: number | null; approx: boolean; minutes: number; chapters: number | null; upTo: number | null; /** Os números são de páginas. */ pages?: true; until?: number; /** Já está no caderno: não entra de novo. */ known?: Known; /** Já estava no dia, e a pessoa disse outro fim. */ moved?: true | undefined; after?: string; /** Desde que chegou: começa na chegada e, sem outro fim, vai até agora. */ since?: true; /** Aconteceu durante a coisa de antes. */ within?: true };
 
 export interface DayTalk {
   facts: DayFact[];
@@ -164,7 +164,7 @@ function bare(s: string): string {
 }
 
 const BREAK = new RegExp(
-  `\\s*[.;!]\\s+|,\\s+|\\s+(?=(?:e )?(?:ai|dai|entao|em seguida|a seguir|por ultimo|por fim|apos isso|logo apos|logo depois|agora|depois(?! d[aeo]s? ))(?:[\\s,]|$))|\\s+e\\s+(?=(?:eu |ja )?(?:me )?(?:(?:ler|ir|ver|${INF})\\b|(?:[a-z]+ei|fiz|fui|li|vi|comi|corri|dormi|sai)\\b))|(?<!\\bentre (?:as )?\\S+)\\s+e\\s+(?=(?:as|la pelas|umas) \\d{1,2}(?::\\d\\d|\\s?h(?:oras?)?(?:\\d\\d)?)?(?: da (?:manha|tarde|noite))? [a-z]{3,})|\\s+e\\s+(?=d(?:as?|e|o) \\S+(?: (?:da (?:manha|tarde|noite)|e meia))? (?:ate as|ate|as|a) (?:as |umas )?\\S+(?: (?:da (?:manha|tarde|noite)|e meia))?,? (?:eu )?(?:ja )?(?:me )?(?:(?:vou|quero|preciso|ler|ir|ver|${INF})\\b|(?:[a-z]+ei|fiz|fui|li|vi|comi|corri|dormi|sai|tive|assisti)\\b))|\\s+e\\s+(?=(?:a|de|pela) (?:manha|tarde|noite) [a-z]{3,})|\\s+e\\s+(?=(?:amanha|depois de amanha|hoje|ontem) (?:(?:eu|ja) )*(?:tenho|tem|vou|vai|quero|preciso|fui|fiz|${INF})\\b)|\\s+e\\s+(?=(?:eu )?(?:to|tou|estou) [a-z])|\\s+(?:and )?then\\s+|\\s+and\\s+(?=i )`,
+  `\\s*[.;!]\\s+|,\\s+|\\s+(?=(?:e )?(?:ai|dai|entao|em seguida|a seguir|por ultimo|por fim|apos isso|logo apos|logo depois|agora|depois(?! d[aeo]s? ))(?:[\\s,]|$))|\\s+e\\s+(?=(?:eu |ja )?(?:me )?(?:(?:ler|ir|ver|${INF})\\b|(?:[a-z]+ei|fiz|fui|li|vi|comi|corri|dormi|sai)\\b))|\\s+e\\s+(?=(?:nos |a gente )?(?:voltamos|fomos|ficamos|jantamos|almocamos|comemos|jogamos|assistimos|saimos|chegamos|passeamos|andamos)\\b)|(?<!\\bentre (?:as )?\\S+)\\s+e\\s+(?=(?:as|la pelas|umas) \\d{1,2}(?::\\d\\d|\\s?h(?:oras?)?(?:\\d\\d)?)?(?: da (?:manha|tarde|noite))? [a-z]{3,})|\\s+e\\s+(?=d(?:as?|e|o) \\S+(?: (?:da (?:manha|tarde|noite)|e meia))? (?:ate as|ate|as|a) (?:as |umas )?\\S+(?: (?:da (?:manha|tarde|noite)|e meia))?,? (?:eu )?(?:ja )?(?:me )?(?:(?:vou|quero|preciso|ler|ir|ver|${INF})\\b|(?:[a-z]+ei|fiz|fui|li|vi|comi|corri|dormi|sai|tive|assisti)\\b))|\\s+e\\s+(?=(?:a|de|pela) (?:manha|tarde|noite) [a-z]{3,})|\\s+e\\s+(?=(?:amanha|depois de amanha|hoje|ontem) (?:(?:eu|ja) )*(?:tenho|tem|vou|vai|quero|preciso|fui|fiz|${INF})\\b)|\\s+e\\s+(?=(?:eu )?(?:to|tou|estou) [a-z])|\\s+(?:and )?then\\s+|\\s+and\\s+(?=i )`,
 );
 function pieces(s: string): string[] {
   const out: string[] = [];
@@ -384,7 +384,9 @@ export function parseTalk(input: string, today: DateKey, date: DateKey = today, 
   let after = '';
   let afterSaid = '';
   for (const raw of parts) {
-    let c = raw;
+    const since = /\bqqdesde\b/.test(raw);
+    const within = /\bqqmeio\b/.test(raw);
+    let c = since || within ? raw.replace(/\s*\bqq(?:desde|meio)\b\s*/g, ' ').trim() : raw;
     if (LATER.test(plain(c).trim()) || MAYBE.test(plain(c).trim())) continue;
     const ref = splitAfter(c);
     if (ref) {
@@ -465,6 +467,8 @@ export function parseTalk(input: string, today: DateKey, date: DateKey = today, 
       }
       if (f?.type === 'did' && f.at !== null && f.at < 360 && f.date === today && !over && clockOf(out, today) === null && f.at + 720 <= clockNow && !SAID_AM.test(low)) f.at += 720;
       if (f?.type === 'did' && after) f.after = after;
+      if (f?.type === 'did' && since) f.since = true;
+      if (f?.type === 'did' && within) f.within = true;
       after = '';
       if (!f || (f.type === 'sleep' && f.bed === null && f.wake === null && f.hours === null)) continue;
       const before = f.type === 'sleep' ? out.facts.find((x) => x.type === 'sleep' && x.date === f.date) : undefined;
@@ -524,7 +528,7 @@ export function parseTalk(input: string, today: DateKey, date: DateKey = today, 
       if (end !== null && end < 1440) Object.assign(f, { at: end, approx: true });
     }
   }
-  flowPast(out.facts, nowAt ?? firstTime(out.plans, today), today);
+  flowPast(out.facts, nowAt ?? firstTime(out.plans, today), today, clockNow, known);
   flowNext(out.plans);
   return out.facts.length || out.plans.length ? out : null;
 }
@@ -541,14 +545,36 @@ const minutesIn = (time: string) => +time.slice(0, 2) * 60 + +time.slice(3);
 const firstTime = (plans: QuickItem[], today: DateKey) => (plans[0]?.time && plans[0].date === today ? minutesIn(plans[0].time) : null);
 
 /** Uma coisa começa quando a outra acaba: completa as horas que dá para saber, sempre como aproximadas. */
-function flowPast(facts: DayFact[], now: number | null, today: DateKey): void {
+function flowPast(facts: DayFact[], now: number | null, today: DateKey, clock: number, known: readonly Known[] = []): void {
   let cursor: number | null = null;
+  let arrived: number | null = null;
   let day = '';
   facts.forEach((f, i) => {
-    if (f.date !== day) [cursor, day] = [null, f.date];
+    if (f.date !== day) [cursor, arrived, day] = [null, null, f.date];
     if (f.type === 'sleep') cursor = f.wake;
     if (f.type !== 'did') return;
+    if (f.since && f.at === null) {
+      // Sem dizer quando chegou, vale a chegada que já está no caderno.
+      const from = arrived ?? cursor ?? known.filter((x) => x.date === f.date && x.at !== null && /^(?:voltei|voltamos|voltar|cheguei|chegamos|chegar)\b/.test(plain(x.title))).at(-1)?.at ?? null;
+      const to = f.until ?? (f.date === today ? clock : null);
+      if (from !== null && to !== null && to > from) Object.assign(f, { at: from, approx: true, minutes: to - from });
+      cursor = to ?? cursor;
+      return;
+    }
+    // "Durante isso eu almocei": sem hora dita, não empurra o que vem depois.
+    if (f.within && f.at === null && !f.minutes) return;
+    const home = /^(?:voltei|voltamos|cheguei|chegamos)\b/.test(plain(f.title));
+    const same = /^(?:fiquei|ficamos) (?:em|na) (?:minha )?casa$/.test(plain(f.title));
     const next = facts.slice(i + 1).find((x) => x.type === 'did');
+    // Com a hora do que veio depois, o caminho de volta vai até lá.
+    const open = (home || same) && !(next?.type === 'did' && next.date === f.date && next.at !== null);
+    if (open && f.at === null && cursor !== null && !f.minutes && !f.until) Object.assign(f, { at: cursor, approx: true });
+    if (open && (home || arrived === null)) arrived = f.at;
+    if (open && f.at !== null && !f.minutes && !f.until) {
+      cursor = f.at;
+      return;
+    }
+    const was: number | null = cursor;
     const stop = f.until ?? (next?.type === 'did' && next.date === f.date ? next.at : !next && f.date === today ? now : null);
     if (f.at === null && cursor !== null) {
       if (f.icon === 'food' && !f.minutes && !f.until) Object.assign(f, { at: cursor, approx: true });
@@ -556,6 +582,8 @@ function flowPast(facts: DayFact[], now: number | null, today: DateKey): void {
     } else if (f.at !== null && f.until && !f.minutes && f.until > f.at) f.minutes = f.until - f.at;
     // Uma refeição sem fim dito leva uma meia hora.
     cursor = f.at === null ? (f.until ?? null) : f.minutes ? f.at + f.minutes : f.icon === 'food' ? f.at + 30 : null;
+    if (home && !open) arrived = cursor ?? f.at;
+    if (f.within && was !== null) cursor = Math.max(was, cursor ?? was);
   });
 }
 
@@ -736,10 +764,25 @@ const refsIn = (input: string): string[] => [...flat(input).matchAll(/\b(?:depoi
 const isRef = (refs: readonly string[], x: { title: string; date: DateKey; at?: number | null }, known: readonly Known[]): boolean =>
   refs.includes(words(x.title).find((w) => w !== 'me') ?? '') && known.some((k) => k.date === x.date && (k.at !== null || x.at == null) && (k.place === 'journal' || !!k.done) && sameSubject(k.title, x.title));
 
+const ARRIVED = 'desde (?:a hora (?:em )?que|o momento (?:em )?que|que|quando) (?:eu |a gente |nos )?(?:cheguei|chegamos|voltei|voltamos)(?: (?:em|na|no|pra|para|a|de) (?:minha )?(?:casa|la|volta))?';
+/** "Desde a hora que cheguei em casa até agora" e "durante isso nós fomos": viram marcas, lidas na hora de pôr as horas. */
+function sinceAndDuring(s: string): string {
+  // "Desde que cheguei tô programando": a coisa vem primeiro.
+  s = swapPlain(s, new RegExp(`(?<![a-z])${ARRIVED}(?: ate agora)?,? (?:eu )?(?:to|tou|estou|fiquei|ficamos) (?=[a-z]+ndo\\b)`), 'qqvem fiquei ', () => undefined);
+  s = s.replace(/qqvem (fiquei [^,.;\n]+)/, '$1 qqdesde');
+  const since = new RegExp(`(?<![a-z])(?:${ARRIVED}|desde entao)(?:,? ate (?:agora|este momento|esse momento)(?: mesmo)?)?(?![a-z])`);
+  if (since.test(flat(s))) {
+    s = swapPlain(s, new RegExp(`(?<![a-z])(?:to|tou|estou) (?=[a-z]+ndo\\b[^,.;\\n]* desde )`), 'fiquei ', () => undefined);
+    s = swapPlain(s, since, 'qqdesde', () => undefined);
+  }
+  return swapPlain(s, /,?\s+(?:e\s+)?durante\s+(?:(?:isso|esse tempo|este tempo),?\s+(?=[a-z])|(?:nos|a gente|eu)\s+(?=[a-z]))/, '. qqmeio ', () => undefined);
+}
+
 export function parseAll(input: string, today: DateKey, date: DateKey = today, now = new Date().getHours() * 60 + new Date().getMinutes(), known: readonly Known[] = [], pace: Pace = noPace): DayTalk {
   const fixed = weekLines(input);
   if (fixed) return { facts: [], plans: fixed.split('\n').flatMap((l) => (parseQuick(l, today) ? [{ ...parseQuick(l, today)!, classes: true as const }] : [])) };
   input = roughDates(input);
+  if (date <= today) input = sinceAndDuring(input);
   const refs = refsIn(input);
   // "Festa das 19:07 até agora": o fim é a hora de agora, e então já aconteceu.
   const nowSaid = /\b(?:das?|do|desde(?: as| o)?|a partir d[aeo]s?|de) (?:\d|mei[oa]|uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze)[^,.;\n]{0,24}? ate agora\b/.test(flat(input));

@@ -13,7 +13,7 @@ export function StudyCard() {
   const d = useLiveQuery(() => studyToday(today), [today]);
   if (!d) return null;
   return (
-    <Link to={d.to} className="mt-6 flex items-center gap-4 rounded-3xl bg-[#2B1B5E] p-4 text-white transition active:scale-[0.98]">
+    <Link to={d.to} className="on-grid mt-4 flex items-center gap-4 rounded-3xl bg-[#2B1B5E] p-4 text-white transition active:scale-[0.98]">
       <svg viewBox="0 0 64 60" className="h-16 w-16 shrink-0" aria-hidden>
         <Cube x={32} y={18} s={28} top="#FFD45C" left="#D99A1E" right="#B87C10" />
       </svg>

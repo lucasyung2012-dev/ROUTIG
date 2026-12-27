@@ -11,13 +11,12 @@ import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
 import { useToast } from '@/ui/toast';
 import { Confetti } from './Celebrate';
-import { habitColor, lookFor } from './routeLook';
+import { forWhite, habitColor, lookFor } from './routeLook';
 
 const iconOf = (name: string): LucideIcon => lookFor(name, iconFor(name, 'habit')).icon;
 
 const HOLD = 550;
 const HIDE_KEY = 'routig.habits.ideasOff';
-const R = 29;
 
 /** Os hábitos do dia, em bolinhas em cima da rota. Segurar enche de cor; um toque sem querer não marca nada. */
 export function HabitRow({ habits, onToggle }: { habits: DayHabit[]; onToggle: (h: DayHabit) => void }) {
@@ -45,7 +44,7 @@ export function HabitRow({ habits, onToggle }: { habits: DayHabit[]; onToggle: (
   }, [hint]);
   if (!habits.length) return <Ideas />;
   return (
-    <section className="relative mt-6" aria-labelledby="habit-row">
+    <section className="relative mt-4 rounded-3xl bg-surface p-5 shadow-soft" aria-labelledby="habit-row">
       {party && (
         <span className="absolute left-1/2 top-1/2">
           <Confetti count={30} reach={190} />
@@ -59,18 +58,14 @@ export function HabitRow({ habits, onToggle }: { habits: DayHabit[]; onToggle: (
           {hint ? t('habitRow.hold') : all ? t('habitRow.all') : t('habitRow.count', { done, total: habits.length })}
         </p>
       </div>
-      <ul className="-mx-4 mt-3 flex overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:mx-0 sm:gap-1 sm:px-0">
+      <ul className="-mx-5 mt-3 flex snap-x gap-2.5 overflow-x-auto px-5 pb-1 [scroll-padding:1.25rem] [scrollbar-width:none]">
         {habits.map((h) => (
-          <Bubble key={h.id} habit={h} onDone={() => onToggle(h)} onShort={() => setHint(true)} />
+          <Tile key={h.id} habit={h} few={habits.length < 3} onDone={() => onToggle(h)} onShort={() => setHint(true)} />
         ))}
-        <li className="w-[4.75rem] min-w-[4.5rem]">
-          <button type="button" onClick={() => navigate('/habits')} className="flex w-full flex-col items-center gap-1.5 text-center transition active:scale-95">
-            <span className="flex h-[4.25rem] w-[4.25rem] items-center justify-center">
-              <span className="flex h-[3.25rem] w-[3.25rem] items-center justify-center rounded-full border-2 border-dashed border-line text-muted">
-                <Plus className="h-6 w-6" aria-hidden />
-              </span>
-            </span>
-            <span className="text-xs font-semibold text-muted">{t('habitRow.new')}</span>
+        <li className="shrink-0 snap-start">
+          <button type="button" onClick={() => navigate('/habits')} className="flex h-[7.25rem] w-16 flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-2 text-xs font-semibold text-muted transition active:scale-95">
+            <Plus className="h-6 w-6" aria-hidden />
+            {t('habitRow.new')}
           </button>
         </li>
       </ul>
@@ -78,7 +73,8 @@ export function HabitRow({ habits, onToggle }: { habits: DayHabit[]; onToggle: (
   );
 }
 
-function Bubble({ habit: h, onDone, onShort }: { habit: DayHabit; onDone: () => void; onShort: () => void }) {
+/** Um hábito num bloco da cor dele: segurar enche o bloco de baixo para cima, como um copo. */
+function Tile({ habit: h, few, onDone, onShort }: { habit: DayHabit; few: boolean; onDone: () => void; onShort: () => void }) {
   const { t } = useSettings();
   const [holding, setHolding] = useState(false);
   const timer = useRef(0);
@@ -102,10 +98,10 @@ function Bubble({ habit: h, onDone, onShort }: { habit: DayHabit; onDone: () => 
     }, HOLD);
   };
   const Icon = iconOf(h.name);
-  const color = habitColor(h);
-  const len = 2 * Math.PI * R;
+  const color = forWhite(habitColor(h));
+  const full = h.done || holding;
   return (
-    <li className="w-[4.75rem] min-w-[4.5rem]">
+    <li className={cn('snap-start', few ? 'min-w-[8.5rem] flex-1' : 'w-[6.75rem] shrink-0')}>
       <button
         type="button"
         aria-pressed={h.done}
@@ -121,18 +117,19 @@ function Bubble({ habit: h, onDone, onShort }: { habit: DayHabit; onDone: () => 
           if (e.detail === 0) onDone();
           else if (!fired.current) onShort();
         }}
-        className="flex w-full select-none flex-col items-center gap-1.5 text-center [-webkit-touch-callout:none] [touch-action:pan-x_pan-y]"
+        className={cn('relative flex h-[7.25rem] w-full select-none flex-col justify-between overflow-hidden rounded-2xl p-3 text-left transition duration-300 [-webkit-touch-callout:none] [touch-action:pan-x_pan-y]', holding && 'scale-95')}
+        style={{ backgroundColor: `color-mix(in srgb, ${color} var(--tint), rgb(var(--surface)))` }}
       >
-        <span className={cn('relative flex h-[4.25rem] w-[4.25rem] items-center justify-center transition-transform duration-300', holding && 'scale-90')}>
-          <svg viewBox="0 0 68 68" className="absolute inset-0 -rotate-90" aria-hidden>
-            <circle cx="34" cy="34" r={R} fill="none" stroke="rgb(var(--surface-3))" strokeWidth="5" />
-            <circle cx="34" cy="34" r={R} fill="none" stroke={color} strokeWidth="5" strokeLinecap={h.part || h.done || holding ? 'round' : 'butt'} strokeDasharray={len} strokeDashoffset={h.done || holding ? 0 : len * (1 - (h.part ?? 0))} style={{ transition: `stroke-dashoffset ${holding ? HOLD : 200}ms linear` }} />
-          </svg>
-          <span key={String(h.done)} className={cn('flex h-12 w-12 items-center justify-center rounded-full', h.done && 'animate-pop text-white')} style={h.done ? { backgroundColor: color } : { color, backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)` }}>
-            {h.done ? <Check className="h-6 w-6" strokeWidth={3} aria-hidden /> : <Icon className="h-6 w-6" aria-hidden />}
+        <span className="absolute inset-0 origin-bottom transition-transform ease-out" style={{ background: `linear-gradient(200deg, color-mix(in srgb, ${color} 88%, white), ${color} 55%)`, transform: `scaleY(${full ? 1 : (h.part ?? 0)})`, transitionDuration: holding ? `${HOLD}ms` : '350ms' }} aria-hidden />
+        <span className="relative flex items-start justify-between">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface shadow-soft" style={{ color: `color-mix(in srgb, ${color} 72%, rgb(var(--fg)))` }}>
+            <Icon className="h-5 w-5" aria-hidden />
+          </span>
+          <span className={cn('flex h-7 w-7 items-center justify-center rounded-full', h.done ? 'animate-pop bg-white' : 'border-2 border-muted/50')} style={{ color }}>
+            {h.done && <Check className="h-4 w-4" strokeWidth={3.5} aria-hidden />}
           </span>
         </span>
-        <span className={cn('line-clamp-2 text-xs font-semibold leading-tight', h.done ? 'text-muted' : 'text-fg')}>{h.name}</span>
+        <span className={cn('relative line-clamp-2 text-[0.9375rem] font-semibold leading-tight transition-colors duration-300', full || (h.part ?? 0) > 0.35 ? 'text-white' : 'text-fg')}>{h.name}</span>
       </button>
     </li>
   );

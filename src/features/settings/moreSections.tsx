@@ -1,10 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 import { Wifi, WifiOff } from 'lucide-react';
-import { MODULES, NAV_MODULE_IDS } from '@/app/modules';
-import { isMenuModule } from '@/domain/settings';
 import { useSettings } from '@/app/SettingsProvider';
-import { isModuleReady } from '@/app/version';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Switch } from '@/ui/Switch';
@@ -19,45 +15,6 @@ function Row({ title, hint, children }: { title: string; hint?: ReactNode; child
         {hint && <p className="mt-1 text-sm leading-relaxed text-muted">{hint}</p>}
       </div>
       <div className="shrink-0">{children}</div>
-    </div>
-  );
-}
-
-/* ---------- Módulos ---------- */
-
-/** Cada módulo e onde ficam as opções dele (o texto diz o caminho). */
-export function ModulesSection() {
-  const { settings, t } = useSettings();
-  return (
-    <div className="flex flex-col gap-6">
-      <Surface>
-        <p className="text-sm leading-relaxed text-muted">{t('settings.modules.intro')}</p>
-      </Surface>
-      <Surface className="divide-y divide-line/70">
-        {NAV_MODULE_IDS.filter(isMenuModule).map((id) => {
-          const def = MODULES[id];
-          const Icon = def.icon;
-          const ready = id === 'dashboard' || isModuleReady(id);
-          const hidden = settings.nav.hidden.includes(id);
-          return (
-            <div key={id} className="flex items-start gap-3 py-4 first:pt-0 last:pb-0">
-              <Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden />
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium text-fg">{t(`modules.${id}`)}</span>
-                  {hidden && <Badge>{t('settings.modules.hidden')}</Badge>}
-                </div>
-                <p className="mt-1 text-sm leading-relaxed text-muted">{t(`settings.modules.options.${id}`)}</p>
-              </div>
-              {ready && (
-                <Link to={def.path} className="shrink-0 text-sm font-medium text-accent hover:underline">
-                  {t('common.open')}
-                </Link>
-              )}
-            </div>
-          );
-        })}
-      </Surface>
     </div>
   );
 }

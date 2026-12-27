@@ -8,6 +8,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
 import { deleteCollection, restoreItem, saveCollection } from '@/data/libraryRepo';
 import { EMPTY_LIBRARY_FILTER, folderTree, matchesLibrary, type LibraryCollection, type LibraryFilter, type LibraryItem, type LibraryKind } from '@/domain/library';
+import { heroBook } from './current';
 import { bookState, lastDays, readingOf } from '@/domain/books';
 import { formatDateKey, todayKey } from '@/domain/dates';
 import type { Goal } from '@/domain/goals';
@@ -53,6 +54,8 @@ export function LibraryPage() {
   const groups = GROUPS.filter((g) => live.some((i) => g.kinds.includes(i.kind)));
   const pill = (on: boolean) => cn('inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-[0.95rem] font-medium transition active:scale-95', on ? 'bg-accent text-white' : 'bg-surface text-fg ring-1 ring-inset ring-line');
   const reading = filtered || group ? [] : live.filter((i) => i.kind === 'book' && i.readStatus === 'reading').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const hero = filtered || group ? undefined : heroBook(goals, live);
+  const also = reading.filter((i) => i !== hero);
   const rest = shown.filter((i) => !reading.includes(i) && (!group || GROUPS.find((g) => g.id === group)!.kinds.includes(i.kind)));
 
   const shelfOf = (i: LibraryItem) => (i.kind !== 'book' ? 'other' : i.readStatus === 'read' ? 'read' : i.readStatus === 'reading' ? 'reading' : 'want');
@@ -118,16 +121,16 @@ export function LibraryPage() {
         </div>
       )}
 
-      {!filtered && !group && <Shelf items={live} />}
+      {!filtered && !group && live.length === 0 && <Shelf items={live} />}
 
-      {reading.length > 0 && (
+      {also.length > 0 && (
         <section className="flex flex-col gap-3">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-xl font-bold tracking-tight text-fg">{t('library.reading')}</h2>
+            <h2 className="text-xl font-bold tracking-tight text-fg">{t(hero ? 'library.readingToo' : 'library.reading')}</h2>
             {week > 0 && <p className="text-sm text-muted">{t('bookPage.last7', { ...unitWords(t), count: week })}</p>}
           </div>
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {reading.map((i) => (
+          <ul className="grid grid-cols-1 gap-3">
+            {also.map((i) => (
               <li key={i.id}>
                 <Reading item={i} goals={goals} />
               </li>
@@ -135,6 +138,8 @@ export function LibraryPage() {
           </ul>
         </section>
       )}
+
+      {!filtered && !group && live.length > 0 && <Shelf items={live.filter((i) => !reading.includes(i))} />}
 
       {live.length === 0 ? (
         <div className="flex flex-col items-center gap-3 p-8 text-center">
@@ -199,12 +204,12 @@ function Reading({ item, goals }: { item: LibraryItem; goals: Goal[] }) {
   const s = bookState(item, goals);
   const { ends } = readingOf(s, todayKey());
   return (
-    <Link to={`/library/${item.id}`} className="flex w-full items-center gap-4 rounded-3xl bg-surface p-3 text-left ring-1 ring-line transition active:scale-[0.98]">
-      <span className="w-20 shrink-0">
+    <Link to={`/library/${item.id}`} className="flex w-full items-center gap-4 rounded-3xl bg-surface p-4 text-left shadow-soft transition active:scale-[0.98]">
+      <span className="w-28 shrink-0">
         <Cover item={item} small />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 font-display text-lg font-bold leading-tight text-fg">{item.title}</span>
+        <span className="line-clamp-3 font-display text-2xl font-bold leading-tight text-fg">{item.title}</span>
         {item.author && <span className="block truncate text-sm text-muted">{item.author}</span>}
         {s.chapters > 0 ? (
           <>

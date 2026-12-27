@@ -26,7 +26,7 @@ export function applyAppearance(s: Pick<Settings, 'theme' | 'fontSize' | 'reduce
   else root.removeAttribute('data-motion');
 
   const meta = document.querySelector('meta[name="theme-color"]');
-  meta?.setAttribute('content', resolveTheme(s.theme) === 'dark' ? '#17151D' : '#FAF7F0');
+  meta?.setAttribute('content', resolveTheme(s.theme) === 'dark' ? '#0F101F' : '#F3F3FA');
 
   // Espelho síncrono só para evitar o "pisca" do tema na próxima abertura.
   try {

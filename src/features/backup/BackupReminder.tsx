@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Download, TriangleAlert } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { currentCounts, listExports, loadBackupPrefs, saveBackupPrefs } from '@/data/backupRepo';
 import { daysSince, hasUserData, isBackupStale } from '@/domain/backup';
@@ -27,8 +27,7 @@ export function BackupReminder() {
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl bg-warning/10 p-4 ring-1 ring-warning/30 sm:flex-row sm:items-center">
-      <TriangleAlert className="hidden h-5 w-5 shrink-0 text-warning sm:block" aria-hidden />
+    <div className="mt-4 flex flex-col gap-3 rounded-3xl bg-surface p-5 shadow-soft">
       <p className="min-w-0 flex-1 text-sm leading-relaxed text-fg">
         {d === null ? t('backup.reminderNever') : t('backup.reminderOld', { count: d })}{' '}
         <Link to="/settings/backup" className="font-medium text-accent hover:underline">

@@ -63,6 +63,8 @@ export type FocusRefType = (typeof FOCUS_REF_TYPES)[number];
 
 /** O tipo de ligação que combina com cada tipo de sessão (só sugere a ordem; qualquer ligação vale). */
 export const KIND_REF: Partial<Record<FocusKind, FocusRefType>> = { study: 'subject', languages: 'language', music: 'instrument', project: 'project' };
+/** O tipo do foco, pelo que está ligado a ele. */
+export const kindOfRef = (ref: EntityRef | null, task: boolean): FocusKind => (ref ? ((Object.keys(KIND_REF) as FocusKind[]).find((k) => KIND_REF[k] === ref.type) ?? 'free') : task ? 'work' : 'free');
 
 export function useFocusRefOptions() {
   return useLiveQuery(async () => {

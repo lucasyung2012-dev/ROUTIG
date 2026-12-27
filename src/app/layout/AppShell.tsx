@@ -127,7 +127,7 @@ function Shell() {
       <Sidebar />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex safe-h-16 shrink-0 items-center gap-2 border-b border-line/60 bg-bg/70 px-3 backdrop-blur-xl safe-top sm:px-6">
+        <header className="sticky top-0 z-30 flex safe-h-16 shrink-0 items-center gap-2 bg-bg/60 px-3 backdrop-blur-xl safe-top sm:px-6">
           <Link to="/" className="flex items-center gap-2 px-1 md:hidden" aria-label={t('home.nav.home')}>
             <Logo size={32} className="h-8 w-8" animated />
           </Link>

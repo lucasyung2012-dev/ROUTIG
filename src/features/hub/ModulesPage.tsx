@@ -42,7 +42,7 @@ export function ModulesPage() {
         <ul className="grid grid-cols-[1.3fr_1fr_1fr_1fr] gap-2 sm:gap-3">
           {account.map(({ to, label, icon: Icon, spin }) => (
             <li key={to}>
-              <Link to={to} className="group flex h-[4.75rem] flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-2 px-1 text-center text-[0.72rem] font-semibold text-fg min-[380px]:text-xs sm:text-sm transition active:scale-95">
+              <Link to={to} className="group flex h-[4.75rem] flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface px-1 shadow-soft text-center text-[0.72rem] font-semibold text-fg min-[380px]:text-xs sm:text-sm transition active:scale-95">
                 <Icon className={spin ? 'h-6 w-6 text-accent transition-transform duration-500 group-hover:rotate-90 group-active:rotate-180' : 'h-6 w-6 text-accent transition-transform group-active:scale-125'} aria-hidden />
                 {label}
               </Link>

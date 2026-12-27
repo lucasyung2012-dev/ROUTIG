@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, Coffee, Link2, Maximize2, Minimize2, Pause, Play, Plus, Settings2, Shapes, SkipForward, Timer, Trash2, Volume2, X } from 'lucide-react';
+import { Check, Coffee, Link2, Maximize2, Minimize2, Pause, Play, Plus, Settings2, SkipForward, Timer, Trash2, Volume2, X } from 'lucide-react';
 import { SquareTabs } from '@/ui/SquareTabs';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
@@ -32,7 +32,7 @@ import { perDay } from '@/domain/songs';
 import { endFocus } from './FocusEnd';
 import { dropLink, loadSetup, saveSetup } from './setup';
 import { useFocus } from './FocusProvider';
-import { ENVIRONMENT_LOOK, FOCUS_REF_TYPES, KIND_REF, parseRefKey, REF_PATH, refKeyOf, useFocusRefOptions, type FocusRefType } from './focusUi';
+import { ENVIRONMENT_LOOK, FOCUS_REF_TYPES, KIND_REF, kindOfRef, parseRefKey, REF_PATH, refKeyOf, useFocusRefOptions, type FocusRefType } from './focusUi';
 import { playSfx } from '@/services/sfx';
 import { sound } from './sound';
 
@@ -154,9 +154,10 @@ const minutesOf = (v: string) => Math.min(1440, Math.max(0, Math.round(Number(v.
 function Setup() {
   const { t } = useSettings();
   const [params] = useSearchParams();
-  const [kind, setKind] = useState<FocusKind>(() => loadSetup().kind);
   const [taskId, setTaskId] = useState<string | null>(() => params.get('task'));
   const [ref, setRef] = useState<EntityRef | null>(null);
+  // O tipo vem do que foi ligado: perguntar os dois era perguntar a mesma coisa.
+  const kind = kindOfRef(ref, !!taskId);
   const [environment, setEnvironment] = useState<FocusEnvironment>(() => loadSetup().environment);
   const [snd, setSnd] = useState<FocusSound>(() => loadSetup().sound);
   const task = useLiveQuery(() => (taskId ? getDb().tasks.get(taskId) : undefined), [taskId]);
@@ -188,25 +189,6 @@ function Setup() {
       <SquareTabs
         label={t('forms.parts')}
         tabs={[
-          { id: 'kind', label: t('focus.fields.kind'), icon: Shapes, body: (
-        <Field label={t('focus.fields.kind')}>
-          {(id) => (
-            <Select id={id} value={kind} onChange={(e) => setKind(e.target.value as FocusKind)}>
-              {FOCUS_KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {t(`focus.kinds.${k}`)}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-          ) },
-          { id: 'link', label: t('focus.parts.link'), icon: Link2, filled: !!(taskId || ref), body: (
-            <>
-              <TaskSelect value={taskId} onChange={setTaskId} />
-              <RefSelect value={ref} onChange={setRef} kind={kind} />
-            </>
-          ) },
           { id: 'place', label: t('focus.fields.environment'), icon: Volume2, filled: snd !== 'none', body: (
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold text-fg">{t('focus.fields.environment')}</h2>
@@ -219,6 +201,12 @@ function Setup() {
         />
         <SoundPicker value={snd} onChange={setSnd} />
       </section>
+          ) },
+          { id: 'link', label: t('focus.parts.link'), icon: Link2, filled: !!(taskId || ref), body: (
+            <>
+              <TaskSelect value={taskId} onChange={setTaskId} />
+              <RefSelect value={ref} onChange={setRef} kind={kind} />
+            </>
           ) },
         ]}
       />

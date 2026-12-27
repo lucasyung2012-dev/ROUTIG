@@ -24,7 +24,7 @@ export function SchoolWeek({ today, stops, onStart }: { today: DateKey; stops: r
   const studies = week.filter((d) => d.things.some((x) => x.kind === 'study')).length;
   const sum = [total('exam') && t('school.exams', { count: total('exam') }), total('work') && t('school.works', { count: total('work') }), studies && t('school.studies', { count: studies })].filter(Boolean).join(' · ');
   return (
-    <section className="mt-8 animate-fade-up" aria-labelledby="school-week">
+    <section className="mt-4 animate-fade-up rounded-3xl bg-surface p-5 shadow-soft" aria-labelledby="school-week">
       <h2 id="school-week" className="text-xl font-bold tracking-tight text-fg">{t('school.title')}</h2>
       <p className="text-sm text-muted">{sum}</p>
       <div className="mt-3 grid grid-cols-7 gap-1.5" role="group" aria-label={t('school.title')}>

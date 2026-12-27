@@ -31,7 +31,7 @@ import { Switch } from '@/ui/Switch';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
-import { DevicesSection, HelpSection, ModulesSection } from './moreSections';
+import { DevicesSection, HelpSection } from './moreSections';
 import { BackupSection } from '@/features/backup/BackupSection';
 import { LibraryStorage } from '@/features/library/LibraryStorage';
 import { loadSyncState } from '@/data/syncRepo';
@@ -121,7 +121,7 @@ export function SettingsSectionPage() {
   if (section === 'profile') return <Navigate to="/settings/account" replace />;
   if (!known) return <Navigate to="/settings" replace />;
   const page = MERGED[section] ?? section;
-  const parts = partsOf(page);
+  const parts = partsOf(page).filter((id) => id !== 'modules');
 
   return (
     <div className="max-w-3xl">
@@ -170,8 +170,9 @@ export function SectionBody({ id }: { id: SettingsSectionId }) {
       return <PrivacySection />;
     case 'security':
       return <SecuritySection />;
+    // O manual de cada área saiu: a tela da área já mostra o que dá para mudar.
     case 'modules':
-      return <ModulesSection />;
+      return null;
     case 'backup':
       return <BackupSection />;
     case 'trash':

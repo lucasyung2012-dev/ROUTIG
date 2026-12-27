@@ -24,8 +24,8 @@ export function Sidebar() {
   ].filter((g) => g.list.length);
 
   return (
-    <aside className={cn('relative z-40 hidden shrink-0 border-r border-line/60 bg-surface transition-[width] duration-300 md:block', compact ? 'w-[84px]' : 'w-[272px]')}>
-      <div className="safe-top flex h-full flex-col">
+    <aside className={cn('relative z-40 hidden shrink-0 p-3 transition-[width] duration-300 md:block', compact ? 'w-[100px]' : 'w-[288px]')}>
+      <div className="safe-top flex h-full flex-col overflow-hidden rounded-3xl bg-surface/80 shadow-lift">
         <NavLink to="/" end aria-label={t('home.nav.home')} className={cn('flex h-[4.5rem] shrink-0 items-center gap-3', compact ? 'justify-center' : 'px-5')}>
           <Logo size={38} className="h-[38px] w-[38px]" />
           {!compact && <span className="font-display text-2xl font-bold tracking-tight text-fg">{t('app.name')}</span>}

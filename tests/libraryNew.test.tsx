@@ -52,7 +52,9 @@ describe('Library simples', () => {
     await user.click(screen.getByRole('button', { name: 'Pôr a tag distopia' }));
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     await waitFor(async () => expect(await getDb().libraryItems.toArray()).toMatchObject([{ kind: 'book', title: 'Hunger Games', readStatus: 'reading', tags: ['distopia'], refs: [{ type: 'goal', id: g.id }] }]));
-    expect(await screen.findByRole('heading', { name: 'Lendo agora' })).toBeInTheDocument();
+    // O livro da vez aparece uma vez só, grande, no cartão de cima.
+    expect(await screen.findAllByRole('link', { name: 'Abrir Hunger Games' })).toHaveLength(1);
+    expect(screen.queryByRole('heading', { name: 'Lendo agora' })).toBeNull();
   }, 20000);
 });
 

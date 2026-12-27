@@ -66,7 +66,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const more = useLiveQuery(() => (open && debounced.trim().length >= 2 ? searchModules(debounced, hidden) : Promise.resolve([] as SearchHit[])), [open, debounced, hidden.join()]);
 
   const all = useMemo<Result[]>(() => {
-    const modules = [...NAV_MODULE_IDS, ...SYSTEM_MODULE_IDS].map((id: ModuleId) => ({
+    const modules = [...NAV_MODULE_IDS.filter((id) => id !== 'dashboard'), ...SYSTEM_MODULE_IDS].map((id: ModuleId) => ({
       key: `m:${id}`,
       group: 'modules' as const,
       label: t(`modules.${id}`),

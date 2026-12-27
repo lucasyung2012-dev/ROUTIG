@@ -11,14 +11,14 @@
  * Claro em :root; escuro pelo sistema (tema automático) ou por data-theme="dark".
  */
 :root {
-  --bg: 250 247 240;
-  --surface: 255 254 250;
-  --surface-2: 243 239 230;
-  --surface-3: 231 226 213;
-  --line: 222 216 201;
-  --fg: 33 29 42;
-  --muted: 92 85 97;
-  --subtle: 108 101 112;
+  --bg: 243 243 250;
+  --surface: 255 255 255;
+  --surface-2: 239 239 248;
+  --surface-3: 224 225 240;
+  --line: 226 227 240;
+  --fg: 27 27 46;
+  --muted: 82 84 110;
+  --subtle: 98 100 126;
   --accent: 101 66 224;
   /* Fundo de botão com letra branca. No escuro ele é mais fechado que o --accent, que serve para letra e risco. */
   --accent-fill: 101 66 224;
@@ -31,8 +31,13 @@
   --danger: 180 40 68;
   --success: 9 115 104;
   --warning: 158 90 0;
-  --shadow: 64 52 28;
+  --shadow: 48 44 110;
   --grad-brand: linear-gradient(135deg, #6c63f0 0%, #7b3ff6 45%, #b044d6 75%, #ee4b7a 100%);
+  --air-1: 255 226 208;
+  --air-2: 220 214 255;
+  --air-3: 206 232 246;
+  /* Quanto da cor entra num bloco claro dela. */
+  --tint: 18%;
   --glow-1: 115 87 246;
   --glow-2: 236 102 149;
   color-scheme: light;
@@ -40,14 +45,14 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: 23 21 29;
-    --surface: 32 30 39;
-    --surface-2: 41 38 50;
-    --surface-3: 56 52 67;
-    --line: 61 57 73;
-    --fg: 243 239 231;
-    --muted: 184 177 190;
-    --subtle: 154 147 163;
+    --bg: 15 16 31;
+    --surface: 27 28 49;
+    --surface-2: 37 39 65;
+    --surface-3: 53 56 88;
+    --line: 48 51 80;
+    --fg: 242 243 252;
+    --muted: 180 183 208;
+    --subtle: 152 155 184;
     --accent: 164 147 255;
   --accent-fill: 112 84 240;
     --accent-fg: 255 255 255;
@@ -60,6 +65,10 @@
     --success: 22 184 166;
     --warning: 245 158 11;
     --shadow: 0 0 0;
+    --tint: 34%;
+    --air-1: 62 44 104;
+    --air-2: 26 48 98;
+    --air-3: 22 62 84;
     color-scheme: dark;
   }
 }
@@ -67,14 +76,14 @@
 /* .theme-dark: o mesmo tema escuro aplicado só a um trecho (a barra e o menu de vidro do Home). */
 :root[data-theme='dark'],
 .theme-dark {
-  --bg: 23 21 29;
-  --surface: 32 30 39;
-  --surface-2: 41 38 50;
-  --surface-3: 56 52 67;
-  --line: 61 57 73;
-  --fg: 243 239 231;
-  --muted: 184 177 190;
-  --subtle: 154 147 163;
+  --bg: 15 16 31;
+  --surface: 27 28 49;
+  --surface-2: 37 39 65;
+  --surface-3: 53 56 88;
+  --line: 48 51 80;
+  --fg: 242 243 252;
+  --muted: 180 183 208;
+  --subtle: 152 155 184;
   --accent: 164 147 255;
   --accent-fill: 112 84 240;
   --accent-fg: 255 255 255;
@@ -87,6 +96,10 @@
   --success: 22 184 166;
   --warning: 245 158 11;
   --shadow: 0 0 0;
+  --tint: 34%;
+  --air-1: 62 44 104;
+  --air-2: 26 48 98;
+  --air-3: 22 62 84;
   color-scheme: dark;
 }
 
@@ -162,9 +175,13 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Papel liso: a cor vem do conteúdo, não de brilhos no fundo. */
+/* O ar da tela: três luzes bem claras no fundo, para os cartões lisos flutuarem em cima. */
 .ambient {
-  background: rgb(var(--bg));
+  background:
+    radial-gradient(70rem 34rem at 100% -8%, rgb(var(--air-1) / 0.55), transparent 62%),
+    radial-gradient(56rem 34rem at -12% 34%, rgb(var(--air-2) / 0.5), transparent 60%),
+    radial-gradient(60rem 36rem at 80% 108%, rgb(var(--air-3) / 0.5), transparent 62%),
+    rgb(var(--bg));
 }
 
 /* Títulos e números com a letra do ROUTIG; o texto corrido continua na Inter. */
@@ -173,11 +190,9 @@ body {
   letter-spacing: -0.005em;
 }
 
-/* O quadriculado do caderno, por cima da cor de cada módulo. */
+/* Cor com luz: clara em cima à direita, mais funda embaixo. A letra branca fica sempre no lado fundo. */
 .on-grid {
-  background-image: linear-gradient(rgb(255 255 255 / 0.09) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.09) 1px, transparent 1px);
-  background-size: 22px 22px;
-  background-position: -1px -1px;
+  background-image: radial-gradient(90% 120% at 100% 0%, rgb(255 255 255 / 0.2), transparent 60%), linear-gradient(180deg, transparent 40%, rgb(0 0 0 / 0.14));
 }
 
 :focus-visible {
@@ -200,18 +215,18 @@ textarea.outline-none:focus-visible {
 }
 
 .bg-brand {
-  background: #6542e0;
+  background: linear-gradient(180deg, #7451ee, #5a37d4);
 }
 /* O degradê é do logo e do "+", e de mais nada. */
 .bg-logo {
   background: var(--grad-brand);
 }
-/* Botão com espessura: afunda no toque, em vez de brilhar. */
+/* O botão principal flutua um pouco e encosta no toque. */
 .btn-primary {
-  box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.24);
+  box-shadow: 0 8px 18px -8px rgb(101 66 224 / 0.6);
 }
 .btn-primary:active {
-  box-shadow: inset 0 0 0 rgb(0 0 0 / 0.24);
+  box-shadow: 0 2px 6px -3px rgb(101 66 224 / 0.6);
 }
 
 .skeleton {

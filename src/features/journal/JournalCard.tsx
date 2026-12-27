@@ -23,7 +23,7 @@ export function JournalCard({ today, evening, habits }: { today: DateKey; evenin
   const text = now?.phrase || now?.feels?.at(-1)?.text || '';
   const close = evening && !moods.length && !now?.phrase;
   return (
-    <Link to="/journal" className="jn jn-card relative mt-6 block animate-fade-up rounded-l-lg rounded-r-3xl py-3.5 pl-9 pr-4 transition active:scale-[0.98]">
+    <Link to="/journal" className="jn jn-card relative mt-4 block animate-fade-up rounded-l-lg rounded-r-3xl py-3.5 pl-9 pr-4 transition active:scale-[0.98]">
       <span className="absolute -left-1.5 bottom-3 top-3 w-6 overflow-hidden" aria-hidden>
         {Array.from({ length: 8 }, (_, i) => (
           <i key={i} className="mb-[15px] block h-[7px] rounded-full shadow" style={{ background: 'linear-gradient(#fff, #8c8ca5)' }} />

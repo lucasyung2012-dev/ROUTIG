@@ -18,7 +18,7 @@ export function WeekTryCard({ today }: { today: DateKey }) {
   }, [week]);
   if (!now) return null;
   return (
-    <section aria-label={t('weekTry.now')} className="mt-5 flex items-center gap-4 rounded-3xl bg-surface-2 p-4">
+    <section aria-label={t('weekTry.now')} className="mt-4 flex items-center gap-4 rounded-3xl bg-surface p-4 shadow-soft">
       <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-accent text-white">
         <FlaskConical className="h-6 w-6" aria-hidden />
       </span>
@@ -44,7 +44,7 @@ export function ReviewCard({ today }: { today: DateKey }) {
   const due = useLiveQuery(() => dueReviews(today), [today]);
   if (!due) return null;
   return (
-    <Link to={due.path} className="mt-5 flex items-center gap-4 rounded-3xl bg-surface-2 p-4 text-fg transition active:scale-[0.98]">
+    <Link to={due.path} className="mt-4 flex items-center gap-4 rounded-3xl bg-surface p-4 shadow-soft text-fg transition active:scale-[0.98]">
       <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#1F6FD6] text-white">
         <Layers className="h-6 w-6" aria-hidden />
       </span>

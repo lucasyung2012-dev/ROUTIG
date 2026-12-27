@@ -171,13 +171,12 @@ describe('Calendar (Parte 6)', () => {
 });
 
 describe('Painel e Inbox', () => {
-  it('o Painel tem página própria, e o endereço antigo no Insights leva para ela', async () => {
+  it('o Painel saiu: o endereço antigo cai no Hoje', async () => {
     await finishOnboarding();
-    window.location.hash = '#/insights?tab=panel';
+    window.location.hash = '#/dashboard';
     render(<App />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Painel' }, { timeout: 4000 })).toBeInTheDocument();
-    expect(window.location.hash).toBe('#/dashboard');
-    expect(await screen.findByRole('button', { name: 'Personalizar' }, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Minha semana' }, { timeout: 4000 })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/');
   }, 8000);
 
   it('o "+" guarda um texto para depois e mostra quantos há', async () => {

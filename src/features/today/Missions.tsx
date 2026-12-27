@@ -83,7 +83,7 @@ export function Missions({ today, onStart }: { today: DateKey; onStart: (m: Miss
     if (!(await swapMission(m.id.slice(5), today, settings.weekStartsOn).catch(() => false))) toast.show(t('missions.noSwap'), 'info');
   };
   return (
-    <section className="mt-8" aria-labelledby="missions-title">
+    <section className="mt-4" aria-labelledby="missions-title">
       <div className={cn('relative flex items-center gap-4 rounded-t-[2rem] p-5 text-white', all ? 'on-grid bg-[#CA3F68]' : 'on-grid bg-[#A045D8]')}>
         {fresh.length > 0 && (
           <span className="absolute left-1/2 top-1/2">

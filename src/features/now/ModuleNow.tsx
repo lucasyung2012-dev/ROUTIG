@@ -2,7 +2,7 @@ import { HereNext, HereToday, hasToday } from './HereToday';
 import { OnToday } from './OnToday';
 import { useCurrentAdd } from './moduleAdd';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowUp, Check, ListTree, ClipboardPaste, PenLine, Play, Plus } from 'lucide-react';
 import { MODULE_COLORS } from '@/app/moduleColors';
@@ -28,7 +28,6 @@ import { addDays, formatDateKey, todayKey } from '@/domain/dates';
 import type { EntityRef } from '@/domain/entity';
 import type { FocusKind, FocusMode } from '@/domain/focus';
 import { minutesSaid } from '@/domain/focusTalk';
-import { isOpenGoal } from '@/domain/goals';
 
 import { LANGUAGE_PRESETS, quickWord } from '@/domain/languages';
 import { emptyPracticeInput, GUITAR_PRESET } from '@/domain/music';
@@ -66,6 +65,8 @@ import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { playSfx } from '@/services/sfx';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
+import { Cover } from '@/features/library/Cover';
+import { heroBook, heroGoal } from '@/features/library/current';
 import { chapterName, unitWords } from '@/features/library/units';
 import { BackLink } from '@/ui/BackLink';
 import { cn } from '@/ui/cn';
@@ -688,9 +689,10 @@ function LibraryNow() {
   const today = todayKey();
   const d = useLiveQuery(async () => {
     const db = getDb();
-    const goal = (await db.goals.filter((g) => !g.deletedAt && isOpenGoal(g) && g.route?.kind === 'book').toArray()).find((g) => currentBook(routeOf(g)));
+    const goal = heroGoal(await db.goals.toArray());
     const item = (await db.libraryItems.filter((i) => !i.deletedAt && i.readStatus === 'reading').toArray()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-    return { goal, item };
+    const cover = heroBook(goal ? [goal] : [], item ? await db.libraryItems.toArray() : []);
+    return { goal, item, cover };
   }, []);
   if (!d) return null;
   const r = d.goal && routeOf(d.goal);
@@ -700,6 +702,21 @@ function LibraryNow() {
   const book = (r && currentBook(r)) ?? alone;
   return (
     <NowCard id="library" title={book ? chapterName(t, book.title, book.read + 1, book.unit) : d.item ? d.item.title : t('now.library.empty')} sub={book ? t('now.library.progress', { ...unitWords(t, book.unit), n: book.read, total: book.chapters }) : d.item ? t('now.library.reading') : t('now.library.emptySub')}>
+      {d.cover && (
+        <Link to={`/library/${d.cover.id}`} aria-label={t('library.openBook', { name: d.cover.title })} className="mb-1 flex w-full items-end gap-4 transition active:scale-[0.98]">
+          <span className="w-32 shrink-0 drop-shadow-xl">
+            <Cover item={d.cover} />
+          </span>
+          {book && (
+            <span className="min-w-0 flex-1 pb-1">
+              <span className="block font-display text-4xl font-bold tabular">{Math.round((book.read / book.chapters) * 100)}%</span>
+              <span className="mt-2 block h-2.5 overflow-hidden rounded-full bg-black/25">
+                <span className="block h-full rounded-full bg-white" style={{ width: `${(book.read / book.chapters) * 100}%` }} />
+              </span>
+            </span>
+          )}
+        </Link>
+      )}
       {book && (
         <Act
           icon={<Check className="h-5 w-5" strokeWidth={3} aria-hidden />}

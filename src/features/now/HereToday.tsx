@@ -7,6 +7,8 @@ import { completeStop, loadRouteDay, uncheckStop } from '@/data/routeRepo';
 import { addDays, formatDateKey, todayKey } from '@/domain/dates';
 import { fromMinutes } from '@/domain/events';
 import { readMark, type Stop } from '@/domain/route';
+import { getDb } from '@/data/db';
+import { heroGoal } from '@/features/library/current';
 import { chapterName } from '@/features/library/units';
 import { playSfx } from '@/services/sfx';
 import { capitalizeFirst } from '@/features/dashboard/DashboardPage.tsx';
@@ -21,7 +23,12 @@ export function HereToday({ id }: { id: TodayModule }) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const today = todayKey();
-  const d = useLiveQuery(async () => stopsHere(id, (await loadRouteDay(today, today, settings.weekStartsOn)).stops), [id, today, settings.weekStartsOn]);
+  const d = useLiveQuery(async () => {
+    const stops = await stopsHere(id, (await loadRouteDay(today, today, settings.weekStartsOn)).stops);
+    // O livro da vez já está no cartão grande da Biblioteca.
+    const hero = id === 'library' ? heroGoal(await getDb().goals.toArray()) : undefined;
+    return hero ? stops.filter((s) => s.key !== `goal:${hero.id}`) : stops;
+  }, [id, today, settings.weekStartsOn]);
   if (!d?.length) return null;
   const nameOf = (s: Stop) => {
     if (s.source === 'study') return t('onToday.study', { name: s.title });

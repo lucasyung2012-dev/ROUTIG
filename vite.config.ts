@@ -23,8 +23,8 @@ export default defineConfig({
         scope: base,
         display: 'standalone',
         orientation: 'any',
-        background_color: '#17151D',
-        theme_color: '#17151D',
+        background_color: '#0F101F',
+        theme_color: '#0F101F',
         // Ícone = PNG original aprovado, nos tamanhos que os aparelhos pedem (gerados no CI por scripts/icons.mjs).
         icons: [
           { src: 'brand/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

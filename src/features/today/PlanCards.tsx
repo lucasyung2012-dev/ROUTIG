@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CalendarClock, Hourglass, Moon, RotateCcw, Undo2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -23,7 +23,7 @@ const chipBase = 'flex min-h-11 items-center justify-center rounded-xl px-3 text
 const chip = `${chipBase} bg-surface-3 text-fg`;
 
 /** O que o app faz pelo dia, uma coisa de cada vez: refazer, usar o tempo livre, destravar o que é adiado ou montar. */
-export function PlanCards({ today, stops, spare, plan, running, free, titleOf, onPlan, onStart, onEdit }: { today: DateKey; stops: Stop[]; spare: SpareGoal[]; plan: DayPlan | null; running: boolean; /** "Tenho 40 minutos livres", dito no "+". */ free: number; titleOf: (s: Stop) => string; onPlan: (date: DateKey) => void; onStart: (s: Stop) => void; onEdit: (s: Stop) => void }) {
+export function PlanCards({ today, stops, spare, plan, running, free, titleOf, onPlan, onStart, onEdit, onStuck }: { /** Qual tarefa parada está no cartão agora. */ onStuck?: (key: string | null) => void; today: DateKey; stops: Stop[]; spare: SpareGoal[]; plan: DayPlan | null; running: boolean; /** "Tenho 40 minutos livres", dito no "+". */ free: number; titleOf: (s: Stop) => string; onPlan: (date: DateKey) => void; onStart: (s: Stop) => void; onEdit: (s: Stop) => void }) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const tomorrow = addDays(today, 1);
@@ -75,6 +75,7 @@ export function PlanCards({ today, stops, spare, plan, running, free, titleOf, o
     };
     return (
       <section className="mt-4 animate-fade-up rounded-3xl bg-surface-2 p-4" aria-label={titleOf(it)}>
+        <Shown stop={it.key} tell={onStuck} />
         <p className="text-lg font-bold leading-tight text-fg">{titleOf(it)}</p>
         <p className="text-sm text-muted">{stuck.moved >= 3 ? t('plan.stuck', { count: stuck.moved }) : t('plan.stuckLate', { count: stuck.late })}</p>
         <div className="mt-3 grid grid-cols-2 gap-2">
@@ -156,4 +157,13 @@ function Card({ icon, title, sub, action, strong, onClick }: { icon: ReactNode; 
       </span>
     </button>
   );
+}
+
+/** Conta para a rota qual tarefa está neste cartão, enquanto ele estiver na tela. */
+function Shown({ stop, tell }: { stop: string; tell?: (key: string | null) => void }) {
+  useEffect(() => {
+    tell?.(stop);
+    return () => tell?.(null);
+  }, [stop, tell]);
+  return null;
 }

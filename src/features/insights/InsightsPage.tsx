@@ -129,7 +129,7 @@ export function InsightsPage() {
   const now = useMemo(() => raw && compute(raw, range, today, settings.weekStartsOn), [raw, range.from, range.to, today, settings.weekStartsOn]);
   const old = useMemo(() => raw && compute(raw, prev, today, settings.weekStartsOn), [raw, prev.from, prev.to, today, settings.weekStartsOn]);
   // Endereço antigo do Painel.
-  if (params.get('tab') === 'panel') return <Navigate to="/dashboard" replace />;
+  if (params.get('tab') === 'panel') return <Navigate to="/insights" replace />;
   if (!raw || !now || !old || !history || !sheets || !privacy || financePin === undefined) return <LoadingState label={t('common.loading')} lines={6} />;
 
   // Sem registro desde o começo do período anterior, não há com o que comparar.

@@ -39,7 +39,7 @@ export function PrivacySection() {
           </div>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-2" role="group" aria-labelledby="pv-quick">
-          {QUICK_TARGETS.map((q) => {
+          {QUICK_TARGETS.filter((q) => q !== 'dashboard').map((q) => {
             const Icon = QUICK_ICON[q];
             const on = prefs.quick.includes(q);
             return (
@@ -58,8 +58,8 @@ export function PrivacySection() {
       <section aria-labelledby="pv-where">
         <h3 id="pv-where" className="text-xl font-bold tracking-tight text-fg">{t('privacy.where.title')}</h3>
         <p className="text-muted">{t('privacy.where.hint')}</p>
-        <div className="mt-3 grid grid-cols-3 gap-1.5" role="group" aria-labelledby="pv-where">
-          {PRIVACY_PLACES.map((p) => (
+        <div className="mt-3 grid grid-cols-2 gap-1.5" role="group" aria-labelledby="pv-where">
+          {PRIVACY_PLACES.filter((p) => p !== 'dashboard').map((p) => (
             <button key={p} type="button" aria-pressed={place === p} onClick={() => setPlace(p)} className={cn('min-h-11 rounded-xl font-semibold transition active:scale-95', place === p ? 'bg-accent text-white' : 'bg-surface-2 text-fg')}>
               {t(`privacy.places.${p}`)}
             </button>

@@ -81,6 +81,7 @@ import { lookFor, paint } from './routeLook';
 import { Scenery } from './Scenery';
 import { Garland } from '@/features/festive/art';
 import { StudyCard } from '@/features/study/StudyCard';
+import { BackupReminder } from '@/features/backup/BackupReminder';
 import { useFestive } from '@/features/festive/useFestive';
 
 const NOTIFY_KEY = 'routig.route.notifyLater';
@@ -135,6 +136,10 @@ export function TodayPage() {
   /** Começou antes ou depois da hora: pergunta se as próximas vão junto. */
   const [gap, setGap] = useState<{ stop: Stop; by: number } | null>(null);
   const [sheet, setSheet] = useState<'mode' | 'streak' | 'add' | null>(null);
+  /** O dia e a semana são duas vistas: cada uma cabe sem rolar tanto. */
+  const [view, setView] = useState<'day' | 'week'>('day');
+  /** A tarefa parada que já está no cartão não se repete na rota. */
+  const [stuckKey, setStuckKey] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [burst, setBurst] = useState<string | null>(null);
   const [party, setParty] = useState<Streak | null>(null);
@@ -351,7 +356,10 @@ export function TodayPage() {
   const total = day.stops.length;
   const woke = day.wake;
   const clock = new Date().getHours() * 60 + new Date().getMinutes();
-  const route = pastFirst(day.stops, clock);
+  // A semana fecha no domingo, então só nesse dia ela entra no dia.
+  const sunday = new Date(`${today}T12:00:00`).getDay() === 0;
+  const hideStuck = !!stuckKey && stuckKey !== chosen && stuckKey !== active?.stop.key && day.stops.some((s) => !s.done && s.key !== stuckKey);
+  const route = pastFirst(hideStuck ? day.stops.filter((s) => s.key !== stuckKey) : day.stops, clock);
   const list: Stop[] = woke === undefined ? route : [{ key: WAKE, source: 'task', refId: '', title: t('night.wake'), from: '', icon: 'habit', minutes: 0, at: woke, approx: false, done: woke !== null, short: false }, ...route];
   const rested = day.bed !== null && woke != null ? t('night.hours', { time: hoursText(sleepHours({ bed: day.bed, wake: woke })!) }) : day.bed !== null ? t('night.sleptAt', { bed: clockText(day.bed) }) : '';
   const wakeUp = (then?: () => void) =>
@@ -384,53 +392,52 @@ export function TodayPage() {
 
   return (
     <div className="mx-auto w-full max-w-2xl min-[1080px]:max-w-none">
-      <section className="relative -mx-4 -mt-6 overflow-hidden rounded-b-3xl text-white sm:mx-0 sm:mt-0 sm:rounded-3xl">
-        <Scenery period={period} park={park} festive={festive} className="absolute inset-0 h-full w-full" />
+      <section className="relative -mx-4 -mt-6 text-white sm:mx-0 sm:mt-0">
+        <Scenery period={period} park={park} festive={festive} className="absolute inset-0 h-full w-full [mask-image:linear-gradient(#000_68%,transparent)] sm:rounded-t-3xl" />
         {festive && <Garland kind={festive} />}
-        <div className="relative flex min-h-[13.5rem] flex-col p-5 min-[1080px]:min-h-[18rem]">
+        <div className="relative flex min-h-[17rem] flex-col p-5 pb-16 min-[1080px]:min-h-[21rem]">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="animate-fade-up text-[2rem] font-bold leading-tight tracking-tight">{capitalizeFirst(formatDateKey(today, settings.locale, { weekday: 'long' }))}</h1>
-              <p className="text-base text-white/90">{formatDateKey(today, settings.locale, { day: 'numeric', month: 'long' })}</p>
+              <h1 className="animate-fade-up text-[2.5rem] font-bold leading-none tracking-tight">{capitalizeFirst(formatDateKey(today, settings.locale, { weekday: 'long' }))}</h1>
+              <p className="mt-1.5 text-base font-medium text-white">{formatDateKey(today, settings.locale, { day: 'numeric', month: 'long' })}</p>
             </div>
             <button
               key={streak.days}
               type="button"
               onClick={() => setSheet('streak')}
               aria-label={t('today.streakLabel', { count: streak.days })}
-              className="flex h-12 shrink-0 animate-pop items-center gap-1.5 rounded-full bg-[#17151D]/60 pl-3 pr-4 text-xl font-bold tabular transition active:scale-90"
+              className="flex h-12 shrink-0 animate-pop items-center gap-1.5 rounded-full bg-[#0F101F]/45 pl-3 pr-4 text-xl font-bold ring-1 ring-white/20 backdrop-blur-md tabular transition active:scale-90"
             >
               <FlameArt days={streak.days} awake={streak.todayCounts} className="-my-1 h-9 w-8" />
               {streak.days}
             </button>
           </div>
           <div className="mb-4 mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={() => setSheet('mode')} aria-label={`${t(`today.modes.${day.mode}`)}. ${t('today.modeChange')}`} className="flex h-10 items-center gap-2 rounded-full bg-[#17151D]/60 pl-4 pr-3 text-sm font-semibold transition active:scale-95">
+            <button type="button" onClick={() => setSheet('mode')} aria-label={`${t(`today.modes.${day.mode}`)}. ${t('today.modeChange')}`} className="flex h-10 items-center gap-2 rounded-full bg-[#0F101F]/45 ring-1 ring-white/20 backdrop-blur-md pl-4 pr-3 text-sm font-semibold transition active:scale-95">
               {t(`today.modes.${day.mode}`)}
               <SlidersHorizontal className="h-4 w-4" aria-hidden />
             </button>
             {day.tags.map((g) => (
-              <Link key={g.id} to="/calendar" className="flex h-10 items-center rounded-full bg-white px-4 text-sm font-semibold text-[#211D2A] transition active:scale-95">
+              <Link key={g.id} to="/calendar" className="flex h-10 items-center rounded-full bg-[#0F101F]/45 px-4 text-sm font-semibold ring-1 ring-white/20 backdrop-blur-md transition active:scale-95">
                 {g.end > g.start ? t('today.season', { name: g.title, n: diffDays(today, g.start) + 1, total: diffDays(g.end, g.start) + 1 }) : g.title}
               </Link>
             ))}
-            {feast && !day.tags.some((g) => g.categoryId === 'holiday') && <span className="flex h-10 items-center rounded-full bg-white px-4 text-sm font-semibold text-[#211D2A]">{t(`today.feasts.${feast}`)}</span>}
+            {feast && !day.tags.some((g) => g.categoryId === 'holiday') && <span className="flex h-10 items-center rounded-full bg-[#0F101F]/45 px-4 text-sm font-semibold ring-1 ring-white/20 backdrop-blur-md">{t(`today.feasts.${feast}`)}</span>}
           </div>
-          {total > 0 && (
-            <div className="mt-auto flex h-10 items-center gap-3 rounded-full bg-[#17151D]/60 px-4">
-              <p className="shrink-0 text-sm font-semibold">{t('today.progress', { done: doneCount, total })}</p>
-              <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-white/25">
-                <div className="h-full rounded-full bg-[#FFC24B] transition-[width] duration-700 ease-out" style={{ width: `${(doneCount / total) * 100}%` }} />
-              </div>
-            </div>
-          )}
         </div>
       </section>
 
+      <div role="tablist" aria-label={t('today.title')} className="relative z-10 -mt-12 grid grid-cols-2 gap-1 rounded-full bg-surface/90 p-1.5 shadow-lift backdrop-blur-xl min-[1080px]:hidden">
+        {(['day', 'week'] as const).map((v) => (
+          <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)} className={cn('min-h-11 rounded-full font-display text-base font-bold transition active:scale-95', view === v ? 'bg-brand text-white' : 'text-muted')}>
+            {t(`today.views.${v}`)}
+          </button>
+        ))}
+      </div>
+
       {/* No iPad deitado, a rota fica à esquerda e o resto do dia à direita. A folha da caneta mora no Caderno. */}
-      <div className="min-[1080px]:grid min-[1080px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] min-[1080px]:items-start min-[1080px]:gap-10">
-      <div className="min-w-0">
-      <StudyCard />
+      <div className="min-[1080px]:grid min-[1080px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] min-[1080px]:relative min-[1080px]:-mt-12 min-[1080px]:items-start min-[1080px]:gap-6">
+      <div className={cn('min-w-0', view === 'week' && 'max-[1079px]:hidden')}>
       <HabitRow habits={day.habits.filter((h) => !h.routine)} onToggle={toggleHabit} />
 
       {total === 0 && woke !== null ? (
@@ -449,7 +456,9 @@ export function TodayPage() {
         </div>
       ) : (
         <>
-        <div className="mt-6 flex items-center gap-3">
+        <section aria-label={t('today.routeTitle')} className="mt-4 rounded-3xl bg-surface p-5 pb-2 shadow-soft">
+        <div className="flex items-center gap-3">
+          {total > 0 && <DayRing done={doneCount} total={total} label={t('today.progress', { done: doneCount, total })} />}
           <div className="min-w-0 flex-1">
             <h2 className="text-xl font-bold tracking-tight text-fg">{t('today.routeTitle')}</h2>
             {leftMin > 0 && <p className="text-sm text-muted">{t('today.anyOrder', { time: longTime(leftMin) })}</p>}
@@ -459,9 +468,10 @@ export function TodayPage() {
             {t('today.addStop')}
           </button>
         </div>
-        <PlanCards today={today} stops={day.stops} spare={day.spare} plan={plan ?? null} running={running} free={Math.min(180, Math.max(0, Math.round(Number(query.get('free') ?? 0)) || 0))} titleOf={titleOf} onPlan={setPlanning} onStart={(s) => void begin(s)} onEdit={edit} />
+        <PlanCards today={today} stops={day.stops} spare={day.spare} plan={plan ?? null} running={running} free={Math.min(180, Math.max(0, Math.round(Number(query.get('free') ?? 0)) || 0))} titleOf={titleOf} onStuck={setStuckKey} onPlan={setPlanning} onStart={(s) => void begin(s)} onEdit={edit} />
         {!running && <PlanBack today={today} plan={plan ?? null} onPlan={setPlanning} />}
         <Route clock={clock} onMissed={(s) => change(t('today.missed', { title: titleOf(s) }), () => skipStop(s, today))} onPick={(s) => setChosen(s.key)} lit={firstOpen} stops={list} wakeMeta={rested} onWake={wakeUp} nextIndex={nextIndex} burst={burst} titleOf={titleOf} onMore={(s) => (s.key === WAKE ? navigate('/journal') : setPicked(s))} activeKey={running ? active!.stop.key : null} onComplete={(s) => (running && active!.stop.key === s.key ? setJourney(true) : isSleep(s.title) && canSleep && leftovers(day.stops).length ? setReview(true) : void complete(s))} onStart={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void begin(s))} tomorrow={tomorrow ? titleOf(tomorrow) : ''} />
+        </section>
         </>
       )}
       {old && (
@@ -473,8 +483,6 @@ export function TodayPage() {
         />
       )}
 
-      </div>
-      <div className="min-w-0">
       {offerClose && (
         <button type="button" onClick={() => setReview(true)} className="mt-6 flex w-full animate-fade-up items-center gap-4 rounded-3xl on-grid bg-[#4A2C86] p-4 text-left text-white transition active:scale-[0.98]">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15">
@@ -487,18 +495,23 @@ export function TodayPage() {
         </button>
       )}
       <DayReportCard today={today} />
-      <SchoolWeek today={today} stops={day.stops} onStart={(s) => void begin(s)} />
+      {sunday && <WeekCard today={today} />}
       <JournalCard today={today} evening={period === 'night'} habits={day.habits} />
+      <NotifyCard />
+      </div>
+      <div className={cn('min-w-0', view === 'day' && 'max-[1079px]:hidden')}>
+      {!sunday && <WeekCard today={today} />}
+      <StudyCard />
+      <Missions today={today} onStart={(m) => void startMission(m)} />
+      <SchoolWeek today={today} stops={day.stops} onStart={(s) => void begin(s)} />
       <WeekTryCard today={today} />
       <ReviewCard today={today} />
-      <Missions today={today} onStart={(m) => void startMission(m)} />
-      <div className="mt-5 grid grid-cols-2 gap-3">
+      <div className="mt-4 grid grid-cols-2 gap-3">
         <DrawButton onClick={() => setDrawing(true)} />
         {park && <ParkCard park={park} />}
       </div>
-      <WeekCard today={today} />
       <FilmCard today={today} />
-      <NotifyCard />
+      <BackupReminder />
       </div>
       </div>
 
@@ -635,12 +648,27 @@ export function TodayPage() {
 }
 
 const mainBtn = 'flex h-12 shrink-0 items-center gap-2 rounded-2xl bg-brand px-5 text-base max-[379px]:px-4 font-bold text-white transition hover:brightness-110 active:scale-95';
-const ROW = 88;
-const NEXT_ROW = 156;
-const END_ROW = 96;
+const ROW = 76;
+const NEXT_ROW = 148;
+const END_ROW = 84;
 /** O compromisso que passou, com os dois botões. */
-const ASK_ROW = 142;
+const ASK_ROW = 130;
 const rowOf = (s: Stop, next: boolean, clock: number) => (next ? NEXT_ROW : passed(s, clock) ? ASK_ROW : ROW) + (!s.done && s.inside?.length ? s.inside.length * STEP_H + 12 : 0);
+
+/** Quanto do dia já foi, num anel que enche a cada parada. */
+function DayRing({ done, total, label }: { done: number; total: number; label: string }) {
+  return (
+    <span role="img" aria-label={label} className="relative flex h-14 w-14 shrink-0 items-center justify-center">
+      <svg viewBox="0 0 56 56" className="absolute inset-0 -rotate-90" aria-hidden>
+        <circle cx="28" cy="28" r="24" fill="none" stroke="rgb(var(--surface-3))" strokeWidth="6" />
+        {done > 0 && <circle cx="28" cy="28" r="24" fill="none" stroke="#6542E0" strokeWidth="6" strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - done / total} className="transition-[stroke-dashoffset] duration-700 ease-out" />}
+      </svg>
+      <span className="font-display text-base font-bold tabular text-fg" aria-hidden>
+        {done}/{total}
+      </span>
+    </span>
+  );
+}
 
 /** A rota desenhada: o caminho aceso avança até a próxima parada. */
 function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, nextIndex, burst, titleOf, activeKey, onComplete, onStart, onMore, tomorrow }: { /** Agora, em minutos. */ clock: number; onMissed: (s: Stop) => void; /** Quanto dormiu, ou a que horas foi dormir. */ wakeMeta: string; onWake: (then?: () => void) => void; onPick: (s: Stop) => void; lit: number; onMore: (s: Stop) => void; stops: Stop[]; nextIndex: number; burst: string | null; titleOf: (s: Stop) => string; activeKey: string | null; onComplete: (s: Stop) => void; onStart: (s: Stop) => void; tomorrow: string }) {
@@ -655,11 +683,11 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
     let y = 0;
     const pts = stops.map((_, i) => {
       const h = rowOf(stops[i]!, i === nextIndex, clock);
-      const p = { x: i % 2 ? 58 : 34, y: y + (i === nextIndex ? 52 : ROW / 2) };
+      const p = { x: 28, y: y + (i === nextIndex ? 48 : ROW / 2) };
       y += h;
       return p;
     });
-    pts.push({ x: 46, y: y + END_ROW / 2 });
+    pts.push({ x: 28, y: y + END_ROW / 2 });
     let path = `M${pts[0]!.x} ${pts[0]!.y}`;
     // Comprimento aproximado de cada trecho, para acender só até a próxima parada.
     const len = [0];
@@ -676,11 +704,8 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
   return (
     <div className="relative mt-4">
       <svg width="92" height={height} className="pointer-events-none absolute left-0 top-0" aria-hidden>
-        <defs>
-          </defs>
-        <path d={d} fill="none" stroke="rgb(var(--surface-3))" strokeWidth="14" strokeLinecap="round" />
-        <path d={d} fill="none" stroke="rgb(var(--subtle))" strokeOpacity="0.55" strokeWidth="2" strokeDasharray="1 10" strokeLinecap="round" />
-        {lit > 0 && <path d={d} fill="none" stroke="#6542E0" strokeWidth="14" strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - lit} className="transition-[stroke-dashoffset] duration-1000 ease-out" />}
+        <path d={d} fill="none" stroke="rgb(var(--surface-3))" strokeWidth="4" strokeLinecap="round" />
+        {lit > 0 && <path d={d} fill="none" stroke="#6542E0" strokeWidth="4" strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - lit} className="transition-[stroke-dashoffset] duration-1000 ease-out" />}
       </svg>
       <ol>
         {stops.map((s, i) => {
@@ -689,7 +714,7 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
           const did = t(/^(?!ir\b|sair\b)\S+(?:ar|er|ir)\b/i.test(s.title) || s.goal ? 'today.already' : 'today.went');
           const look = lookFor(s.title, s.icon);
           const Icon = look.icon;
-          const size = isNext ? 68 : 52;
+          const size = isNext ? 56 : 44;
           const p = points[i]!;
           const top = p.y - points.slice(0, i).reduce((n, _, k) => n + rowOf(stops[k]!, k === nextIndex, clock), 0);
           // O capítulo vai na linha de baixo: um nome comprido não esconde qual é.
@@ -701,9 +726,9 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
           const had = s.done && s.inside?.length ? listOf(s.inside.map((x) => x.text), settings.locale) : '';
           // "16:00 até 17:30": só quando a duração foi dita, e não chutada.
           const span = !s.done && s.at !== null && s.at >= 0 && !s.approx && !s.guess && s.minutes > 0 && !isSleep(s.title);
-          const meta = s.key === WAKE ? [s.done ? t('today.at', { time: clockText(s.at!) }) : '', wakeMeta].filter(Boolean).join(' · ') : [chapter && !own ? t('today.chapterOnly', { ...unitWords(t, chapter.unit), n: chapter.n }) : '', s.done ? [whenText(s, t), had].filter(Boolean).join(' · ') : s.at !== null ? span ? t('today.span', { from: fromMinutes(s.at), to: fromMinutes((s.at + s.minutes) % 1440) }) : `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.inside && !s.done ? t('quickAdd.insideCount', { done: s.inside.filter((c) => c.done).length, all: s.inside.length }) : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', !s.done && !isSleep(s.title) ? (own && (chapter ? t('today.chapterOnly', { ...unitWords(t, chapter.unit), n: chapter.n }) : own)) || (span ? '' : t('today.minutes', { count: s.minutes })) : '', over ? t('today.over') : ''].filter(Boolean).join(' · ');
+          const meta = s.key === WAKE ? [s.done ? t('today.at', { time: clockText(s.at!) }) : '', wakeMeta].filter(Boolean).join(' · ') : [chapter && !own ? t('today.chapterOnly', { ...unitWords(t, chapter.unit), n: chapter.n }) : '', s.done ? [whenText(s, t), had].filter(Boolean).join(' · ') : s.at !== null ? span ? t('today.span', { from: fromMinutes(s.at), to: fromMinutes((s.at + s.minutes) % 1440) }) : `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.inside && !s.done ? t('quickAdd.insideCount', { done: s.inside.filter((c) => c.done).length, all: s.inside.length }) : '', !s.done && !isSleep(s.title) ? (own && (chapter ? t('today.chapterOnly', { ...unitWords(t, chapter.unit), n: chapter.n }) : own)) || (span ? '' : t('today.minutes', { count: s.minutes })) : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', over ? t('today.over') : ''].filter(Boolean).join(' · ');
           return (
-            <li key={s.key} data-stop={s.key} {...hold(s.key)} className="relative animate-fade-up pl-[104px] pr-12 [-webkit-touch-callout:none] [touch-action:pan-y] select-none" style={{ height: rowOf(s, isNext, clock), animationDelay: `${Math.min(i, 7) * 55}ms` }}>
+            <li key={s.key} data-stop={s.key} {...hold(s.key)} className="relative animate-fade-up pl-[72px] pr-11 [-webkit-touch-callout:none] [touch-action:pan-y] select-none" style={{ height: rowOf(s, isNext, clock), animationDelay: `${Math.min(i, 7) * 55}ms` }}>
               <button
                 type="button"
                 disabled={s.done}
@@ -713,18 +738,18 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
                 tabIndex={isNext ? -1 : undefined}
                 style={{ width: size, height: size, left: p.x - size / 2, top: top - size / 2, ...(s.done ? {} : paint(look)) }}
                 className={cn(
-                  'absolute flex items-center justify-center rounded-full border-4 border-bg text-white transition-transform active:scale-90',
+                  'absolute flex items-center justify-center rounded-2xl text-white outline outline-[5px] outline-surface transition-transform active:scale-90',
                   s.done && 'animate-pop bg-brand',
                   isNext && 'animate-halo',
                 )}
               >
-                {s.done ? <Check className="h-6 w-6" strokeWidth={3} aria-hidden /> : <Icon className={isNext ? 'h-8 w-8' : 'h-6 w-6'} aria-hidden />}
+                {s.done ? <Check className="h-6 w-6" strokeWidth={3} aria-hidden /> : <Icon className={isNext ? 'h-7 w-7' : 'h-5 w-5'} aria-hidden />}
               </button>
-              <div onClick={s.done || isNext ? undefined : () => onPick(s)} style={{ height: isNext ? NEXT_ROW : ROW }} className={cn('flex min-w-0 flex-col', isNext ? 'pt-6' : 'justify-center')}>
+              <div onClick={s.done || isNext ? undefined : () => onPick(s)} style={{ height: isNext ? NEXT_ROW : ROW }} className={cn('flex min-w-0 flex-col', isNext ? 'pt-5' : 'justify-center')}>
                 <p className={cn('line-clamp-2 leading-snug', isNext ? 'text-xl font-bold text-fg' : s.done ? 'font-medium text-muted' : 'font-semibold text-fg')}>{chapter && !own ? shortName(s.title) : title}</p>
                 <p className="truncate text-sm text-muted">{meta}</p>
                 {isNext && (
-                  <div className="-mr-12 mt-2.5 flex animate-fade-up items-center gap-2">
+                  <div className="-mr-11 mt-2.5 flex animate-fade-up items-center gap-2">
                     {s.key === WAKE ? (
                       <>
                         <button type="button" onClick={() => onWake()} className={mainBtn}>
@@ -770,7 +795,7 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
                 )}
               </div>
               {over && !isNext && (
-                <div className="-mr-12 -mt-1 flex gap-2">
+                <div className="-mr-11 -mt-1 flex gap-2">
                   <button type="button" onClick={() => onComplete(s)} aria-label={`${did}: ${title}`} className="flex h-11 items-center gap-1.5 rounded-2xl bg-surface-2 px-4 font-semibold text-fg transition active:scale-95">
                     <Check className="h-5 w-5 text-success" strokeWidth={3} aria-hidden />
                     {did}
@@ -793,8 +818,8 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
           <Confetti key={burst} />
         </span>
       )}
-      <div className="relative flex items-center pl-[104px]" style={{ height: END_ROW }}>
-        <span className={cn('absolute flex h-14 w-14 items-center justify-center rounded-2xl border-4 border-bg', arrived ? 'animate-hop bg-[#CA3F68] text-white' : 'bg-surface-3 text-muted')} style={{ left: end.x - 28, top: END_ROW / 2 - 28 }} aria-hidden>
+      <div className="relative flex items-center pl-[72px]" style={{ height: END_ROW }}>
+        <span className={cn('absolute flex h-11 w-11 items-center justify-center rounded-2xl outline outline-[5px] outline-surface', arrived ? 'animate-hop bg-[#CA3F68] text-white' : 'bg-surface-3 text-muted')} style={{ left: end.x - 22, top: END_ROW / 2 - 22 }} aria-hidden>
           <Flag className={cn('h-6 w-6', arrived && 'fill-current')} />
         </span>
         <div className="min-w-0">

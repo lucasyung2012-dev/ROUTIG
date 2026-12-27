@@ -344,8 +344,10 @@ function pastFact(raw: string, date: DateKey, today: DateKey): DayFact | null {
     const min = span(p);
     if (min !== null && min <= 1440) return { type: 'screen', date, hours: min / 60 };
   }
-  if (/\b(?:acordei|levantei|woke)\b/.test(p)) return { type: 'sleep', date, bed: null, wake: wakeAt(p), hours: null };
-  if (/\b(?:dormi|fui (?:me )?(?:dormir|deitar)|fui (?:pra|para a) cama|deitei|slept|went to bed)\b/.test(p)) {
+  // "Dormi bem", "acordei com sede": sem hora, é uma frase do caderno.
+  const plainSleep = !/\d|\b(?:as|umas|meio|meia)\b/.test(p) && /^(?:(?:eu|hoje|ja|ai|e|depois) )*(?:dormi|acordei|levantei|deitei) (?:tao |muito |super |bem |demais|pouco|mais |um pouco|cedo|tarde|com |n[oa] |em |de |como |[oa] |minha |meu |tranquil)/.test(`${p.trim()} `);
+  if (!plainSleep && /\b(?:acordei|levantei|woke)\b/.test(p)) return { type: 'sleep', date, bed: null, wake: wakeAt(p), hours: null };
+  if (!plainSleep && /\b(?:dormi|fui (?:me )?(?:dormir|deitar)|fui (?:pra|para a) cama|deitei|slept|went to bed)\b/.test(p)) {
     const two = /\b(?:da?s?|de|as|desde|umas) (.+?) (?:as|ate) (.+)$/.exec(p.replace(/.*?\b(?:dormi|dormir|deitar|deitei|cama|slept)\b/, ''));
     if (two && /\d/.test(two[1]!) && /\d/.test(two[2]!)) return { type: 'sleep', date, bed: bedAt(two[1]!), wake: wakeAt(two[2]!), hours: null };
     const long = span(p);
@@ -937,6 +939,8 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
   if (!am) for (const f of out.facts) if (f.type === 'did' && f.at !== null && f.at >= 300 && f.at < 720 && /^jantei\b/.test(plain(f.title))) f.at += 720;
   // "Dormir às dez e acordar às seis e meia": acordar é amanhã.
   for (const q of kept) if (date === today && q.time && q.date === today && !q.repeat.length && /^(?:acordar|levantar)\b/.test(plain(q.title)) && minutesIn(q.time) <= now) Object.assign(q, { date: addDays(today, 1), endDate: addDays(today, 1), hasDate: true });
+  // "Dormi tarde, fui deitar às 2": a hora já conta que foi tarde.
+  if (out.facts.some((f) => f.type === 'sleep')) out.facts = out.facts.filter((f) => f.type !== 'did' || !/^(?:dormi|acordei|levantei|deitei) (?:muito |bem |super |mais )?(?:cedo|tarde)$/.test(plain(f.title)));
   // Nenhuma marca interna pode sobrar no nome.
   for (const q of kept) if (/qq(?:desde|meio|vem)/i.test(q.title)) q.title = capital(q.title.replace(/\s*qq(?:desde|meio|vem)\s*/gi, ' ').trim());
   for (const f of out.facts) if (f.type === 'did') f.title = capital(f.title.replace(/^mas (?=\S)/i, '').replace(/\s*qq(?:desde|meio|vem)\s*/gi, ' ').trim());

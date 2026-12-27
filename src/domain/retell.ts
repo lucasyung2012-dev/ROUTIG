@@ -23,7 +23,7 @@ const swap = (s: string, re: RegExp, by: (m: RegExpExecArray, own: (i: number) =
 
 const ACCENT: Record<string, string> = { violao: 'violão', alemao: 'alemão', licao: 'lição', redacao: 'redação', portugues: 'português', matematica: 'matemática', musica: 'música', ingles: 'inglês', historia: 'história', frances: 'francês', cafe: 'café', natacao: 'natação', almoco: 'almoço', aniversario: 'aniversário' };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const ODD: Record<string, string> = { fazer: 'fiz', ir: 'fui', ver: 'vi', ter: 'tive', estar: 'estive', vir: 'vim', por: 'pus', trazer: 'trouxe', dizer: 'disse', poder: 'pude', saber: 'soube' };
+const ODD: Record<string, string> = { ser: 'fui', fazer: 'fiz', ir: 'fui', ver: 'vi', ter: 'tive', estar: 'estive', vir: 'vim', por: 'pus', trazer: 'trouxe', dizer: 'disse', poder: 'pude', saber: 'soube' };
 /** "ficar" → "fiquei", "comer" → "comi". */
 export function toPast(inf: string): string {
   const p = plain(inf);

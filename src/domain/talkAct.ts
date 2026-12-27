@@ -416,7 +416,7 @@ function readOrder(input: string, today: DateKey): Act | null {
     if (what) return { raw, type: 'remove', q: what.title.replace(/\s+d[ao] (?:rota|calend[áa]rio|agenda)$/i, ''), date: what.hasDate ? what.date : null, soft: !/^(?:desmar|(?:cancel|exclu|delet)\w*[^r]$)/.test(m[1]!) };
   }
   // Pergunta para outra pessoa não é tarefa: "você gosta de jogar?", "o que ela queria?".
-  if (/\?$/.test(p) && !/\d|\b(?:amanha|hoje|lembr\w+|marc\w+|anot\w+|coloc\w+|adicion\w+|sexta|sabado|domingo|segunda|terca|quarta|quinta)\b/.test(p) && /^(?:e |mas |entao )?(?:voces?|tu|el[ea]s?|isso|isto|ess[ea]|est[ea]|o que|[ao] que horas|de quant\w+|(?:para|pra|com|de|a) quem|de que|gosta|gostas|gostaria|sabe|sabes|sabia|quer|queres|esta|estas|ta|e verdade|por acaso|ja (?:viu|foi|comeu|fez|terminou)|.*\bvoces?)\b/.test(p)) return { raw, type: 'dunno' };
+  if (/\?$/.test(p) && !/\d|\b(?:amanha|hoje|lembr\w+|marc\w+|anot\w+|coloc\w+|adicion\w+|sexta|sabado|domingo|segunda|terca|quarta|quinta)\b/.test(p) && /^(?:e |mas |entao )?(?:voces?|tu|el[ea]s?|isso|isto|ess[ea]|est[ea]|o que|[ao] que horas|de quant\w+|(?:para|pra|com|de|a) quem|de que|gosta|gostas|gostaria|sabe|sabes|sabia|quer|queres|esta|estas|ta|e verdade|por acaso|ja (?:viu|foi|comeu|fez|terminou)|(?!.*\b(?:vou|quero|preciso|tenho|irei|fui|fiz)\b).*\bvoces?)\b/.test(p)) return { raw, type: 'dunno' };
   if (/^(?:quant[oa]s?|qual|quais|quem|onde|por ?que|como|sera que|what|which|who|where|why|how)\b.*\?$|^(?:quant[oa]s?|qual (?:e|o|a)|quem e|onde (?:e|fica|esta)|por que)\b/.test(p)) return { raw, type: 'dunno' };
   return null;
 }

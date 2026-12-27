@@ -48,7 +48,7 @@ export function readShift(input: string): ShiftSaid | null {
   m = new RegExp(`^(?:(?:pode|quero|preciso|vou|por favor|entao) )*(?:${LATER}|pass(?:ar?|e)|mud(?:ar?|e)|jog(?:ar?|ue)|deix(?:ar?|e)|transfer(?:ir?|e)|remar(?:car?|que)|mov(?:er?|a)) ${ALL}( d[eo] (?:hoje|amanha))? (?:para|pra|pro) (?:o |a )?((?:depois de )?amanha|(?:proxim[ao] )?(?:segunda|terca|quarta|quinta|sexta)(?:-feira| feira)?|(?:proxim[ao] )?(?:sabado|domingo)|dia \\d{1,2}(?: de [a-z]+)?)$`).exec(p);
   if (m) return { q: '', by: null, to: s.slice(p.length - m[2]!.length), ...(/amanha/.test(m[1] ?? '') ? { tomorrow: true as const } : {}) };
   // "Tô atrasado pro Kumon", "vou chegar 20 minutos atrasado na aula": sem dizer quanto, 10 minutos, e dá para mudar no cartão.
-  m = new RegExp(`^(?:(?:eu|ja|acho que) )*(?:(?:to|estou|vou (?:chegar|ficar)|cheguei) (?:(${LONG}) )?atrasad[oa]|(?:me |vou (?:me )?)atras(?:ei|ar))(?: (${LONG}))? (?:para|pra|pro|no|na) (?:[oa]s? |meu |minha )?(.+?)(?: (${LONG}))?$`).exec(p);
+  m = new RegExp(`^(?:(?:eu|ja|acho que) )*(?:(?:to|estou|vou (?:chegar|ficar)) (?:(${LONG}) )?atrasad[oa]|(?:me |vou (?:me )?)atras(?:ei|ar))(?: (${LONG}))? (?:para|pra|pro|no|na) (?:[oa]s? |meu |minha )?(.+?)(?: (${LONG}))?$`).exec(p);
   if (m) return { q: s.slice(p.lastIndexOf(m[3]!), p.lastIndexOf(m[3]!) + m[3]!.length), by: minutesOf(m[1] ?? m[2] ?? m[4] ?? '') || 10 };
   const name = (x: string) => {
     const at = p.indexOf(x, p.indexOf(' '));

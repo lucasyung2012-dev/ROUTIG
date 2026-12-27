@@ -49,6 +49,10 @@ describe('verbos do dicionário', () => {
     ['depois de amanhã eu acordo às 7 e vou no parque', ['plano Acordar 2026-11-20', 'plano Parque 2026-11-20']],
     ['amanhã tenho acordo às 3 da tarde', ['plano Acordo']],
     ['errei a conta e curei o corte', ['fiz Errei a conta', 'fiz Curei o corte']],
+    ['eu dormi bem', ['fiz Dormi bem']],
+    ['acordei com sede', ['fiz Acordei com sede']],
+    ['cheguei atrasado na escola', ['fiz Cheguei atrasado na escola']],
+    ['vou pedir uma pizza, e você?', ['plano Pedir uma pizza, e você?']],
     ['vamos dormir', ['plano Vamos dormir']],
   ])('%s', (said, want) => expect(read(said)).toEqual(want));
 });

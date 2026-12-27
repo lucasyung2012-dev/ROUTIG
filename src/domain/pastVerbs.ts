@@ -46,7 +46,7 @@ const IR = new Set((
 ).trim().split(' '));
 /** Terminam como verbo no passado, mas são nomes. */
 const NAMES = new Set(
-  'sei lei rei hei volei futevolei hoquei ponei joquei jersei trolei nissei sansei issei brunei galilei unifei sidnei ednei vanderlei wanderlei arlei odirlei zwei'.split(' '),
+  'sei lei rei hei volei futevolei hoquei ponei joquei jersei trolei nissei sansei issei brunei galilei unifei sidnei ednei vanderlei wanderlei andrei arlei odirlei zwei'.split(' '),
 );
 
 /** "Arrumarei" é futuro; "comprei", "tirei" e "procurei" são passado. */

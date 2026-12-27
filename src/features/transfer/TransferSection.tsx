@@ -130,22 +130,22 @@ export function TransferSection() {
           <p className="font-medium">{t('transfer.import.elsewhere')}</p>
           <ul className="mt-1 flex flex-col gap-1 text-muted">
             <li>
-              <Link to="/academy" className="text-accent hover:underline">
-                Academy
+              <Link to="/academy" className="inline-flex min-h-9 items-center font-medium text-accent hover:underline">
+                {t('modules.academy')}
               </Link>
               {' · '}
               {t('transfer.import.academy')}
             </li>
             <li>
-              <Link to="/finance" className="text-accent hover:underline">
+              <Link to="/finance" className="inline-flex min-h-9 items-center font-medium text-accent hover:underline">
                 {t('modules.finance')}
               </Link>
               {' · '}
               {t('transfer.import.finance')}
             </li>
             <li>
-              <Link to="/library" className="text-accent hover:underline">
-                Library
+              <Link to="/library" className="inline-flex min-h-9 items-center font-medium text-accent hover:underline">
+                {t('modules.library')}
               </Link>
               {' · '}
               {t('transfer.import.library')}
@@ -220,7 +220,7 @@ export function TransferExports() {
                 <div className="text-xs text-muted">
                   {t(`transfer.export.formats.${k}`)} ·{' '}
                   {locked ? (
-                    <Link to="/finance" className="text-accent hover:underline">
+                    <Link to="/finance" className="inline-flex min-h-9 items-center font-medium text-accent hover:underline">
                       {t('transfer.export.financeLocked')}
                     </Link>
                   ) : counts ? (

@@ -11,6 +11,7 @@ import { buildPdf } from '@/domain/pdf';
 import { COMMENT_MAX, CORE_SECTIONS, OPTIONAL_SECTIONS, canGoNext, reportWeek, type ReportPeriodKind, type ReportPrefs, type ReportSection } from '@/domain/weeklyReport';
 import { saveFile, saveFiles } from '@/features/files/saveFile';
 import { useNotifications } from '@/features/notifications/NotificationsProvider';
+import { BackLink } from '@/ui/BackLink';
 import { Button } from '@/ui/Button';
 import { Field, Input, Textarea } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
@@ -158,24 +159,15 @@ export function WeeklyReportPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        eyebrow={t('modules.insights')}
-        title={t('weeklyReport.reports')}
-        description={t('weeklyReport.description')}
-        icon={<FileText className="h-7 w-7" aria-hidden />}
-        actions={
-          <Link to="/insights" className="inline-flex h-11 items-center rounded-xl bg-surface-2 px-4 text-[0.9375rem] font-medium text-fg ring-1 ring-inset ring-line hover:bg-surface-3">
-            {t('weeklyReport.backToInsights')}
-          </Link>
-        }
-      />
+      <BackLink to="/insights">{t('modules.insights')}</BackLink>
+      <PageHeader title={t('weeklyReport.reports')} description={t('weeklyReport.description')} icon={<FileText className="h-7 w-7" aria-hidden />} />
 
       <Surface className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Segmented<ReportPeriodKind> label={t('insights.period')} value={kind} onChange={changeKind} options={(['day', 'week', 'month', 'year'] as const).map((k) => ({ value: k, label: t(`weeklyReport.kinds.${k}`) }))} />
+        <div className="flex flex-wrap items-center gap-2 max-sm:flex-col max-sm:items-stretch">
+          <Segmented<ReportPeriodKind> fill label={t('insights.period')} value={kind} onChange={changeKind} options={(['day', 'week', 'month', 'year'] as const).map((k) => ({ value: k, label: t(`weeklyReport.kinds.${k}`) }))} />
           <div className="flex items-center gap-1">
             <IconButton label={t('weeklyReport.prev')} icon={<ChevronLeft className="h-4 w-4" />} onClick={() => setOffset(offset - 1)} />
-            <span className="min-w-48 text-center text-sm font-semibold text-fg">{model.period}</span>
+            <span className="min-w-48 flex-1 text-center text-sm font-semibold text-fg">{model.period}</span>
             <IconButton label={t('weeklyReport.next')} icon={<ChevronRight className="h-4 w-4" />} onClick={() => setOffset(offset + 1)} disabled={!canGoNext(kind, today, offset)} />
           </div>
         </div>
@@ -261,7 +253,7 @@ export function WeeklyReportPage() {
             </div>
           )}
           <p className="text-xs text-muted">{t(pushSupported() ? 'notif.cfg.robotOn' : 'notif.cfg.limitsOpen')}</p>
-          <Link to="/settings/notifications" className="w-fit text-xs font-medium text-accent hover:underline">
+          <Link to="/settings/notifications" className="flex min-h-11 w-fit items-center text-sm font-medium text-accent hover:underline">
             {t('weeklyReport.reminders.more')}
           </Link>
         </Surface>

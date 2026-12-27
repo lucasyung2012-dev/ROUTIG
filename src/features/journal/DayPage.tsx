@@ -43,7 +43,9 @@ interface Props {
   onNext?: () => void;
 }
 /** A folha do dia: primeiro o que só a pessoa sabe (carinha e frase), depois o que já veio escrito. */
-export function DayPage({ sheet, habits, today, usual, onPrev, onNext }: Props) {
+export function DayPage({ sheet, habits: all, today, usual, onPrev, onNext }: Props) {
+  // Hábito que não é deste dia só aparece se foi feito.
+  const habits = all.filter((h) => !sheet.due || sheet.due.includes(h.id) || sheet.habits.includes(h.id));
   const { t, settings } = useSettings();
   const toast = useToast();
   const { date, entry } = sheet;
@@ -195,7 +197,7 @@ function Numbers({ entry, usual, done, total, onSave, open, setOpen }: { open: '
   const box = 'flex min-h-[4.5rem] flex-col items-center justify-center rounded-2xl border-2 bg-[var(--paper)] px-1 text-center transition';
   const value = (v: string | null) => (v ? <span className="text-[1.45rem] leading-tight">{v}</span> : <Plus className="mt-0.5 h-6 w-6" aria-hidden />);
   return (
-    <div className="mt-5 grid grid-cols-3 gap-2 px-4">
+    <div className={cn('mt-5 grid gap-2 px-4', total ? 'grid-cols-3' : 'grid-cols-2')}>
       <button
         type="button"
         aria-label={slept === null ? t('journal.sleepAsk') : t('journal.slept', { time: hoursText(slept) })}
@@ -216,10 +218,12 @@ function Numbers({ entry, usual, done, total, onSave, open, setOpen }: { open: '
         <span className="text-base text-[var(--jsoft)]">{t('journal.screen')}</span>
         {value(screen === null ? null : hoursText(screen))}
       </button>
-      <div className={box} style={{ borderColor: '#30a46c' }}>
-        <span className="text-base text-[var(--jsoft)]">{t('habitRow.title')}</span>
-        {value(t('journal.ofTotal', { done, total }))}
-      </div>
+      {total > 0 && (
+        <div className={box} style={{ borderColor: '#30a46c' }}>
+          <span className="text-base text-[var(--jsoft)]">{t('habitRow.title')}</span>
+          {value(t('journal.ofTotal', { done, total }))}
+        </div>
+      )}
       <Dialog open={open !== null} onClose={close} closeLabel={t('common.close')} plain size="sm" title={open === 'screen' ? t('journal.screenDone', { time: hoursText(screen ?? 2) }) : t('journal.slept', { time: hoursText(slept ?? sleepHours({ bed, wake })!) })}>
         <div className="flex flex-col gap-3 pb-2">
           {open === 'sleep' ? (

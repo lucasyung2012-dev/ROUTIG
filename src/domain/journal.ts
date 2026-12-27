@@ -109,6 +109,8 @@ export interface JournalSheet {
   entry: JournalDay | null;
   /** Hábitos feitos no dia. */
   habits: string[];
+  /** Hábitos que são deste dia: "ler de segunda a sexta" não conta no domingo. Sem isso, valem todos. */
+  due?: string[];
   things: JournalThing[];
   /** A hora em que foi dormir no fim deste dia. Fica guardada na folha seguinte, junto com a de acordar. */
   nextBed?: number | null;

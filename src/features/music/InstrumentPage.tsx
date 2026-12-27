@@ -149,7 +149,7 @@ function Overview({ ins, data, onTab, onPractice }: { ins: Instrument; data: Mus
         <Surface className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
             <h2 className="min-w-0 flex-1 font-semibold text-fg">{t('music.inProgress')}</h2>
-            <button type="button" className="text-sm font-medium text-accent hover:underline" onClick={() => onTab('repertoire')}>
+            <button type="button" className="-my-2 min-h-11 px-1 text-sm font-medium text-accent hover:underline" onClick={() => onTab('repertoire')}>
               {t('music.tabs.repertoire')}
             </button>
           </div>
@@ -197,14 +197,14 @@ function Overview({ ins, data, onTab, onPractice }: { ins: Instrument; data: Mus
           )}
         </Surface>
       </div>
-      <Surface className="flex flex-wrap gap-2">
-        {counts.map(([c, n]) => (
+      {counts.some(([, n]) => n > 0) && <Surface className="flex flex-wrap gap-2">
+        {counts.filter(([, n]) => n > 0).map(([c, n]) => (
           <button key={c} type="button" onClick={() => onTab(c)} className="rounded-xl bg-surface-2 px-3 py-2 text-left text-sm ring-1 ring-inset ring-line transition hover:bg-surface-3">
             <span className="block text-lg font-semibold tabular text-fg">{n}</span>
             <span className="text-xs text-muted">{t(`music.tabs.${c}`)}</span>
           </button>
         ))}
-      </Surface>
+      </Surface>}
       {ins.notes && (
         <Surface className="flex flex-col gap-2">
           <h2 className="font-semibold text-fg">{t('music.fields.notes')}</h2>
@@ -233,7 +233,7 @@ function Repertoire({ ins, data }: { ins: Instrument; data: MusicData }) {
           {t('music.newSong')}
         </Button>
         <div className="flex flex-wrap gap-1">
-          {(['all', ...SONG_STATUSES] as const).map((s) => (
+          {(['all', ...SONG_STATUSES] as const).filter((s) => s === 'all' || s === filter || songs.some((x) => x.status === s)).map((s) => (
             <button
               key={s}
               type="button"

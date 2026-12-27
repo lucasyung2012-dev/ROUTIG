@@ -17,7 +17,6 @@ import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
 import { stepsFrom } from './Steps';
 import { IconButton } from '@/ui/IconButton';
-import { BackLink } from '@/ui/BackLink';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Switch } from '@/ui/Switch';
@@ -77,7 +76,6 @@ export function ProjectsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <BackLink to="/goals">{t('modules.goals')}</BackLink>
       <PageHeader
         icon={
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-amber/10 text-amber">

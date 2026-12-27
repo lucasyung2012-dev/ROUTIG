@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Activity, ArrowRight, CalendarDays, ChartLine, Diamond, FolderKanban, GraduationCap, Guitar, Inbox, Languages, ListTodo, NotebookPen, Play, Repeat, Sun, Target, Timer, Trophy, Wallet } from 'lucide-react';
+import { Activity, CalendarDays, ChartLine, Diamond, FolderKanban, GraduationCap, Guitar, Inbox, Languages, ListTodo, NotebookPen, Play, Repeat, Sun, Target, Timer, Trophy, Wallet } from 'lucide-react';
+import { MODULE_COLORS } from '@/app/moduleColors';
 import { MODULES, TONE_CLASSES, type ModuleId } from '@/app/modules';
 import { useSettings } from '@/app/SettingsProvider';
-import { isModuleReady } from '@/app/version';
 import { getDb } from '@/data/db';
 import { loadPrivacy } from '@/data/privacyRepo';
 import type { PrivacyModule } from '@/domain/privacy';
@@ -51,7 +51,7 @@ export function CardShell({ title, icon, tone = 'violet', link, children }: { ti
         <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', tc.soft, tc.text)}>{icon}</span>
         <h2 className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight text-fg">{title}</h2>
         {link && (
-          <Link to={link.to} className="shrink-0 text-sm font-medium text-accent hover:underline">
+          <Link to={link.to} className="-my-2 flex min-h-11 shrink-0 items-center px-1 text-sm font-medium text-accent hover:underline">
             {link.label}
           </Link>
         )}
@@ -357,28 +357,16 @@ export function ModulesCard() {
       <h2 id="dash-modules" className="mb-4 text-xs font-semibold uppercase tracking-[0.16em] text-subtle">
         {t('dashboard.yourModules')}
       </h2>
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-6">
         {modules.map((id) => {
-          const def = MODULES[id];
-          const Icon = def.icon;
-          const tone = TONE_CLASSES[def.tone];
-          const ready = isModuleReady(id);
+          const Icon = MODULES[id].icon;
           return (
             <li key={id}>
-              <Link to={def.path} className="group flex h-full items-start gap-4 rounded-2xl bg-surface/80 p-4 ring-1 ring-line/70 transition duration-200 hover:-translate-y-0.5 hover:bg-surface hover:shadow-lift">
-                <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl', tone.soft, tone.text)}>
+              <Link to={MODULES[id].path} className="flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-2 p-2 text-center text-sm font-semibold text-fg transition active:scale-95">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl text-white" style={{ background: MODULE_COLORS[id]?.[1] ?? '#6542E0' }}>
                   <Icon className="h-5 w-5" aria-hidden />
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2">
-                    <span className="truncate font-semibold text-fg">{t(`modules.${id}`)}</span>
-                    <ArrowRight className="h-4 w-4 shrink-0 text-subtle opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100" aria-hidden />
-                  </span>
-                  <span className="mt-1 line-clamp-2 block text-sm leading-relaxed text-muted">{t(`moduleSummary.${id}`)}</span>
-                  <span className="mt-2.5 block">
-                    <Badge tone={ready ? 'success' : 'neutral'}>{ready ? t('dashboard.readyLabel') : `${t('dashboard.buildingLabel')} · ${t('dashboard.stageLabel', { stage: def.stage })}`}</Badge>
-                  </span>
-                </span>
+                {t(`modules.${id}`)}
               </Link>
             </li>
           );

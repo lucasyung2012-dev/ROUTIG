@@ -190,7 +190,7 @@ function Garden({ data, current, onPick }: { data: LanguagesData; current: Langu
                   ))}
                 </span>
               )}
-              <span className="text-xs text-muted">{t('languages.weekSummary', { min: week.total, sessions: week.sessions })}</span>
+              <span className="text-xs text-muted">{t('languages.weekSummary', { min: week.total, count: week.sessions })}</span>
             </button>
           </li>
         );

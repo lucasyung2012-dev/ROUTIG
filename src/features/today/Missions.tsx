@@ -5,7 +5,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { loadMissions, swapMission } from '@/data/historyRepo';
 import { changePlan, loadPlan } from '@/data/myParkRepo';
 import { addDays, diffDays, startOfWeek, type DateKey } from '@/domain/dates';
-import type { Mission } from '@/domain/missions';
+import { canFinish, type Mission } from '@/domain/missions';
 import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
 import { useToast } from '@/ui/toast';
@@ -69,11 +69,13 @@ export function Missions({ today, onStart }: { today: DateKey; onStart: (m: Miss
   const all = doneCount === list.length;
   const days = diffDays(addDays(week, 6), today) + 1;
   // A próxima: a que está mais perto do fim entre as que dá para fazer agora.
-  const next = list.filter((m) => m.done < m.target && !m.today && m.kind !== 'days').sort((a, b) => b.done / b.target - a.done / a.target)[0];
+  const next = list.filter((m) => m.done < m.target && !m.today && m.kind !== 'days' && canFinish(m, days)).sort((a, b) => b.done / b.target - a.done / a.target)[0];
   const rows = next ? [next, ...list.filter((m) => m !== next)] : list;
   const pace = (m: Mission) => {
     const left = m.target - m.done;
     const per = Math.ceil(left / days);
+    if (!canFinish(m, days)) return t('missions.nextWeek');
+    if (days === 1) return m.kind === 'days' ? '' : t('missions.now', { count: left });
     return m.today ? t('missions.tomorrow') : m.kind === 'days' ? '' : per > 1 || left === days ? t('missions.perDay', { count: per }) : t('missions.easy');
   };
   const swap = async (m: Mission) => {
@@ -108,7 +110,7 @@ export function Missions({ today, onStart }: { today: DateKey; onStart: (m: Miss
       <ul className="flex flex-col divide-y divide-line/60 rounded-b-[2rem] bg-surface px-4 shadow-soft ring-1 ring-line/70">
         {rows.map((m) => {
           const ok = m.done >= m.target;
-          const canGo = !ok && !m.today && m.kind !== 'days';
+          const canGo = !ok && !m.today && m.kind !== 'days' && canFinish(m, days);
           return (
             <li key={m.id} className={cn('flex flex-wrap items-center gap-x-3.5 gap-y-3 py-3.5', m === next && '-mx-4 bg-accent/10 px-4 py-5', fresh.includes(m.id) && 'animate-pop')}>
               {m === next && <span className="-mb-1 w-full text-sm font-bold text-accent">{t('missions.next')}</span>}

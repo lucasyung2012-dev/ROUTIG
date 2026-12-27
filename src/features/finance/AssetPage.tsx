@@ -216,7 +216,7 @@ function Evolution({ assetId, currency, data }: { assetId: string; currency: Fin
               <span className="absolute inset-0 rounded-t-md bg-accent" />
               <span className="absolute inset-x-0 border-t-2 border-dashed border-fg/50" style={{ bottom: `${p.value ? (p.invested / p.value) * 100 : 0}%` }} aria-hidden />
             </span>
-            <span className="w-full truncate text-center text-[0.625rem] text-subtle">{formatDateKey(p.date, settings.locale)}</span>
+            <span className="w-full truncate text-center text-[0.6875rem] text-subtle">{formatDateKey(p.date, settings.locale)}</span>
           </div>
         ))}
       </div>

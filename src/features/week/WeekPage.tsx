@@ -29,8 +29,9 @@ import { KnownAsk, withText, type Draft } from '@/features/plan/KnownAsk';
 import { spreadWeek } from '@/domain/planDay';
 import { chooseTry, factOf, weekDays } from '@/domain/weekTry';
 import { TryText } from './WeekTryCard';
+import { Face } from '../journal/ink';
 
-const MOODS = ['😣', '😐', '🙂', '🤩'] as const;
+const MOODS = ['awful', 'ok', 'good', 'great'] as const;
 const STEPS = 5;
 
 /** A semana em 2 minutos: ver a semana, dizer como foi, escolher três coisas e mandar o relatório para a família. */
@@ -195,9 +196,7 @@ export function WeekPage() {
             <div role="radiogroup" aria-label={t('week.how')} className="grid grid-cols-4 gap-2">
               {MOODS.map((m, i) => (
                 <button key={m} type="button" role="radio" aria-checked={mood === i + 1} onClick={() => setMood(i + 1)} className={cn('flex flex-col items-center gap-1 rounded-2xl py-4 text-xs font-semibold transition active:scale-90', mood === i + 1 ? 'animate-pop bg-accent/15 text-accent ring-2 ring-accent' : 'bg-surface-2 text-muted')}>
-                  <span className="text-4xl" aria-hidden>
-                    {m}
-                  </span>
+                  <Face moods={[m]} className="h-11 w-11" />
                   {t(`week.moodNames.m${(i + 1) as 1 | 2 | 3 | 4}`)}
                 </button>
               ))}

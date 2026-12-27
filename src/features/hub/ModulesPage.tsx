@@ -55,7 +55,7 @@ export function ModulesPage() {
           const fact = facts?.[id];
           const [, b] = MODULE_COLORS[id];
           return (
-            <li key={id} className="animate-pop" style={{ animationDelay: `${i * 32}ms` }}>
+            <li key={id} className="animate-pop max-sm:last:odd:col-span-2" style={{ animationDelay: `${i * 32}ms` }}>
               <Link to={MODULES[id].path} className="on-grid group relative flex h-44 flex-col justify-end overflow-hidden rounded-3xl p-4 text-white transition duration-200 hover:-translate-y-0.5 active:scale-95" style={{ backgroundColor: b }}>
                 <AreaArt id={id} className="absolute right-0 top-1 h-[6.25rem] w-auto transition duration-300 group-hover:scale-105 group-active:scale-110" />
                 <span className="relative text-lg font-bold leading-tight">{t(`modules.${id}`)}</span>

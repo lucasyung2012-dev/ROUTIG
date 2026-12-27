@@ -248,6 +248,7 @@ export function ThemePicker({ value, onChange }: { value: Settings['theme']; onC
   const { t } = useSettings();
   return (
     <Segmented
+      fill
       label={t('settings.appearance.theme')}
       value={value}
       onChange={onChange}
@@ -279,6 +280,7 @@ function LanguageSection() {
     <Surface>
       <Row title={t('settings.language.label')} hint={t('settings.language.hint')}>
         <Segmented
+          fill
           label={t('settings.language.label')}
           value={settings.locale}
           onChange={(locale) => save((s) => ({ ...s, locale }))}
@@ -301,6 +303,7 @@ function RegionSection() {
     <Surface className="divide-y divide-line/70">
       <Row title={t('settings.region.weekStart')}>
         <Segmented
+          fill
           label={t('settings.region.weekStart')}
           value={String(settings.weekStartsOn) as '0' | '1'}
           onChange={(v) => save((s) => ({ ...s, weekStartsOn: v === '0' ? 0 : 1 }))}
@@ -413,6 +416,7 @@ function AccessibilitySection() {
     <Surface className="divide-y divide-line/70">
       <Row title={t('settings.accessibility.fontSize')}>
         <Segmented
+          fill
           label={t('settings.accessibility.fontSize')}
           value={settings.fontSize}
           onChange={(fontSize) => save((s) => ({ ...s, fontSize }))}

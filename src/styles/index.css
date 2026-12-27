@@ -20,15 +20,17 @@
   --muted: 92 85 97;
   --subtle: 108 101 112;
   --accent: 101 66 224;
+  /* Fundo de botão com letra branca. No escuro ele é mais fechado que o --accent, que serve para letra e risco. */
+  --accent-fill: 101 66 224;
   --accent-fg: 255 255 255;
   --violet: 101 66 224;
-  --teal: 13 140 127;
-  --amber: 180 105 0;
+  --teal: 9 115 104;
+  --amber: 158 90 0;
   --rose: 201 61 110;
-  --blue: 47 111 204;
-  --danger: 196 50 77;
-  --success: 13 140 127;
-  --warning: 180 105 0;
+  --blue: 38 96 184;
+  --danger: 180 40 68;
+  --success: 9 115 104;
+  --warning: 158 90 0;
   --shadow: 64 52 28;
   --grad-brand: linear-gradient(135deg, #6c63f0 0%, #7b3ff6 45%, #b044d6 75%, #ee4b7a 100%);
   --glow-1: 115 87 246;
@@ -46,13 +48,14 @@
     --fg: 243 239 231;
     --muted: 184 177 190;
     --subtle: 154 147 163;
-    --accent: 140 118 255;
+    --accent: 164 147 255;
+  --accent-fill: 112 84 240;
     --accent-fg: 255 255 255;
-    --violet: 140 118 255;
+    --violet: 164 147 255;
     --teal: 22 184 166;
     --amber: 245 158 11;
     --rose: 236 102 149;
-    --blue: 67 139 234;
+    --blue: 104 163 244;
     --danger: 255 107 134;
     --success: 22 184 166;
     --warning: 245 158 11;
@@ -72,13 +75,14 @@
   --fg: 243 239 231;
   --muted: 184 177 190;
   --subtle: 154 147 163;
-  --accent: 140 118 255;
+  --accent: 164 147 255;
+  --accent-fill: 112 84 240;
   --accent-fg: 255 255 255;
-  --violet: 140 118 255;
+  --violet: 164 147 255;
   --teal: 22 184 166;
   --amber: 245 158 11;
   --rose: 236 102 149;
-  --blue: 67 139 234;
+  --blue: 104 163 244;
   --danger: 255 107 134;
   --success: 22 184 166;
   --warning: 245 158 11;
@@ -326,8 +330,8 @@ input[type='checkbox']:active {
   transform: scale(0.88);
 }
 input[type='checkbox']:checked {
-  border-color: rgb(var(--accent));
-  background-color: rgb(var(--accent));
+  border-color: rgb(var(--accent-fill));
+  background-color: rgb(var(--accent-fill));
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
 }
 input[type='checkbox']:disabled {
@@ -357,4 +361,17 @@ input[type='checkbox']:disabled {
 }
 .font-hand {
   font-family: 'Patrick Hand', 'Gabarito Variable', cursive;
+}
+
+/* Letra branca em cima da cor do app: usa o tom fechado, que se lê nos dois temas. */
+.bg-accent.text-white,
+.bg-accent.text-accent-fg,
+.bg-accent:has(> svg.text-white) {
+  background-color: rgb(var(--accent-fill));
+}
+.bg-success.text-white {
+  background-color: rgb(9 115 104);
+}
+.bg-danger.text-white {
+  background-color: rgb(180 40 68);
 }

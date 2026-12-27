@@ -24,7 +24,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, c
     <div
       role="radiogroup"
       aria-label={label}
-      className={cn('inline-flex flex-wrap gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line', fill && 'max-sm:flex max-sm:w-full max-sm:flex-nowrap', className)}
+      className={cn('inline-flex flex-wrap gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-line', fill && (options.length > 3 && options.some((o) => o.label.length > 8) ? 'max-sm:grid max-sm:w-full max-sm:grid-cols-2' : 'max-sm:flex max-sm:w-full max-sm:flex-nowrap'), className)}
       onKeyDown={(e) => {
         if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
         e.preventDefault();

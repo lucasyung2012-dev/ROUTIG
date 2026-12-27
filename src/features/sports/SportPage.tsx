@@ -199,7 +199,6 @@ function Overview({ sport, data, onOpen }: { sport: Sport; data: SportsData; onO
           </ul>
         )}
       </Surface>
-      <p className="text-xs text-muted">{t('sports.healthNote')}</p>
     </div>
   );
 }
@@ -323,9 +322,9 @@ function Evolution({ sport, data }: { sport: Sport; data: SportsData }) {
         <div className="flex h-36 items-end gap-1.5" role="img" aria-label={weeks.map((w) => `${formatDateKey(w.start, settings.locale)}: ${w.count}`).join('; ')}>
           {weeks.map((w) => (
             <div key={w.start} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
-              <span className="text-[0.625rem] tabular text-muted">{w.count || ''}</span>
+              <span className="text-[0.6875rem] tabular text-muted">{w.count || ''}</span>
               <span className="w-full rounded-t-md" style={{ height: `${(w.count / top) * 100}%`, minHeight: w.count ? 3 : 0, background: sport.color }} />
-              <span className="w-full truncate text-center text-[0.625rem] text-subtle">{formatDateKey(w.start, settings.locale)}</span>
+              <span className="w-full truncate text-center text-[0.6875rem] text-subtle">{formatDateKey(w.start, settings.locale)}</span>
             </div>
           ))}
         </div>

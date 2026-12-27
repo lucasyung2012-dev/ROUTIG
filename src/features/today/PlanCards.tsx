@@ -19,7 +19,8 @@ import { longTime, shortName, type Stop } from '@/domain/route';
 import { cn } from '@/ui/cn';
 import { useToast } from '@/ui/toast';
 
-const chip = 'flex min-h-11 items-center justify-center rounded-xl bg-surface-3 px-3 text-sm font-semibold leading-tight text-fg transition active:scale-95';
+const chipBase = 'flex min-h-11 items-center justify-center rounded-xl px-3 text-sm font-semibold leading-tight transition active:scale-95';
+const chip = `${chipBase} bg-surface-3 text-fg`;
 
 /** O que o app faz pelo dia, uma coisa de cada vez: refazer, usar o tempo livre, destravar o que é adiado ou montar. */
 export function PlanCards({ today, stops, spare, plan, running, free, titleOf, onPlan, onStart, onEdit }: { today: DateKey; stops: Stop[]; spare: SpareGoal[]; plan: DayPlan | null; running: boolean; /** "Tenho 40 minutos livres", dito no "+". */ free: number; titleOf: (s: Stop) => string; onPlan: (date: DateKey) => void; onStart: (s: Stop) => void; onEdit: (s: Stop) => void }) {
@@ -77,7 +78,7 @@ export function PlanCards({ today, stops, spare, plan, running, free, titleOf, o
         <p className="text-lg font-bold leading-tight text-fg">{titleOf(it)}</p>
         <p className="text-sm text-muted">{stuck.moved >= 3 ? t('plan.stuck', { count: stuck.moved }) : t('plan.stuckLate', { count: stuck.late })}</p>
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <button type="button" className={cn(chip, 'bg-accent text-white')} onClick={() => onStart({ ...it, minutes: 10 })}>
+          <button type="button" className={cn(chipBase, 'bg-accent text-white')} onClick={() => onStart({ ...it, minutes: 10 })}>
             {t('plan.stuckTen')}
           </button>
           <button type="button" className={chip} onClick={() => void forgetMoves(stuck.id).then(() => onEdit(it))}>

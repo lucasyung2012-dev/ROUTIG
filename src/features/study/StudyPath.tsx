@@ -454,6 +454,8 @@ function Placement({ course, subject, onClose, onDone }: { course: Course; subje
   );
 }
 
+/** Aula de idioma pede exemplo de idioma. */
+const TONGUES = /^(alem|ingl|espan|mandar|franc|frances|italia|japon|chin)/i;
 const SCHOOL = ['Matemática', 'Português', 'História', 'Geografia', 'Física', 'Química', 'Biologia', 'Inglês', 'Alemão'];
 function AddTopic({ subjects, first, ai, onClose, onAdd }: { subjects: string[]; first: string; ai: boolean; onClose: () => void; onAdd: (x: { subject: string; title: string; said: string; hard: boolean }) => Promise<void> }) {
   const { t } = useSettings();
@@ -491,9 +493,9 @@ function AddTopic({ subjects, first, ai, onClose, onAdd }: { subjects: string[];
             </button>
           ))}
         </div>
-        <Field label={t('study.topicField')}>{(id) => <Input id={id} value={title} maxLength={160} placeholder={t('study.topicPlaceholder')} onChange={(e) => setTitle(e.target.value)} />}</Field>
+        <Field label={t('study.topicField')}>{(id) => <Input id={id} value={title} maxLength={160} placeholder={t(TONGUES.test(subject) ? 'study.topicPlaceholderLang' : 'study.topicPlaceholder')} onChange={(e) => setTitle(e.target.value)} />}</Field>
         <Field label={t('study.saidField')} optionalLabel={ai ? t('common.optional') : undefined} hint={t('study.saidHint')}>
-          {(id, d) => <Textarea id={id} aria-describedby={d} value={said} rows={6} maxLength={6000} placeholder={t('study.saidPlaceholder')} onChange={(e) => setSaid(e.target.value)} />}
+          {(id, d) => <Textarea id={id} aria-describedby={d} value={said} rows={6} maxLength={6000} placeholder={t(TONGUES.test(subject) ? 'study.saidPlaceholderLang' : 'study.saidPlaceholder')} onChange={(e) => setSaid(e.target.value)} />}
         </Field>
       </div>
     </Dialog>

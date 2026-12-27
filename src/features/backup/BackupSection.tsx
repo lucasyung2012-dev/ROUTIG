@@ -206,8 +206,8 @@ export function BackupSection() {
         ) : (
           <ul className="flex flex-col divide-y divide-line/70">
             {snapshots.map((s) => (
-              <li key={s.id} className="flex flex-wrap items-center gap-2 py-2.5">
-                <div className="min-w-0 flex-1 basis-48">
+              <li key={s.id} className="flex items-center gap-1 py-2.5">
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-fg">
                     {fmtDate(s.createdAt)}
                     <Badge tone={s.kind === 'beforeRestore' ? 'warning' : s.kind === 'manual' ? 'accent' : 'neutral'}>{t(`backup.kinds.${s.kind}`)}</Badge>

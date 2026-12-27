@@ -1,5 +1,6 @@
 import { addDays, toDateKey } from '@/domain/dates';
 import { isSleep } from '@/domain/night';
+import { dayState } from '@/domain/habits';
 import { setHabitLog } from './habitsRepo';
 import { mendLines, mendTitle } from '@/domain/mendLines';
 import { getDb } from './db';
@@ -103,7 +104,7 @@ export async function loadSheets(dates: readonly DateKey[], today: DateKey): Pro
       if (bed >= 0) told.splice(bed, 1);
       things.push(...told);
       const mine = [...new Set(done.filter((d) => d.source === 'habit').map((d) => d.refId))];
-      return { date, entry: entries.find((e) => e.date === date) ?? null, habits: mine.filter((id) => alive.has(id)), things, nextBed, count: count + mine.filter((id) => !done.some((d) => d.echo && d.refId === id)).length };
+      return { date, entry: entries.find((e) => e.date === date) ?? null, habits: mine.filter((id) => alive.has(id)), due: habits.filter((h) => !['off', 'paused', 'before'].includes(dayState(h, undefined, date, today))).map((h) => h.id), things, nextBed, count: count + mine.filter((id) => !done.some((d) => d.echo && d.refId === id)).length };
     }),
   };
 }

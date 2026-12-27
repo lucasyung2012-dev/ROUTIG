@@ -2,7 +2,7 @@ import { BackLink as BackTo } from '@/ui/BackLink';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Archive, PenLine, Pause, Play, Trash2, X } from 'lucide-react';
+import { Archive, ChevronLeft, ChevronRight, PenLine, Pause, Play, Trash2, X } from 'lucide-react';
 import { habitFacts } from '@/domain/habitFacts';
 import { iconFor } from '@/domain/routeIcons';
 import { habitColor, lookFor, paint } from '@/features/today/routeLook';
@@ -80,7 +80,7 @@ export function HabitPage() {
             {habit.description && <p className="mt-2 max-w-2xl">{habit.description}</p>}
           </div>
           {!habit.archived && !paused && today >= habit.startDate && (
-            <span className="rounded-3xl bg-surface p-1.5 text-fg">
+            <span className="rounded-full bg-surface p-1 text-fg">
               <QuickLog round habit={habit} log={logs.get(today)} date={today} onOpen={() => setLogDate(today)} />
             </span>
           )}
@@ -243,14 +243,10 @@ function CalendarTab({ habit, data, onPick }: { habit: Habit; data: HabitsData; 
   };
   return (
     <Surface className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="secondary" onClick={() => shift(-1)} aria-label={t('habits.prev')}>
-          ‹
-        </Button>
-        <span className="min-w-40 text-center font-semibold text-fg">{capitalizeFirst(new Intl.DateTimeFormat(settings.locale, { month: 'long', year: 'numeric' }).format(new Date(`${month}T12:00`)))}</span>
-        <Button size="sm" variant="secondary" onClick={() => shift(1)} disabled={month >= startOfMonth(today)} aria-label={t('habits.next')}>
-          ›
-        </Button>
+      <div className="flex items-center gap-2">
+        <IconButton label={t('habits.prev')} icon={<ChevronLeft className="h-5 w-5" />} onClick={() => shift(-1)} />
+        <span className="min-w-0 flex-1 text-center font-semibold text-fg">{capitalizeFirst(new Intl.DateTimeFormat(settings.locale, { month: 'long', year: 'numeric' }).format(new Date(`${month}T12:00`)))}</span>
+        <IconButton label={t('habits.next')} icon={<ChevronRight className="h-5 w-5" />} onClick={() => shift(1)} disabled={month >= startOfMonth(today)} />
       </div>
       <div className="grid grid-cols-7 gap-1.5">
         {Array.from({ length: 7 }, (_, i) => (
@@ -268,7 +264,7 @@ function CalendarTab({ habit, data, onPick }: { habit: Habit; data: HabitsData; 
           const inner = (
             <>
               <span className={cn('text-xs font-semibold tabular', strong ? 'text-white' : d === today ? 'text-accent' : 'text-fg')}>{Number(d.slice(8))}</span>
-              {log && habit.method !== 'check' && <span className={cn('truncate text-[0.625rem]', strong ? 'text-white/90' : 'text-muted')}>{label(habit, log.value)}</span>}
+              {log && habit.method !== 'check' && <span className={cn('truncate text-[0.6875rem]', strong ? 'text-white/90' : 'text-muted')}>{label(habit, log.value)}</span>}
               {log?.note && <span className={cn('h-1 w-1 rounded-full', strong ? 'bg-white' : 'bg-muted')} aria-hidden />}
             </>
           );

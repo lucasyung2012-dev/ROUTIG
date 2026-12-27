@@ -464,7 +464,7 @@ function ModuleView({ mod, now, before: old, range }: { mod: Mod; now: Computed;
             <ul className="flex flex-col divide-y divide-line/60">
               {mod === 'focus' &&
                 FOCUS_KINDS.filter((k) => now.focus.byKind[k] > 0).map((k) => <Row key={k} label={t(`focus.kinds.${k}`)} value={t('focus.min', { min: now.focus.byKind[k] })} sub={before ? t('insights.before', { v: t('focus.min', { min: before.focus.byKind[k] }) }) : undefined} />)}
-              {mod === 'habits' && now.habits.rows.map((r) => <Row key={r.habit.id} label={r.habit.name} value={r.consistency.total ? t('habits.ratio', { met: r.consistency.met, total: r.consistency.total }) : '—'} sub={t('insights.logsAndTotal', { logs: r.logs, total: r.habit.method === 'check' || r.habit.method === 'scale' ? '—' : r.total })} />)}
+              {mod === 'habits' && now.habits.rows.map((r) => <Row key={r.habit.id} label={r.habit.name} value={r.consistency.total ? t('habits.ratio', { met: r.consistency.met, total: r.consistency.total }) : '—'} sub={r.habit.method === 'check' || r.habit.method === 'scale' || !r.total ? undefined : t('insights.logsAndTotal', { logs: r.logs, total: r.total })} />)}
               {mod === 'tasks' && (
                 <>
                   <Row label={t('insights.tasksDone')} value={now.tasks.completed} sub={before ? t('insights.before', { v: before.tasks.completed }) : undefined} />
@@ -500,8 +500,8 @@ function ModuleView({ mod, now, before: old, range }: { mod: Mod; now: Computed;
               {mod === 'goals' && (
                 <>
                   {now.goals.done.map((g) => <Row key={g.id} label={g.name} value={t('goals.statuses.done')} />)}
-                  <Row label={t('insights.checkins')} value={now.goals.checkins} />
-                  <Row label={t('insights.goalMilestones')} value={now.goals.milestones} />
+                  {now.goals.checkins > 0 && <Row label={t('insights.checkins')} value={now.goals.checkins} />}
+                  {now.goals.milestones > 0 && <Row label={t('insights.goalMilestones')} value={now.goals.milestones} />}
                 </>
               )}
               {mod === 'finance' &&

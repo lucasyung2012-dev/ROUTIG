@@ -117,8 +117,9 @@ export function NoteEditor({ note, data, onDeleted }: { note: Note; data: NotesD
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-1 sm:gap-2">
         <Segmented
+          className="shrink-0"
           label={t('notes.modeLabel')}
           value={draft.mode}
           onChange={(mode) => change({ mode })}
@@ -127,10 +128,10 @@ export function NoteEditor({ note, data, onDeleted }: { note: Note; data: NotesD
             { value: 'blocks', label: t('notes.modeBlocks') },
           ]}
         />
-        <span className="ml-1 text-xs text-subtle" aria-live="polite">
+        <span className="ml-1 text-xs text-subtle max-sm:sr-only" aria-live="polite">
           {status === 'saving' ? t('notes.saving') : status === 'saved' ? t('notes.saved') : ''}
         </span>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex items-center max-sm:-mr-2 sm:gap-1">
           <IconButton
             label={draft.favorite ? t('notes.unfavorite') : t('notes.favorite')}
             active={draft.favorite}

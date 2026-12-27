@@ -68,3 +68,9 @@ export function buildMissions(o: MissionInput): Mission[] {
   out.push({ id: 'days', kind: 'days', icon: 'star', name: '', done: o.days, target: Math.min(6, Math.max(3, o.lastWeekDays + 1)) });
   return out.slice(0, 5).map((m) => ({ ...m, done: Math.min(m.done, m.target) }));
 }
+
+/** Dá para completar nos dias que restam? O que conta um por dia não cabe duas vezes no mesmo dia. */
+export function canFinish(m: Mission, days: number): boolean {
+  if (m.kind !== 'days' && m.kind !== 'times' && m.kind !== 'study') return true;
+  return m.target - m.done <= days - (m.today ? 1 : 0);
+}

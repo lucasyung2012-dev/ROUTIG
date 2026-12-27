@@ -16,6 +16,7 @@ import {
   type SportItemCategory,
   type SportItemInput,
 } from '@/domain/sports';
+import { isGym } from '@/domain/gym';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select, Textarea } from '@/ui/Field';
@@ -95,14 +96,14 @@ export function ActivityDialog({ sport, activity, type, items, onClose }: { spor
       }
     >
       <div className="flex flex-col gap-4">
-        <Segmented<ActivityType> label={t('sports.fields.type')} value={input.type} onChange={(v) => set({ type: v })} options={ACTIVITY_TYPES.map((a) => ({ value: a, label: t(`sports.types.${a}`) }))} />
+        {!(isGym(sport) && input.type === 'training') && <Segmented<ActivityType> label={t('sports.fields.type')} value={input.type} onChange={(v) => set({ type: v })} options={ACTIVITY_TYPES.map((a) => ({ value: a, label: t(`sports.types.${a}`) }))} />}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Field label={t('sports.fields.date')}>{(id) => <Input id={id} type="date" value={input.date} max={today} onChange={(e) => e.target.value && set({ date: e.target.value })} />}</Field>
           <Field label={t('sports.fields.duration')} optionalLabel={t('common.optional')}>
             {(id) => <Input id={id} type="number" inputMode="numeric" min={1} max={1440} value={input.durationMin ?? ''} placeholder="min" onChange={(e) => set({ durationMin: e.target.value ? Math.max(1, Math.round(Number(e.target.value))) : null })} />}
           </Field>
           <Field label={input.type === 'training' ? t('sports.fields.trainingType') : input.type === 'match' ? t('sports.fields.matchTitle') : t('sports.fields.eventName')} optionalLabel={t('common.optional')}>
-            {(id) => <Input id={id} value={input.title} maxLength={120} placeholder={t(`sports.titlePlaceholder.${input.type}`)} onChange={(e) => set({ title: e.target.value })} />}
+            {(id) => <Input id={id} value={input.title} maxLength={120} placeholder={isGym(sport) ? t('sports.titlePlaceholder.gym') : t(`sports.titlePlaceholder.${input.type}`)} onChange={(e) => set({ title: e.target.value })} />}
           </Field>
         </div>
         {competitive && (

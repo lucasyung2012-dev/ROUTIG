@@ -1,3 +1,4 @@
+import { forWhite } from '@/features/today/routeLook';
 import { useModuleAdd } from '@/features/now/moduleAdd';
 import { useState } from 'react';
 import { PurgeButton } from '@/features/trash/PurgeButton';
@@ -74,7 +75,7 @@ export function LanguagesPage() {
                 <li key={l.id}>
                   <Link to={`/languages/${l.id}`} className="flex h-full flex-col gap-3 rounded-3xl bg-surface p-5 shadow-soft ring-1 ring-line/70 transition hover:-translate-y-0.5 hover:shadow-lift">
                     <div className="flex items-center gap-3">
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-bold uppercase text-white shadow-soft" style={{ background: l.color }}>
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-bold uppercase text-white shadow-soft" style={{ background: forWhite(l.color) }}>
                         {(l.code || l.name).slice(0, 2)}
                       </span>
                       <div className="min-w-0 flex-1">
@@ -86,7 +87,7 @@ export function LanguagesPage() {
                       </div>
                     </div>
                     {!l.native && <WeekStrip color={l.color} days={new Set(data.sessionsOf(l.id).map((x) => x.date))} />}
-                    <div className="text-xs text-muted">{t('languages.weekSummary', { min: week.total, sessions: week.sessions })}</div>
+                    {week.sessions > 0 && <div className="text-sm text-muted">{t('languages.weekSummary', { min: week.total, count: week.sessions })}</div>}
                   </Link>
                 </li>
               );

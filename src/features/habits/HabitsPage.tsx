@@ -382,7 +382,7 @@ function MonthView({ data, onLog }: { data: HabitsData; onLog: (h: Habit, d: Dat
               </Link>
               <div className="grid grid-cols-7 gap-1">
                 {Array.from({ length: 7 }, (_, i) => (
-                  <span key={i} className="text-center text-[0.625rem] inline-block first-letter:uppercase text-subtle">
+                  <span key={i} className="text-center text-[0.6875rem] inline-block first-letter:uppercase text-subtle">
                     {names[(i + settings.weekStartsOn) % 7]}
                   </span>
                 ))}

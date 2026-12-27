@@ -301,9 +301,9 @@ function Pace({ item, s }: { item: LibraryItem; s: BookState }) {
       <Surface>
         <p className="text-lg font-bold leading-snug text-fg">{r.ends ? t('bookPage.ends', { date: day(r.ends) }) : t('bookPage.noPace')}</p>
         {r.need && r.deadline && <p className={cn('mt-1', r.onTime === false ? 'font-semibold text-warning' : 'text-muted')}>{r.need >= 1 ? t('bookPage.need', { ...unitWords(t, s.unit), count: Math.ceil(r.need), date: day(r.deadline) }) : t('bookPage.needEvery', { ...unitWords(t, s.unit), count: Math.floor(1 / r.need), date: day(r.deadline) })}</p>}
-        <div className="mt-5">
+        {total > 0 && <div className="mt-5">
           <WeekBars days={days} color={coverColor(item)} label={t('bookPage.pace')} />
-        </div>
+        </div>}
       </Surface>
     </section>
   );

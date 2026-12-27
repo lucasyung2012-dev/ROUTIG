@@ -156,7 +156,12 @@ export function DeckPage() {
   const [session, setSession] = useState<boolean | null>(null);
   const [filter, setFilter] = useState('');
   if (deck === null || fc.loading) return <LoadingState label={t('common.loading')} lines={4} />;
-  if (!deck || deck.deletedAt) return <p className="text-muted">{t('academy.review.deckNotFound')}</p>;
+  if (!deck || deck.deletedAt) return (
+    <div className="flex flex-col gap-4">
+      <BackTo to="/academy">{t('academy.subject.back')}</BackTo>
+      <EmptyState title={t('academy.review.deckNotFound')} />
+    </div>
+  );
   const today = todayKey();
   const cards = fc.cardsOf(deck.id);
   const s = deckStats(cards, today);

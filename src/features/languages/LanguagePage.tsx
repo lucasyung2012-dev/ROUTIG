@@ -96,7 +96,7 @@ function LanguageDetail({ lang, data }: { lang: Language; data: LanguagesData })
           </span>
           <div className="min-w-0 flex-1 basis-56">
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{lang.name}</h1>
-            <p>{[lang.code.toUpperCase(), lang.profile !== 'generic' ? t(`languages.profiles.${lang.profile}`) : ''].filter(Boolean).join(' · ')}</p>
+            
           </div>
           {lang.native ? (
             <Badge tone="success">{t('languages.native')}</Badge>
@@ -140,23 +140,22 @@ function Overview({ lang, data, onTab }: { lang: Language; data: LanguagesData; 
   return (
     <div className="flex flex-col gap-5">
       <Words lang={lang} onTab={onTab} />
-      <section className="flex flex-col gap-3">
+      {total.total + focus > 0 && <section className="flex flex-col gap-3">
         <div>
           <h2 className="text-xl font-bold tracking-tight text-fg">{t('languages.stats.title', { min: week.total })}</h2>
           <p className="text-muted">{t('languages.stats.line', { count: month.days, min: month.total, total: total.total })}{focus > 0 && ` ${t('languages.stats.focus', { min: focus })}`}</p>
         </div>
         <WeekBars label={t('languages.stats.title', { min: week.total })} color={lang.color} days={Array.from({ length: 7 }, (_, n) => addDays(today, n - 6)).map((date) => ({ date, n: all.filter((x) => x.date === date).reduce((m, x) => m + x.durationMin, 0) }))} />
-      </section>
+      </section>}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <LinkedGoals refType="language" refId={lang.id} preset={{ area: 'learning' }} notes={lang.goals} onNoteGone={(g) => save({ goals: lang.goals.filter((x) => x !== g) })} />
-        <Surface className="flex flex-col gap-3">
+        {SKILLS.some((k) => month.bySkill[k] > 0) && <Surface className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
             <h2 className="min-w-0 flex-1 font-semibold text-fg">{t('languages.skillTime')}</h2>
-            <button type="button" className="text-sm font-medium text-accent hover:underline" onClick={() => onTab('skills')}>
+            <button type="button" className="-my-2 min-h-11 px-1 text-sm font-medium text-accent hover:underline" onClick={() => onTab('skills')}>
               {t('languages.tabs.skills')}
             </button>
           </div>
-          {!month.total && <p className="text-sm text-muted">{t('languages.skillTimeNone')}</p>}
           <ul className="flex flex-col gap-2">
             {SKILLS.filter((s) => month.bySkill[s]).map((s) => (
               <li key={s} className="flex items-center gap-3 text-sm">
@@ -169,12 +168,12 @@ function Overview({ lang, data, onTab }: { lang: Language; data: LanguagesData; 
             ))}
           </ul>
           <p className="text-xs text-subtle">{t('languages.skillTimeHint')}</p>
-        </Surface>
+        </Surface>}
       </div>
       <Surface className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
           <h2 className="min-w-0 flex-1 font-semibold text-fg">{t('languages.recentSessions')}</h2>
-          <button type="button" className="text-sm font-medium text-accent hover:underline" onClick={() => onTab('sessions')}>
+          <button type="button" className="-my-2 min-h-11 px-1 text-sm font-medium text-accent hover:underline" onClick={() => onTab('sessions')}>
             {t('languages.tabs.sessions')}
           </button>
         </div>

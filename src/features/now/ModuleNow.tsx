@@ -67,6 +67,7 @@ import { playSfx } from '@/services/sfx';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { chapterName, unitWords } from '@/features/library/units';
+import { BackLink } from '@/ui/BackLink';
 import { cn } from '@/ui/cn';
 
 /** Cada módulo abre no que dá para fazer agora: uma ação principal e uma linha para escrever. */
@@ -86,12 +87,18 @@ const CARDS: Partial<Record<NavModuleId, () => JSX.Element | null>> = {
 };
 
 export function ModuleNow({ pathname }: { pathname: string }) {
+  const { t } = useSettings();
   const path = pathname.replace(/\/+$/, '');
   const id = (Object.keys(CARDS) as NavModuleId[]).find((m) => MODULES[m].path === path);
   const Card = id && CARDS[id];
   if (!Card) return null;
   return (
     <>
+      {id === 'projects' && (
+        <div className="mb-3">
+          <BackLink to="/goals">{t('modules.goals')}</BackLink>
+        </div>
+      )}
       {hasToday(id) && <HereToday key={`${id}-today`} id={id} />}
       <Card key={id} />
       {hasToday(id) && <HereNext key={`${id}-next`} id={id} />}

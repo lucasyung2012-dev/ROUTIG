@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronRight, ExternalLink, Minus, Play, Plus, Square } from 'lucide-react';
+import { ChevronRight, ExternalLink, Mic, Minus, Play, Plus, Square } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
@@ -13,6 +13,7 @@ import { halfDone, isGuitar, partAt, songToday } from '@/domain/guitarPath';
 import { emptySongInput, type Song } from '@/domain/music';
 import { parseSong } from '@/domain/songs';
 import { FIRST_BPM, INTERVAL_EN, INTERVAL_PT, nextBpm, THEORY_SKILLS, theoryRound, type TheoryAsk, type TheorySkill } from '@/domain/theory';
+import { ListenRow, RhythmCheck, SongRun, Tuner } from './Listen';
 import { useFocus } from '@/features/focus/FocusProvider';
 import { LessonPlayer } from '@/features/study/LessonPlayer';
 import { Metronome, youtubeSearch } from '@/services/notes';
@@ -68,6 +69,7 @@ export function PracticeHome() {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [round, setRound] = useState<{ skill: TheorySkill; asks: TheoryAsk[] } | null>(null);
+  const [ear, setEar] = useState<'tuner' | 'song' | null>(null);
   const now = songToday(songs ?? []);
   const tip = useLiveQuery(async () => (now ? lastTip(now.id, t('songNotes.teacher')) : null), [now?.id, t]);
   if (!songs || !log || goal === undefined) return null;
@@ -99,6 +101,7 @@ export function PracticeHome() {
         minor: t('practice.minor'),
         interval: settings.locale === 'en' ? INTERVAL_EN : INTERVAL_PT,
         up: (interval, semis) => t('practice.semis', { interval, count: semis }),
+        play: { note: (note) => t('listen.askNote', { note }), from: (interval, note) => t('listen.askFrom', { interval: interval.toLowerCase(), note }), chord: (chord) => t('listen.askChord', { chord }), find: t('listen.askFind') },
       }),
     });
   return (
@@ -133,6 +136,10 @@ export function PracticeHome() {
           </a>
         </div>
       </div>
+
+      <ListenRow onTune={() => setEar('tuner')} onSong={now ? () => setEar('song') : null} />
+      {ear === 'tuner' && <Tuner onClose={() => setEar(null)} />}
+      {ear === 'song' && now && <SongRun song={now} onClose={() => setEar(null)} />}
 
       <Beat key={now?.id ?? 'none'} song={now} />
 
@@ -223,6 +230,18 @@ function Art({ skill }: { skill: TheorySkill }) {
         <path d="M3 18q6-16 12 0t12 0 12 0 12 0 12 0 12 0 12 0" fill="none" stroke={c} strokeWidth="4" strokeLinecap="round" />
       </svg>
     );
+  if (skill === 'find' || skill === 'neck')
+    return (
+      <svg viewBox="0 0 90 36" className="h-9 w-24" aria-hidden>
+        {[6, 14, 22, 30].map((y) => (
+          <path key={y} d={`M2 ${y}H88`} stroke={c} strokeOpacity=".45" strokeWidth="2" />
+        ))}
+        {[24, 46, 68].map((x) => (
+          <path key={x} d={`M${x} 4V32`} stroke={c} strokeOpacity=".45" strokeWidth="2" />
+        ))}
+        {skill === 'neck' ? [[35, 14], [57, 22], [57, 6]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r="6" fill={c} />) : <circle cx="57" cy="14" r="8" fill="none" stroke={c} strokeWidth="4" />}
+      </svg>
+    );
   const n = skill === 'triads' ? 3 : 4;
   return (
     <svg viewBox="0 0 90 36" className="h-9 w-24" aria-hidden>
@@ -240,6 +259,7 @@ function Beat({ song }: { song: Song | null }) {
   const [bpm, setBpm] = useState(song?.bpm ?? FIRST_BPM);
   const [beat, setBeat] = useState(-1);
   const [on, setOn] = useState(false);
+  const [check, setCheck] = useState(false);
   const m = useRef<Metronome | null>(null);
   useEffect(() => () => m.current?.stop(), []);
   const change = (v: number, keep = false) => {
@@ -288,6 +308,17 @@ function Beat({ song }: { song: Song | null }) {
         <Button onClick={() => change(nextBpm(bpm, false), true)}>{t('practice.dirty')}</Button>
         <Button onClick={() => change(nextBpm(bpm, true), true)}>{t('practice.clean')}</Button>
       </div>
+      <Button
+        className="mt-2 w-full"
+        icon={<Mic className="h-5 w-5" aria-hidden />}
+        onClick={() => {
+          if (on) toggle();
+          setCheck(true);
+        }}
+      >
+        {t('listen.rhythm')}
+      </Button>
+      {check && <RhythmCheck bpm={bpm} onBpm={(v) => change(v, true)} onClose={() => setCheck(false)} />}
     </div>
   );
 }

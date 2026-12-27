@@ -76,7 +76,7 @@ export async function loadExams(from: DateKey): Promise<Exam[]> {
   return uniqueExams([
     ...events.map((e) => ({ key: `event:${e.id}`, title: e.title, date: e.start, since: day(e.createdAt) })),
     ...tasks.filter((t) => !isClosedKind(statusKind(cfg, t.statusId))).map((t) => ({ key: `task:${t.id}`, title: t.title, date: t.dueDate!, since: day(t.createdAt) })),
-    ...assessments.map((a) => ({ key: `assess:${a.id}`, title: `${a.name} · ${subjects.find((s) => s.id === a.subjectId)?.name ?? ''}`, date: a.date!, since: day(a.createdAt) })),
+    ...assessments.map((a) => ({ key: `assess:${a.id}`, title: `${a.name} · ${subjects.find((s) => s.id === a.subjectId)?.name ?? ''}`, date: a.date!, since: day(a.createdAt), ...(a.topics ? { about: a.topics } : {}) })),
   ]).sort((a, b) => a.date.localeCompare(b.date));
 }
 

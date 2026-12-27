@@ -132,7 +132,7 @@ export async function purgeNote(id: string): Promise<void> {
       const usedAsCover = (await db.projects.filter((p) => p.coverFileId === fid).count()) + (await db.interests.filter((i) => i.coverFileId === fid).count());
       const usedBySong = await db.songs.filter((s) => s.files.some((x) => x.fileId === fid)).count();
       const usedByLibrary = await db.libraryItems.filter((i) => i.fileId === fid || i.coverId === fid).count();
-      const usedByJournal = await db.journalDays.filter((d) => d.photoId === fid).count();
+      const usedByJournal = (await db.journalDays.filter((d) => d.photoId === fid).count()) + (await db.kv.where('key').startsWith('miss:').filter((r) => (r.value as { fileId?: string } | null)?.fileId === fid).count());
       if (usedByJournal === 0 && usedByNote === 0 && usedByInbox === 0 && usedAsCover === 0 && usedBySong === 0 && usedByLibrary === 0 && avatar !== fid) await db.files.delete(fid);
     }
     await log({ entityType: ENTITY, entityId: id, action: 'purge' });

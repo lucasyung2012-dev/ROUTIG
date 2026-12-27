@@ -11,6 +11,8 @@ export interface Exam {
   date: DateKey;
   /** Quando a pessoa contou da prova: o plano não começa antes. */
   since: DateKey;
+  /** O que cai, quando a pessoa anotou. */
+  about?: string;
 }
 
 const EXAM = /\b(provas?|simulado|teste de|exam|quiz|midterm|test on)\b/;

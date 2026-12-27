@@ -34,13 +34,19 @@ const MAJOR: ReadonlyArray<readonly [number, number]> = [[0, 0], [1, 2], [2, 4],
 export const harmonicField = (key: string, sevenths = false): string[] => MAJOR.map(([s, h], i) => up(key, s, h) + (sevenths ? ['7M', 'm7', 'm7', '7M', '7', 'm7', 'm7(b5)'] : ['', 'm', 'm', '', '', 'm', 'dim'])[i]!);
 
 const KEYS = ['C', 'G', 'D', 'A', 'E', 'F', 'Bb'] as const;
+/** O nome mais comum de cada nota. */
+export const PITCH = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'] as const;
 const DEGREE = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 const show = (n: string) => n.replace(/#/g, '♯').replace(/b(?!5)/g, '♭');
 
 export type EarAsk = { id: string; kind: 'ear'; notes: number[]; together: boolean; options: string[]; answer: number; why: string };
-export const THEORY_SKILLS = ['field', 'triads', 'sevenths', 'ear'] as const;
+/** Para responder tocando. Com `heard`, a pessoa ouve a nota e procura no braço. */
+export type PlayAsk = { id: string; kind: 'play'; q: string; want: number[]; heard?: number; why: string };
+export const THEORY_SKILLS = ['find', 'neck', 'field', 'triads', 'sevenths', 'ear'] as const;
 export type TheorySkill = (typeof THEORY_SKILLS)[number];
-export type TheoryAsk = Ask | EarAsk;
+/** Refazer uma questão errada, a partir da foto. */
+export type PhotoAsk = { id: string; kind: 'photo'; q: string; fileId: string; answer: string; why: string };
+export type TheoryAsk = Ask | EarAsk | PlayAsk | PhotoAsk;
 
 export interface TheoryText {
   field: (key: string, degree: string) => string;
@@ -52,6 +58,8 @@ export interface TheoryText {
   minor: string;
   interval: Record<Interval, string>;
   up: (interval: string, semis: number) => string;
+  /** Tocar: uma nota, um intervalo a partir dela ou um acorde nota por nota. */
+  play: { note: (n: string) => string; from: (interval: string, n: string) => string; chord: (c: string) => string; find: string };
 }
 /** Uma rodada de cinco. `rnd` vem de fora para o teste poder repetir. */
 export function theoryRound(skill: TheorySkill, level: number, tx: TheoryText, rnd: () => number = Math.random, count = 5): TheoryAsk[] {
@@ -68,7 +76,30 @@ export function theoryRound(skill: TheorySkill, level: number, tx: TheoryText, r
     const root = pick(keys);
     let a: TheoryAsk;
     let sign: string;
-    if (skill === 'field') {
+    if (skill === 'find') {
+      // Ouve e acha: no começo só cordas soltas e as primeiras casas; depois, o braço até a 7ª casa.
+      const low = level < 2 ? pick([40, 43, 45, 48, 50, 52, 55, 57, 59, 60, 62, 64]) : 40 + Math.floor(rnd() * (level < 3 ? 25 : 32));
+      sign = `h${low}`;
+      const name = PITCH[low % 12]!;
+      a = { id: sign, kind: 'play', q: tx.play.find, want: [low], heard: low, why: notePt(name) };
+    } else if (skill === 'neck') {
+      const kind = level < 2 ? (rnd() < 0.5 ? 'note' : 'from') : pick(['note', 'from', 'from', 'chord'] as const);
+      if (kind === 'note') {
+        const n = pick(level < 3 ? (['C', 'D', 'E', 'F', 'G', 'A', 'B'] as const) : (['F#', 'C#', 'Bb', 'Eb', 'G#'] as const));
+        sign = `o${n}`;
+        a = { id: sign, kind: 'play', q: tx.play.note(notePt(n)), want: [pitch(n)], why: notePt(n) };
+      } else if (kind === 'from') {
+        const it = pick<Interval>(level < 2 ? ['M3', 'P5'] : level < 4 ? ['m3', 'M3', 'P4', 'P5'] : ['m3', 'M3', 'P4', 'd5', 'P5', 'm7', 'M7']);
+        const n = up(root, INTERVALS[it][0], INTERVALS[it][1]);
+        sign = `f${root}${it}`;
+        a = { id: sign, kind: 'play', q: tx.play.from(tx.interval[it], notePt(root)), want: [pitch(n)], why: `${notePt(root)} → ${notePt(n)}. ${tx.up(tx.interval[it], INTERVALS[it][1])}` };
+      } else {
+        const c = pick<ChordKind>(level < 3 ? ['', 'm'] : ['', 'm', '7M', 'm7', '7']);
+        const notes = chordNotes(root, c);
+        sign = `a${root}${c}`;
+        a = { id: sign, kind: 'play', q: tx.play.chord(show(root + c)), want: notes.map(pitch), why: `${show(root + c)} = ${notes.map(notePt).join(' · ')}` };
+      }
+    } else if (skill === 'field') {
       const sevenths = level > 3;
       const f = harmonicField(root, sevenths);
       const i = 1 + Math.floor(rnd() * 6);

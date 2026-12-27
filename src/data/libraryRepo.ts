@@ -1,5 +1,6 @@
 import { movedLog } from '@/domain/books';
 import { getDb, touchById } from './db';
+import { missUsesFile } from './missRepo';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry, EntityRef } from '@/domain/entity';
 import { MAX_FILE_BYTES, sha256Hex, type StoredFile } from '@/domain/inbox';
@@ -244,6 +245,7 @@ export async function isFileUsed(fileId: string, exceptLibraryId?: string): Prom
   if ((await db.notes.filter((n) => blockFileIds(n.blocks).includes(fileId)).count()) > 0) return true;
   if ((await db.inbox.filter((i) => i.fileId === fileId).count()) > 0) return true;
   if ((await db.journalDays.filter((d) => d.photoId === fileId).count()) > 0) return true;
+  if (await missUsesFile(fileId)) return true;
   if ((await db.projects.filter((p) => p.coverFileId === fileId).count()) + (await db.interests.filter((i) => i.coverFileId === fileId).count()) > 0) return true;
   return (await db.songs.filter((s) => s.files.some((f) => f.fileId === fileId)).count()) > 0;
 }

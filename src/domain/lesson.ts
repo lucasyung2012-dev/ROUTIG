@@ -5,10 +5,10 @@ import { plain } from './routeIcons';
 
 /* A lição: explicação curta, exemplo, perguntas e os erros de novo no fim. O que foi aprendido volta em dias cada vez mais longe. */
 
-const base = { id: z.string().min(1).max(60), q: z.string().trim().min(1).max(400), why: z.string().trim().max(500).default('') };
+const base = { id: z.string().min(1).max(60), q: z.string().trim().max(400), why: z.string().trim().max(500).default('') };
 export const askSchema = z.discriminatedUnion('kind', [
   z.object({ ...base, kind: z.literal('choice'), options: z.array(z.string().trim().min(1).max(160)).min(2).max(5), answer: z.number().int().min(0).max(4) }),
-  z.object({ ...base, kind: z.literal('blank'), answer: z.string().trim().min(1).max(120), also: z.array(z.string().trim().min(1).max(120)).max(6).optional() }),
+  z.object({ ...base, kind: z.literal('blank'), answer: z.string().trim().min(1).max(120), also: z.array(z.string().trim().min(1).max(120)).max(6).optional(), /** Para ouvir e escrever. */ say: z.object({ text: z.string().max(200), lang: z.string().max(12) }).optional() }),
   z.object({ ...base, kind: z.literal('order'), parts: z.array(z.string().trim().min(1).max(120)).min(2).max(7) }),
   z.object({ ...base, kind: z.literal('pairs'), pairs: z.array(z.tuple([z.string().trim().min(1).max(80), z.string().trim().min(1).max(80)])).min(2).max(5) }),
   z.object({ ...base, kind: z.literal('open'), answer: z.string().trim().max(600) }),
@@ -46,6 +46,12 @@ export interface Topic {
   wrong: string[];
   /** A explicação com as palavras da pessoa. */
   mine?: string;
+  /** Lição do curso guardado no app: o conteúdo vem de lá, aqui fica só como foi. */
+  unit?: string;
+  /** Perguntas que a pessoa marcou como erradas. */
+  bad?: string[];
+  /** Já sabia: acertou no teste do começo. */
+  known?: boolean;
   createdAt: string;
   deletedAt: string | null;
 }
@@ -64,14 +70,33 @@ function distance(a: string, b: string): number {
   }
   return row[b.length]!;
 }
+/** Conta: o que vale é o número. "x = 3", "3 m/s" e "1.500" também servem; para 3/4, 0,75 também. `null` quando não é conta. */
+function rightNumber(said: string, answer: string): boolean | null {
+  const fr = /^(-?\d+)\/(\d+)$/.exec(answer);
+  if (!fr && !/^-?\d+(?:,\d+)?$/.test(answer)) return null;
+  const nums = said.replace(/^[a-z]\w*\s*(?:\([^)]*\))?\s*=\s*/i, '').match(/-?\s?\d+(?:[.,]\d+)*(?:\s?\/\s?\d+)?/g) ?? [];
+  if (!nums.length) return null;
+  if (nums.length > 1) return false;
+  const n = nums[0]!.replace(/\s/g, '');
+  if (fr) return n === answer || (!n.includes('/') && Math.abs(Number(n.replace(',', '.')) - Number(fr[1]) / Number(fr[2])) < 0.0051 && /[.,]\d{2}|[.,]5$/.test(n));
+  if (n.includes('/')) return false;
+  const want = Number(answer.replace(',', '.'));
+  return Number(n.replace(',', '.')) === want || (/^-?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(n) && Number(n.replace(/\./g, '').replace(',', '.')) === want);
+}
 /** Resposta escrita: acento, maiúscula e um errinho de digitação não contam. Número tem que ser igual. */
 export function rightText(said: string, answer: string, also: readonly string[] = []): boolean {
-  const s = fold(said);
+  const minus = (x: string) => x.replace(/[−–—]/g, '-').trim();
+  const s = fold(minus(said));
   if (!s) return false;
-  return [answer, ...also].some((a) => {
+  return [answer, ...also].map(minus).some((a) => {
+    const sum = rightNumber(minus(said), a);
+    if (sum !== null) return sum;
     const x = fold(a);
     const bare = (v: string) => v.replace(/^(?:o|a|os|as|um|uma|the|an) /, '');
     if (s === x || bare(s) === bare(x)) return true;
+    // Começo e fim mudam o sentido (fenótipo, genótipo; schwarzen, schwarzer): só o meio perdoa um errinho.
+    const [p, q] = [bare(s), bare(x)];
+    if (p.slice(0, 2) !== q.slice(0, 2) || p.slice(-2) !== q.slice(-2)) return false;
     return !/\d/.test(x) && x.length > 5 && distance(bare(s), bare(x)) <= (x.length > 10 ? 2 : 1);
   });
 }
@@ -156,11 +181,11 @@ export interface Subject {
   topics: Topic[];
   due: number;
   /** Dias até a prova marcada, se houver. */
-  exam: { date: DateKey; title: string } | null;
+  exam: { date: DateKey; title: string; about?: string } | null;
 }
 const examKey = (s: Subject) => (s.exam && s.topics.length ? s.exam.date : '9');
 /** As matérias do caminho, a mais urgente primeiro. Prova perto puxa a matéria inteira. */
-export function subjectsOf(topics: readonly Topic[], today: DateKey, exams: ReadonlyArray<{ title: string; date: DateKey }> = [], extra: readonly string[] = []): Subject[] {
+export function subjectsOf(topics: readonly Topic[], today: DateKey, exams: ReadonlyArray<{ title: string; date: DateKey; about?: string }> = [], extra: readonly string[] = []): Subject[] {
   const by = new Map<string, Topic[]>();
   for (const t of topics) if (!t.deletedAt) by.set(plain(t.subject), [...(by.get(plain(t.subject)) ?? []), t]);
   for (const x of extra) if (!by.has(plain(x))) by.set(plain(x), []);

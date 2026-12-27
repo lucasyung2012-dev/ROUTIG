@@ -28,6 +28,26 @@ export function playNotes(notes: readonly number[], together = false): boolean {
   return true;
 }
 
+/** Quatro cliques para entrar no ritmo. Devolve o segundo em que cai a primeira batida da pessoa. */
+export function countIn(bpm: number, beats = 4): { ctx: AudioContext; start: number } | null {
+  sound.unlock();
+  const ctx = sound.context;
+  if (!ctx) return null;
+  const from = ctx.currentTime + 0.25;
+  for (let i = 0; i < beats; i++) click(ctx, from + (i * 60) / bpm, i === 0);
+  return { ctx, start: from + (beats * 60) / bpm };
+}
+function click(ctx: AudioContext, at: number, first: boolean) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.frequency.value = first ? 1500 : 1000;
+  g.gain.setValueAtTime(first ? 0.4 : 0.25, at);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.05);
+  o.connect(g).connect(ctx.destination);
+  o.start(at);
+  o.stop(at + 0.06);
+}
+
 /** Metrônomo: marca os cliques um pouco antes, para não atrasar quando a tela está ocupada. */
 export class Metronome {
   private timer = 0;
@@ -48,15 +68,7 @@ export class Metronome {
       // Voltou de uma pausa do sistema: recomeça daqui, sem disparar os cliques perdidos.
       if (this.next < ctx.currentTime - 0.5) this.next = ctx.currentTime + 0.05;
       while (this.next < ctx.currentTime + 0.15) {
-        const o = ctx.createOscillator();
-        const g = ctx.createGain();
-        const first = this.beat % 4 === 0;
-        o.frequency.value = first ? 1500 : 1000;
-        g.gain.setValueAtTime(first ? 0.4 : 0.25, this.next);
-        g.gain.exponentialRampToValueAtTime(0.0001, this.next + 0.05);
-        o.connect(g).connect(ctx.destination);
-        o.start(this.next);
-        o.stop(this.next + 0.06);
+        click(ctx, this.next, this.beat % 4 === 0);
         const b = this.beat % 4;
         window.setTimeout(() => this.timer && this.onBeat(b), Math.max(0, (this.next - ctx.currentTime) * 1000));
         this.next += 60 / this.bpm;

@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Loader2, Volume2, X } from 'lucide-react';
+import { Check, Loader2, Mic, Volume2, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { answerText, check, shuffled, type Said } from '@/domain/lesson';
-import type { TheoryAsk } from '@/domain/theory';
+import { hearPitch, NoteFinder, playStep } from '@/domain/listen';
+import { notePt, PITCH, type PhotoAsk, type PlayAsk, type TheoryAsk } from '@/domain/theory';
+import { useObjectUrl } from '@/features/files/useObjectUrl';
+import { speak } from '@/features/languages/vocabUtils';
+import { useMic, type Frame } from '@/services/mic';
 import { playNotes } from '@/services/notes';
 import { playSfx } from '@/services/sfx';
 import { gradeOpen, tutorReady, type Graded } from '@/services/tutor';
@@ -30,10 +34,12 @@ interface Props {
   onClose: () => void;
   /** A pergunta está errada: some da lição. */
   onBad?: (id: string) => void;
+  /** Teste: cada pergunta aparece uma vez só. */
+  once?: boolean;
 }
 
 /** A lição na tela inteira: uma coisa por vez, com a correção na hora. O que errou volta no fim, até acertar. */
-export function LessonPlayer({ title, color, explain = [], example = '', asks, after, onDone, onClose, onBad }: Props) {
+export function LessonPlayer({ title, color, explain = [], example = '', asks, after, onDone, onClose, onBad, once }: Props) {
   const { t, settings } = useSettings();
   const pages = useMemo(() => [...explain.map((x) => ({ head: '', x })), ...(example ? [{ head: t('study.example'), x: example }] : [])], [explain, example, t]);
   const [page, setPage] = useState(0);
@@ -49,6 +55,8 @@ export function LessonPlayer({ title, color, explain = [], example = '', asks, a
   const [leaving, setLeaving] = useState(false);
   const began = useRef(Date.now());
   const box = useRef<HTMLDivElement>(null);
+  const onFrame = useRef<((f: Frame) => void) | null>(null);
+  const mic = useMic((f) => onFrame.current?.(f));
   const ask = queue[at];
   const reading = page < pages.length;
   const steps = pages.length + queue.length;
@@ -72,16 +80,21 @@ export function LessonPlayer({ title, color, explain = [], example = '', asks, a
     if (!(ask!.id in first)) setFirst((f) => ({ ...f, [ask!.id]: right }));
     // Resposta aberta não se repete: a explicação do lado já ensinou.
     // Volta no máximo 2 vezes: o que não entrou hoje volta na próxima revisão.
-    if (!right && ask!.kind !== 'open') setQueue((q) => (q.filter((x) => x.id === ask!.id).length < 3 ? [...q, ask!] : q));
+    if (!right && !once && ask!.kind !== 'open' && ask!.kind !== 'photo') setQueue((q) => (q.filter((x) => x.id === ask!.id).length < 3 ? [...q, ask!] : q));
   };
   const answer = (v: Said) => {
     if (shown || !ask) return;
     setSaid(v);
     if (ask.kind === 'ear') return judge(v === ask.answer);
+    if (ask.kind === 'play' || ask.kind === 'photo') return judge(v === 1);
     const r = check(ask, v);
     if (r !== null) judge(r);
   };
+  const ended = useRef(false);
   const finish = async (firsts: Record<string, boolean>) => {
+    // Dois toques rápidos no fim não guardam a lição duas vezes.
+    if (ended.current) return;
+    ended.current = true;
     const list = Object.entries(firsts);
     const r: LessonResult = { right: list.filter(([, v]) => v).length, total: list.length, wrong: list.filter(([, v]) => !v).map(([id]) => id), mine, minutes: Math.max(1, Math.min(120, Math.round((Date.now() - began.current) / 60_000))) };
     await onDone(r);
@@ -140,8 +153,14 @@ export function LessonPlayer({ title, color, explain = [], example = '', asks, a
           ask && (
             <div key={at} className="animate-fade-up">
               <p className="font-semibold text-muted">{at >= asks.length ? t('study.again') : title}</p>
-              <h2 className="mt-1 whitespace-pre-line font-display text-2xl font-bold leading-snug">{ask.kind === 'ear' ? t(ask.together ? 'study.earChord' : 'study.ear') : ask.q}</h2>
-              <Question key={at} ask={ask} said={said} shown={shown} onPick={answer} onType={setSaid} />
+              <h2 className="mt-1 whitespace-pre-line font-display text-2xl font-bold leading-snug">{ask.kind === 'ear' ? t(ask.together ? 'study.earChord' : 'study.ear') : ask.kind === 'blank' && ask.say ? t('study.hearWrite') : ask.q}</h2>
+              {ask.kind === 'play' ? (
+                <Play key={at} ask={ask} shown={shown} mic={mic} onFrame={onFrame} onEnd={(ok) => answer(ok ? 1 : 0)} />
+              ) : ask.kind === 'photo' ? (
+                <Photo ask={ask} />
+              ) : (
+                <Question key={at} ask={ask} said={said} shown={shown} onPick={answer} onType={setSaid} />
+              )}
             </div>
           )
         )}
@@ -161,8 +180,9 @@ export function LessonPlayer({ title, color, explain = [], example = '', asks, a
             <>
               <div role="status">
                 {ok !== null && <p className="font-display text-xl font-bold">{t(ask.kind === 'open' && grade && grade !== 'busy' && grade.grade === 'almost' ? 'study.almost' : ok ? 'study.right' : 'study.wrong')}</p>}
-                {ok === false && ask.kind !== 'open' && ask.kind !== 'pairs' && <p className="font-semibold">{t('study.itIs', { text: ask.kind === 'ear' ? ask.options[ask.answer]! : answerText(ask) })}</p>}
-                {'why' in ask && ask.why && <p className="leading-snug">{ask.why}</p>}
+                {ok === false && ask.kind !== 'open' && ask.kind !== 'pairs' && ask.kind !== 'play' && ask.kind !== 'photo' && <p className="font-semibold">{t('study.itIs', { text: ask.kind === 'ear' ? ask.options[ask.answer]! : answerText(ask) })}</p>}
+                {ask.why && <p className="leading-snug">{ask.why}</p>}
+                {ask.kind === 'photo' && ok === null && <p className="max-h-40 overflow-y-auto whitespace-pre-line text-lg font-semibold leading-snug">{ask.answer || t('miss.noAnswer')}</p>}
                 {ask.kind === 'open' && (grade && grade !== 'busy' ? <p className="leading-snug">{grade.note}</p> : ask.answer && <p className="max-h-40 overflow-y-auto whitespace-pre-line leading-snug">{t('study.model', { text: ask.answer })}</p>)}
               </div>
               {ok === null ? (
@@ -176,7 +196,7 @@ export function LessonPlayer({ title, color, explain = [], example = '', asks, a
                 </div>
               ) : (
                 <div className="flex gap-2">
-                  {onBad && ok === false && ask.kind !== 'open' && (
+                  {onBad && ok === false && ask.kind !== 'open' && ask.kind !== 'photo' && ask.kind !== 'play' && !ask.id.startsWith('@') && (
                     <button type="button" onClick={() => (onBad(ask.id), void next(true))} className="min-h-14 flex-1 rounded-2xl bg-black/25 px-3 font-semibold active:scale-[0.98]">
                       {t('study.bad')}
                     </button>
@@ -191,11 +211,24 @@ export function LessonPlayer({ title, color, explain = [], example = '', asks, a
             <Button size="lg" variant="primary" disabled={!String(said).trim() || grade === 'busy'} icon={grade === 'busy' ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : undefined} onClick={() => void sendOpen()}>
               {t(grade === 'busy' ? 'study.checking' : 'study.compare')}
             </Button>
+          ) : ask?.kind === 'photo' ? (
+            <Button size="lg" variant="primary" onClick={() => setShown(true)}>
+              {t('miss.see')}
+            </Button>
+          ) : ask?.kind === 'play' ? (
+            <Button size="lg" onClick={() => answer(0)}>
+              {t('listen.giveUp')}
+            </Button>
           ) : ask?.kind === 'blank' ? (
             <Button size="lg" variant="primary" disabled={!String(said).trim()} onClick={() => answer(String(said))}>
               {t('study.check')}
             </Button>
           ) : null}
+          {once && ask && !shown && !reading && !result && (
+            <Button size="lg" onClick={() => judge(false)}>
+              {t('study.dontKnow')}
+            </Button>
+          )}
         </div>
       </footer>
 
@@ -221,7 +254,7 @@ export function LessonPlayer({ title, color, explain = [], example = '', asks, a
 }
 
 const pill = 'flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-lg font-semibold leading-snug ring-2 ring-inset transition active:scale-[0.99]';
-function Question({ ask, said, shown, onPick, onType }: { ask: TheoryAsk; said: Said; shown: boolean; onPick: (v: Said) => void; onType: (v: string) => void }) {
+function Question({ ask, said, shown, onPick, onType }: { ask: Exclude<TheoryAsk, PlayAsk | PhotoAsk>; said: Said; shown: boolean; onPick: (v: Said) => void; onType: (v: string) => void }) {
   const { t } = useSettings();
   const [order, setOrder] = useState<string[]>([]);
   const [left, setLeft] = useState<string | null>(null);
@@ -232,6 +265,10 @@ function Question({ ask, said, shown, onPick, onType }: { ask: TheoryAsk; said: 
   useEffect(() => {
     if (heard) playNotes(heard.notes, heard.together);
   }, [heard]);
+  const say = ask.kind === 'blank' ? ask.say : undefined;
+  useEffect(() => {
+    if (say) speak(say.text, say.lang);
+  }, [say]);
   const parts = useMemo(() => (ask.kind === 'order' ? shuffled(ask.parts, ask.id) : []), [ask]);
   const rights = useMemo(() => (ask.kind === 'pairs' ? shuffled(ask.pairs.map((p) => p[1]), ask.id) : []), [ask]);
 
@@ -265,6 +302,11 @@ function Question({ ask, said, shown, onPick, onType }: { ask: TheoryAsk; said: 
           if (String(said).trim()) onPick(String(said));
         }}
       >
+        {say && (
+          <Button size="lg" className="mb-3 w-full" icon={<Volume2 className="h-6 w-6" aria-hidden />} onClick={() => speak(say.text, say.lang)}>
+            {t('study.listen')}
+          </Button>
+        )}
         <input aria-label={t('study.type')} value={String(said)} disabled={shown} onChange={(e) => onType(e.target.value)} placeholder={t('study.type')} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} maxLength={120} className="h-16 w-full rounded-2xl bg-surface px-4 text-xl font-semibold ring-2 ring-inset ring-line focus:outline-none focus:ring-accent" />
       </form>
     );
@@ -327,6 +369,93 @@ function Question({ ask, said, shown, onPick, onType }: { ask: TheoryAsk; said: 
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Quantas notas erradas ainda valem como certo: procurar faz parte de achar de ouvido. */
+const SLIPS = { find: 3, name: 1 } as const;
+/** Responder tocando: o microfone ouve e cada nota certa acende. */
+function Play({ ask, shown, mic, onFrame, onEnd }: { ask: PlayAsk; shown: boolean; mic: ReturnType<typeof useMic>; onFrame: { current: ((f: Frame) => void) | null }; onEnd: (ok: boolean) => void }) {
+  const { t } = useSettings();
+  const [at, setAt] = useState(0);
+  const [heard, setHeard] = useState<{ name: string; ok: boolean } | null>(null);
+  const [level, setLevel] = useState(0);
+  const deaf = useRef(0);
+  const run = useRef({ at: 0, slips: 0, finder: new NoteFinder() });
+  const end = useRef(onEnd);
+  end.current = onEnd;
+  const listen = () => {
+    if (ask.heard === undefined) return;
+    playNotes([ask.heard]);
+    // O app não pode ouvir a si mesmo.
+    deaf.current = performance.now() + 1700;
+  };
+  const on = mic.state === 'on';
+  useEffect(() => {
+    if (on) listen();
+    // Só quando o microfone abre ou a pergunta muda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on]);
+  useEffect(() => {
+    onFrame.current = (f) => {
+      setLevel(Math.min(1, f.level * 9));
+      if (shown || performance.now() < deaf.current) return;
+      const r = run.current;
+      const m = r.finder.push(hearPitch(f.view, f.rate), f.level, 0.006);
+      if (m === null) return;
+      const step = playStep(ask.want, r.at, m);
+      setHeard({ name: notePt(PITCH[((m % 12) + 12) % 12]!), ok: step.ok });
+      // Repetir a nota que acabou de acertar não é erro.
+      if (!step.ok && r.at > 0 && playStep(ask.want, r.at - 1, m).ok) return;
+      if (!step.ok) r.slips++;
+      r.at = step.at;
+      setAt(step.at);
+      if (step.at >= ask.want.length) end.current(r.slips <= SLIPS[ask.heard === undefined ? 'name' : 'find']);
+    };
+    return () => {
+      onFrame.current = null;
+    };
+  }, [ask, shown, onFrame]);
+  if (mic.state === 'denied') return <p className="mt-6 rounded-2xl bg-surface-2 p-4 leading-snug">{t('listen.denied')}</p>;
+  if (!on)
+    return (
+      <Button size="lg" variant="primary" className="mt-6 w-full" loading={mic.state === 'asking'} icon={<Mic className="h-6 w-6" aria-hidden />} onClick={() => void mic.start()}>
+        {t('listen.turnOn')}
+      </Button>
+    );
+  return (
+    <div className="mt-6 flex flex-col items-center gap-6">
+      {ask.heard !== undefined && (
+        <Button size="lg" className="w-full" icon={<Volume2 className="h-6 w-6" aria-hidden />} onClick={listen}>
+          {t('study.listen')}
+        </Button>
+      )}
+      <div className="relative flex h-52 w-52 items-center justify-center">
+        <span className="absolute inset-0 rounded-full bg-[#E9588F]/20 transition-transform duration-75" style={{ transform: `scale(${0.62 + level * 0.38})` }} aria-hidden />
+        <span className={cn('relative flex h-32 w-32 items-center justify-center rounded-full font-display text-3xl font-bold text-white', heard ? (heard.ok ? 'bg-[#2E8B3D]' : 'bg-[#A83A2A]') : 'bg-[#A32A60]')} aria-live="polite">
+          {heard ? heard.name : <Mic className="h-12 w-12" aria-hidden />}
+        </span>
+      </div>
+      {ask.want.length > 1 && (
+        <div className="flex gap-2" aria-hidden>
+          {ask.want.map((_, i) => (
+            <span key={i} className={cn('h-3 w-10 rounded-full', i < at ? 'bg-[#58B947]' : 'bg-surface-3')} />
+          ))}
+        </div>
+      )}
+      <p className="text-center text-muted">{t(ask.want.length > 1 ? 'listen.oneByOne' : 'listen.oneNote')}</p>
+    </div>
+  );
+}
+/** A questão que deu errado: refaz no papel e confere. */
+function Photo({ ask }: { ask: PhotoAsk }) {
+  const { t } = useSettings();
+  const url = useObjectUrl(ask.fileId);
+  return (
+    <div className="mt-5">
+      {url ? <img src={url} alt={t('miss.photo')} className="max-h-[52vh] w-full rounded-2xl bg-white object-contain" /> : <div className="flex h-48 items-center justify-center rounded-2xl bg-surface-2 text-muted">{t('miss.noPhoto')}</div>}
+      <p className="mt-3 leading-snug text-muted">{t('miss.paper')}</p>
     </div>
   );
 }

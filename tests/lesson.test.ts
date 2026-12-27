@@ -56,8 +56,14 @@ describe('lição', () => {
     expect(check({ id: 'a', kind: 'order', q: 'x', parts: ['1', '2'], why: '' }, ['2', '1'])).toBe(false);
   });
 });
+describe('corretor', () => {
+  it('perdoa um errinho no meio, mas não o que muda o sentido', () => {
+    expect([rightText('mitocondria', 'mitocôndria'), rightText('mitocodria', 'mitocôndria'), rightText('Renacimento', 'Renascimento')]).toEqual([true, true, true]);
+    for (const [s, a] of [['fenótipo', 'genótipo'], ['exotérmica', 'endotérmica'], ['independente', 'dependente'], ['schwarzer', 'schwarzen']]) expect([s, rightText(s!, a!)]).toEqual([s, false]);
+  });
+});
 describe('teoria musical', () => {
-  const text: TheoryText = { field: (k, d) => `${d} de ${k}`, fieldWhy: (k, l) => `${k}: ${l}`, notes: (c) => `Notas de ${c}`, which: (a, b) => a + b, what: (c, n) => `${n} em ${c}`, major: 'Maior', minor: 'Menor', interval: INTERVAL_PT, up: (i, n) => `${i} ${n}` };
+  const text: TheoryText = { field: (k, d) => `${d} de ${k}`, fieldWhy: (k, l) => `${k}: ${l}`, notes: (c) => `Notas de ${c}`, which: (a, b) => a + b, what: (c, n) => `${n} em ${c}`, major: 'Maior', minor: 'Menor', interval: INTERVAL_PT, up: (i, n) => `${i} ${n}`, play: { note: (n) => `toque ${n}`, from: (i, n) => `${i} de ${n}`, chord: (c) => `toque ${c}`, find: 'ache' } };
   it('as notas e os campos estão certos', () => {
     expect(harmonicField('C')).toEqual(['C', 'Dm', 'Em', 'F', 'G', 'Am', 'Bdim']);
     expect(harmonicField('D', true)).toEqual(['D7M', 'Em7', 'F#m7', 'G7M', 'A7', 'Bm7', 'C#m7(b5)']);
@@ -77,5 +83,30 @@ describe('teoria musical', () => {
       }
     expect(nextBpm(60, true)).toBe(64);
     expect(nextBpm(60, false)).toBe(54);
+  });
+});
+describe('responder tocando', () => {
+  const tx: TheoryText = { field: String, fieldWhy: String, notes: String, which: (a, b) => a + b, what: String, major: 'M', minor: 'm', interval: INTERVAL_PT, up: String, play: { note: (n) => `N ${n}`, from: (i, n) => `${i}|${n}`, chord: (c) => `A ${c}`, find: 'ache' } };
+  it('pede a nota certa', () => {
+    let n = 11;
+    const rnd = () => ((n = (n * 16807) % 2147483647) / 2147483647);
+    const names = ['Dó', 'Dó♯', 'Ré', 'Mi♭', 'Mi', 'Fá', 'Fá♯', 'Sol', 'Lá♭', 'Lá', 'Si♭', 'Si'];
+    const semis: Record<string, number> = { 'Terça menor': 3, 'Terça maior': 4, 'Quarta justa': 5, 'Quinta diminuta': 6, 'Quinta justa': 7, 'Sétima menor': 10, 'Sétima maior': 11 };
+    const seen = new Set<string>();
+    for (let l = 1; l <= 5; l++)
+      for (let k = 0; k < 40; k++)
+        for (const s of ['neck', 'find'] as const)
+          for (const a of theoryRound(s, l, tx, rnd)) {
+            if (a.kind !== 'play') throw new Error(a.kind);
+            if (s === 'find') expect([a.want, a.heard! >= 40 && a.heard! <= 71]).toEqual([[a.heard], true]);
+            const m = /^(.+)\|(.+)$/.exec(a.q);
+            if (!m) continue;
+            const root = names.indexOf(m[2]!);
+            const iv = Object.keys(semis).find((x) => x.toLowerCase() === m[1]!.toLowerCase());
+            if (root < 0 || !iv) continue;
+            seen.add(iv);
+            expect([a.q, a.want[0]! % 12]).toEqual([a.q, (root + semis[iv]!) % 12]);
+          }
+    expect(seen.size).toBeGreaterThanOrEqual(5);
   });
 });

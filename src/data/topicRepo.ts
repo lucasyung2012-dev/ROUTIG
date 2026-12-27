@@ -38,6 +38,18 @@ export async function addTopic(x: { subject: string; title: string; date: DateKe
   await put(topic);
   return { topic, made: true, undo: () => removeTopic(topic.id) };
 }
+/** Guarda uma lição do curso na primeira vez que ela é feita. O nome é fixo: dois aparelhos não criam duas. */
+export async function ensureTopic(t: Topic): Promise<Topic> {
+  const db = getDb();
+  return db.transaction('rw', db.kv, async () => {
+    const v = (await db.kv.get(PRE + t.id))?.value;
+    if (isTopic(v) && !v.deletedAt) return v;
+    const next = { ...t, createdAt: t.createdAt || nowIso() };
+    await put(next);
+    return next;
+  });
+}
+export const putTopics = (list: readonly Topic[]) => getDb().kv.bulkPut(list.map((t) => ({ key: PRE + t.id, value: t, updatedAt: nowIso() })));
 export const removeTopic = (id: string) => patchTopic(id, { deletedAt: nowIso() });
 export const restoreTopic = (id: string) => patchTopic(id, { deletedAt: null });
 export const setLesson = (id: string, lesson: TopicLesson) => patchTopic(id, { lesson, wrong: [] });

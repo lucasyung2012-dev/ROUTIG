@@ -146,6 +146,8 @@ export interface Song extends BaseEntity {
   askedOn?: DateKey | null;
   /** Escolhida para treinar agora. */
   pickedOn?: DateKey | null;
+  /** Onde a música parou enquanto o app ouvia: quantas vezes em cada parte. */
+  stops?: Record<string, number>;
   /** Velocidade em que já sai limpo. */
   bpm?: number;
 }

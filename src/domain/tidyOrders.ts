@@ -20,11 +20,13 @@ export function tidyOrders(input: string): string {
   if (/(?:^|[,.] ?|\be )(?:se|caso|quando) (?!eu nao me engano)/.test(flat(input))) return input;
   let s = input;
   // Jeito educado em volta do pedido.
-  s = swap(s, new RegExp(`^(?:(?:por favor|entao|ai|tipo|o|oi|opa|ah|e|bom|olha),? )*(?:(?:da (?:pra|para)|voce (?:pode|consegue)|voce poderia|pode|poderia|queria|quero|preciso|tem como)(?: (?:que voce|voce))? )?(muda|adia|apaga|cancela|desmarca|remarca|adianta|empurra|antecipa)r? (?=${THING} )`), (m, own) => (flat(own).startsWith(m[1]!) ? null : `${m[1]} `));
+  s = swap(s, new RegExp(`^(?:(?:por favor|entao|ai|tipo|o|oi|opa|ah|e|bom|olha),? )*(?:(?:da (?:pra|para)|voce (?:pode|consegue)|voce poderia|pode|poderia|queria|quero|preciso|tem como)(?: (?:que voce|voce))? )?(muda|adia|apaga|cancela|desmarca|remarca|adianta|empurra|antecipa)r? (?=${THING} )`), (m, own) => (flat(own).startsWith(m[1]!) || (/^(?:muda|adia|remarca|adianta|empurra|antecipa)$/.test(m[1]!) && !/ (?:pr[ao]s?|para|em|\d)/.test(flat(s))) ? null : `${m[1]} `));
   s = swap(s, new RegExp(`^((?:${DROP}|${MOVE}) .+?),? (?:ta(?: bom)?|ai|por favor|ok|beleza|valeu|obrigad[oa]|pra mim|ne)[?!.]?$`), (m, own) => own.slice(0, m[1]!.length));
   s = swap(s, new RegExp(`^(${MOVE} ${THING} [a-z]+) (?:ai|tipo) (?=(?:pr|para))`), (m, own) => `${own.slice(0, m[1]!.length)} `);
+  s = swap(s, new RegExp(`^(${DROP} ${THING} [a-z]+(?: [a-z]+)?|nao vou (?:mais )?${PLACE} [a-z]+),? que (?:eu )?(?:to|estou|tou) `), (m, own) => `${own.slice(0, m[1]!.length)}\ntô `);
+  s = swap(s, /^nao vou (?:mais )?n([oa]) ([a-z]+) as \S+,? (?:e )?(?:sim )?vou as (\d\S*)$/, (m, own) => `muda ${m[1]} ${own.slice(flat(own).indexOf(` ${m[2]!} as `) + 1).split(' ')[0]} pras ${m[3]}`);
   // Notícia de mudança.
-  s = swap(s, new RegExp(`^(?:${THING} )?([a-z]+(?: [a-z]+)?) (?:foi )?cancelad[oa](?: (${DAY}))?$`), (m, own) => (/^(?:foi|esta|ta)$/.test(m[1]!) ? null : `cancela ${own.slice(flat(own).indexOf(m[1]!), flat(own).indexOf(m[1]!) + m[1]!.length)}${m[2] ? ` ${m[2]}` : ''}`));
+  s = swap(s, new RegExp(`^(?:${THING} )?([a-z]+(?: (?!foi\\b)[a-z]+)?) (?:foi )?cancelad[oa](?: (${DAY}))?$`), (m, own) => (/^(?:foi|esta|ta)$/.test(m[1]!) ? null : `cancela ${own.slice(flat(own).indexOf(m[1]!), flat(own).indexOf(m[1]!) + m[1]!.length)}${m[2] ? ` ${m[2]}` : ''}`));
   s = swap(s, new RegExp(`^(?:${THING} [a-z]+ )?(?:cancelou|cancelaram) (?=${THING} [a-z])`), () => 'cancela ');
   s = swap(s, new RegExp(`^(?:${THING} [a-z]+ )?(?:mudou|mudaram|remarcou|remarcaram|remarquei|adiou|adiaram) (?=${THING} [a-z][^,.]* (?:pr[aoe]s?|para)\\b)`), () => 'muda ');
   s = swap(s, new RegExp(`^(?!${THING} )([a-z]+(?: de [a-z]+)?) (?:mudou|passou|foi) (?=(?:pr[ao]s?|para)\\b)`), (m, own) => (/^(?:eu|ele|ela|ai|e|hoje|ontem|gente)$/.test(m[1]!) ? null : `muda o ${own.slice(0, m[1]!.length)} `));

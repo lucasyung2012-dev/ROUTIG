@@ -518,6 +518,7 @@ export function parseTalk(input: string, today: DateKey, date: DateKey = today, 
     } else if (what && !tail) q.title = `${q.title} ${afterSaid} ${what}`;
     out.plans.push({ ...q, kind: q.kind === 'goal' && !goal ? 'task' : q.kind, ...(q.hasDate || goal || !planDate ? {} : { date: planDate, endDate: planDate, hasDate: true }), ...(goal || q.kind === 'span' ? {} : { queue: true }) });
   }
+  inOrder(out.facts, input);
   for (const f of out.facts) {
     if (f.type !== 'did') continue;
     const k = toldAlready(known, f);
@@ -604,6 +605,18 @@ function inRow(plans: QuickItem[], today: DateKey): void {
     else if (q.time) end = minutesIn(q.time);
     else if (end < 1440) Object.assign(q, { time: `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`, approx: true, queue: false });
     end += q.ends ? q.durationMin : usualMinutes(q.title, q.durationMin);
+  }
+}
+
+/** "Vi um filme às 8:50, depois fui no dentista às 9:50, depois li às 11:05": o que veio antes também foi de manhã. */
+function inOrder(facts: DayFact[], said: string): void {
+  const p = flat(said);
+  if (/\b(?:noite|tarde|ontem)\b/.test(p)) return;
+  for (let i = facts.length - 2; i >= 0; i--) {
+    const [f, next] = [facts[i]!, facts[i + 1]!];
+    if (f.type !== 'did' || next.type !== 'did' || f.date !== next.date || f.at === null || next.at === null || next.within || f.at < 780) continue;
+    const h = Math.floor(f.at / 60);
+    if (f.at > next.at && f.at - 720 < next.at && !new RegExp(`(?<!\\d)${h}(?::|h|\\b)`).test(p)) f.at -= 720;
   }
 }
 
@@ -900,11 +913,13 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
   if (!am) for (const f of out.facts) if (f.type === 'did' && f.at !== null && f.at >= 300 && f.at < 720 && /^jantei\b/.test(plain(f.title))) f.at += 720;
   // "Dormir às dez e acordar às seis e meia": acordar é amanhã.
   for (const q of kept) if (date === today && q.time && q.date === today && !q.repeat.length && /^(?:acordar|levantar)\b/.test(plain(q.title)) && minutesIn(q.time) <= now) Object.assign(q, { date: addDays(today, 1), endDate: addDays(today, 1), hasDate: true });
+  inOrder(out.facts, input);
   placeJust(out.facts, just.marks, today, now);
   const seen = { facts: out.facts.filter((f) => f.type !== 'did' || f.moved || !isRef(refs, f, known)), plans: kept.filter((q) => q.time || !isRef(refs, q, known)) };
   // Sozinha, a frase não é só referência.
   const { facts, plans: rest } = seen.facts.length + seen.plans.length ? seen : { facts: out.facts, plans: kept };
   const plans = gather(rest);
+  for (const q of plans) q.title = q.title.replace(/^(Pr[ao]) (?=[a-zà-ú]+$)/, (x) => `Ir ${x.toLowerCase()}`);
   timeThem(plans, pace);
   return { facts: facts.slice(0, 40), plans: plans.slice(0, 30) };
 }

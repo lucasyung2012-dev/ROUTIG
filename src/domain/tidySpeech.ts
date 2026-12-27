@@ -48,11 +48,13 @@ function plans(s: string, today: string): string {
   s = swap(s, /\btodo dia (\d{1,2})(?! ?(?:minutos?|min|horas?|h\b|paginas?|vezes|copos?|capitulos?|exercicios?|flexoes|abdominais|litros?|km|x\b|:|as\b|a\b|e\b))(?= [a-z])/, (m) => (Number(m[1]) >= 1 && Number(m[1]) <= 31 ? `dia ${m[1]} de todo mês` : null));
   // "Uma hora por dia" é quanto tempo, todo dia.
   s = swap(s, /(?<!\b(?:as|das|ate|e|as \d{1,2}) )\b(uma|duas|tres|\d{1,2}) horas?(?: e (meia))? por dia\b/, (m) => /\b(?:dormir|sono)\b/.test(plain(s)) ? null : `por ${num(m[1]!) * 60 + (m[2] ? 30 : 0)} minutos todo dia`);
+  s = swap(s, /\bantes do (natal|ano novo)\b/, (m) => `até dia ${m[1] === 'natal' ? '24/12' : '31/12'}`);
+  s = swap(s, new RegExp(`^(?:[oa] (?:professora?|prof|escola)(?: de [a-z]+)?|minha professora|meu professor) (?:passou|deu|pediu|mandou) (?=(?:um |uma |a |o )?(?:licao|dever|trabalho|tarefa|lista|redacao|pesquisa)\\b.*(?:${WDS}|amanha|dia \\d|semana que vem))`), () => '');
   s = swap(s, /\bantes do dia (\d{1,2})(?!\d|h|:)/, (m) => (Number(m[1]) > 1 ? `até dia ${Number(m[1]) - 1}` : null));
   s = swap(s, new RegExp(`^de amanha ate (${WDS}|dia \\d{1,2}) (.+)$`), (m, own) => `${own.slice(own.length - m[2]!.length)} até ${m[1]}`);
   s = swap(s, /(?<![a-z])(?:no|la pelo) fim da tarde\b/, () => 'umas 17:30');
   s = swap(s, /(?<![a-z])a meia[- ]noite\b/, () => 'meia-noite');
-  s = swap(s, /^hoje (?=depois d[aeo] )/, () => '');
+  s = swap(s, /^hoje (?=depois d[aeo] .+ vou )/, () => '');
   s = swap(s, /\b((?:estudar|fazer|praticar|treinar) )(\d{1,3}) (?:minutos|min) de ([a-z]+) e (\d{1,3}) (?:minutos |min )?de ([a-z]+)/, (m, own) => {
     const verb = own.slice(0, m[1]!.length);
     const a = own.indexOf(' de ') + 4;
@@ -72,20 +74,21 @@ function plans(s: string, today: string): string {
   });
   // "Estudar das 2 às 4 e futebol às 5": a segunda tem nome e hora próprios.
   if (!new RegExp(`\\b(?:${PAST}|[a-z]{3,}ei)\\b`).test(flat(s))) s = swap(s, new RegExp(`(${RANGE}) e (?=(?!(?:das?|n[ao]|de|as|depois|ai|eu|vou|o|a|[a-z]+(?:ei|amos|emos|imos)|fui|sai|vi|li|comi|fiz)\\b)[a-z]+(?: (?!as\\b|das\\b)[a-z]+){0,3} (?:as|das) ${T})`), (m, own) => `${own.slice(0, m[1]!.length)}\n${lead}`);
-  s = swap(s, /\bviagem (.*?)dia (\d{1,2})(?:\/(\d{1,2})| de ([a-z]+)) por (\d{1,2}) dias\b/, (m) => {
+  s = swap(s, /\bviagem (.*?)dia (\d{1,2})(?:\/(\d{1,2})| de ([a-z]+)) por (\d{1,2}) dias\b/, (m, own) => {
     const mo = m[3] ? Number(m[3]) : MONTHS.indexOf(m[4]!) + 1;
     if (!mo) return null;
     const y0 = Number(today.slice(0, 4));
     const md = `${String(mo).padStart(2, '0')}-${m[2]!.padStart(2, '0')}`;
     const from = `${`${y0}-${md}` >= today ? y0 : y0 + 1}-${md}`;
-    return `viagem ${m[1]}de ${dm(from)} a ${dm(addDays(from, Number(m[5]) - 1))}`;
+    return `${own.slice(0, 7 + m[1]!.length)}de ${dm(from)} a ${dm(addDays(from, Number(m[5]) - 1))}`;
   });
   // "Exercícios 1 a 10" são números, não horas.
   s = swap(s, /\b((?:exercicios?|questoes|numeros?|itens) )(?:de |do )?(\d{1,3}) (?:a|ao|ate|ate o) (\d{1,3})\b/, (m, own) => `${own.slice(0, m[1]!.length)}do ${m[2]} ao ${m[3]}`);
   // "Aos sábados", "às segundas", "nas quartas": repete.
   s = swap(s, new RegExp(`\\b(?:aos|as|nas|nos|todas as|todos os) (${WDP})(?: e (?:(?:aos|as|nas|nos) )?(${WDP}))?(?![a-z])`), (m) => `toda ${oneDay(m[1]!)}${m[2] ? ` e ${oneDay(m[2])}` : ''}`);
   s = swap(s, /\btod[oa]s? (?:o |os )?(?:fim|fins|final|finais) de semana\b/, () => 'todo sábado e domingo');
-  s = swap(s, new RegExp(`(?<![a-z])de (segunda|terca|quarta|quinta) a (terca|quarta|quinta|sabado)(?![a-z-])`), (m) => {
+  s = swap(s, new RegExp(`(?<![a-z])de (segunda)(?:-feira)? a (quarta|quinta|sabado)(?:-feira)?(?![a-z-])`), (m) => {
+    if (/\b(?:viagem|viajar|acampamento|passeio|excursao|ferias)\b/.test(flat(s))) return null;
     const [a, b] = [WD.indexOf(m[1]!), WD.indexOf(m[2]!)];
     return b > a + 1 ? `toda ${WD.slice(a, b + 1).join(', ').replace(/, (?=[^,]*$)/, ' e ')}` : null;
   });
@@ -114,10 +117,10 @@ function plans(s: string, today: string): string {
   s = swap(s, /\bnao (?:se )?esquece(?=r? de [a-z]+r\b)r?/, () => 'não esquecer');
   s = swap(s, new RegExp(`^(?:eu )?(?:tenho|so tenho) ate (${WDS}|amanha|dia \\d{1,2}(?:/\\d{1,2})?) (?:pra|para) (.+)$`), (m, own) => `${own.slice(own.length - m[2]!.length)} até ${m[1]}`);
   // Muletas entre as palavras.
-  s = swap(s, /\b(tenho que|preciso|vou|quero|tenho|fui|e|ai|amanha|hoje) (?:tipo|assim|meio que|tipo assim) (?=[a-z])/, (m) => `${m[1]} `);
+  s = swap(s, /\b(tenho que|preciso|vou|quero|tenho|fui|e|ai|amanha|hoje) (?:tipo assim|tipo|assim|meio que) (?=[a-z])/, (m) => `${m[1]} `);
   s = swap(s, /(?<=[a-z]) (?:tipo|acho que|sei la)(?= (?:as|das|umas|pelas|la pelas|de|por volta) \S*(?:\d|uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze))/, () => '');
   s = swap(s, /^(?:lembrei que|e que|entao e que|sabe que|ah e) (?=(?:amanha|hoje|dia|eu|tem|tenho|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b)/, () => '');
-  s = swap(s, /^(?:sei la|tipo|entao|bom|olha|tipo assim),? (?=[a-z])/, () => '');
+  s = swap(s, /^(?:sei la|tipo assim|tipo|entao|bom|olha),? (?=[a-z])/, () => '');
   s = swap(s, /^primeiro (?=(?:vou |eu vou )?[a-z]+r\b.*\bdepois\b)/, () => '');
   s = swap(s, /\bse der tempo,? /, () => '');
   // Duas coisas de cada vez: a prova tem o dia dela, e o estudo, o dele.
@@ -150,6 +153,11 @@ function past(s: string): string {
     const woke = /^(?:acordei|lev)/.test(m[1]!);
     return `${say(own, m[1]!.length)} às ${h}:${m[4] === 'meia' ? '30' : (m[4] ?? '00')}${m[5] ?? (woke && h < 12 ? ' da manhã' : '')}`;
   });
+  // "Das 2 às 6 eu estava no clube".
+  s = swap(s, new RegExp(`^((?:hoje|ontem) )?(${WHEN}),? (?:eu |a gente )?(?:estava|tava) (?=n[ao] )(.+)$`), (m, own) => `${m[1] ?? ''}fiquei ${own.slice(own.length - m[3]!.length)} ${m[2]}`);
+  s = swap(s, /\b(comprei (?:um|uma|uns|umas) [a-z]+) de (\d+ reais) (?=(?:pra|para|pro) )(.+)$/, (m, own) => `${own.slice(0, m[1]!.length)} ${own.slice(own.length - m[3]!.length)} por ${m[2]}`);
+  // "Dormi até as 10" é a hora de acordar.
+  s = swap(s, new RegExp(`^((?:(?:hoje|eu|domingo|sabado) )*)dormi (?:muito |bem |tarde )*ate (?:as )?(${HN})(?::([0-5]\\d)|h)?( e meia)?${END}`), (m, own) => (num(m[2]!) >= 5 && num(m[2]!) <= 12 ? `${own.slice(0, m[1]!.length)}acordei às ${num(m[2]!)}:${m[4] ? '30' : (m[3] ?? '00')}` : null));
   // Soneca: de tarde e curta, não é a noite de sono.
   s = swap(s, new RegExp(`\\b(?:dormi|cochilei|tirei (?:um|uma) (?:cochilo|soneca|sonequinha))(?: (?:a|de) tarde)? das? (${HN}) (?:as|ate as|ate|a) (${HN})(${PART})?${END}`), (m) => {
     const [a, b] = [num(m[1]!), num(m[2]!)];
@@ -186,28 +194,44 @@ function past(s: string): string {
   return s;
 }
 
+/** O presente que é plano. */
+function present(s: string): string {
+  // "Amanhã às 7 acordo, tomo café e vou pra escola": é o que vai fazer.
+  if (new RegExp(`^(?:n[ao] )?(?:amanha|${WDS}) `).test(flat(s))) {
+    const now: Record<string, string> = { acordo: 'acordar', tomo: 'tomar', saio: 'sair', almoco: 'almoçar', janto: 'jantar', volto: 'voltar', levanto: 'levantar' };
+    s = swap(s, /(,? e |, | )(?:eu )?(acordo|tomo|saio|almoco|janto|volto|levanto)(?= (?!da |de )|$)/, (m, own) => (/almoço/i.test(own) ? null : `${m[1]}vou ${now[m[2]!]}`));
+    s = swap(s, /(?<=vou [^,.;\n]+),?(?: e)? (?=vou )/, () => (/\d/.test(s) ? '. ' : `\n${/^\S+/.exec(s)![0]} `));
+    s = swap(s, /(?<=[a-z0-9] )sai (?=[oa]s? )/, () => 'vai sair ');
+  }
+  return s;
+}
+
 /* ---------- Dia contado hora por hora ---------- */
 
 const CLOCK = `(?:meio[- ]dia|${HN}(?: ?h ?[0-5]\\d(?!\\d)|:[0-5]\\d| ?h(?:oras?)?(?![a-z\\d]))?(?: e (?:meia|[0-5]?\\d(?![\\d:h])))?${PART}?)`;
 const WHEN = `(?:(?:desde (?:as )?|das |da |de )${CLOCK} (?:ate as |ate a |ate |as |a )${CLOCK}|(?<!ate )as ${CLOCK})`;
 const LINK = '(?:[.,;]? ?\\b(?:e depois|e ai depois|e dai depois|e ai|e dai|ai depois|depois|dai|ai|e)|[.,;])';
 const DOES = `(?:(?:eu |a gente )?(?:vou |tenho que |preciso |quero |${PAST}\\b|[a-z]{3,}(?:ei|amos|emos)\\b))`;
-const GAP = new RegExp(`(?:^|${LINK} )(${WHEN}),? (?=(${DOES}[^.,;\\n\\d]*?)( por (?:\\d{1,3}|uma|duas|meia) (?:horas?|minutos?)(?: e (?:meia|\\d{1,2}))?(?: minutos)?)?(?=$|${LINK} (?:${WHEN}|${DOES})))`, 'g');
+const GAP = new RegExp(`(^(?:(?:amanha|hoje|(?:n[ao] )?${WDS}),? )?|${LINK} )(${WHEN}),? (?=(${DOES}[^.,;\\n\\d]*?)( por (?:\\d{1,3}|uma|duas|meia) (?:horas?|minutos?)(?: e (?:meia|\\d{1,2}))?(?: minutos)?)?(?=$|${LINK} (?:${WHEN}|${DOES})))`, 'g');
 /** "8h40", "8 e 40" e "sete e meia" viram 8:40 e 7:30. */
 const clear = (when: string) =>
   when.replace(new RegExp(`(?<=^|\\b(?:das|da|de|desde|desde as|as|a|ate|ate as|ate a) )(${HN})(?:(?: ?h ?|:)([0-5]\\d)|(?: ?h(?:oras?)?)?(?: e (meia|[0-5]?\\d))|(?: ?h(?:oras?)?)?)(?![\\d:a-z])`, 'g'), (_, h: string, a?: string, b?: string) => `${num(h)}:${b === 'meia' ? '30' : (a ?? b ?? '00').padStart(2, '0')}`).replace(/\bate\b/, 'até').replace(/(?<![a-z])as (?=\d)/g, 'às ').replace(/^desde (?:às )?/, 'das ').replace(/^(?:da|de) /, 'das ').replace(/manha/g, 'manhã');
 
 /** "Das 7h10 às 8h10 eu vou estudar, às 9 eu vou nadar": a hora vai para depois do que se faz, e cada coisa fica separada. */
 function hourByHour(s: string): string {
+  // "À 1:35 da tarde" é "às 1:35"; "até as dez e aí" é "até as 10".
+  s = swap(s, /(?<=^|[a-z]{2}[,.]? |[,.] )a (?=(?:1|uma)(?::[0-5]\d| ?h\b| e (?:meia|[0-5]?\d)\b| da tarde))(?<!\b(?:ate|das|meia|uma|hora) a )/, () => 'às ');
+  s = swap(s, new RegExp(`(?<![a-z])(?<!(?:meia|${HW}) )ate (?:as )?(${HW})( e meia)?(?=$|[,.;\\n]| (?:e|ai|dai|depois) )(?! e (?:meia|${HW}|\\d|quinze|vinte|trinta))`), (m, own) => `${own.slice(0, 3)}${/^ate as/.test(m[0]) ? ' as' : ''} ${num(m[1]!)}${m[2] ? ':30' : ''}`);
+  s = swap(s, new RegExp(`(?<![a-z])(?:das|desde as) (?:${HW})(?: e meia)? ate (?:as )?\\d{1,2}(?::30)?(?![\\d:h])`), (m) => clear(m[0]));
   const p = flat(s);
-  if ((p.match(new RegExp(`\\b${WHEN}`, 'g')) ?? []).length < 2) return s;
+  if ((p.match(new RegExp(`\\b(?:${WHEN}|ate as ${CLOCK})`, 'g')) ?? []).length < 2) return s;
   let out = '';
   let from = 0;
   for (const m of p.matchAll(GAP)) {
     const at = m.index + m[0].length;
     if (m.index < from) continue;
-    out += `${s.slice(from, m.index)}${m.index ? '. ' : ''}${s.slice(at, at + m[2]!.length).trim()} ${clear(m[1]!)}`;
-    from = at + m[2]!.length;
+    out += `${s.slice(from, m.index)}${m.index ? '. ' : s.slice(0, m[1]!.length)}${s.slice(at, at + m[3]!.length).trim()} ${clear(m[2]!)}`;
+    from = at + m[3]!.length;
   }
   return swap(out + s.slice(from), new RegExp(`(?<![a-z\\d])${WHEN}(?![a-z\\d:])`), (m) => clear(m[0]));
 }
@@ -237,7 +261,7 @@ export function tidySpeech(line: string, now = new Date()): string {
   if (!/\s/.test(line.trim())) return line;
   // "Cheguei em casa às 7", dito à noite, foi às 19h.
   const late = swap(line, new RegExp(`\\b((?:cheguei|chegamos|voltei|voltamos) (?:em|pra|para) casa (?:as|umas) )([5-9])(?::([0-5]\\d)|h)?( e meia)?${END}`), (m, own) => (now.getHours() * 60 + now.getMinutes() >= (Number(m[2]) + 12) * 60 ? `${own.slice(0, m[1]!.length)}${Number(m[2]) + 12}:${m[4] ? '30' : (m[3] ?? '00')}` : null));
-  return tidyOrders(hourByHour(common(late)))
+  return tidyOrders(hourByHour(present(common(late))))
     .split('\n')
     .map((l) => plans(past(l), toDateKey(now)))
     .join('\n');

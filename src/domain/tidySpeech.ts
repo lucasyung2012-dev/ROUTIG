@@ -209,10 +209,12 @@ function past(s: string): string {
 /** O presente que é plano. */
 function present(s: string): string {
   // "Amanhã às 7 acordo, tomo café e vou pra escola": é o que vai fazer.
-  if (new RegExp(`^(?:n[ao] )?(?:amanha|${WDS}) `).test(flat(s))) {
+  const day = new RegExp(`^(?:n[ao] )?(?:(?:depois de )?amanha|${WDS}) `).exec(flat(s))?.[0].length;
+  if (day) {
+    const said = s.slice(0, day);
     const now: Record<string, string> = { acordo: 'acordar', tomo: 'tomar', saio: 'sair', almoco: 'almoçar', janto: 'jantar', volto: 'voltar', levanto: 'levantar' };
-    s = swap(s, /(,? e |, | )(?:eu )?(acordo|tomo|saio|almoco|janto|volto|levanto)(?= (?!da |de )|$)/, (m, own) => (/almoço/i.test(own) ? null : `${m[1]}vou ${now[m[2]!]}`));
-    s = swap(s, /(?<=vou [^,.;\n]+),?(?: e)? (?=vou )/, () => (/\d/.test(s) ? '. ' : `\n${/^\S+/.exec(s)![0]} `));
+    s = swap(s, /(,? e |, |(?<!\b(?:tenho|um|o|de|em)) )(?:eu )?(acordo|tomo|saio|almoco|janto|volto|levanto)(?= (?!da |de )|,|$)/, (m, own) => (/almoço/i.test(own) ? null : `${m[1]}vou ${now[m[2]!]}`));
+    s = swap(s, /(?<=vou [^,.;\n]+),?(?: e)? (?=vou )/, (m) => (/\d/.test(s.slice(m.index)) || /\be às \d[^,.;]*$/.test(s.slice(0, m.index)) ? '. ' : /\d/.test(s) ? ', depois ' : `\n${said}`));
     s = swap(s, /(?<=[a-z0-9] )sai (?=[oa]s? )/, () => 'vai sair ');
   }
   return s;

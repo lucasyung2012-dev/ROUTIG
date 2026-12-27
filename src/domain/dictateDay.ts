@@ -72,9 +72,10 @@ export function everyday(input: string, now: Date): string {
   const parts = new RegExp(`^(?:(${DAY}) )?(?:de manha|a tarde|a noite) `).exec(flat(s));
   if (parts) {
     const day = parts[1] ? `${s.slice(0, parts[1].length)} ` : '';
-    s = swap(s, /(?<=[a-z\d]),?(?: e)? (?=(?:de manha|a tarde|a noite) (?:eu )?(?:me )?(?:vou|quero|preciso|[a-z]+(?:[aei]r|ei|i|iz)|ir)\b)/, (m) => (m.index < 12 ? null : `\n${day}`));
+    s = swap(s, /(?<=[a-z\d]),?(?: e)? (?=(?:de manha|a tarde|a noite) (?:eu )?(?:me )?(?:vou|quero|preciso|[a-z]+(?:[aei]r|ei|i|iz)|ir)\b)/, (m) => (m.index < parts[0].length ? null : `\n${day}`));
   }
-  if (s.includes('\n')) return s.split('\n').map((l) => everyday(l, now)).join('\n');
+  // Cada linha é lida de novo; a que não ficou menor já está pronta.
+  if (s.includes('\n')) return s.split('\n').map((l) => (l.length < input.length ? everyday(l, now) : l)).join('\n');
   // "De manhã eu estudei" → "eu estudei hoje de manhã": a parte do dia fica no fim, e não no nome.
   s = swap(s, new RegExp(`^((?:${DAY} )?)(de manha|(?:a|de) tarde|(?:a|de) noite),? ((?:eu )?(?:me )?(?:vou |quero |preciso |[a-z]*(?:[aei]r|ei|[a-z]i|iz)\\b)(?!.*(?:\\d|\\bas\\b|\\bdepois\\b|\\bmanha\\b|\\btarde\\b|\\bnoite\\b)).*)$`), (m, own) => {
     const rest = own.slice(own.length - m[3]!.length);

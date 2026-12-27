@@ -62,7 +62,7 @@ const misheard = (text: string): string => {
   // "Das 8 e 55 às 9 e 5": os minutos ditos com "e".
   text = swap(text, /(?<!entre )\b((?:as|das?|ate|pelas|umas|do) )([01]?\d|2[0-3]) e (5|[0-5]\d)(?![\d:]|[.,]\d|h| ?(?:minutos?|min|reais|real|conto|%|paginas?|capitulos?|exercicios?|vezes|anos|pessoas)\b)/, (m, own) => `${own.slice(0, m[1]!.length)}${m[2]}:${m[3]!.padStart(2, '0')}`);
   // "Depois das 9:10 até 9:40 fiz lição": o "depois" só liga; a hora é da lição.
-  text = swap(text, /(^|[a-z0-9](?= )|[,.;\n]) ?(?:(?:e|ai|dai) )*(?:ai |dai )?depois (?=d(?:as?|o|e) \S+(?: da (?:manha|tarde|noite)| e meia)? (?:ate as|ate|as|a) \S+(?: da (?:manha|tarde|noite)| e meia)?,? (?:(?:eu|nos|a gente|ja|me) )*(?:vou|quero|irei|preciso|tenho|fui|fiz|li|vi|comi|[a-z]{3,}ei|[a-z]{3,}amos)\b)/, (m, own) => (m[1] ? `${own.slice(0, m[1].length)}${/[a-z0-9]/.test(m[1]) ? '. ' : ' '}` : ''));
+  text = swap(text, /(^|[a-z0-9](?= )|[,.;\n]) ?(?:(?:e|ai|dai) )*(?:ai |dai )?depois (?!de amanha)(?=d(?:as?|o|e) \S+(?: da (?:manha|tarde|noite)| e meia)? (?:ate as|ate|as|a) \S+(?: da (?:manha|tarde|noite)| e meia)?,? (?:(?:eu|nos|a gente|ja|me) )*(?:vou|quero|irei|preciso|tenho|fui|fiz|li|vi|comi|[a-z]{3,}ei|[a-z]{3,}amos)\b)/, (m, own) => (m[1] ? `${own.slice(0, m[1].length)}${/[a-z0-9]/.test(m[1]) ? '. ' : ' '}` : ''));
   let s = swap(text, /\bvo(?= (?!por\b)[a-z]+r\b)/, (_, own) => (/ó/i.test(own) ? own : 'vou'));
   // "Tô com fome, vou jantar": a tarefa é jantar.
   s = swap(s, /^(?:eu )?(?:to|estou) com [a-z]+,? (?=(?:eu )?(?:vou|preciso|quero) )/, () => '');

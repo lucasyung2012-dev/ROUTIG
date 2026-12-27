@@ -3,7 +3,7 @@
  * de "comprarei" (futuro), nem sabe que "transmiti" é verbo e "sushi" não é.
  */
 const REI = new Set((
-  'abeir aceler aclar acucar admir adulter aglomer aligeir alter ampar apar apoder aspir assever atir azar beir cheir colabor compar conglomer consider ' +
+  'mascar abeir aceler aclar acucar admir adulter aglomer aligeir alter ampar apar apoder aspir assever atir azar beir cheir colabor compar conglomer consider ' +
   'conspir cooper declar degener deliber delir depar depauper desampar desconsider desesper desmascar desoner desvair dilacer dispar empoleir encar ' +
   'encarcer encer entrincheir enumer equipar escancar esmer esper espir estir exager exar exasper exoner expir exuber ger gir imper inspir inteir iter ' +
   'joeir liber lider maneir mir moder numer obliter oner oper pair paquer par peneir persever pir ponder prepar preponder prolifer prosper recuper ' +
@@ -11,7 +11,7 @@ const REI = new Set((
   'vocifer zer '
 ).trim().split(' '));
 const IR = new Set((
-  'consegui segui persegui prossegui distingui extingui ergui ' +
+  'orei consegui segui persegui prossegui distingui extingui ergui ' +
   'abasteci abati aboli aborreci abrangi abri absolvi absorvi acendi acolhi acometi aconteci acorri acresci acudi acupremi aderi admiti adoeci ' +
   'adormeci adquiri adstringi adverti aferi afligi agi agradeci agredi aguerri aludi alvoreci amadureci amanheci amoleci amorteci anoiteci antecedi ' +
   'antevi apareci apendi apercebi apeteci aplaudi apodreci apreendi aprendi aqueci aquiesci arboresci ardi arrefeci arremeti arrependi ascendi aspergi ' +
@@ -53,7 +53,7 @@ const NAMES = new Set(
 export const isFuture = (w: string): boolean => /^[a-z]+(?:ar|er|ir)ei$/.test(w) && !REI.has(w.slice(0, -2));
 /** O verbo regular no passado, sem acento: "nadei", "procurei", "transmiti". */
 export const regularPast = (w: string): boolean =>
-  !NAMES.has(w) && (/^(?:[a-z]+[^raeio]|[a-z]{2,}[eio]|[a-z]{2,}[^aeip]r)ei$/.test(w) || (w.endsWith('rei') && REI.has(w.slice(0, -2))) || IR.has(w));
+  !NAMES.has(w) && ((/^(?:[a-z]+[^raeio]|[a-z]+[eio]|[a-z]+[^aei]r)ei$/.test(w) && !/^(?:com|pro|im|su|ex|dis|re|o|de|trans)?porei$/.test(w)) || (w.endsWith('rei') && REI.has(w.slice(0, -2))) || IR.has(w));
 
 /** Terminam como verbo no passado de "ele", mas não são. */
 const THINGS = new Set('sou vou dou estou show meu teu seu ceu eu deu pneu museu europeu judeu chapeu trofeu liceu ateneu breu reu veu ateu museu mausoleu camafeu romeu tadeu bartolomeu mateu pigmeu hebreu plebeu fariseu galileu'.split(' '));

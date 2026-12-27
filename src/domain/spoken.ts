@@ -1,3 +1,4 @@
+import { isFuture } from './pastVerbs';
 import { plain } from './routeIcons';
 
 /* O ditador às vezes escreve a hora por extenso: "das nove às nove e quarenta", "Sete e meia". */
@@ -35,9 +36,7 @@ export function spokenHours(s: string): string {
   return out;
 }
 
-/** "Arrumarei" é futuro; "comprei", "tirei" e "parei" são passado. */
-const PAST_REI = /^(?:tir|retir|atir|gir|vir|revir|par|repar|prepar|compar|separ|dispar|esper|liber|ger|super|oper|consider|recuper|alter|cooper|admir|respir|inspir|suspir|encar|amparar|temper|aceler|exager|numer|moder|colabor)ei$/;
-export const isFuture = (w: string): boolean => /^[a-z]+(?:ar|er|ir)ei$/.test(w) && !PAST_REI.test(w);
+export { isFuture };
 /** "me arrumarei" → "me arrumar". */
 export const futureToPlan = (s: string): string => s.replace(/^((?:eu )?(?:me |te |nos )?)(\S+?)ei(?=\s|$)/i, (all, a: string, v: string) => (isFuture(plain(`${v}ei`)) ? `${a.replace(/^eu /i, '')}${v}` : all));
 /** "Quando voltar da academia irei tomar banho" → "irei tomar banho". */

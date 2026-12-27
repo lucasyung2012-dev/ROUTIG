@@ -125,7 +125,7 @@ export function everyday(input: string, now: Date): string {
   s = swap(s, new RegExp(`\\b(estudar (?:pra|para)(?: a)? prova(?: d[aeo] [a-z]+)?),? que (?:e|vai ser) (?:n[oa] )?(?=${DAY})`), (m, own) => `${own.slice(0, m[1]!.length)} até `);
   // "A viagem é do dia 2 ao 9", "o aniversário é 3 de maio": o "é" não é do nome.
   s = swap(s, /(?<=[a-z]) (e) (?=(?:do )?dia \d|\d{1,2} de [a-z]|(?:n[oa] )?(?:segunda|terca|quarta|quinta|sexta|sabado|domingo|amanha)\b)/, (_, own) => (/é/i.test(own) ? ' ' : null));
-  s = swap(s, /^[oa] (?=(?:viagem|festa|prova|reuniao|consulta|aula|excursao|formatura)\b(?!.*\b(?:mudou|passou|foi|cancel|desmarc)))/, () => '');
+  s = swap(s, /^[oa] (?=(?:viagem|festa|prova|reuniao|consulta|aula|excursao|formatura)\b(?!.*\b(?:mudou|passou|durou|foi|cancel|desmarc)))/, () => '');
   s = swap(s, /\b(?:n?o )?mes que vem\b(?! dia)/, () => `dia 1 de ${MONTHS[(now.getMonth() + 1) % 12]}`);
   s = swap(s, /\beu comeco (?=(?:n?[ao]s?|pr[ao]) )/, () => 'vou começar ');
   s = swap(s, new RegExp(`((?:^| )as ${HOUR}(?::\\d\\d|h)?(?: e meia)?) eu (?=${WISH} )`), (m, own) => `${own.slice(0, m[1]!.length)} `);

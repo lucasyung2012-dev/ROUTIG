@@ -11,6 +11,7 @@ import { readMoods, saysMood, type MoodId } from './moods';
 import { tidyHeard } from './heard';
 import { splitDates } from './manyDates';
 import { parseMoney, parseMonies, type QuickMoney } from './quickMoney';
+import { regularPast, theirPast } from './pastVerbs';
 import { longDays, parseQuick, type QuickItem } from './quickParse';
 import { retell, toPast } from './retell';
 import { dropWhen, futureToPlan, isFuture, spokenHours } from './spoken';
@@ -31,9 +32,9 @@ export interface DayTalk {
   plans: QuickItem[];
 }
 
-const DID =
-  /^(?:mexi|dei|pus|trouxe|quis|cochilei|fomos|fizemos|jogamos|ganhamos|perdemos|empatamos|vencemos|assistimos|vimos|comemos|almocamos|jantamos|saimos|treinamos|fiz|fui|li|vi|comi|bebi|corri|escrevi|dormi|sai|assisti|tive|estive|aprendi|usei|conclui|vendi|venci|cumpri|decidi|resolvi|consegui|conheci|recebi|subi|abri|perdi|desci|sofri|tirei|comprei|virei|entrei|parei|esperei|encontrei|melhorei|demorei|preparei|adorei|paguei|devolvi|escolhi|respondi|atendi|corrigi|imprimi|construi|descobri|pedi|dividi|discuti|agradeci|assumi|cozi|vesti|servi|parti|reuni|repeti|transferi|did|went|woke|slept|played|studied|worked|watched|spent|finished|started|practiced|trained|[a-z]{2,}[^raeio\s]ei|[a-z]{2,}(?:e|i|o)ei)$/;
-const NOT_DID = new Set(['sei', 'lei', 'rei', 'hei', 'volei']);
+const TOLD =
+  /^(?:mexi|dei|pus|trouxe|quis|cochilei|fomos|fizemos|jogamos|ganhamos|perdemos|empatamos|vencemos|assistimos|vimos|comemos|almocamos|jantamos|saimos|treinamos|fiz|fui|li|vi|comi|bebi|corri|escrevi|dormi|sai|assisti|tive|estive|aprendi|usei|conclui|vendi|venci|cumpri|decidi|resolvi|consegui|conheci|recebi|subi|abri|perdi|desci|sofri|tirei|comprei|virei|entrei|parei|esperei|encontrei|melhorei|demorei|preparei|adorei|paguei|devolvi|escolhi|respondi|atendi|corrigi|imprimi|construi|descobri|pedi|dividi|discuti|agradeci|assumi|cozi|vesti|servi|parti|reuni|repeti|transferi|did|went|woke|slept|played|studied|worked|watched|spent|finished|started|practiced|trained|i)$/;
+const DID = { test: (w: string): boolean => TOLD.test(w) || regularPast(w) };
 /** "A gente nadou", "chegamos em casa", "meu amigo veio aqui", "o treino foi das 5 às 6": também já aconteceu. */
 const WE = /^(?:(?:e|ai|dai|hoje|ontem|depois|entao) )*(?:(?:a gente|nos) (?:ja )?(?!vai\b|ta\b)[a-z]+(?:ou|eu|iu)\b|(?:nos )?(?:chegamos|ficamos|viajamos|pegamos|voltamos|paramos|passamos|nadamos|brincamos|conversamos|andamos|passeamos|compramos|tomamos|encontramos|visitamos|estudamos|descansamos|dormimos|acordamos|corremos|bebemos|subimos|tocamos|demos|fomos)\b)/;
 const THEY = /^(?:(?:e|ai|dai|hoje|ontem|depois|entao) )*(?:teve|caiu|choveu|faltou|(?:[oa]s?|meus?|minhas?|um|uma) (?:[a-z]+ ){1,3}?(?:veio|vieram|passou aqui|apareceu aqui|comprou|trouxe|fez|me deu|me contou|me chamou|me levou|me levaram|me buscou|me ligou|me ajudou|terminou|acabou|comecou|ganhou|perdeu|empatou|chegou|foi (?:(?=[a-z]+[aei]r\b)|d[aeo]s? |as |ate |no |na |em )))\b/;
@@ -43,7 +44,28 @@ const words = (s: string) => plain(s).split(/[^a-z0-9]+/).filter(Boolean);
 /** "O jantar foi bom", "a prova foi difícil": é o que achou do que já passou. O dia inteiro é humor, e não entra aqui. */
 const FELT = 'bom|boa|bons|boas|legal|legais|otim[oa]|incrivel|incriveis|divertid[oa]|dificil|dificeis|facil|faceis|chat[oa]|ruim|ruins|pessim[oa]|horrivel|pesad[oa]|cansativ[oa]|tranquil[oa]|delicios[oa]|gostos[oa]|demais|top|massa|maravilhos[oa]|longo|longa|normal';
 const OPINION = new RegExp(`^(?:(?:hoje|ontem|e|mas),? )*(?:[oa]s?|meus?|minhas?) (?!dia\\b)[a-z][a-z ]*? (?:(?:hoje|ontem|de hoje|de ontem) )?(?:foi|foram|tava|tavam|estava|estavam) (?:(?:muito|bem|super|meio|mais ou menos|tao|um pouco) )*(?:${FELT})\\b`);
-const isPast = (s: string) => OPINION.test(plain(s).trim()) || ((WE.test(plain(s).trim()) || THEY.test(plain(s).trim())) && !LATER_ON.test(plain(s))) || words(s).slice(0, 5).some((w) => DID.test(w) && !NOT_DID.has(w) && !isFuture(w));
+/** Marcar e mandar valem para a frente: "a professora marcou prova sexta". */
+const ORDERED = /^(?:marc|mand|ped|combin|mud|adi|cancel|remarc|pass|troc|antecip|atras|convid|cham|avis|fal|diss|deix|inclu)/;
+const TO_DO = /\b(?:que|pra|para|[a-z]{2,}[aei]r|provas?|trabalhos?|licao|dever|tarefas?|testes?|reuniao|consulta|treino|aula|jogo)\b/;
+const arranged = (verb: string, p: string) => ORDERED.test(verb) && TO_DO.test(p.slice(p.indexOf(verb) + verb.length));
+const WEEKDAY = /\b(?:segunda|terca|quarta|quinta|sexta|sabado|domingo|dia \d)\b/;
+/** "Meu pai gostou do presente", "o Tom não veio", "minha avó dormiu aqui": quem fez foi outra pessoa, e já passou. */
+function otherDid(s: string): boolean {
+  const p = plain(s).trim().replace(/^(?:(?:e|ai|dai|hoje|ontem|depois|entao|mas) )+/, '');
+  if (p.includes('?') || LATER_ON.test(p) || (WEEKDAY.test(p) && !/passad[oa]/.test(p))) return false;
+  // "Natália ligou", "mamãe viajou": o nome vem sem "o" nem "a".
+  const named = /^(?!(?:eu|que|se|por|pra|para|de|do|da|em|no|na|com|quando|como|quem|onde|vou|nao|ja|ainda|tambem|so|ate|desde|depois|antes) )[a-z]{3,}(?: e [a-z]+)? (?:(?:nao|ja|me|se|nos|te|tambem|ainda|nunca|so) )*([a-z]+)\b/.exec(p);
+  if (named && !/[aei]r /.test(p.slice(0, named[0].length)) && theirPast(named[1]!) && !arranged(named[1]!, p)) return true;
+  const m = /^(?:[oa]s?|meus?|minhas?|nossos?|nossas?|el[ea]s?|um|uma) (.+)$/.exec(p);
+  if (!m) return false;
+  const w = (/^el[ea]s? /.test(p) ? ['ele', ...m[1]!.split(/[^a-z0-9]+/)] : m[1]!.split(/[^a-z0-9]+/)).slice(0, 6);
+  const at = w.findIndex((x, i) => i > 0 && theirPast(x));
+  // Nada de verbo por fazer antes ("o que preciso comprar…").
+  return at > 0 && !arranged(w[at]!, p) && !w.slice(0, at).some((x) => x === 'que' || /[aei]r$/.test(x));
+}
+/** "Caí da bicicleta": sem o acento seria "cai", que é outra coisa. */
+const FELL = /^(?:(?:e|eu|ai|aí|hoje|ontem|me|depois) )*(?:c|dist?r|atr|tr|contr)aí(?![a-zà-ú])/i;
+const isPast = (s: string) => FELL.test(s.trim()) || otherDid(s) || OPINION.test(plain(s).trim()) || ((WE.test(plain(s).trim()) || THEY.test(plain(s).trim())) && !LATER_ON.test(plain(s))) || words(s).slice(0, 5).some((w) => DID.test(w) && !isFuture(w));
 
 /* ---------- "Acabei de…", "faz 20 minutos": a hora é dita sem número ---------- */
 
@@ -95,7 +117,7 @@ function justNow(input: string, now: number): { text: string; marks: Just[] } {
     // O verbo está antes ("levei o cachorro faz 20 minutos") ou logo depois ("agora há pouco levei").
     const before = words(s.slice(0, at).split(/[,.;!\n]/).at(-1)!);
     const after = words(s.slice(from).split(/[,.;!\n]/)[0]!).slice(0, 3);
-    const past = (w: string) => DID.test(w) && !NOT_DID.has(w) && !isFuture(w);
+    const past = (w: string) => DID.test(w) && !isFuture(w);
     const verb = before.filter(past).at(-1) ?? after.find(past);
     const said = m[2] ?? m[5];
     const hours = said ? ({ uma: 1, meia: 0.5, duas: 2 }[said] ?? Number(said)) : 0;
@@ -203,7 +225,7 @@ function byVerb(s: string): string[] {
   let open = false;
   let future = false;
   for (const m of p.matchAll(new RegExp(`(?<![a-z0-9])(?:eu )?(?:(?:ja|tambem) )?(?:me )?(?:(${FUTURE})(?= )|([a-z]+))(?![a-z])`, 'g'))) {
-    const verb = m[1] ?? ((DID.test(m[2]!) && !NOT_DID.has(m[2]!)) || isFuture(m[2]!) ? m[2] : undefined);
+    const verb = m[1] ?? (DID.test(m[2]!) || isFuture(m[2]!) ? m[2] : undefined);
     const ahead = !!m[1] || isFuture(m[2] ?? '');
     if (!verb) continue;
     const before = p.slice(from, m.index);
@@ -675,7 +697,7 @@ function byClock(l: string): string[] | null {
 }
 
 /** Sobras de ditado nunca viram nome de nada. */
-const EMPTY = /^(?:(?:nao|opa|pera|perai|espera|alias|quer dizer|ou melhor|digo|errei|na verdade|e|ao?|as|de|do|da|que|tipo|ne|entao|ai)(?:\s+|$))+$/;
+const EMPTY = /^(?:(?:por favor|nossa|caramba|credo|puxa|eita|ufa|porra|caraca|meu deus|certamente|felizmente|infelizmente|nao|opa|pera|perai|espera|alias|quer dizer|ou melhor|digo|errei|na verdade|e|ao?|as|de|do|da|que|tipo|ne|entao|ai)(?:\s+|$))+$/;
 /** Coisas de horário comercial: "reunião às 9" dita à tarde é pergunta, não 21h. */
 const MORNING = /\b(?:dentista|medic[oa]|consulta|exame|reuniao|prova|aula|escola|vacina|simulado|trabalho|banco|acordar|levantar)\b/;
 
@@ -915,6 +937,9 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
   if (!am) for (const f of out.facts) if (f.type === 'did' && f.at !== null && f.at >= 300 && f.at < 720 && /^jantei\b/.test(plain(f.title))) f.at += 720;
   // "Dormir às dez e acordar às seis e meia": acordar é amanhã.
   for (const q of kept) if (date === today && q.time && q.date === today && !q.repeat.length && /^(?:acordar|levantar)\b/.test(plain(q.title)) && minutesIn(q.time) <= now) Object.assign(q, { date: addDays(today, 1), endDate: addDays(today, 1), hasDate: true });
+  // Nenhuma marca interna pode sobrar no nome.
+  for (const q of kept) if (/qq(?:desde|meio|vem)/i.test(q.title)) q.title = capital(q.title.replace(/\s*qq(?:desde|meio|vem)\s*/gi, ' ').trim());
+  for (const f of out.facts) if (f.type === 'did') f.title = capital(f.title.replace(/^mas (?=\S)/i, '').replace(/\s*qq(?:desde|meio|vem)\s*/gi, ' ').trim());
   inOrder(out.facts, input);
   // A hora mudou para respeitar a ordem: olha de novo se já estava no caderno.
   for (const f of out.facts) if (f.type === 'did' && !f.known && f.at !== null) {

@@ -49,6 +49,8 @@ function plans(s: string, today: string): string {
   // "Uma hora por dia" é quanto tempo, todo dia.
   s = swap(s, /(?<!\b(?:as|das|ate|e|as \d{1,2}) )\b(uma|duas|tres|\d{1,2}) horas?(?: e (meia))? por dia\b/, (m) => /\b(?:dormir|sono)\b/.test(plain(s)) ? null : `por ${num(m[1]!) * 60 + (m[2] ? 30 : 0)} minutos todo dia`);
   s = swap(s, /\bantes do (natal|ano novo)\b/, (m) => `até dia ${m[1] === 'natal' ? '24/12' : '31/12'}`);
+  // "A professora marcou prova de matemática sexta": o que fica no dia é a prova.
+  s = swap(s, new RegExp(`^(?:[oa] (?:professora?|prof|escola|colegio)(?: de [a-z]+)?|minha professora|meu professor) (?:marcou|remarcou) (?=(?:um |uma |a |o )?(?:prova|teste|simulado|trabalho|apresentacao|reuniao|excursao|seminario)\\b.*(?:${WDS}|amanha|dia \\d|semana que vem))`), () => '');
   s = swap(s, new RegExp(`^(?:[oa] (?:professora?|prof|escola)(?: de [a-z]+)?|minha professora|meu professor) (?:passou|deu|pediu|mandou) (?=(?:um |uma |a |o )?(?:licao|dever|trabalho|tarefa|lista|redacao|pesquisa)\\b.*(?:${WDS}|amanha|dia \\d|semana que vem))`), () => '');
   s = swap(s, /\bantes do dia (\d{1,2})(?!\d|h|:)/, (m) => (Number(m[1]) > 1 ? `até dia ${Number(m[1]) - 1}` : null));
   s = swap(s, new RegExp(`^de amanha ate (${WDS}|dia \\d{1,2}) (.+)$`), (m, own) => `${own.slice(own.length - m[2]!.length)} até ${m[1]}`);
@@ -140,6 +142,14 @@ function plans(s: string, today: string): string {
 }
 
 function past(s: string): string {
+  s = swap(s, /,? no entanto,? /, () => ' ');
+  s = swap(s, /^(?:se nao me engano|desde entao),? (?=[a-z])/, () => '');
+  // "Esqueci de fazer a lição": ainda falta fazer. Com "ontem" ou "na sexta", já passou.
+  s = swap(s, new RegExp(`^(?:(?:ah|nossa|putz|ai|eu|me),? )*(?:esqueci|lembrei) (?:de )(?=[a-z]+[aeio]r\\b(?!.*\\b(?:ontem|${WDS})\\b))`), () => '');
+  // "Posso estudar amanhã às 3?", "você pode marcar dentista?".
+  s = swap(s, /^(?:(?:sera que )?(?:eu )?posso|(?:voce |vc )?(?:pode|consegue)(?: me)?(?= (?:marcar|colocar|anotar|adicionar|botar|por))) ([a-z]+[aeio]r .*[a-z0-9])\?$/, (m, own) => own.slice(m[0]!.length - 1 - m[1]!.length, -1));
+  // "Graças à ajuda dele, eu terminei o trabalho": o começo explica, e não é outra coisa.
+  s = swap(s, /^((?:gracas|embora|apesar|por causa|por sorte|por azar|sem querer|um dia|um belo dia|mesmo|por muito tempo)\b[^,.;\d]{0,60}), ((?:eu )?[^,.;]+)([.!]?)$/, (m, own) => (/\b(?:vou|quero|preciso|tenho)\b/.test(m[0]!) ? null : `${own.slice(m[1]!.length + 2, m[1]!.length + 2 + m[2]!.length)} ${own.slice(0, 1).toLowerCase()}${own.slice(1, m[1]!.length)}`));
   // "Eu e meu amigo jogamos bola das 3 às 5".
   s = swap(s, new RegExp(`^(?:eu e )((?:(?:meu|minha|meus|minhas|o|a|os|as) )?[a-z]+) ([a-z]+(?:amos|emos|imos)|fomos)((?: (?!das\\b|as\\b|ate\\b|com\\b|e\\b)[a-z]+)*)`), (m, own) => {
     const at = own.length - m[3]!.length;
@@ -159,11 +169,13 @@ function past(s: string): string {
   // "Dormi até as 10" é a hora de acordar.
   s = swap(s, new RegExp(`^((?:(?:hoje|eu|domingo|sabado) )*)dormi (?:muito |bem |tarde )*ate (?:as )?(${HN})(?::([0-5]\\d)|h)?( e meia)?${END}`), (m, own) => (num(m[2]!) >= 5 && num(m[2]!) <= 12 ? `${own.slice(0, m[1]!.length)}acordei às ${num(m[2]!)}:${m[4] ? '30' : (m[3] ?? '00')}` : null));
   // Soneca: de tarde e curta, não é a noite de sono.
-  s = swap(s, new RegExp(`\\b(?:dormi|cochilei|tirei (?:um|uma) (?:cochilo|soneca|sonequinha))(?: (?:a|de) tarde)? das? (${HN}) (?:as|ate as|ate|a) (${HN})(${PART})?${END}`), (m) => {
-    const [a, b] = [num(m[1]!), num(m[2]!)];
-    if (/manha|madrugada|noite/.test(m[3] ?? '')) return null;
+  // "Dormi no ônibus" é um cochilo, e não a noite.
+  s = swap(s, /\bdormi (?=(?:(?:um pouco|de novo) )?(?:n[oa]|durante a|no meio da) (?:carro|onibus|metro|trem|aviao|van|uber|taxi|aula|viagem|rede|cinema)\b)/, () => 'cochilei ');
+  s = swap(s, new RegExp(`\\b(?:dormi|cochilei|tirei (?:um|uma) (?:cochilo|soneca|sonequinha))(?: (?:a|de) tarde)?( (?:n[oa]|durante a) [a-z]+)? das? (${HN}) (?:as|ate as|ate|a) (${HN})(${PART})?${END}`), (m) => {
+    const [a, b] = [num(m[2]!), num(m[3]!)];
+    if (/manha|madrugada|noite/.test(m[4] ?? '')) return null;
     const [x, y] = [a >= 1 && a <= 6 ? a + 12 : a, b >= 1 && b <= 8 ? b + 12 : b];
-    return x >= 12 && x <= 18 && y > x && y - x <= 3 ? `cochilei das ${x}:00 às ${y}:00` : null;
+    return x >= 12 && x <= 18 && y > x && y - x <= 3 ? `cochilei${m[1] ?? ''} das ${x}:00 às ${y}:00` : null;
   });
   s = swap(s, new RegExp(`\\bdormi (depois do almoco|de tarde|a tarde) (?:umas |por |uns )?(${HN}|\\d{2}) (horas?|minutos)${END}`), (m, own) => `cochilei por ${num(m[2]!)} ${m[3]} ${own.slice(6, 6 + m[1]!.length)}`);
   s = swap(s, /\bmeu tempo de tela (?:hoje )?(?:foi|deu|ficou em|foi de) (?=(?:umas |uns )?(?:\d|uma|duas|tres|quatro|cinco|seis|sete|oito))/, () => 'fiquei no celular por ');

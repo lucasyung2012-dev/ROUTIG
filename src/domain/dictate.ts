@@ -110,7 +110,7 @@ function line(input: string, now: Date): string {
   // "Comprar pão leite e ovo": o ditado não põe vírgula.
   s = swap(s, new RegExp(`^((?:(?:preciso|quero|vou|tenho que) )?comprar )(${FOOD}(?: ${FOOD})+(?: e ${FOOD}))$`), (m, own) => own.slice(0, m[1]!.length) + own.slice(m[1]!.length).replace(/ (?!e )/g, ', ').replace(' e, ', ' e '));
   s = s.replace(/^(?:ah+[\s,]+)?(?:eu )?esqueci[\s,]+(?:de (?:falar|dizer|marcar|colocar)[\s,]+)?(?:que )?(?=(?:ontem|hoje|anteontem|eu)\b)/i, '');
-  s = s.replace(/\b(quero|vou|preciso) [ée] (?=[a-zà-ú]+r\b)/gi, '$1 ').replace(/\btipo[\s,]+(?=(?:umas?|uns|[àa]s|l[áa] pelas)\b)/gi, '').replace(/\b(?:h[ãa]|ahn|[ée]{2,}|hmm+)\b[\s,]*/gi, '');
+  s = s.replace(/\b(quero|vou|preciso) [ée] (?=[a-zà-ú]+r\b)/gi, '$1 ').replace(/(?<![a-zà-ú])tipo[\s,]+(?=(?:umas?|uns|[àa]s|l[áa] pelas)(?![a-zà-ú]))/gi, '').replace(/(?<![a-zà-ú-])(?:h[ãa]|ahn|[ée]{2,}|hmm+)(?![a-zà-ú-])[\s,]*/gi, '');
   const clock = `${now.getHours()}:${two(now.getMinutes())}`;
   // "Acabei de acordar", "acordei agora": é a hora de agora. Os outros "acabei de…" ganham a hora em dayTalk.
   s = swap(s, /\bacabei(?: agora)? de (?:acordar|dormir|levantar)\b(?: agora)?/, () => 'acordei agora');

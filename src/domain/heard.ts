@@ -198,8 +198,8 @@ const AS_SAID = /^\s*(?:anot|nota\b|nova nota|frase\b|ideia\b|(?:tive )?uma idei
 function clean(line: string, today: DateKey): string {
   if (!line.trim() || AS_SAID.test(flat(line))) return line;
   let s = line.replace(/\s+/g, ' ').trim();
-  for (let i = 0; i < 6; i++) s = s.replace(/^(?:(?:ent[ãa]o|a[íi]|da[íi]|tipo|ah+|olha|bom(?! dia)|cara|mano|n[ée]|[ée] que|sabe)[\s,]+(?!\d)|(?:eu )?(?:lembrei|esqueci) que\s+(?=(?:eu )?(?:tenho|preciso|tem|vou)\b))/i, '');
-  for (let i = 0; i < 4; i++) s = s.replace(/[\s,]+(?:n[ée]|sabe|t[áa] bom|viu|beleza|t[áa] ligado|entendeu|por favor)[\s.!?]*$/i, '');
+  for (let i = 0; i < 6; i++) s = s.replace(/^(?:(?:ent[ãa]o|a[íi]|da[íi]|tipo|ah+|olha|bom(?! dia)|cara|mano|n[ée]|[ée] que|sabe)[\s,]+(?!\d)|(?:eu )?(?:(?:me )?lembrei(?: que)?|esqueci que)[\s,]+(?=(?:eu )?(?:tenho|preciso|tem|vou)\b))/i, '');
+  for (let i = 0; i < 4; i++) s = s.replace(/[\s,]+(?:n[ée]|sabe|t[áa] bom|(?<!\b(?:que|n[ãa]o|quem|ele|ela|eu)[\s,]+)viu|beleza|t[áa] ligado|entendeu|por favor)[\s.!?]*$/i, '');
   s = s
     .replace(/(?<!\b(?:o|um|esse|este|algum|que|de|do|seu|meu))[\s,]+tipo(?=\s+(?:eu|que|assim|amanh[ãa]|hoje|um|uma|o|a)\b|,)/gi, '')
     .replace(/\b(?:eu )?vou ter que (?=[a-zà-ú]+r\b)/gi, 'tenho que ')

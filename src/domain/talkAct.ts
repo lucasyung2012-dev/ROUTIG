@@ -1,4 +1,5 @@
 import { readArea, workSteps, type AreaSaid } from './areaTalk';
+import { regularPast } from './pastVerbs';
 import { addDays, parseDateKey, type DateKey } from './dates';
 import { changeTalk, eachChange } from './changeTalk';
 import { iconFor, plain, type RouteIcon } from './routeIcons';
@@ -62,7 +63,7 @@ const KIND = /^(?:objetivo|compromisso|tarefa|evento|h[áa]bito|parada) (?:d[aeo
 const FREQ = '(?:tod[oa]s? (?:os )?dias?|diariamente|every day|(?:por|ao|a) dia|\\d (?:x|vezes|dias) (?:por|na) semana|tod[oa]s? )';
 /** Coisas pequenas de todo dia: são hábito, não tarefa. */
 const SMALL = new RegExp(`^(?:quero |vou |preciso )?(?:beber|tomar) .*\\b(?:agua|vitamina|remedio)\\b.*${FREQ}|^(?:quero |vou |preciso )?(?:arrumar a cama|meditar|alongar|escovar os dentes|passar fio dental|dormir cedo|drink water|meditate|make my bed)\\b.*${FREQ}`);
-const PAST = /^(?:fui|fiz|li|vi|comi|bebi|dormi|corri|sai|assisti|consegui|escrevi|tive|[a-z]{2,}[^raeio\s]ei)$/;
+const PAST = { test: (w: string): boolean => /^(?:fui|fiz|sai|tive)$/.test(w) || regularPast(w) };
 const INF = /^(?:ler|ir|ver|[a-z]+(?:ar|er|ir))\b/;
 
 const items = (s: string) => s.split(/\s*,\s*(?:e\s+)?|\s+e\s+/).map(tidy).filter(Boolean);
@@ -227,7 +228,7 @@ function readOrder(input: string, today: DateKey): Act | null {
     const of = /\b(?:com|no|na|em|de|on) (?:[oa]s? )?(?!(?:semana|mes|hoje|ontem|dezembro)\b)([a-z]+(?: [a-z]+)?)/.exec(p.replace(/ (?:hoje|ontem|(?:n?ess[ae]|n?est[ae]|na|no) (?:semana|mes)).*$/, ''));
     return { raw, type: 'spent', q: of ? of[1]! : '', span, to: eve ? addDays(today, -1) : today, from: eve ? addDays(today, -1) : span === 'today' ? today : span === 'week' ? addDays(today, -6) : `${today.slice(0, 7)}-01` };
   }
-  if (/\b(?:nada|sem nada) (?:para|pra) fazer\b|^o que (?:eu )?(?:posso|devo) fazer|^(?:me )?(?:da|de|sugere|sugira|sorteia) (?:uma |alguma |para mim|pra mim)|\bnothing to do\b|^(?:to|estou|tava) (?:entediad[oa]|no tedio)/.test(p)) return { raw, type: 'idea' };
+  if (/\b(?:nada|sem nada) (?:para|pra) fazer\b|^o que (?:eu )?(?:posso|devo) fazer|^(?:me )?(?:(?:da|de) (?:uma |alguma |outra )?(?:ideias?|dicas?|sugest\w+|opc\w+)|(?:sugere|sugira|sorteia) (?:uma |alguma |para mim|pra mim))|\bnothing to do\b|^(?:to|estou|tava) (?:entediad[oa]|no tedio)/.test(p)) return { raw, type: 'idea' };
 
   /* ---------- Não fiz ---------- */
   if ((m = /^(?:(?:eu|hoje|ainda|ontem) )*nao (?:(?:me|te) )?([a-z]+)/.exec(p)) && PAST.test(m[1]!) && !/,|\bmas\b/.test(p) && !/\bdormi\b/.test(p)) return { raw, type: 'not', title: cap(tidy(s)) };
@@ -309,7 +310,7 @@ function readOrder(input: string, today: DateKey): Act | null {
   }
 
   // "Bora estudar alemão 30 minutos", "começar o violão agora".
-  if ((m = /^(?:(?:bora|vamos|partiu) |(?=(?:quero )?(?:comecar?|inici(?:ar?|e)) .*\bagora$))(?:quero )?(?:(?:comecar?|inici(?:ar?|e)) )?(?:a )?(?:[oa] )?(.+)$/.exec(p)) && !/\b(?:amanha|as \d|sabado|domingo|segunda|terca|quarta|quinta|sexta)\b/.test(p)) {
+  if (!/^vamos (?:dormir|ver|falar|esperar|manter|comer|beber|embora|sair|ficar|deitar|voltar|dar|fazer isso|nos |ajuda-)/.test(p) && (m = /^(?:(?:bora|vamos|partiu) |(?=(?:quero )?(?:comecar?|inici(?:ar?|e)) .*\bagora$))(?:quero )?(?:(?:comecar?|inici(?:ar?|e)) )?(?:a )?(?:[oa] )?(.+)$/.exec(p)) && !/\b(?:amanha|as \d|sabado|domingo|segunda|terca|quarta|quinta|sexta)\b/.test(p)) {
     const q = parseQuick(s.slice(s.length - m[1]!.length).replace(/\s+agora\b/i, ''), today);
     if (q && !q.time) return { raw, type: 'focus', minutes: q.ends ? Math.min(240, q.durationMin) : null, about: q.title, icon: q.icon };
   }
@@ -414,6 +415,8 @@ function readOrder(input: string, today: DateKey): Act | null {
     const what = parseQuick(said, today);
     if (what) return { raw, type: 'remove', q: what.title.replace(/\s+d[ao] (?:rota|calend[áa]rio|agenda)$/i, ''), date: what.hasDate ? what.date : null, soft: !/^(?:desmar|(?:cancel|exclu|delet)\w*[^r]$)/.test(m[1]!) };
   }
+  // Pergunta para outra pessoa não é tarefa: "você gosta de jogar?", "o que ela queria?".
+  if (/\?$/.test(p) && !/\d|\b(?:amanha|hoje|lembr\w+|marc\w+|anot\w+|coloc\w+|adicion\w+|sexta|sabado|domingo|segunda|terca|quarta|quinta)\b/.test(p) && /^(?:e |mas |entao )?(?:voces?|tu|el[ea]s?|isso|isto|ess[ea]|est[ea]|o que|[ao] que horas|de quant\w+|(?:para|pra|com|de|a) quem|de que|gosta|gostas|gostaria|sabe|sabes|sabia|quer|queres|esta|estas|ta|e verdade|por acaso|ja (?:viu|foi|comeu|fez|terminou)|.*\bvoces?)\b/.test(p)) return { raw, type: 'dunno' };
   if (/^(?:quant[oa]s?|qual|quais|quem|onde|por ?que|como|sera que|what|which|who|where|why|how)\b.*\?$|^(?:quant[oa]s?|qual (?:e|o|a)|quem e|onde (?:e|fica|esta)|por que)\b/.test(p)) return { raw, type: 'dunno' };
   return null;
 }

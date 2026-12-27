@@ -51,6 +51,14 @@ describe('uma coisa dentro da outra', () => {
       await undo();
       expect((await loadJournalDay(D))!.lines).toEqual([]);
     });
+    it('contar de novo não repete quando a hora foi ajustada pela ordem', async () => {
+      const said = 'vi um filme às 9:10, depois li um livro às 10:40, depois joguei bola às 11:40 por 90 minutos';
+      await save(said);
+      const once = await shown();
+      expect(once).toHaveLength(3);
+      await save(said);
+      expect(await shown()).toEqual(once);
+    });
     it('o que já estava solto entra na coisa certa ao contar de novo', async () => {
       await save('fui no Monopoly Experience das 14:40 até 15:50');
       expect(await shown()).toEqual(['Fui no Monopoly Experience 14:40']);

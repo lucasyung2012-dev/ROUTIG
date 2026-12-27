@@ -628,6 +628,8 @@ function flowNext(plans: QuickItem[]): void {
     if (!q.queue || q.date !== day) [end, day] = [null, q.date];
     if (q.time) {
       const at = minutesIn(q.time);
+      // Acordar é um instante, e não uma hora inteira.
+      if (!q.ends && q.durationMin > 10 && /^(?:acordar|levantar)$/.test(plain(q.title).trim())) q.durationMin = 10;
       const next = plans[i + 1];
       const stop = next?.time && next.date === q.date ? minutesIn(next.time) : null;
       if (!q.ends && stop !== null && stop > at) q.durationMin = Math.min(q.durationMin, stop - at);
@@ -914,6 +916,11 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
   // "Dormir às dez e acordar às seis e meia": acordar é amanhã.
   for (const q of kept) if (date === today && q.time && q.date === today && !q.repeat.length && /^(?:acordar|levantar)\b/.test(plain(q.title)) && minutesIn(q.time) <= now) Object.assign(q, { date: addDays(today, 1), endDate: addDays(today, 1), hasDate: true });
   inOrder(out.facts, input);
+  // A hora mudou para respeitar a ordem: olha de novo se já estava no caderno.
+  for (const f of out.facts) if (f.type === 'did' && !f.known && f.at !== null) {
+    const k = toldAlready(known, f);
+    if (k && !out.facts.some((x) => x.type === 'did' && x.known?.key === k.key)) f.known = k;
+  }
   placeJust(out.facts, just.marks, today, now);
   const seen = { facts: out.facts.filter((f) => f.type !== 'did' || f.moved || !isRef(refs, f, known)), plans: kept.filter((q) => q.time || !isRef(refs, q, known)) };
   // Sozinha, a frase não é só referência.

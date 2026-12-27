@@ -80,6 +80,7 @@ const SAID: Array<[string, string[]]> = [
   // Planos.
   ['amanhã vou tomar café e vou pra escola', ['plano Tomar café 19/11', 'plano Ir pra escola 19/11']],
   ['amanhã às 7 acordo e às 8 vou pra escola', ['plano Acordar 19/11 07:00', 'plano Ir pra escola 19/11 08:00']],
+  ['amanhã eu acordo às 7 tomo café e vou no parque', ['plano Acordar 19/11 07:00', 'plano Tomar café 19/11 07:10', 'plano Parque 19/11 07:25']],
   ['viagem de segunda a quinta', ['plano Viagem 23/11']],
   ['acordar às 7 de segunda a sexta e às 9 no sábado', ['plano Acordar 19/11 07:00 rep12345', 'plano Acordar 21/11 09:00 rep6']],
   ['amanhã tenho vôlei', ['plano Vôlei 19/11']],

@@ -56,3 +56,36 @@ describe('verbos do dicionário', () => {
     ['vamos dormir', ['plano Vamos dormir']],
   ])('%s', (said, want) => expect(read(said)).toEqual(want));
 });
+
+/** O dia dito no começo vale para a frase toda, e não só para a primeira coisa. */
+describe('o dia vale para a frase toda', () => {
+  beforeEach(() => void vi.useFakeTimers({ now: new Date(`${TODAY}T10:00:00`), toFake: ['Date'] }));
+  afterEach(() => void vi.useRealTimers());
+  const when = (said: string) => {
+    const r = parseAll(takeActs(spokenFix(said).text, TODAY).rest, TODAY, TODAY, 600, []);
+    return [...r.facts.map((f) => `${f.type === 'did' ? f.title : f.type} ${f.date.slice(5)}`), ...r.plans.map((p) => `${p.title} ${p.date.slice(5)}${p.time ? ` ${p.time}` : ''}`)];
+  };
+  const DAYS: [string, string][] = [['amanhã', '11-19'], ['depois de amanhã', '11-20'], ['na sexta', '11-20'], ['sábado', '11-21'], ['segunda que vem', '11-23'], ['dia 25', '11-25'], ['no dia 5 de dezembro', '12-05'], ['dia 25/11', '11-25'], ['daqui a uma semana', '11-25'], ['daqui a 3 dias', '11-21']];
+  it.each(DAYS)('plano: %s', (d, x) => {
+    expect(when(`${d} às 14h30 vou cortar o cabelo e às 4 tenho inglês`)).toEqual([`Cortar o cabelo ${x} 14:30`, `Inglês ${x} 16:00`]);
+    expect(when(`${d} eu preciso correr e estudar matemática`)).toEqual([`Correr ${x}`, `Estudar matemática ${x}`]);
+    expect(when(`${d} vou correr, estudar matemática e ler`)).toEqual([`Correr ${x}`, `Estudar matemática ${x}`, `Ler ${x}`]);
+    expect(when(`${d} eu acordo às 7 e vou no parque`)).toEqual([`Acordar ${x} 07:00`, `Parque ${x} 07:10`]);
+  });
+  const PAST: [string, string][] = [['ontem', '11-17'], ['anteontem', '11-16'], ['segunda', '11-16'], ['no domingo', '11-15'], ['sábado passado', '11-14']];
+  it.each(PAST)('já passou: %s', (d, x) => {
+    expect(when(`${d} joguei bola e estudei matemática`)).toEqual([`Joguei bola ${x}`, `Estudei matemática ${x}`]);
+    expect(when(`${d} joguei bola e meu amigo quebrou o braço`)).toEqual([`Joguei bola ${x}`, `Meu amigo quebrou o braço ${x}`]);
+    expect(when(`${d} meu amigo veio aqui`)).toEqual([`Meu amigo veio aqui ${x}`]);
+    expect(when(`eu joguei bola ${d}`)).toEqual([`Joguei bola ${x}`]);
+  });
+  it('não confunde "segunda parte" com o dia', () => {
+    expect(when('na segunda parte do livro eu chorei')).toEqual(['Chorei na 2ª parte do livro 11-18']);
+    expect(when('anteontem nasceu minha prima').join()).not.toMatch(/ontem/i);
+  });
+  it('separa o que outra pessoa fez e guarda o dia inteiro', () => {
+    expect(when('dormi bem, procurei meu caderno das 2 às 3 e meu pai gostou do presente')).toEqual(['Dormi bem 11-18', 'Procurei meu caderno 11-18', 'Meu pai gostou do presente 11-18']);
+    const [q] = parseAll('sábado o dia inteiro campeonato de xadrez', TODAY, TODAY, 600, []).plans;
+    expect([q!.date, q!.endDate]).toEqual(['2026-11-21', '2026-11-21']);
+  });
+});

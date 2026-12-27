@@ -1,4 +1,5 @@
 import { wordsToNumber } from './heard';
+import { keepDay } from './daySaid';
 import { everyday } from './dictateDay';
 import { flat, swap } from './swap';
 import { tidySpeech } from './tidySpeech';
@@ -198,4 +199,5 @@ function line(input: string, now: Date): string {
   return s.replace(/ +/g, ' ').trim();
 }
 
-export const dictate = (input: string, now = new Date()): string => input.split('\n').flatMap((l) => (AS_SAID.test(flat(l)) ? [l] : tidySpeech(l, now).split('\n'))).map((l) => line(l, now)).join('\n');
+const oneLine = (l: string, now: Date): string => (AS_SAID.test(flat(l)) ? [l] : tidySpeech(l, now).split('\n')).map((x) => line(x, now)).join('\n');
+export const dictate = (input: string, now = new Date()): string => input.split('\n').map((l) => keepDay(l, (x) => oneLine(x, now))).join('\n');

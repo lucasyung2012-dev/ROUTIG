@@ -4,13 +4,14 @@ import { roughDates } from './looseTalk';
 import { weekLines } from './schoolHours';
 import { gather, noPace, timeThem, type Pace } from './pace';
 import { usualMinutes } from './shelf';
-import { addDays, weekday, type DateKey } from './dates';
+import { addDays, diffDays, weekday, type DateKey } from './dates';
 import { iconFor, plain, type RouteIcon } from './routeIcons';
 import { endOf, findAfter, sameSubject, toldAlready, type Known } from './known';
 import { readMoods, saysMood, type MoodId } from './moods';
 import { tidyHeard } from './heard';
 import { splitDates } from './manyDates';
 import { parseMoney, parseMonies, type QuickMoney } from './quickMoney';
+import { dateSaid, daySaid } from './daySaid';
 import { regularPast, theirPast } from './pastVerbs';
 import { longDays, parseQuick, type QuickItem } from './quickParse';
 import { retell, toPast } from './retell';
@@ -668,8 +669,8 @@ function flowNext(plans: QuickItem[]): void {
 
 /** "Comprar pão, estudar alemão e tocar violão": cada verbo é uma coisa. */
 function chores(s: string): string[] {
-  const from = new RegExp(`^${'(?:(?:hoje|amanha) )?(?:eu )?(?:quero|vou|preciso|tenho que|tenho de)'} `).exec(flat(s.trim()));
-  const day = /^(?:hoje|amanha) /.exec(flat(s.trim()))?.[0] ?? '';
+  const from = new RegExp(`^${'(?:(?:hoje|(?:depois de )?amanha) )?(?:eu )?(?:quero|vou|preciso|tenho que|tenho de)'} `).exec(flat(s.trim()));
+  const day = /^(?:hoje|(?:depois de )?amanha) /.exec(flat(s.trim()))?.[0] ?? '';
   let t = from ? s.trim().slice(from[0].length) : s.trim();
   // Sem vírgula, quem separa é o verbo: "fazer Kumon estudar alemão e tocar violão".
   const cuts: number[] = [];
@@ -679,7 +680,9 @@ function chores(s: string): string[] {
   if (!told) for (const m of p.matchAll(new RegExp(`(?<=([a-z0-9]+) )(?:${VERBS})(?= )`, 'g'))) if (!/^(?:o|a|os|as|um|uma|de|do|da|e|em|no|na|para|pra|pro|por|sem|que|com|ate|ao|vou|quero|preciso|nao|so|meu|minha)$/.test(m[1]!) && !new RegExp(`^${INF}$`).test(m[1]!)) cuts.push(m.index);
   for (const c of cuts.reverse()) t = `${t.slice(0, c).trimEnd()}, ${t.slice(c)}`;
   const l = t.split(/\s*,\s*(?:e\s+)?|\s+e\s+/).map((x) => x.trim()).filter(Boolean);
-  return t.includes(',') && l.length > 1 && l.every(isInf) ? l.map((x, i) => (i ? x : `${s.trim().slice(0, day.length)}${x}`)) : [s];
+  // "Correr e estudar matemática": o primeiro já está completo, então são duas coisas.
+  const alone = l.length === 2 && /^(?:correr|treinar|almocar|jantar|lanchar|nadar|malhar|caminhar|meditar|descansar|cozinhar|dormir|passear|(?!(?:ficar|sentar|deitar|parar|ir|sair|voltar|tentar|pegar) )\S+ (?!e\b).+)$/.test(flat(l[0]!)) && new RegExp(`^(?:${VERBS})\\b`).test(flat(l[1]!)) && !told;
+  return (t.includes(',') || alone) && l.length > 1 && l.every(isInf) ? l.map((x, i) => (i ? x : `${s.trim().slice(0, day.length)}${x}`)) : [s];
 }
 const VERBS = 'fazer|estudar|tocar|ler|jogar|tomar|ir|lavar|arrumar|comprar|terminar|correr|treinar|jantar|almocar|assistir|programar|dormir|acordar|escrever|limpar|ligar|praticar|desenhar|passear|cozinhar|escovar|ver|beber|comer|mandar|pagar|levar|buscar|pegar|guardar|dobrar|varrer|regar|descansar|meditar|caminhar|nadar|malhar|montar|gravar|editar|trocar|visitar|brincar|devolver|entregar|lanchar|escutar|ouvir|cantar|pintar|alongar|preparar';
 
@@ -690,9 +693,9 @@ function byClock(l: string): string[] | null {
   const T = '(?:(?:as|la pelas|umas) \\d{1,2}(?::\\d\\d|\\s?h(?:\\d\\d)?)?|(?:[01]?\\d|2[0-3])(?::\\d\\d|\\s?h(?:\\d\\d)?)|(?:ao )?meio[- ]dia)(?: e meia)?(?: da (?:manha|tarde|noite))?(?![a-z\\d:])';
   const hits = [...p.matchAll(new RegExp(`(?<![a-z0-9:/])${T}`, 'g'))].filter((m) => !/\b(?:por|durante|dura|de|do|da|das|ate|ate as|entre|e as|a|as|umas)\s+$/.test(p.slice(0, m.index)));
   if (hits.length < 2 || /\b(?:das?|de|entre|desde) (?:as )?\d{1,2}(?::\d\d|h\d*)? (?:as|ate|a|e) |\bate\b/.test(p)) return null;
-  const first = !p.slice(0, hits[0]!.index).replace(/^(?:hoje|amanha|(?:no |na )?(?:domingo|segunda|terca|quarta|quinta|sexta|sabado))\b/, '').trim();
+  const first = !p.slice(0, hits[0]!.index).replace(/^(?:hoje|(?:depois de )?amanha|(?:no |na )?(?:domingo|segunda|terca|quarta|quinta|sexta|sabado))\b/, '').trim();
   const at = first ? hits.slice(1).map((m) => m.index) : hits.slice(0, -1).map((m) => m.index + m[0].length);
-  const out = [0, ...at].map((c, i) => l.slice(c, at[i]).replace(/^\s*(?:[,.;]|e\s|depois\s|a[ií]\s)+\s*|[\s,.;]+(?:e|depois|a[ií])?\s*$/gi, '').trim());
+  const out = [0, ...at].map((c, i) => l.slice(c, at[i]).replace(/^\s*(?:[,.;]|e\s|depois\s(?!de amanh)|a[ií]\s)+\s*|[\s,.;]+(?:e|depois|a[ií])?\s*$/gi, '').trim());
   // Cada pedaço precisa ter um nome além da hora; o que sobra no fim volta para o último.
   if (!first && l.slice(hits.at(-1)!.index + hits.at(-1)![0].length).trim() && /^\s*(?:,|e )/.test(p.slice(hits.at(-1)!.index + hits.at(-1)![0].length))) return null;
   return out.every((x) => flat(x).replace(new RegExp(T, 'g'), '').replace(/[^a-z]/g, '').length > 2) ? out : null;
@@ -812,6 +815,25 @@ const isRef = (refs: readonly string[], x: { title: string; date: DateKey; at?: 
   refs.includes(words(x.title).find((w) => w !== 'me') ?? '') && known.some((k) => k.date === x.date && (k.at !== null || x.at == null) && (k.place === 'journal' || !!k.done) && sameSubject(k.title, x.title));
 
 const ARRIVED = 'desde (?:a hora (?:em )?que|o momento (?:em )?que|que|quando) (?:eu |a gente |nos )?(?:cheguei|chegamos|voltei|voltamos)(?: (?:em|na|no|pra|para|a|de) (?:minha )?(?:casa|la|volta))?';
+/** O mesmo dia no começo de todas as linhas: lê como "amanhã" ou "ontem" e põe o dia de verdade. */
+function wholeDay(input: string, today: DateKey, now: number, known: readonly Known[], pace: Pace): DayTalk | null {
+  const lines = input.split(/\n+/).filter((l) => l.trim());
+  const days = lines.map((l) => daySaid(l.trim()));
+  const first = days[0];
+  if (!first || days.some((d) => !d || flat(d.said) !== flat(first.said))) return null;
+  const past = days.some((d) => d!.past);
+  const real = dateSaid({ ...first, past }, today);
+  if (!real) return null;
+  const like = addDays(today, past ? -1 : 1);
+  const r = parseAll(days.map((d) => `${past ? 'ontem' : 'amanhã'} ${d!.rest}`).join('\n'), today, today, now, known, pace);
+  if (real === like) return r;
+  if (r.plans.some((q) => /^ontem\b/i.test(q.title))) return null;
+  const by = diffDays(real, like);
+  // O que virou outra coisa (repetição, outro dia) não é deste caso.
+  if (r.plans.some((q) => q.repeat.length || (!past && q.date !== like))) return null;
+  return { facts: r.facts.map((f) => (f.date === like ? { ...f, date: real } : f)), plans: r.plans.map((q) => (q.date === like ? { ...q, date: real, endDate: addDays(q.endDate, by), ...(q.deadline ? { deadline: addDays(q.deadline, by) } : {}) } : q)) };
+}
+
 /** "Desde a hora que cheguei em casa até agora" e "durante isso nós fomos": viram marcas, lidas na hora de pôr as horas. */
 function sinceAndDuring(s: string): string {
   // "Desde que cheguei tô programando": a coisa vem primeiro.
@@ -830,6 +852,10 @@ function sinceAndDuring(s: string): string {
 export function parseAll(input: string, today: DateKey, date: DateKey = today, now = new Date().getHours() * 60 + new Date().getMinutes(), known: readonly Known[] = [], pace: Pace = noPace): DayTalk {
   const fixed = weekLines(input);
   if (fixed) return { facts: [], plans: fixed.split('\n').flatMap((l) => (parseQuick(l, today) ? [{ ...parseQuick(l, today)!, classes: true as const }] : [])) };
+  if (date === today) {
+    const whole = wholeDay(input, today, now, known, pace);
+    if (whole) return whole;
+  }
   input = roughDates(input);
   if (date <= today) input = sinceAndDuring(input);
   const refs = refsIn(input);

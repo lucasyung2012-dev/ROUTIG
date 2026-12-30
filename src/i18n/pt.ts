@@ -2703,8 +2703,8 @@ export const pt = {
     found: {
       sleep: 'Dormindo 8 horas ou mais, faço *{more} coisas por dia*. Dormindo menos, {less}.',
       screen: 'Com até 3 horas de tela, faço *{more} coisas por dia*. Com mais, {less}.',
-      mood: 'Meu humor fica melhor nos dias com *{thing}*.',
-      pair: '{thing} e *{other}* quase sempre caem no mesmo dia.',
+      mood: 'Meu humor fica melhor nos dias com “*{thing}*”.',
+      pair: '“{thing}” e “*{other}*” quase sempre caem no mesmo dia.',
     },
     moodAsk: 'Como foi o dia?',
     moods: { awful: 'Péssimo', sad: 'Triste', angry: 'Irritado', anxious: 'Ansioso', tired: 'Cansado', ok: 'Normal', calm: 'Calmo', good: 'Bem', happy: 'Feliz', great: 'Incrível' },

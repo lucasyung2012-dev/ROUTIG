@@ -1,3 +1,4 @@
+import { everyday } from './everyday';
 import { addDays, startOfWeek, type DateKey } from './dates';
 import { plain } from './routeIcons';
 
@@ -10,7 +11,6 @@ export interface Episode {
   count: number;
   total: number;
 }
-const DULL = /^(?:acordar|dormir|almocar|jantar|tomar banho|banho|escovar|tomar cafe|beber agua|wake|sleep|lunch|dinner|shower)\b/;
 /** Cada semana é um episódio; cada ano com registro, uma temporada. O nome sai do que mais apareceu e é menos comum nas outras semanas. */
 export function episodes(history: ReadonlyArray<{ date: DateKey; title: string }>, today: DateKey, count = 4): Episode[] {
   if (!history.length) return [];
@@ -32,7 +32,7 @@ export function episodes(history: ReadonlyArray<{ date: DateKey; title: string }
   const out: Episode[] = [];
   for (let w = startOfWeek(today, 1); w >= startOfWeek(first, 1) && out.length < count; w = addDays(w, -7)) {
     const m = weeks.get(w);
-    const best = m && [...m].filter(([k]) => !DULL.test(k)).sort(([a, x], [b, y]) => y.n * (1 + Math.log(all / everywhere.get(b)!)) - x.n * (1 + Math.log(all / everywhere.get(a)!)) || a.localeCompare(b))[0]?.[1];
+    const best = m && [...m].filter(([, x]) => !everyday(x.title)).sort(([a, x], [b, y]) => y.n * (1 + Math.log(all / everywhere.get(b)!)) - x.n * (1 + Math.log(all / everywhere.get(a)!)) || a.localeCompare(b))[0]?.[1];
     // A quinta-feira diz de que ano é a semana.
     const year = Number(addDays(w, 3).slice(0, 4));
     let start = startOfWeek(`${year}-01-04`, 1);

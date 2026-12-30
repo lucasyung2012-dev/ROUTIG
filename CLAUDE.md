@@ -36,6 +36,7 @@ Site: https://lucasyung2012-dev.github.io/ROUTIG/ (PWA, GitHub Pages). O reposit
 - Poucos botões, nada de menus que abrem e fecham, nada de burocracia. Simplificar não é tirar função.
 - Ícones desenhados, sem emoji nas paradas. Cada módulo mantém a sua cor. Sem visual genérico de IA.
 - O caderno é uma folha quadriculada de verdade. Sem visitantes no parque. O mundo 3D fica guardado.
+- Banho, dente, refeição e dormir são de todo dia, anotados ou não (o banho faz parte de "me preparar pra dormir"): nunca viram descoberta (`everyday.ts`).
 - O app não muda nada sozinho: ele avisa ou pergunta, com um botão.
 - Relatório do dia só fecha quando a pessoa vai dormir. A semana vai de segunda a domingo e fecha no domingo, ao dormir.
 

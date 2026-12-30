@@ -1,4 +1,5 @@
 import { diffDays, type DateKey } from './dates';
+import { everyday } from './everyday';
 import { findings, sleepHours, type Finding, type JournalSheet, type JournalThing } from './journal';
 
 /* O que os dias da pessoa mostram quando comparados. Sem dias suficientes de cada lado, não diz nada. */
@@ -28,7 +29,7 @@ function habitTime(days: readonly JournalSheet[], nameOf: (x: JournalThing) => s
   const by = new Map<string, Map<DateKey, DayPart>>();
   for (const d of days)
     for (const x of d.things) {
-      const name = x.done && x.time ? nameOf(x) : null;
+      const name = x.done && x.time && !everyday(x.title) ? nameOf(x) : null;
       if (!name) continue;
       const own = by.get(name) ?? new Map<DateKey, DayPart>();
       if (!own.has(d.date)) own.set(d.date, partOf(x.time!));
@@ -60,7 +61,7 @@ function busiest(days: readonly JournalSheet[]): Discovery[] {
 /** Do que mais ajuda a mudar o dia para o que é só curioso. `days`: em ordem, só dias que já acabaram. */
 export function discoveries(days: JournalSheet[], nameOf: (x: JournalThing) => string | null, max = 4): Discovery[] {
   // "Joguei videogame" e "Jogar com meu irmão" são o mesmo assunto: compara pelo assunto.
-  const base = findings(days.map((d) => ({ ...d, things: d.things.map((x) => ({ ...x, title: nameOf(x) ?? x.title })) })));
+  const base = findings(days.map((d) => ({ ...d, things: d.things.filter((x) => !everyday(x.title)).map((x) => ({ ...x, title: nameOf(x) ?? x.title })) })));
   return [...base.filter((f) => f.kind !== 'pair'), ...sleepMood(days), ...habitTime(days, nameOf), ...busiest(days), ...base.filter((f) => f.kind === 'pair')].slice(0, max);
 }
 

@@ -1,5 +1,6 @@
 import { daysInMonth, type DateKey } from './dates';
 import type { BaseEntity } from './entity';
+import { everyday } from './everyday';
 import { cleanFeels, upOf, type Feel } from './moods';
 import type { DoneFrom } from './history';
 import type { RouteIcon } from './routeIcons';
@@ -143,7 +144,7 @@ export function findings(days: JournalSheet[]): Finding[] {
   compare('sleep', 8, (d) => sleepHours(d.entry), (v) => v >= 8);
   compare('screen', 3, (d) => d.entry?.screen ?? null, (v) => v <= 3);
 
-  const sets = days.filter((d) => d.count > 0).map((d) => ({ mood: d.entry?.mood ?? null, has: new Set(d.things.filter((x) => x.done).map((x) => base(x.title))) }));
+  const sets = days.filter((d) => d.count > 0).map((d) => ({ mood: d.entry?.mood ?? null, has: new Set(d.things.filter((x) => x.done && !everyday(x.title)).map((x) => base(x.title))) }));
   const names = [...new Set(sets.flatMap((s) => [...s.has]))];
   let best: { thing: string; gap: number } | null = null;
   const felt = sets.filter((s) => s.mood !== null);

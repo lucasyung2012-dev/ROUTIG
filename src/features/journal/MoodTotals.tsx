@@ -9,15 +9,15 @@ import { Face } from './ink';
 import { Label } from './Label';
 import './journal.css';
 
-/** No mês do caderno: uma barra por humor, do que mais apareceu para o que menos. */
-export function MoodBars({ data }: { data: JournalMonth }) {
+/** No mês ou no ano do caderno: uma barra por humor, do que mais apareceu para o que menos. */
+export function MoodBars({ data, title }: { data: Pick<JournalMonth, 'days'>; title?: string }) {
   const { t } = useSettings();
   const rows = moodTotals(data.days.map((d) => d.entry));
   if (!rows.length) return null;
   const max = rows[0]!.days;
   return (
     <>
-      <Label>{t('journal.moodMonth')}</Label>
+      <Label>{title ?? t('journal.moodMonth')}</Label>
       <ul className="flex flex-col gap-1.5 px-4 pt-1.5">
         {rows.map(({ mood, days }) => (
           <li key={mood} className="flex items-center gap-2.5 text-lg leading-tight">
@@ -26,7 +26,7 @@ export function MoodBars({ data }: { data: JournalMonth }) {
             <span className="min-w-0 flex-1">
               <span className="block h-4 rounded-r-[4px]" style={{ width: `${(days / max) * 100}%`, background: MOOD[mood].color }} />
             </span>
-            <span className="w-[4rem] shrink-0 text-right">{t('journal.daysOf', { count: days })}</span>
+            <span className="w-[4.4rem] shrink-0 whitespace-nowrap text-right">{t('journal.daysOf', { count: days })}</span>
           </li>
         ))}
       </ul>

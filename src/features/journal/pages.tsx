@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { loadMotto, saveMotto, type JournalMonth } from '@/data/journalRepo';
 import { capitalizeFirst, formatDateKey, type DateKey } from '@/domain/dates';
-import { findings, type Finding } from '@/domain/journal';
+import { findings, type Finding, type JournalSheet } from '@/domain/journal';
 import { dayMoods } from '@/domain/moods';
 import { habitColor } from '@/features/today/routeLook';
 import { cn } from '@/ui/cn';
@@ -43,11 +43,10 @@ interface Props {
 }
 const num = (n: number, locale: string) => n.toLocaleString(locale, { maximumFractionDigits: 1 });
 
-/** O mês numa olhada: uma carinha por dia, uma fita por hábito e o que combina com os dias bons. */
-export function MonthPage({ data, today, onDay, onPrev, onNext }: Props) {
+/** O que combina com os dias bons, tirado do que foi marcado. */
+export function Found({ days }: { days: JournalSheet[] }) {
   const { t, settings } = useSettings();
-  const motto = useLiveQuery(() => loadMotto(data.month), [data.month]);
-  const found = findings(data.days).slice(0, 2);
+  const found = findings(days).slice(0, 2);
   const say = (f: Finding): ReactNode => {
     const p: Record<string, string> = f.kind === 'mood' ? { thing: f.thing } : f.kind === 'pair' ? { thing: f.thing, other: f.other } : { more: num(f.more, settings.locale), less: num(f.less, settings.locale) };
     const [a, b = '', c = ''] = t(`journal.found.${f.kind}`, p).split('*');
@@ -59,6 +58,13 @@ export function MonthPage({ data, today, onDay, onPrev, onNext }: Props) {
       </>
     );
   };
+  return <ul className="flex flex-col gap-2 px-4 pt-1 text-lg leading-snug">{found.length ? found.map((f) => <li key={f.kind}>{say(f)}</li>) : <li>{t('journal.noFound')}</li>}</ul>;
+}
+
+/** O mês numa olhada: uma carinha por dia, uma fita por hábito e o que combina com os dias bons. */
+export function MonthPage({ data, today, onDay, onPrev, onNext }: Props) {
+  const { t, settings } = useSettings();
+  const motto = useLiveQuery(() => loadMotto(data.month), [data.month]);
   return (
     <div className="jn-grid">
       <PageHead title={capitalizeFirst(formatDateKey(`${data.month}-01`, settings.locale, { month: 'long' }))} prev={t('journal.prevMonth')} next={t('journal.nextMonth')} onPrev={onPrev} onNext={onNext} />
@@ -70,8 +76,7 @@ export function MonthPage({ data, today, onDay, onPrev, onNext }: Props) {
       <HabitTotals data={data} today={today} />
 
       <Label>{t('journal.foundTitle')}</Label>
-      <ul className="flex flex-col gap-2 px-4 pt-1 text-lg leading-snug">{found.length ? found.map((f) => <li key={f.kind}>{say(f)}</li>) : <li>{t('journal.noFound')}</li>}</ul>
-
+      <Found days={data.days} />
     </div>
   );
 }

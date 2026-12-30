@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BellRing, CalendarHeart, Check, Clapperboard, FileText, Flag, Gift, Moon, MoreHorizontal, Play, Plus, SlidersHorizontal, Sparkles, Sprout, Sun, X } from 'lucide-react';
+import { Shuffle, Sunrise, BellRing, CalendarHeart, Check, Clapperboard, FileText, Flag, Gift, Moon, MoreHorizontal, Play, Plus, SlidersHorizontal, Sparkles, Sprout, Sun, X } from 'lucide-react';
 import { enoughYear, yearOffer } from '@/data/yearRepo';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
@@ -12,6 +12,7 @@ import { loadTown, type Town } from '@/data/townRepo';
 import { startWorkout } from '@/data/gymRepo';
 import { isGymStop } from '@/domain/gym';
 import { setStopMinutes, setStopTimes } from '@/data/stopTimeRepo';
+import { blockHeight, flowMarks, flowOrder, type FlowPart } from '@/domain/dayFlow';
 import { laterThan, passed, pastFirst, startable } from '@/domain/shift';
 import { completeStop, loadRouteDay, loadStreak, removeStop, renameStop, setDayMode, setExtraStop, skipStop, uncheckStop, type DayHabit } from '@/data/routeRepo';
 import { createTask, softDeleteTask } from '@/data/tasksRepo';
@@ -360,7 +361,7 @@ export function TodayPage() {
   const sunday = new Date(`${today}T12:00:00`).getDay() === 0;
   const hideStuck = !!stuckKey && stuckKey !== chosen && stuckKey !== active?.stop.key && day.stops.some((s) => !s.done && s.key !== stuckKey);
   const route = pastFirst(hideStuck ? day.stops.filter((s) => s.key !== stuckKey) : day.stops, clock);
-  const list: Stop[] = woke === undefined ? route : [{ key: WAKE, source: 'task', refId: '', title: t('night.wake'), from: '', icon: 'habit', minutes: 0, at: woke, approx: false, done: woke !== null, short: false }, ...route];
+  const plainList: Stop[] = woke === undefined ? route : [{ key: WAKE, source: 'task', refId: '', title: t('night.wake'), from: '', icon: 'habit', minutes: 0, at: woke, approx: false, done: woke !== null, short: false }, ...route];
   const rested = day.bed !== null && woke != null ? t('night.hours', { time: hoursText(sleepHours({ bed: day.bed, wake: woke })!) }) : day.bed !== null ? t('night.sleptAt', { bed: clockText(day.bed) }) : '';
   const wakeUp = (then?: () => void) =>
     void saveWake(today, new Date().getHours() * 60 + new Date().getMinutes())
@@ -371,12 +372,14 @@ export function TodayPage() {
         toast.show(bed === null ? t('night.morning') : t('night.slept', { time: hoursText(sleepHours({ bed, wake: min })!) }), 'success', { label: t('today.undo'), run: () => void undo() });
       })
       .catch(() => toast.show(t('today.failed'), 'error'));
-  const firstOpen = list.findIndex((s) => !s.done);
   // A pessoa pode puxar qualquer parada para agora; sem isso, vale a sugestão da hora.
-  const at = list.findIndex((s) => !s.done && s.key === (running ? active!.stop.key : chosen));
+  const at = plainList.findIndex((s) => !s.done && s.key === (running ? active!.stop.key : chosen));
   // O compromisso que já passou só pergunta se aconteceu: quem tem a vez é o que ainda dá para fazer.
-  const ahead = list.findIndex((s) => !s.done && !passed(s, clock));
-  const nextIndex = at >= 0 ? at : ahead >= 0 ? ahead : firstOpen;
+  const ahead = plainList.findIndex((s) => !s.done && !passed(s, clock));
+  const nextKey = plainList[at >= 0 ? at : ahead >= 0 ? ahead : plainList.findIndex((s) => !s.done)]?.key;
+  const list = flowOrder(plainList, nextKey, clock);
+  const firstOpen = list.findIndex((s) => !s.done);
+  const nextIndex = list.findIndex((s) => s.key === nextKey);
   // Um compromisso que já passou não conta mais no tempo que falta.
   const leftMin = day.stops.reduce((n, s) => n + (s.done || isSleep(s.title) || passed(s, clock) ? 0 : s.minutes), 0);
   // Das 20h em diante dá para fechar o dia, mesmo sem "Dormir" na rota.
@@ -648,12 +651,15 @@ export function TodayPage() {
 }
 
 const mainBtn = 'flex h-12 shrink-0 items-center gap-2 rounded-2xl bg-brand px-5 text-base max-[379px]:px-4 font-bold text-white transition hover:brightness-110 active:scale-95';
-const ROW = 76;
+/** O que já foi feito encolhe. */
+const DONE_ROW = 52;
 const NEXT_ROW = 148;
 const END_ROW = 84;
 /** O compromisso que passou, com os dois botões. */
 const ASK_ROW = 130;
-const rowOf = (s: Stop, next: boolean, clock: number) => (next ? NEXT_ROW : passed(s, clock) ? ASK_ROW : ROW) + (!s.done && s.inside?.length ? s.inside.length * STEP_H + 12 : 0);
+const PART_ROW = 40;
+const freeRow = (min: number) => 44 + Math.min(Math.round(min / 10), 28);
+const PART_ICON: Record<FlowPart, typeof Sun> = { any: Shuffle, morning: Sunrise, afternoon: Sun, evening: Moon };
 
 /** Quanto do dia já foi, num anel que enche a cada parada. */
 function DayRing({ done, total, label }: { done: number; total: number; label: string }) {
@@ -679,34 +685,30 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
     const s = stops.find((x) => x.key === key);
     if (s) onMore(s);
   });
-  const { d, height, lit, points } = useMemo(() => {
+  const { rows, line, lit } = useMemo(() => {
+    const marks = flowMarks(stops, stops[nextIndex]?.key, clock);
     let y = 0;
-    const pts = stops.map((_, i) => {
-      const h = rowOf(stops[i]!, i === nextIndex, clock);
-      const p = { x: 28, y: y + (i === nextIndex ? 48 : ROW / 2) };
-      y += h;
-      return p;
+    const rows = stops.map((s, i) => {
+      const next = i === nextIndex;
+      const m = marks[i]!;
+      const before = (m.part ? PART_ROW : 0) + (m.free ? freeRow(m.free) : 0);
+      // `block`: o tamanho do desenho, que cresce com o tempo. `head`: a altura da linha sem os passos.
+      const block = s.done ? 32 : next ? Math.max(56, blockHeight(s)) : passed(s, clock) ? 44 : blockHeight(s);
+      const head = s.done ? DONE_ROW : next ? Math.max(NEXT_ROW, block + 40) : passed(s, clock) ? 76 : block + 28;
+      const row = (!next && passed(s, clock) ? ASK_ROW : head) + (!s.done && s.inside?.length ? s.inside.length * STEP_H + 12 : 0);
+      const top = next ? 20 : (head - block) / 2;
+      const mid = y + before + top + block / 2;
+      y += before + row;
+      return { ...m, block, head, row, top, mid };
     });
-    pts.push({ x: 28, y: y + END_ROW / 2 });
-    let path = `M${pts[0]!.x} ${pts[0]!.y}`;
-    // Comprimento aproximado de cada trecho, para acender só até a próxima parada.
-    const len = [0];
-    for (let i = 1; i < pts.length; i++) {
-      const [a, b] = [pts[i - 1]!, pts[i]!];
-      const mid = (a.y + b.y) / 2;
-      path += `C${a.x} ${mid} ${b.x} ${mid} ${b.x} ${b.y}`;
-      len.push(len[i - 1]! + Math.hypot(b.x - a.x, b.y - a.y));
-    }
-    const upTo = litTo < 0 ? pts.length - 1 : litTo;
-    return { d: path, height: y + END_ROW, lit: len[upTo]! / (len.at(-1) || 1), points: pts };
+    const mids = [...rows.map((r) => r.mid), y + END_ROW / 2];
+    const upTo = litTo < 0 ? mids.length - 1 : litTo;
+    return { rows, line: { top: mids[0]!, height: mids.at(-1)! - mids[0]! }, lit: mids[upTo]! - mids[0]! };
   }, [stops, nextIndex, litTo, clock]);
-  const end = points.at(-1)!;
   return (
     <div className="relative mt-4">
-      <svg width="92" height={height} className="pointer-events-none absolute left-0 top-0" aria-hidden>
-        <path d={d} fill="none" stroke="rgb(var(--surface-3))" strokeWidth="4" strokeLinecap="round" />
-        {lit > 0 && <path d={d} fill="none" stroke="#6542E0" strokeWidth="4" strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - lit} className="transition-[stroke-dashoffset] duration-1000 ease-out" />}
-      </svg>
+      <span className="absolute left-[26px] w-1 rounded-full bg-surface-3" style={line} aria-hidden />
+      <span className="absolute left-[26px] w-1 rounded-full bg-brand transition-[height] duration-1000 ease-out" style={{ top: line.top, height: lit }} aria-hidden />
       <ol>
         {stops.map((s, i) => {
           const isNext = i === nextIndex;
@@ -714,9 +716,9 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
           const did = t(/^(?!ir\b|sair\b)\S+(?:ar|er|ir)\b/i.test(s.title) || s.goal ? 'today.already' : 'today.went');
           const look = lookFor(s.title, s.icon);
           const Icon = look.icon;
-          const size = isNext ? 56 : 44;
-          const p = points[i]!;
-          const top = p.y - points.slice(0, i).reduce((n, _, k) => n + rowOf(stops[k]!, k === nextIndex, clock), 0);
+          const { block, head, row, top, part, free } = rows[i]!;
+          const width = isNext ? 56 : s.done ? 32 : 44;
+          const PartIcon = part && PART_ICON[part];
           // O capítulo vai na linha de baixo: um nome comprido não esconde qual é.
           const chapter = s.short ? null : readMark(s.from);
           const own = !s.done && s.goal && plain(s.goal.name) !== plain(s.title) ? shortName(s.goal.name) : '';
@@ -728,7 +730,22 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
           const span = !s.done && s.at !== null && s.at >= 0 && !s.approx && !s.guess && s.minutes > 0 && !isSleep(s.title);
           const meta = s.key === WAKE ? [s.done ? t('today.at', { time: clockText(s.at!) }) : '', wakeMeta].filter(Boolean).join(' · ') : [chapter && !own ? t('today.chapterOnly', { ...unitWords(t, chapter.unit), n: chapter.n }) : '', s.done ? [whenText(s, t), had].filter(Boolean).join(' · ') : s.at !== null ? span ? t('today.span', { from: fromMinutes(s.at), to: fromMinutes((s.at + s.minutes) % 1440) }) : `${s.approx ? '≈ ' : ''}${t('today.at', { time: fromMinutes(s.at) })}` : '', s.inside && !s.done ? t('quickAdd.insideCount', { done: s.inside.filter((c) => c.done).length, all: s.inside.length }) : '', !s.done && !isSleep(s.title) ? (own && (chapter ? t('today.chapterOnly', { ...unitWords(t, chapter.unit), n: chapter.n }) : own)) || (span ? '' : t('today.minutes', { count: s.minutes })) : '', s.from && !/^(chapter|study):/.test(s.from) ? s.from : '', over ? t('today.over') : ''].filter(Boolean).join(' · ');
           return (
-            <li key={s.key} data-stop={s.key} {...hold(s.key)} className="relative animate-fade-up pl-[72px] pr-11 [-webkit-touch-callout:none] [touch-action:pan-y] select-none" style={{ height: rowOf(s, isNext, clock), animationDelay: `${Math.min(i, 7) * 55}ms` }}>
+            <Fragment key={s.key}>
+            {free !== undefined && (
+              <li className="relative flex items-center pl-[72px] text-sm text-muted" style={{ height: freeRow(free) }}>
+                <span className="absolute inset-y-1.5 left-[26px] w-1 bg-[radial-gradient(circle,rgb(var(--muted)/.45)_1.5px,transparent_2px)] bg-surface bg-[length:4px_9px]" aria-hidden />
+                {t('today.freeFor', { time: longTime(free) })}
+              </li>
+            )}
+            {part && PartIcon && (
+              <li className="relative flex items-center" style={{ height: PART_ROW }}>
+                <h3 className="flex items-center gap-2 rounded-full bg-surface py-1.5 pl-[18px] pr-3 text-sm font-bold text-muted">
+                  <PartIcon className="h-5 w-5" aria-hidden />
+                  <span className="pl-[26px]">{t(part === 'any' ? 'today.whenever' : `today.parts.${part}`)}</span>
+                </h3>
+              </li>
+            )}
+            <li data-stop={s.key} {...hold(s.key)} className="relative animate-fade-up pl-[72px] pr-11 [-webkit-touch-callout:none] [touch-action:pan-y] select-none" style={{ height: row, animationDelay: `${Math.min(i, 7) * 55}ms` }}>
               <button
                 type="button"
                 disabled={s.done}
@@ -736,17 +753,17 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
                 aria-label={s.done ? `${t('today.doneLabel')}: ${title}` : isNext ? t('stop.more', { title }) : t('today.pick', { title })}
                 aria-hidden={isNext || undefined}
                 tabIndex={isNext ? -1 : undefined}
-                style={{ width: size, height: size, left: p.x - size / 2, top: top - size / 2, ...(s.done ? {} : paint(look)) }}
+                style={{ width, height: block, left: 28 - width / 2, top, ...paint(look) }}
                 className={cn(
-                  'absolute flex items-center justify-center rounded-2xl text-white outline outline-[5px] outline-surface transition-transform active:scale-90',
-                  s.done && 'animate-pop bg-brand',
+                  'absolute flex items-center justify-center text-white outline outline-[5px] outline-surface transition-transform active:scale-90',
+                  s.done ? 'animate-pop rounded-full' : 'rounded-[1.25rem]',
                   isNext && 'animate-halo',
                 )}
               >
-                {s.done ? <Check className="h-6 w-6" strokeWidth={3} aria-hidden /> : <Icon className={isNext ? 'h-7 w-7' : 'h-5 w-5'} aria-hidden />}
+                {s.done ? <Check className="h-4 w-4" strokeWidth={3.5} aria-hidden /> : <Icon className={isNext ? 'h-7 w-7' : 'h-5 w-5'} aria-hidden />}
               </button>
-              <div onClick={s.done || isNext ? undefined : () => onPick(s)} style={{ height: isNext ? NEXT_ROW : ROW }} className={cn('flex min-w-0 flex-col', isNext ? 'pt-5' : 'justify-center')}>
-                <p className={cn('line-clamp-2 leading-snug', isNext ? 'text-xl font-bold text-fg' : s.done ? 'font-medium text-muted' : 'font-semibold text-fg')}>{chapter && !own ? shortName(s.title) : title}</p>
+              <div onClick={s.done || isNext ? undefined : () => onPick(s)} style={{ height: head }} className={cn('flex min-w-0 flex-col', isNext ? 'pt-5' : 'justify-center')}>
+                <p className={cn('leading-snug', s.done ? 'truncate text-[0.9375rem]' : 'line-clamp-2', isNext ? 'text-xl font-bold text-fg' : s.done ? 'font-medium text-muted' : 'font-semibold text-fg')}>{chapter && !own ? shortName(s.title) : title}</p>
                 <p className="truncate text-sm text-muted">{meta}</p>
                 {isNext && (
                   <div className="-mr-11 mt-2.5 flex animate-fade-up items-center gap-2">
@@ -806,20 +823,21 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
                 </div>
               )}
               {!s.done && !!s.inside?.length && <Steps of={s} items={s.inside} onAll={() => onComplete(s)} />}
-              <button type="button" onClick={() => onMore(s)} aria-label={t('stop.more', { title })} className="absolute right-0 flex h-11 w-11 items-center justify-center rounded-full text-muted transition hover:bg-surface-2 active:scale-90" style={{ top: isNext ? 18 : ROW / 2 - 22 }}>
+              <button type="button" onClick={() => onMore(s)} aria-label={t('stop.more', { title })} className="absolute right-0 flex h-11 w-11 items-center justify-center rounded-full text-muted transition hover:bg-surface-2 active:scale-90" style={{ top: isNext ? 18 : head / 2 - 22 }}>
                 <MoreHorizontal className="h-5 w-5" aria-hidden />
               </button>
             </li>
+            </Fragment>
           );
         })}
       </ol>
       {burst && nextIndex !== 0 && (
-        <span className="absolute h-0 w-0" style={{ left: points[Math.max(0, (arrived ? stops.length : nextIndex) - 1)]!.x, top: points[Math.max(0, (arrived ? stops.length : nextIndex) - 1)]!.y }}>
+        <span className="absolute h-0 w-0" style={{ left: 28, top: rows[Math.max(0, (arrived ? stops.length : nextIndex) - 1)]!.mid }}>
           <Confetti key={burst} />
         </span>
       )}
       <div className="relative flex items-center pl-[72px]" style={{ height: END_ROW }}>
-        <span className={cn('absolute flex h-11 w-11 items-center justify-center rounded-2xl outline outline-[5px] outline-surface', arrived ? 'animate-hop bg-[#CA3F68] text-white' : 'bg-surface-3 text-muted')} style={{ left: end.x - 22, top: END_ROW / 2 - 22 }} aria-hidden>
+        <span className={cn('absolute flex h-11 w-11 items-center justify-center rounded-2xl outline outline-[5px] outline-surface', arrived ? 'animate-hop bg-[#CA3F68] text-white' : 'bg-surface-3 text-muted')} style={{ left: 6, top: END_ROW / 2 - 22 }} aria-hidden>
           <Flag className={cn('h-6 w-6', arrived && 'fill-current')} />
         </span>
         <div className="min-w-0">

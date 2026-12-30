@@ -189,3 +189,21 @@ describe('caderno: telas', () => {
     expect(await screen.findByRole('button', { name: /^Abrir o caderno de / })).toBeInTheDocument();
   });
 });
+
+describe('caderno: o ano', () => {
+  it('pinta o dia com o humor marcado e abre a folha dele', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('routig.caderno', T);
+    const s = defaultSettings();
+    await saveSettings({ ...s, onboarding: { ...s.onboarding, completed: true } });
+    await saveJournalDay(T, { phrase: 'Dia de praia', feels: [{ id: 'f', at: 600, moods: ['happy'], text: '' }] });
+    window.location.hash = '#/journal';
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Ano' }));
+    expect(await screen.findByText('Humor do ano')).toBeInTheDocument();
+    expect(screen.getByText(/Feliz · Dia de praia/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Abrir' }));
+    await waitFor(() => expect(screen.queryByText('Humor do ano')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Ano' })).toBeInTheDocument();
+  });
+});

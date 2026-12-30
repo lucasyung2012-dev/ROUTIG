@@ -13,6 +13,7 @@ import { useMedia } from '@/ui/useMedia';
 import { Cover } from './Cover';
 import { DayPage } from './DayPage';
 import { MonthPage } from './pages';
+import { YearPage } from './YearPage';
 import './journal.css';
 
 /* Folhas: 0 capa, 1 mês, 2 em diante os dias. */
@@ -51,6 +52,8 @@ function Book() {
   const data = useLiveQuery(() => loadJournalMonth(month, today), [month, today]);
   const wide = useMedia('(min-width: 1024px)');
   const [cur, setCur] = useState(() => (coverFirst(today) ? 0 : DAY0 + +start.slice(8)));
+  /** O ano aberto no lugar do livro; null = o livro. */
+  const [year, setYear] = useState<number | null>(null);
   const [turn, setTurn] = useState<Turn | null>(null);
   const top = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -120,7 +123,7 @@ function Book() {
 
   const keys = useRef((_: KeyboardEvent) => {});
   keys.current = (e) => {
-    if (cur <= DAY0 || e.defaultPrevented || document.querySelector('[role=dialog]') || (e.target instanceof HTMLElement && /INPUT|TEXTAREA/.test(e.target.tagName))) return;
+    if (year !== null || cur <= DAY0 || e.defaultPrevented || document.querySelector('[role=dialog]') || (e.target instanceof HTMLElement && /INPUT|TEXTAREA/.test(e.target.tagName))) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') step(e.key === 'ArrowRight' ? 1 : -1);
   };
   useEffect(() => {
@@ -149,23 +152,45 @@ function Book() {
     <div className="jn -mx-4 -mt-6 min-h-[calc(100dvh-8rem)] px-4 pb-10 pt-2 sm:mx-0 sm:mt-0 sm:rounded-3xl">
       <div className="mx-auto flex h-12 max-w-[960px] items-center gap-2 text-white">
         <h1 className="mr-auto text-2xl">{t('journal.title')}</h1>
-        {cur > (wide ? 0 : 1) || cur === 0 ? null : (
+        {(year !== null || cur > 0) && (
+          <button type="button" onClick={() => setYear(year === null ? +month.slice(0, 4) : null)} className={pill}>
+            {t(year === null ? 'journal.toYear' : 'journal.toBook')}
+          </button>
+        )}
+        {year !== null ? null : cur > (wide ? 0 : 1) || cur === 0 ? null : (
           <button type="button" onClick={() => go(0)} className={pill}>
             {t('journal.cover')}
           </button>
         )}
-        {wide && cur > 0 && (
+        {year === null && wide && cur > 0 && (
           <button type="button" onClick={() => go(0)} className={pill}>
             {t('journal.cover')}
           </button>
         )}
-        {!wide && cur > 0 && (
+        {year === null && !wide && cur > 0 && (
           <button type="button" onClick={() => go(cur === 1 ? home : 1)} className={pill}>
             {t(cur === 1 ? 'journal.toDay' : 'journal.toMonth')}
           </button>
         )}
       </div>
-      <div className={cn('jn-book mt-2 pl-2', wide && 'wide')}>
+      {year !== null && (
+        <div className="jn-book mt-2 pl-2">
+          <div className="jn-page">
+            <YearPage
+              key={year}
+              year={year}
+              today={today}
+              onYear={setYear}
+              onDay={(d) => {
+                setYear(null);
+                changeMonth(d.slice(0, 7), DAY0 + +d.slice(8));
+              }}
+            />
+          </div>
+          <div className="jn-rings" aria-hidden />
+        </div>
+      )}
+      <div className={cn('jn-book mt-2 pl-2', wide && 'wide', year !== null && 'hidden')}>
         {wide && (
           <div className={cn('jn-left relative', (cur === 0 || turn?.to === 0) && 'invisible h-0 overflow-hidden')}>
             <div className="jn-page">{monthPage}</div>

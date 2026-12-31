@@ -390,3 +390,13 @@ input[type='checkbox']:disabled {
 .bg-danger.text-white {
   background-color: rgb(180 40 68);
 }
+
+/* O mapa da viagem cresce a partir da janela do Hoje. */
+@keyframes ride-open {
+  from {
+    clip-path: inset(var(--t, 0) var(--r, 0) var(--b, 0) var(--l, 0));
+  }
+  to {
+    clip-path: inset(0);
+  }
+}

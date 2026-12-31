@@ -81,6 +81,11 @@ import { useTaskEditor } from '@/features/tasks/TaskEditor';
 import { JournalCard } from '@/features/journal/JournalCard';
 import { lookFor, paint } from './routeLook';
 import { Scenery } from './Scenery';
+import { canRide, rideStage, RideSlot } from '@/features/ride/Ride';
+import { RideMap } from '@/features/ride/RideMap';
+import { BusSign } from '@/features/ride/Sign';
+import { loadRideDays } from '@/data/rideRepo';
+import { placeAt, ridePlace } from '@/domain/ride';
 import { Garland } from '@/features/festive/art';
 import { StudyCard } from '@/features/study/StudyCard';
 import { BackupReminder } from '@/features/backup/BackupReminder';
@@ -131,6 +136,10 @@ export function TodayPage() {
   const [ended, setEnded] = useState<{ id: string; name: string } | null>(null);
   const active = useActiveStop();
   const [journey, setJourney] = useState(false);
+  const rideDays = useLiveQuery(() => loadRideDays(today), [today]) ?? 0;
+  const [map, setMap] = useState<DOMRect | null>(null);
+  const [cheer, setCheer] = useState<{ n: number; text: string } | null>(null);
+  const ridden = canRide();
   /** Qual dia está sendo montado. */
   const [train, setTrain] = useState<{ title: string; date: string } | null>(null);
   const [planning, setPlanning] = useState<string | null>(null);
@@ -205,7 +214,13 @@ export function TodayPage() {
         await unstop();
         await unbed?.();
       };
-      if (!sleep) setBurst(stop.key);
+      if (!sleep) {
+        setBurst(stop.key);
+        // O trem de prata passa ao lado e o letreiro comemora.
+        rideStage()?.passTrain();
+        const open = day.stops.filter((s) => !s.done && s.key !== stop.key).length;
+        setCheer((c) => ({ n: (c?.n ?? 0) + 1, text: open ? 'LEGENDARY!' : 'LEGEN... DARY!' }));
+      }
       window.setTimeout(() => setBurst(null), 1500);
       navigator.vibrate?.(30);
       playSfx('done');
@@ -357,6 +372,8 @@ export function TodayPage() {
   const doneCount = day.stops.filter((s) => s.done).length;
   const total = day.stops.length;
   const woke = day.wake;
+  const rideP = ridePlace(rideDays, doneCount, total);
+  const place = placeAt(rideP);
   const clock = new Date().getHours() * 60 + new Date().getMinutes();
   // A semana fecha no domingo, então só nesse dia ela entra no dia.
   const sunday = new Date(`${today}T12:00:00`).getDay() === 0;
@@ -381,6 +398,9 @@ export function TodayPage() {
   const list = flowOrder(plainList, nextKey, clock);
   const firstOpen = list.findIndex((s) => !s.done);
   const nextIndex = list.findIndex((s) => s.key === nextKey);
+  // A próxima parada também parte do banco da frente; a que só pede "foi" fica na rota.
+  const lead = list[nextIndex];
+  const seat = lead && lead.key !== WAKE && !isSleep(lead.title) && (lead.source !== 'event' || startable(lead.title)) ? lead : null;
   // Um compromisso que já passou não conta mais no tempo que falta.
   const leftMin = day.stops.reduce((n, s) => n + (s.done || isSleep(s.title) || passed(s, clock) ? 0 : s.minutes), 0);
   // Das 20h em diante dá para fechar o dia, mesmo sem "Dormir" na rota.
@@ -398,13 +418,25 @@ export function TodayPage() {
     <div className="mx-auto w-full max-w-2xl min-[1080px]:max-w-none">
       <section className="relative -mx-4 -mt-6 text-white sm:mx-0 sm:mt-0">
         <Scenery period={period} park={park} festive={festive} className="absolute inset-0 h-full w-full [mask-image:linear-gradient(#000_68%,transparent)] sm:rounded-t-3xl" />
+        {ridden && (
+          <button type="button" aria-label={t('ride.open', { place: t(`ride.places.${place.id}.name`) })} onClick={(e) => {
+              playSfx('tap');
+              setMap(e.currentTarget.getBoundingClientRect());
+            }} className="absolute inset-0 block overflow-hidden sm:rounded-t-3xl">
+            <RideSlot p={rideP} view={total > 0 && doneCount === total ? 'out' : 'seat'} mapP={rideP} driving={running} className="absolute inset-0" />
+          </button>
+        )}
         {festive && <Garland kind={festive} />}
-        <div className="relative flex min-h-[17rem] flex-col p-5 pb-16 min-[1080px]:min-h-[21rem]">
+        <div className={cn('relative flex flex-col p-5 pb-16 min-[1080px]:min-h-[21rem]', ridden ? 'pointer-events-none min-h-[21.5rem] [&_a]:pointer-events-auto [&_button]:pointer-events-auto' : 'min-h-[17rem]')}>
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h1 className="animate-fade-up text-[2.5rem] font-bold leading-none tracking-tight">{capitalizeFirst(formatDateKey(today, settings.locale, { weekday: 'long' }))}</h1>
-              <p className="mt-1.5 text-base font-medium text-white">{formatDateKey(today, settings.locale, { day: 'numeric', month: 'long' })}</p>
-            </div>
+            {ridden ? (
+              <BusSign title={capitalizeFirst(formatDateKey(today, settings.locale, { weekday: 'long' }))} sub={formatDateKey(today, settings.locale, { day: 'numeric', month: 'long' })} cheer={cheer} />
+            ) : (
+              <div className="min-w-0">
+                <h1 className="animate-fade-up text-[2.5rem] font-bold leading-none tracking-tight">{capitalizeFirst(formatDateKey(today, settings.locale, { weekday: 'long' }))}</h1>
+                <p className="mt-1.5 text-base font-medium text-white">{formatDateKey(today, settings.locale, { day: 'numeric', month: 'long' })}</p>
+              </div>
+            )}
             <button
               key={streak.days}
               type="button"
@@ -416,7 +448,18 @@ export function TodayPage() {
               {streak.days}
             </button>
           </div>
-          <div className="mb-4 mt-3 flex flex-wrap gap-2">
+          {ridden && seat && (
+            <button type="button" onClick={() => (running ? setJourney(true) : void begin(seat))} aria-label={`${t(running ? 'today.resume' : 'today.start')}: ${titleOf(seat)}`} className="mb-2.5 mt-auto flex w-full max-w-sm items-center gap-3 rounded-2xl border-2 border-[#e0ac48] bg-[#2b1d52]/95 py-1.5 pl-3.5 pr-1.5 text-left transition active:scale-[0.98]">
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-[#ffd98a]">{t(running ? 'ride.going' : 'ride.next')}</span>
+                <span className="block truncate text-lg font-bold leading-tight">{titleOf(seat)}</span>
+              </span>
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#e03a2f]" aria-hidden>
+                <Play className="h-5 w-5 fill-current" />
+              </span>
+            </button>
+          )}
+          <div className={cn('flex flex-wrap gap-2', !ridden ? 'mb-4 mt-3' : !seat && 'mt-auto')}>
             <button type="button" onClick={() => setSheet('mode')} aria-label={`${t(`today.modes.${day.mode}`)}. ${t('today.modeChange')}`} className="flex h-10 items-center gap-2 rounded-full bg-[#0F101F]/45 ring-1 ring-white/20 backdrop-blur-md pl-4 pr-3 text-sm font-semibold transition active:scale-95">
               {t(`today.modes.${day.mode}`)}
               <SlidersHorizontal className="h-4 w-4" aria-hidden />
@@ -570,8 +613,10 @@ export function TodayPage() {
           onUncheck={() => change(t('stop.unchecked', { title: picked.title }), () => uncheckStop(picked, today))}
         />
       )}
+      {map && <RideMap p={rideP} from={map} onClose={() => setMap(null)} />}
       {journey && running && (
         <FocusJourney
+          p={rideP}
           stop={{ ...active!.stop, title: active!.stop.title }}
           onFinish={(m) => void finish(m)}
           onLength={(n) => {
@@ -709,8 +754,9 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
   }, [stops, nextIndex, litTo, clock]);
   return (
     <div className="relative mt-4">
-      <span className="absolute left-[26px] w-1 rounded-full bg-surface-3" style={line} aria-hidden />
-      <span className="absolute left-[26px] w-1 rounded-full bg-brand transition-[height] duration-1000 ease-out" style={{ top: line.top, height: lit }} aria-hidden />
+      {/* A rota é a estrada: o que já foi fica aceso. */}
+      <span className="absolute left-[23px] w-2.5 rounded-full bg-[#4C495C] bg-[linear-gradient(#DBA238_55%,transparent_55%)] bg-[length:2px_14px] bg-[position:center_top] bg-repeat-y" style={line} aria-hidden />
+      <span className="absolute left-[23px] w-2.5 rounded-full bg-brand transition-[height] duration-1000 ease-out" style={{ top: line.top, height: lit }} aria-hidden />
       <ol>
         {stops.map((s, i) => {
           const isNext = i === nextIndex;
@@ -735,7 +781,7 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
             <Fragment key={s.key}>
             {free !== undefined && (
               <li className="relative flex items-center pl-[72px] text-sm text-muted" style={{ height: freeRow(free) }}>
-                <span className="absolute inset-y-1.5 left-[26px] w-1 bg-[radial-gradient(circle,rgb(var(--muted)/.45)_1.5px,transparent_2px)] bg-surface bg-[length:4px_9px]" aria-hidden />
+                <span className="absolute inset-y-1.5 left-[23px] w-2.5 bg-[radial-gradient(circle,rgb(var(--muted)/.45)_1.5px,transparent_2px)] bg-surface bg-[length:4px_9px]" aria-hidden />
                 {t('today.freeFor', { time: longTime(free) })}
               </li>
             )}

@@ -2838,6 +2838,22 @@ export const pt = {
     added: '{name} entrou nos seus hábitos.',
     ideas: { water: 'Beber água', bed: 'Arrumar a cama', sleep: 'Dormir cedo', phone: 'Menos celular' },
   },
+  ride: {
+    map: 'Mapa da viagem',
+    next: 'Próxima parada',
+    going: 'A caminho',
+    open: 'Abrir o mapa: {place}',
+    close: 'Voltar para o ônibus',
+    here: 'Você está aqui',
+    covered: 'Ainda coberto pelas nuvens',
+    drag: 'Arraste para olhar a estrada',
+    places: {
+      village: { name: 'Vila do Começo', trains: 'Montar a sua rotina: saber como é um dia seu.' },
+      mountain: { name: 'Serra da Disciplina', trains: 'Fazer na hora marcada, mesmo sem vontade.' },
+      city: { name: 'Cidade da Produtividade', trains: 'Render mais em menos tempo, sem distração.' },
+      harbor: { name: 'Porto da Responsabilidade', trains: 'Cuidar do que é seu sem ninguém mandar.' },
+    },
+  },
   today: {
     missedIt: 'Não deu',
     missed: '{title}: não deu desta vez.',

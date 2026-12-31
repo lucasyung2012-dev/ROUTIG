@@ -2840,6 +2840,22 @@ export const en: Messages = {
     added: '{name} joined your habits.',
     ideas: { water: 'Drink water', bed: 'Make the bed', sleep: 'Go to bed early', phone: 'Less phone' },
   },
+  ride: {
+    map: 'Journey map',
+    next: 'Next stop',
+    going: 'On the way',
+    open: 'Open the map: {place}',
+    close: 'Back to the bus',
+    here: 'You are here',
+    covered: 'Still under the clouds',
+    drag: 'Drag to look along the road',
+    places: {
+      village: { name: 'Starting Village', trains: 'Building your routine: knowing what your day looks like.' },
+      mountain: { name: 'Discipline Range', trains: 'Doing it on time, even when you do not feel like it.' },
+      city: { name: 'Productivity City', trains: 'Getting more done in less time, without distractions.' },
+      harbor: { name: 'Harbor of Responsibility', trains: 'Looking after what is yours without being told.' },
+    },
+  },
   today: {
     missedIt: "Didn't happen",
     missed: '{title}: not this time.',

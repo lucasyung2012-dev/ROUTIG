@@ -190,3 +190,9 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 - O jogo é a vida: chefão do mês com vida, missão do ano em decisões, lista para montar. Sem moedas, loja, nível nem personagem. Não vencer não tem castigo: o chefão volta com a vida que sobrou.
 - Visual de cartaz só nesta tela e na faixa do Hoje: roxo, vermelho e amarelo, letra grossa com letra de mão, a estrada de 12 meses.
 - A letra da pessoa vira fonte montada no aparelho e só passa pela sincronização dela. Nunca entra no repositório.
+
+## A viagem: Travel in Wheels (31/12/2026, em teste, ainda não publicada)
+- Uma imagem só (`ride/stage.ts`) que muda de lugar na tela: dentro do ônibus no Hoje, por cima no mapa, na janela no foco. Nunca três telas nem três mundos carregados.
+- O ônibus anda com cada parada e cada dia vivido, nunca volta, e para no fim da Vila do Começo até a pessoa decidir a regra da serra. A posição é calculada do que foi feito: nada novo é gravado.
+- Referências do gosto da pessoa, sempre desenhadas por nós: trem de prata, blocos, guarda-chuva amarelo, trompa azul, dois sóis, holograma, salto das estrelas, trilhas de fogo. Frases da série em inglês.
+- Desenho em baixa resolução, 12 quadros por segundo parado e 24 andando; para fora da tela, com a tela apagada ou com "reduzir movimento". Sem 3D no aparelho, volta a paisagem de antes.

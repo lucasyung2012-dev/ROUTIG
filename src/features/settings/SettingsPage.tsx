@@ -270,6 +270,11 @@ function AppearanceSection() {
       <Row title={t('settings.appearance.theme')} hint={t('settings.appearance.themeHint')}>
         <ThemePicker value={settings.theme} onChange={(theme) => save((s) => ({ ...s, theme }))} />
       </Row>
+      <Row title={t('myLetter.title')} hint={t('myLetter.hint')}>
+        <Link to="/my-letter" className="inline-flex h-11 items-center rounded-full bg-accent px-5 font-semibold text-white transition active:scale-95">
+          {t('myLetter.open')}
+        </Link>
+      </Row>
     </Surface>
   );
 }

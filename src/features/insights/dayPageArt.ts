@@ -30,7 +30,7 @@ const R = 20;
 const INK = '#23233a';
 const PEN = '#2450c4';
 const PAPER = '#fffefa';
-const font = (n: number) => `${n}px "Patrick Hand", "Comic Sans MS", cursive`;
+const font = (n: number) => `${n}px "Minha Letra", "Patrick Hand", "Comic Sans MS", cursive`;
 
 type G = CanvasRenderingContext2D;
 

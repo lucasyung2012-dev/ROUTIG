@@ -37,6 +37,7 @@ import { usePeriod } from '@/features/home/period';
 import { useNotifications } from '@/features/notifications/NotificationsProvider';
 import { useQuickAdd } from '@/features/quick/QuickAdd';
 import { playSfx } from '@/services/sfx';
+import { YearStrip } from '@/features/year/YearStrip';
 import { Button } from '@/ui/Button';
 import { chapterName, unitWords } from '@/features/library/units';
 import { readMark } from '@/domain/route';
@@ -497,6 +498,7 @@ export function TodayPage() {
           </span>
         </button>
       )}
+      <YearStrip today={today} />
       <DayReportCard today={today} />
       {sunday && <WeekCard today={today} />}
       <JournalCard today={today} evening={period === 'night'} habits={day.habits} />

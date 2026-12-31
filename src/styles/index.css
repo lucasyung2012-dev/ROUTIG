@@ -375,7 +375,7 @@ input[type='checkbox']:disabled {
   background-size: 18px 18px;
 }
 .font-hand {
-  font-family: 'Patrick Hand', 'Gabarito Variable', cursive;
+  font-family: 'Minha Letra', 'Patrick Hand', 'Gabarito Variable', cursive;
 }
 
 /* Letra branca em cima da cor do app: usa o tom fechado, que se lê nos dois temas. */

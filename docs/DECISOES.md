@@ -185,3 +185,8 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 `domain/dayRows.ts` junta, só na leitura, o que a rota, o calendário e a pessoa anotaram da mesma coisa; escreve no passado e separa o que não tem hora. Tocar em qualquer linha corrige nome e horário (`fixThing`): o que veio de outro módulo vira uma linha contada que guarda de onde veio (`ref`, `also`), então apagar continua levando junto. Nada guardado muda até a pessoa salvar.
 - **Dropbox retirado (pedido do dono, 23/12/2026).** Só Google Drive + robô. Aparelho que estava no Dropbox recomeça no Google (`loadSyncState`): os dados locais ficam e só falta entrar na conta. O que está no Dropbox da pessoa não é apagado.
 - **Foco pelo "+":** "tô estudando alemão" oferece "Colocar e focar". Só para música, idioma, estudo, leitura e código.
+
+## Meu ano e minha letra (31/12/2026)
+- O jogo é a vida: chefão do mês com vida, missão do ano em decisões, lista para montar. Sem moedas, loja, nível nem personagem. Não vencer não tem castigo: o chefão volta com a vida que sobrou.
+- Visual de cartaz só nesta tela e na faixa do Hoje: roxo, vermelho e amarelo, letra grossa com letra de mão, a estrada de 12 meses.
+- A letra da pessoa vira fonte montada no aparelho e só passa pela sincronização dela. Nunca entra no repositório.

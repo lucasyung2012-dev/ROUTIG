@@ -11,6 +11,7 @@ import { Onboarding } from '@/features/onboarding/Onboarding';
 import { Logo } from '@/brand/Logo';
 import { Button } from '@/ui/Button';
 import { ErrorState, LoadingState } from '@/ui/States';
+import { MyLetterFont } from '@/features/journal/MyLetter';
 import { ToastProvider } from '@/ui/toast';
 import { AppLock } from '@/features/security/AppLock';
 
@@ -52,6 +53,8 @@ const LibraryPage = lazy(() => import('@/features/library/LibraryPage').then((m)
 const InsightsPage = lazy(() => import('@/features/insights/InsightsPage').then((m) => ({ default: m.InsightsPage })));
 const WeeklyReportPage = lazy(() => import('@/features/insights/WeeklyReportPage').then((m) => ({ default: m.WeeklyReportPage })));
 const WeekPage = lazy(() => import('@/features/week/WeekPage').then((m) => ({ default: m.WeekPage })));
+const MyYearPage = lazy(() => import('@/features/year/MyYearPage').then((m) => ({ default: m.MyYearPage })));
+const MyLetterPage = lazy(() => import('@/features/journal/MyLetterPage').then((m) => ({ default: m.MyLetterPage })));
 const JournalPage = lazy(() => import('@/features/journal/JournalPage').then((m) => ({ default: m.JournalPage })));
 const MyParkPage = lazy(() => import('@/features/mypark/MyParkPage').then((m) => ({ default: m.MyParkPage })));
 const FilmPage = lazy(() => import('@/features/film/FilmPage').then((m) => ({ default: m.FilmPage })));
@@ -71,6 +74,7 @@ export function App({ extra }: { extra?: ReactNode }) {
     <SettingsProvider>
       <Toasts>
         {extra}
+        <MyLetterFont />
         <HashRouter>
           <Gate />
         </HashRouter>
@@ -199,6 +203,8 @@ function Gate() {
               <Route path="insights" element={<InsightsPage />} />
               <Route path="insights/weekly" element={<WeeklyReportPage />} />
               <Route path="journal" element={<JournalPage />} />
+              <Route path="my-year" element={<MyYearPage />} />
+              <Route path="my-letter" element={<MyLetterPage />} />
               <Route path="my-park" element={<MyParkPage />} />
               <Route path="week" element={<WeekPage />} />
               <Route path="film/:kind/:id" element={<FilmPage />} />

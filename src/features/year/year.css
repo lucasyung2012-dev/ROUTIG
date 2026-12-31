@@ -1,0 +1,61 @@
+@import '@fontsource/alfa-slab-one/latin-400.css';
+@import '@fontsource/shadows-into-light/latin-400.css';
+
+/* "Meu ano": cartaz de papel, com as mesmas cores no claro e no escuro. */
+.yr {
+  --night: #170a33;
+  --violet: #3a1573;
+  --red: #c92a1f;
+  --sun: #f4c81c;
+  --cream: #f5ead0;
+  --ink: #24104f;
+  --pine: #12463f;
+  background: var(--night);
+  color: var(--cream);
+}
+.yr-slab,
+.yr h1.yr-slab,
+.yr h2.yr-slab,
+.yr h3.yr-slab {
+  font-family: 'Alfa Slab One', 'Gabarito Variable', serif;
+  font-weight: 400;
+  line-height: 1.02;
+  letter-spacing: 0;
+}
+.yr-hand {
+  font-family: 'Minha Letra', 'Shadows Into Light', 'Patrick Hand', cursive;
+  line-height: 1.2;
+}
+.yr-pop {
+  color: var(--sun);
+  text-shadow: 0.025em 0.025em 0 var(--drop, var(--red)), 0.055em 0.055em 0 var(--drop, var(--red));
+}
+.yr-dots {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, var(--dot) 32%, transparent 34%), radial-gradient(circle, var(--dot) 32%, transparent 34%);
+  background-size: 11px 11px;
+  background-position: 0 0, 5.5px 5.5px;
+}
+/* Beirada de papel rasgado em cima de cada faixa. */
+.yr-torn::before {
+  content: '';
+  position: absolute;
+  inset: -11px 0 auto;
+  height: 12px;
+  background: inherit;
+  clip-path: polygon(0 60%, 4% 25%, 9% 55%, 14% 15%, 20% 50%, 27% 20%, 33% 60%, 39% 30%, 46% 65%, 52% 20%, 58% 45%, 65% 10%, 71% 55%, 78% 25%, 84% 60%, 90% 20%, 95% 50%, 100% 15%, 100% 100%, 0 100%);
+}
+@keyframes yr-hit {
+  0%, 100% { transform: none; }
+  15% { transform: translateX(-12px) rotate(-5deg) scale(0.95); }
+  35% { transform: translateX(10px) rotate(4deg); }
+  60% { transform: translateX(-6px) rotate(-2deg); }
+}
+.yr-hit {
+  animation: yr-hit 0.5s ease-out;
+  transform-origin: 50% 90%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .yr-hit { animation: none; }
+}

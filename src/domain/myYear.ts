@@ -87,12 +87,27 @@ export function itemOf(line: string): Step & { note?: string } {
   return note ? { text: text!.trim(), note } : { text: line.trim() };
 }
 
+/** O iPhone cola "Vencer: ..." como se fosse um link, com %20 no lugar dos espaços. Volta ao texto normal; código cortado no fim some. */
+export function unlink(text: string): string {
+  if (!/%(?:20|0A)/i.test(text)) return text;
+  return text
+    .replace(/(?:%[0-9a-f]{2})+/gi, (codes) => {
+      try {
+        return decodeURIComponent(codes);
+      } catch {
+        return '';
+      }
+    })
+    .replace(/%[0-9a-f]?$/i, '')
+    .replace(/\r\n?/g, '\n');
+}
+
 /** O texto pronto, colado de uma vez. Uma linha por coisa; os passos de uma decisão vêm com "-". Null quando não é isso. */
 export function readYearText(text: string, year: number, today: DateKey): MyYear | null {
   const y = emptyYear();
   let last: 'decision' | 'build' | null = null;
   let boss: Boss | null = null;
-  for (const raw of text.split('\n')) {
+  for (const raw of unlink(text).split('\n')) {
     const line = raw.trim();
     if (!line) continue;
     if (/^[-•*]/.test(line)) {

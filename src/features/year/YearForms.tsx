@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useSettings } from '@/app/SettingsProvider';
-import { BOSS_ART, itemOf, keepDone, linesOf, type Boss, type MyYear } from '@/domain/myYear';
+import { BOSS_ART, itemOf, keepDone, linesOf, unlink, type Boss, type MyYear } from '@/domain/myYear';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Textarea } from '@/ui/Field';
@@ -90,7 +90,7 @@ export function YearForm({ editing, data, monthName, back, onSave, onPaste, onCl
         )}
         {k !== 'mission' && (
           <Field label={t(`myYear.edit.text.${k}`)} error={bad ? t('myYear.edit.bad') : undefined}>
-            {(id) => <Textarea id={id} value={text} rows={k === 'win' || k === 'boss' ? 3 : 7} onChange={(e) => { setText(e.target.value); setBad(false); }} />}
+            {(id) => <Textarea id={id} value={text} rows={k === 'win' || k === 'boss' ? 3 : 7} onChange={(e) => { setText(k === 'paste' ? unlink(e.target.value) : e.target.value); setBad(false); }} />}
           </Field>
         )}
         {k === 'boss' && (

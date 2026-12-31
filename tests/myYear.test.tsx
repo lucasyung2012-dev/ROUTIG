@@ -7,7 +7,7 @@ import { changeMyYear, loadMyYear } from '@/data/myYearRepo';
 import { saveSettings } from '@/data/settingsRepo';
 import { todayKey } from '@/domain/dates';
 import { ALL, buildFont, glyphsOf, ready, thin, type Letters } from '@/domain/myLetter';
-import { bossMonth, fightOf, keepDone, readYearText, yearFor, type Boss } from '@/domain/myYear';
+import { bossMonth, fightOf, keepDone, readYearText, unlink, yearFor, type Boss } from '@/domain/myYear';
 import { defaultSettings } from '@/domain/settings';
 
 const boss = (over: Partial<Boss> = {}): Boss => ({ name: 'O Rolo', art: 'reel', life: 3, rule: '', hits: [], ...over });
@@ -27,6 +27,13 @@ describe('Meu ano: as contas', () => {
   });
   it('mudar os passos não perde o que já foi feito', () => {
     expect(keepDone([{ text: 'Ver o prazo', done: '2027-01-02' }], [{ text: 'ver o prazo' }, { text: 'Outro' }])).toEqual([{ text: 'ver o prazo', done: '2027-01-02' }, { text: 'Outro' }]);
+  });
+  it('o iPhone cola como link, cheio de %20: vira texto de novo', () => {
+    const text = 'Vencer: chegar bem\nMontar: Meu semestre\n- Disciplina: começar na hora, mesmo sem vontade\n- Responsabilidade: o que passa a ser só meu';
+    expect(unlink(encodeURI(text))).toBe(text);
+    expect(readYearText(encodeURI(text), 2027, '2026-12-31')).toEqual(readYearText(text, 2027, '2026-12-31'));
+    expect(unlink('ser%20s%C3%B3%20m%C3')).toBe('ser só m');
+    expect(unlink('100% de foco')).toBe('100% de foco');
   });
   it('lê o texto colado de uma vez', () => {
     const y = readYearText('Vencer: chegar bem\nChefão: O Rolo\nVida: 8\nGolpe: trocar por outra coisa\nMissão: Decidir\nDecisão: Mudar?\n- Ver o prazo\n• Falar em casa\nMontar: Semestre\n- Inglês: toda semana', 2027, '2026-12-31')!;

@@ -64,6 +64,32 @@ describe('a lista do dia', () => {
     expect(dayThings(sheet).map((x) => x.title)).toEqual(right.map((x) => x[0]));
     expect(rowTime(dayThings(sheet)[2]!, sheet.date, (k, v) => `${k} ${v?.time} ${v?.day}`)).toBe('weeklyReport.day.after 00:48 25');
   });
+  it('contado em ordem e sem hora: fica na ordem, sem repetir a mesma hora em tudo', () => {
+    const { timed, loose } = dayRows([
+      told('Almocei', '12:30', 0),
+      told('Kumon', '13:05', 10),
+      told('Joguei xadrez', null, 0),
+      told('Joguei brawl stars', null, 60),
+      told('Fiquei tocando violão', null, 0),
+      told('Fiquei trabalhando nos vídeos do YouTube', null, 0),
+      told('Jantei', null, 0),
+      told('Me preparei para dormir', null, 0),
+      // Marcado à tarde: entra antes do jantar.
+      thing('Regar as plantas', null, 10, { stamp: 1020 }),
+    ]);
+    expect(loose).toEqual([]);
+    expect(timed.map((x) => [x.title, x.time])).toEqual([
+      ['Almocei', '12:30'],
+      ['Kumon', '13:05'],
+      ['Joguei xadrez', '13:15'],
+      ['Joguei brawl stars', null],
+      ['Fiquei tocando violão', null],
+      ['Fiquei trabalhando nos vídeos do YouTube', null],
+      ['Reguei as plantas', '16:50'],
+      ['Jantei', null],
+      ['Me preparei para dormir', null],
+    ]);
+  });
   it('sem hora fica separado', () => {
     const { timed, loose } = dayRows([thing('Kumon', null, 7), told('Almocei', '14:00', 30)]);
     expect([timed.length, loose.map((x) => x.title)]).toEqual([1, ['Kumon']]);

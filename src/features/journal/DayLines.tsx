@@ -133,7 +133,7 @@ export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: 
           {t('journal.wipe')}
         </button>
       )}
-      {edit && <RowDialog key={edit.key} date={date} row={edit} after={lastEnd(rows.timed.filter((x) => !x.inner))} outers={rows.timed.filter((x) => !x.inner && x.line && x.key !== edit.key)} hasInner={[...rows.timed, ...rows.loose].some((x) => x.inner && x.line?.of === edit.line?.id)} onOpen={(x) => setEdit({ ...x, also: [] })} onClose={() => setEdit(null)} onErase={() => erase(eraseThing(date, edit), t('journal.erased', { title: edit.title }))} />}
+      {edit && <RowDialog key={edit.key} date={date} row={edit} after={edit.near ?? lastEnd(rows.timed.filter((x) => !x.inner && x.time))} outers={rows.timed.filter((x) => !x.inner && x.line && x.key !== edit.key)} hasInner={[...rows.timed, ...rows.loose].some((x) => x.inner && x.line?.of === edit.line?.id)} onOpen={(x) => setEdit({ ...x, also: [] })} onClose={() => setEdit(null)} onErase={() => erase(eraseThing(date, edit), t('journal.erased', { title: edit.title }))} />}
       {bed && slept !== null && (
         <Dialog open onClose={() => setBed(false)} closeLabel={t('common.close')} title={t('journal.wentToBed')} size="sm">
           <div className="flex flex-col gap-3 pb-4">
@@ -168,7 +168,7 @@ function RowDialog({ date, row, after, outers, hasInner, onOpen, onClose, onEras
   const guess = row.stamp !== undefined ? Math.max(0, row.stamp - row.minutes) : after;
   const [of, setOf] = useState(row.line?.of ?? null);
   // Só o que estava acontecendo nessa hora, ou logo antes: poucos botões.
-  const before = at === null ? [] : outers.filter((x) => toMinutes(x.time!) <= at);
+  const before = at === null ? [] : outers.filter((x) => x.time && toMinutes(x.time) <= at);
   const around = [...new Set([...outers.filter((x) => x.line!.id === row.line?.of), ...before.filter((x) => toMinutes(x.time!) + x.minutes >= at!).slice(-2), ...before.slice(-1)])];
   const save = () => void fixThing(date, row, { of, text: text.trim(), at, minutes, approx: at !== null && !exact }).then(onClose, (e: unknown) => toast.show(t(failKey(e)), 'error'));
   return (

@@ -13,6 +13,8 @@ export interface DayRow extends JournalThing {
   also: JournalThing[];
   /** A hora é um palpite do app. */
   guessed?: true;
+  /** Sem hora, mas com lugar na ordem do dia: por volta de quando, em minutos. */
+  near?: number;
   /** Foi depois da meia-noite, antes de dormir: já era o dia seguinte. */
   next?: true;
   /** Aconteceu dentro da linha de cima. */
@@ -106,43 +108,65 @@ export function dayRows(things: readonly JournalThing[], o: DayEnds = {}): { tim
   const order = (r: DayRow) => start(r)! + (late(r) ? 1440 : 0);
   const timed = rows.filter((r) => r.time);
   const loose: DayRow[] = [];
+  /** Só o lugar na ordem é conhecido: a hora serve para ordenar e não aparece. */
+  const unsure = new Set<string>();
   const put = (r: DayRow, at: number) => timed.push({ ...r, time: fromMinutes(Math.max(0, Math.round(at)) % 1440), approx: true, guessed: true });
   const free = rows.filter((r) => !r.time);
   for (const r of free) {
     const at = whenOf(r, timed.filter((x) => !x.guessed), free, things, o);
     if (at === null) loose.push(r);
-    else put(r, at);
+    else {
+      if (at.unsure) unsure.add(r.key);
+      put(r, at.at);
+    }
   }
   const family = (r: DayRow): DayRow[] => [
     r,
     ...kids.filter((k) => parentOf(k)!.key === r.key).sort((a, b) => (start(a) ?? 1441) - (start(b) ?? 1441)).map((k): DayRow => ({ ...k, inner: true, ...(k.time && late(k) ? { next: true as const } : {}) })),
   ];
-  return { timed: timed.sort((a, b) => order(a) - order(b)).map((r) => (late(r) ? { ...r, next: true as const } : r)).flatMap(family), loose: loose.flatMap(family) };
+  return { timed: timed.sort((a, b) => order(a) - order(b)).map((r) => (unsure.has(r.key) ? { ...r, time: null, approx: undefined, near: start(r)! } : late(r) ? { ...r, next: true as const } : r)).flatMap(family), loose: loose.flatMap(family) };
 }
 
-/** Quando deve ter sido: antes da academia para a qual se arrumou, na hora em que foi marcado, ou depois do que contou antes. */
-function whenOf(r: DayRow, timed: DayRow[], free: DayRow[], things: readonly JournalThing[], o: DayEnds): number | null {
+/** Antes disso ninguém janta: a refeição ajuda a pôr em ordem o que foi contado sem hora. */
+const earliest = (title: string) => (/^(?:ja )?(?:jantei|jantar|jantamos)\b/.test(plain(title)) ? 1140 : /^(?:ja )?(?:almocei|almoco|almocar|almocamos)\b/.test(plain(title)) ? 690 : 0);
+
+/**
+ * Quando deve ter sido: antes da academia para a qual se arrumou, na hora em que foi marcado, ou depois do que contou antes.
+ * `unsure`: sabe-se a ordem, mas a hora seria inventada.
+ */
+function whenOf(r: DayRow, timed: DayRow[], free: DayRow[], things: readonly JournalThing[], o: DayEnds): { at: number; unsure?: boolean } | null {
   const p = plain(r.title);
   const goes = /^(?:ja )?(?:me )?(?:arrumei|preparei|aprontei|troquei|vesti|aqueci|alonguei|fui|sai|peguei|separei)\b.*? (?:para|pra) (?:(?:ir|sair|fazer) )?(?:(?:para|pra|na|no|ao?|o) )?(.+)$/.exec(p);
   const back = /^(?:ja )?(?:voltei|cheguei|sai) d[aoe] (.+)$/.exec(p);
   const what = goes?.[1] ?? back?.[1];
   if (what) {
-    if (goes && /^(?:dormir|deitar|cama)\b/.test(what) && o.bed != null) return (o.bed < 720 ? o.bed + 1440 : o.bed) - (r.minutes || 10);
+    if (goes && /^(?:dormir|deitar|cama)\b/.test(what) && o.bed != null) return { at: (o.bed < 720 ? o.bed + 1440 : o.bed) - (r.minutes || 10) };
     const target = words(what);
     const hit = timed.find((x) => target.length > 0 && target.every((w) => words(x.title).includes(w)));
-    if (hit) return goes ? start(hit)! - (r.minutes || 15) : start(hit)! + hit.minutes;
+    if (hit) return { at: goes ? start(hit)! - (r.minutes || 15) : start(hit)! + hit.minutes };
   }
   if (r.line) {
     // Contado sem hora: vem depois do que foi contado antes.
     const told = things.filter((x) => x.line && !x.line.of);
     const i = told.findIndex((x) => x.key === r.key);
-    const prev = told.slice(0, i).reverse().find((x) => x.time);
+    const last = told.slice(0, i).reduce((n, x, k) => (x.time ? k : n), -1);
     const next = told.slice(i + 1).find((x) => x.time);
-    if (prev) return next && start(next)! >= start(prev)! ? Math.min(start(prev)! + prev.minutes, start(next)!) : start(prev)! + prev.minutes;
-    return next ? Math.max(0, start(next)! - r.minutes) : null;
+    if (last >= 0) {
+      const prev = told[last]!;
+      const end = start(prev)! + prev.minutes;
+      const limit = next && start(next)! >= start(prev)! ? start(next)! : 1439;
+      // Várias seguidas sem hora: só a primeira começa quando a anterior acabou.
+      let at = end;
+      for (const x of told.slice(last + 1, i)) at = Math.max(at, earliest(x.title)) + (x.minutes || 1);
+      at = Math.max(at, earliest(r.title));
+      return { at: Math.min(at, limit), unsure: i - last > 1 || at !== end };
+    }
+    if (!next) return null;
+    const between = told.slice(i + 1, told.indexOf(next));
+    return { at: Math.max(0, start(next)! - r.minutes - between.reduce((n, x) => n + (x.minutes || 1), 0)), unsure: between.length > 0 };
   }
   if (r.stamp === undefined) return null;
   // Várias marcadas de uma vez só, no fim do dia: a hora do toque não diz nada.
   if (free.filter((x) => x.stamp !== undefined && Math.abs(x.stamp - r.stamp!) <= 2).length > 2) return null;
-  return Math.max(o.wake != null && r.stamp >= o.wake ? o.wake : 0, r.stamp - r.minutes);
+  return { at: Math.max(o.wake != null && r.stamp >= o.wake ? o.wake : 0, r.stamp - r.minutes) };
 }

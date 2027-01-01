@@ -49,6 +49,8 @@ Site: https://lucasyung2012-dev.github.io/ROUTIG/ (PWA, GitHub Pages). O reposit
 - Só diga "pronto" depois de testar. Se tiver tela, confira no tamanho de celular e mande print.
 - A mesma correção falhou duas vezes: pare, ache a causa e mude de abordagem.
 - Subagentes só para partes independentes que ganhem com isso.
+- Economia de uso: antes de peça grande, mostre o rumo barato (uma tela ou três linhas) e espere o sim. Uma frente por vez; no máximo duas rodadas de foto, depois o dono confere no iPhone.
+- Frentes que só escrevem código rodam em modelo menor; o maior fica para planejar e julgar.
 - Não apague dados, não publique e não acesse e-mail, Drive ou outros conectores sem pedido.
 - Correção que vale para o futuro vira regra aqui. Mantenha este arquivo com até 60 linhas.
 - Termine com: o que mudou, como testou e o próximo passo. Breve, em português simples.

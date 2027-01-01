@@ -181,7 +181,8 @@ describe('caderno: telas', () => {
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Frase do dia' })).toHaveValue('Acorde novo'));
     await user.click(screen.getByRole('button', { name: 'Dia anterior' }));
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Frase do dia' })).toHaveValue(''));
-    await user.click(screen.getByRole('button', { name: 'Próximo dia' }));
+    // No dia 1, o dia anterior fica em outro mês: o botão só chega quando esse mês carrega.
+    await user.click(await screen.findByRole('button', { name: 'Próximo dia' }));
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Frase do dia' })).toHaveValue('Acorde novo'));
     expect(screen.queryByRole('button', { name: 'Próximo dia' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Ver o mês' }));

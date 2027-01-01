@@ -11,14 +11,18 @@ import { startable } from './shift';
 export type BusKind = 'aboard' | 'place';
 export type BusPlace = 'school' | 'music' | 'cinema' | 'food' | 'sport' | 'health' | 'party' | 'trip' | 'shop' | 'home' | 'other';
 export type BusState = 'done' | 'now' | 'later' | 'late';
-/** A paisagem da estrada: serra para estudo e disciplina, cidade para o resto. */
-export type BusLand = 'serra' | 'sp';
+/** A paisagem da estrada: a bordo, uma para cada área da vida; até uma parada de verdade, a cidade. */
+export type BusLand = 'serra' | 'sp' | 'porto' | 'neve' | 'vale' | 'herois' | 'coliseu' | 'relogio' | 'costa' | 'arena' | 'blocos' | 'estudios' | 'farol';
+/** Que cena o motor desenha na chegada. */
+export type BusFacade = 'musica' | 'escola' | 'cinema' | 'quadra' | 'restaurante' | 'familia' | 'shopping' | 'clinica' | 'piscina' | 'parque' | 'generico';
 
 export interface BusStop {
   stop: Stop;
   kind: BusKind;
   /** Que lugar é, numa parada de verdade. */
   place: BusPlace | null;
+  /** A cena da chegada, numa parada de verdade. */
+  facade: BusFacade | null;
   land: BusLand;
   state: BusState;
   /** Minutos do dia; numa parada feita, a hora em que foi. `null`: quando quiser. */
@@ -51,7 +55,48 @@ const PLACES: Array<[BusPlace, RegExp]> = [
   ['home', /\b(?:casa d[aeo]s?|(?:para|pra) casa)\b/],
 ];
 const BY_ICON: Partial<Record<RouteIcon, BusPlace>> = { music: 'music', sport: 'sport', food: 'food', health: 'health', party: 'party', trip: 'trip', study: 'school', language: 'school' };
-const SERRA: readonly RouteIcon[] = ['study', 'language', 'book', 'task', 'habit', 'code'];
+/** A ordem importa: a primeira área que o nome disser ganha. */
+const LANDS: Array<[BusLand, RegExp]> = [
+  ['serra', /\b(?:estud\w*|escola|kumon|licao|dever de casa|revisar|revisao|prova|study|school|homework|review|exam)\b/],
+  ['neve', /\b(?:leitura|ler|livros?|reading|read|books?)\b/],
+  ['vale', /\b(?:idiomas?|alemao|ingles|languages?|german|english)\b/],
+  ['costa', /\b(?:musica|violao|guitarra|piano|bateria|ukulele|instrumento|music|guitar|instrument)\b/],
+  ['arena', /\b(?:esportes?|corpo|corrida|correr|treino|treinar|academia|futebol|sports?|body|run(?:ning)?|workout|training|gym)\b/],
+  ['blocos', /\b(?:projetos?|criar|construir|projects?|create|build)\b/],
+  ['estudios', /\b(?:filmes?|series?|descanso|descansar|lazer|movies?|film|rest|leisure)\b/],
+  ['herois', /\b(?:objetivos?|metas?|goals?)\b/],
+  ['relogio', /\b(?:organizar|planejar|arrumar|quarto|mochila|organize|plan|tidy|room|backpack)\b/],
+  ['porto', /\b(?:dormir|noite|sleep|bed(?:time)?|night)\b/],
+];
+/** Quando o nome não diz nada, vale o assunto da parada. */
+const LAND_BY_ICON: Partial<Record<RouteIcon, BusLand>> = { book: 'neve', language: 'vale', music: 'costa', sport: 'arena', code: 'blocos' };
+
+const FACADES: Array<[BusFacade, RegExp]> = [
+  ['familia', /\b(?:casa d[aeo]s?|(?:friend|grandma|grandpa)'?s? (?:house|place))\b/],
+  ['quadra', /\b(?:futebol|quadra|jogo|basquete|volei|tenis|football|soccer|court|match|game)\b/],
+  ['restaurante', /\b(?:jantar|restaurante|almoco|pizzaria|dinner|lunch|restaurant)\b/],
+  ['familia', /\b(?:familia|aniversario|avo|family|birthday|grandma|grandpa)\b/],
+  ['shopping', /\b(?:shopping|mall)\b/],
+  ['cinema', /\b(?:cinema|movies|theater)\b/],
+  ['clinica', /\b(?:dentista|medic[oa]|clinica|consulta|dentist|doctor|clinic|appointment)\b/],
+  ['piscina', /\b(?:natacao|piscina|swimming|swim|pool)\b/],
+  ['parque', /\b(?:parque|praia|passeio|park|beach)\b/],
+  ['musica', /\b(?:violao|musica|piano|guitar|music|conservatorio|ensaio)\b/],
+  ['escola', /\b(?:escola|colegio|school)\b/],
+];
+
+export function landOf(s: Pick<Stop, 'source' | 'title' | 'icon' | 'goal'>): BusLand {
+  if (isSleep(s.title)) return 'porto';
+  if (s.source === 'study') return 'serra';
+  const named = (text: string) => LANDS.find(([, re]) => re.test(plain(text)))?.[0];
+  return named(s.title) ?? named(s.goal?.name ?? '') ?? LAND_BY_ICON[s.icon] ?? 'serra';
+}
+
+/** O lugar escrito no compromisso manda; depois, o nome. */
+export function facadeOf(title: string, where = ''): BusFacade {
+  const named = (text: string) => FACADES.find(([, re]) => re.test(plain(text)))?.[0];
+  return named(where) ?? named(title) ?? (isSchool(title) || isSchool(where) ? 'escola' : 'generico');
+}
 
 export function placeOf(title: string, where = ''): BusPlace {
   const p = plain(`${title} ${where}`);
@@ -117,7 +162,7 @@ export function busLine(stops: readonly Stop[], now: number, o: BusOptions = {})
     const here = sleep || (at === null && (s.done || s === next)) ? undefined : at === null ? 'any' : (partAt(at) as DayPart);
     const head: Pick<BusStop, 'part'> = here && here !== part ? { part: here } : {};
     if (here) part = here;
-    return { stop: s, kind, place: kind === 'place' ? placeOf(s.title, where) : null, land: kind === 'aboard' && SERRA.includes(s.icon) ? 'serra' : 'sp', state: s.done ? 'done' : s === next ? 'now' : isLate(s) ? 'late' : 'later', at, sleep, ...head };
+    return { stop: s, kind, place: kind === 'place' ? placeOf(s.title, where) : null, facade: kind === 'place' ? facadeOf(s.title, where) : null, land: kind === 'aboard' ? landOf(s) : 'sp', state: s.done ? 'done' : s === next ? 'now' : isLate(s) ? 'late' : 'later', at, sleep, ...head };
   };
   const all = [...before.map((x) => make(x.s, x.at)), ...(next ? [next] : []).map((s) => make(s, s.at)), ...after.map((s) => make(s, s.at))];
   return { stops: all, next: all[before.length]?.state === 'now' ? all[before.length]! : null, bus: before.length, ticks };

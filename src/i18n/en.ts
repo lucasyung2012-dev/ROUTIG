@@ -2893,7 +2893,7 @@ export const en: Messages = {
     parts: { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', any: 'Whenever you like' },
     doneNoTrip: 'Done without the trip',
     more: 'Change the time, edit or remove',
-    land: { serra: 'Discipline Mountains', sp: 'São Paulo' },
+    land: { serra: 'Discipline Mountains', sp: 'São Paulo', porto: 'Spaceport', neve: 'Snow Capital', vale: 'German Valley', herois: 'City of Heroes', coliseu: 'Boss Colosseum', relogio: 'Clock Valley', costa: 'Sound Coast', arena: 'Arena', blocos: 'Block World', estudios: 'Studios', farol: 'Lighthouse of the Future' },
     letGo: 'You can put the phone down. The bus drives itself.',
     heading: 'Heading to the stop',
     keepPhone: 'You can put the phone away.',

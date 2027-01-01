@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { busLine, kindOf, placeOf } from '@/domain/busLine';
+import { busLine, facadeOf, kindOf, landOf, placeOf } from '@/domain/busLine';
 import { dayKind } from '@/domain/dayKind';
 import type { Stop, StopSource } from '@/domain/route';
 import { iconFor } from '@/domain/routeIcons';
@@ -47,6 +47,21 @@ describe('a bordo ou parada de verdade', () => {
   });
 });
 
+describe('a paisagem de cada área e a cena de cada chegada', () => {
+  it.each([
+    ['Revisar para a prova', 'serra'], ['Leitura', 'neve'], ['Praticar alemão', 'vale'], ['Praticar instrumento', 'costa'], ['Corrida leve', 'arena'], ['Criar um projeto', 'blocos'],
+    ['Ver um filme', 'estudios'], ['Minha meta da semana', 'herois'], ['Planejar amanhã', 'relogio'], ['Dormir', 'porto'], ['Outra coisa', 'serra'], ['Read a book', 'neve'], ['Tidy my room', 'relogio'],
+  ] as const)('a bordo, "%s" é %s', (title, land) => expect(landOf(stop(title, null, 'goal'))).toBe(land));
+  it.each([
+    ['Jogo de futebol', 'quadra'], ['Jantar fora', 'restaurante'], ['Aniversário', 'familia'], ['Almoço na casa da avó', 'familia'], ['Ir ao shopping', 'shopping'], ['Cinema', 'cinema'], ['Dentista', 'clinica'],
+    ['Aula de natação', 'piscina'], ['Passeio no parque', 'parque'], ['Escola', 'escola'], ['Aula de violão', 'musica'], ['Reunião do grupo', 'generico'], ['Soccer match', 'quadra'],
+  ] as const)('a chegada de "%s" é %s', (title, facade) => expect(facadeOf(title)).toBe(facade));
+  it('só a parada de verdade tem cena de chegada, e vai pela cidade', () => {
+    expect(busLine([stop('Jogo de futebol', 18)], h(9)).next).toMatchObject({ land: 'sp', facade: 'quadra' });
+    expect(busLine([stop('Ler um livro', null, 'goal')], h(9)).next).toMatchObject({ land: 'neve', facade: null });
+  });
+});
+
 describe('a linha do dia', () => {
   it('num dia de aula: o que passou, o ônibus, a próxima, o que tem hora, o que é quando quiser e dormir', () => {
     const l = busLine(school, h(15.3));
@@ -83,9 +98,9 @@ describe('a linha do dia', () => {
     expect(l).toMatchObject({ next: null, bus: 2 });
     expect(busLine([], h(9))).toEqual({ stops: [], next: null, bus: 0, ticks: [] });
   });
-  it('a paisagem é a serra no estudo e a cidade no resto', () => {
+  it('a paisagem segue a área a bordo, e é a cidade até um lugar', () => {
     const land = Object.fromEntries(busLine(school, h(5)).stops.map((x) => [x.stop.title, x.land]));
-    expect(land).toMatchObject({ 'Lição de matemática': 'serra', 'Ler um livro': 'serra', 'Aula de violão': 'sp', 'Treinar violão': 'sp', Escola: 'sp' });
+    expect(land).toMatchObject({ 'Lição de matemática': 'serra', 'Ler um livro': 'neve', 'Aula de violão': 'sp', 'Treinar violão': 'costa', 'Arrumar a mochila': 'relogio', Dormir: 'porto', Escola: 'sp' });
   });
   it('jantar com lugar marcado é parada; sozinho, é toque rápido', () => {
     const list = [stop('Jantar', 20)];

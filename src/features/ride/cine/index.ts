@@ -2,7 +2,9 @@
  * A porta do motor CINE para o app. O motor só é baixado e montado quando a primeira tela pede.
  * Há uma tela de pixel só: ela muda de lugar na página, e quem abriu por último fica com ela.
  */
-export type CineLand = 'serra' | 'sp';
+import type { BusFacade, BusLand } from '@/domain/busLine';
+
+export type CineLand = BusLand;
 export type CinePlan = 'lado' | 'tras' | 'alto';
 export type CineEvent = 'plano' | 'chegando' | 'cartao' | 'chegou';
 export interface CineSet {
@@ -23,7 +25,7 @@ export interface CineTrip {
   nome: string;
   minutos: number;
   hora: string;
-  lugarTipo: string;
+  lugarTipo: BusFacade;
 }
 interface Engine {
   mount: (c: HTMLCanvasElement, o: { manual: boolean; set: Record<string, unknown> }) => unknown;
@@ -111,7 +113,7 @@ class Cine {
     if (now - this.toned < 1000) return;
     this.toned = now;
     const c = this.made.tom();
-    if (c) this.hosts.at(-1)?.parentElement?.style.setProperty('--n', c.map((v) => Math.round(v * 0.8)).join(' '));
+    if (c) this.hosts.at(-1)?.parentElement?.style.setProperty('--n', c.map((v) => Math.round(v * 0.6)).join(' '));
   };
 
   set(o: CineSet) {
@@ -122,7 +124,7 @@ class Cine {
   /** Começa a estrada. `left` diz quantos segundos faltam; sem ele, o motor conta sozinho (`fast`: quantas vezes mais rápido). */
   viagem(t: CineTrip, o: { left?: () => number; fast?: number }) {
     this.left = o.left ?? null;
-    this.made.CINE.viagem({ ...t, lugarTipo: this.made.PRED[t.lugarTipo] ? t.lugarTipo : 'generica' });
+    this.made.CINE.viagem({ ...t, lugarTipo: this.made.PRED[t.lugarTipo] ? t.lugarTipo : 'generico' });
     this.made.CINE.estado.rapido = o.fast ?? 1;
     if (this.calm && !o.left) this.chegar();
   }

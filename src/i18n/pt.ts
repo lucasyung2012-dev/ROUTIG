@@ -2891,7 +2891,7 @@ export const pt = {
     parts: { morning: 'Manhã', afternoon: 'Tarde', evening: 'Noite', any: 'Quando quiser' },
     doneNoTrip: 'Feito sem viagem',
     more: 'Mudar a hora, editar ou tirar',
-    land: { serra: 'Serra da Disciplina', sp: 'São Paulo' },
+    land: { serra: 'Serra da Disciplina', sp: 'São Paulo', porto: 'Porto Espacial', neve: 'Neve e Capital', vale: 'Vale Alemão', herois: 'Cidade dos Heróis', coliseu: 'Coliseu dos Chefões', relogio: 'Vale do Relógio', costa: 'Costa do Som', arena: 'Arena', blocos: 'Mundo em Blocos', estudios: 'Estúdios', farol: 'Farol do Futuro' },
     letGo: 'Pode largar o celular. O ônibus segue sozinho.',
     heading: 'Indo para a parada',
     keepPhone: 'Pode guardar o celular.',

@@ -23,8 +23,6 @@ const CAMERAS: Array<[CinePlan, ReactNode]> = [
   ['tras', <path d="M6.5 4h11v14h-11zM6.5 10.5h11M9 14.5h1M14 14.5h1M8.5 18v2M15.5 18v2" />],
   ['alto', <path d="M3.5 13l11-4.5 6 3-11 5zM3.5 13v3.5l6 3.5v-3.5M20.5 11.5V15l-11 5M7 7l-1.500-2.500M12 5.500V3M17 6l1.500-2" />],
 ];
-/** Que fachada o motor desenha em cada lugar; sem uma própria, ele usa a casa comum. */
-const FACADE: Partial<Record<NonNullable<BusStop['place']>, string>> = { school: 'escola', music: 'musica', cinema: 'cinema' };
 const KM_PER_MIN = 0.6;
 const quiet = 'min-h-12 px-5 font-semibold';
 
@@ -119,7 +117,7 @@ export function Trip({ b, title, time, where, now, calm, onStamp, onClose, onPar
       c.on('cartao', () => landRef.current()),
       c.on('chegou', () => setLanded(true)),
     ];
-    const trip = { tipo: aboard ? ('bordo' as const) : ('parada' as const), nome: title, hora: time || fromMinutes(now), lugarTipo: (b.place && FACADE[b.place]) || 'generica', minutos: aboard ? planned : 1 };
+    const trip = { tipo: aboard ? ('bordo' as const) : ('parada' as const), nome: title, hora: time || fromMinutes(now), lugarTipo: b.facade ?? 'generico', minutos: aboard ? planned : 1 };
     c.viagem(trip, aboard ? { left: () => left() / 1000 } : { fast: 4 });
     if (live.current.phase === 'stopped') c.pausa(true);
     return () => {

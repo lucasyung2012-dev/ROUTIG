@@ -27,11 +27,11 @@
   font-weight: 750;
 }
 .painel-btn:active { background: #ffc51f; }
-.painel-sombra { text-shadow: 0 1px 7px rgb(var(--n) / 0.8); }
+.painel-sombra { text-shadow: 0 1px 2px rgb(var(--n) / 0.75), 0 1px 7px rgb(var(--n) / 0.9); }
 .painel-cena { --n: 18 11 46; height: max(23.5rem, 46%); background: #241a40; }
-.painel-cena > .veu { background: linear-gradient(rgb(var(--n) / 0.6), rgb(var(--n) / 0.34) 34%, rgb(var(--n) / 0) 60%, rgb(var(--bg) / 0.1) 76%, rgb(var(--bg)) 99%); }
+.painel-cena > .veu { background: linear-gradient(rgb(var(--n) / 0.74), rgb(var(--n) / 0.54) 38%, rgb(var(--n) / 0) 64%, rgb(var(--bg) / 0.1) 76%, rgb(var(--bg)) 99%); }
 .painel-viagem { --n: 18 11 46; background: #07060f; color: #fff; }
-.painel-viagem > .veu { background: linear-gradient(rgb(var(--n) / 0.6), rgb(var(--n) / 0.34) 22%, rgb(var(--n) / 0) 40%, rgb(var(--n) / 0) 68%, rgb(var(--n) / 0.88) 86%); }
+.painel-viagem > .veu { background: linear-gradient(rgb(var(--n) / 0.74), rgb(var(--n) / 0.54) 26%, rgb(var(--n) / 0) 44%, rgb(var(--n) / 0) 68%, rgb(var(--n) / 0.88) 86%); }
 /* A barra de baixo é a mesma do app; só o "+" ganha a cor do ônibus. */
 .painel > nav { display: grid; }
 .painel .bg-logo { background: #ffd447; color: #1b1430; }

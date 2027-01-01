@@ -42,6 +42,7 @@ export function ParkSettingsSection() {
         {[
           { to: CAMPUS_PATH, label: t('park.settings3d.open') },
           { to: WORLD_PATH, label: t('park.settings3d.plaza') },
+          { to: '/painel', label: t('painel.link') },
         ].map(({ to, label }) => (
           <li key={to}>
             <Link to={to} className="flex min-h-12 items-center gap-2 rounded-2xl bg-surface-2 px-4 font-medium text-fg transition active:scale-[0.98]">

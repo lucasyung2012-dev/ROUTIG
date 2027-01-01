@@ -45,3 +45,8 @@ const subscribe = (f: () => void) => {
   return () => void subs.delete(f);
 };
 export const useActiveStop = () => useSyncExternalStore(subscribe, readActive);
+
+/** A tela da viagem está aberta e cuida ela mesma do fim do tempo: a chegada vem antes de perguntar. */
+let held = false;
+export const holdEnd = (on: boolean) => void (held = on);
+export const endHeld = () => held;

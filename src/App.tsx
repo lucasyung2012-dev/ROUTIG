@@ -17,6 +17,8 @@ import { AppLock } from '@/features/security/AppLock';
 
 /* Telas 2D sob demanda: cada módulo vira um pedaço próprio do build (o parque já era). */
 const TodayPage = lazy(() => import('@/features/today/TodayPage').then((m) => ({ default: m.TodayPage })));
+// Teste à parte: o Hoje no tema da viagem de ônibus. O Hoje de sempre continua no lugar dele.
+const PainelPage = lazy(() => import('@/features/ride/PainelPage').then((m) => ({ default: m.PainelPage })));
 const ModulesPage = lazy(() => import('@/features/hub/ModulesPage').then((m) => ({ default: m.ModulesPage })));
 const ModuleRoadmapPage = lazy(() => import('@/features/roadmap/ModuleRoadmapPage').then((m) => ({ default: m.ModuleRoadmapPage })));
 const TasksPage = lazy(() => import('@/features/tasks/TasksPage').then((m) => ({ default: m.TasksPage })));
@@ -152,6 +154,14 @@ function Gate() {
             element={
               <Suspense fallback={<div className="ambient flex h-full items-center justify-center text-sm text-muted">{t('common.loading')}</div>}>
                 <ParkPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="painel"
+            element={
+              <Suspense fallback={<div className="flex h-full items-center justify-center bg-[#120d28] text-sm text-white">{t('common.loading')}</div>}>
+                <PainelPage />
               </Suspense>
             }
           />

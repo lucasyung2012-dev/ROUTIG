@@ -14,7 +14,7 @@ import type { FocusResult } from '@/domain/focusFacts';
 import { nextStep, routeOf, shortName, type Stop } from '@/domain/route';
 import { iconFor } from '@/domain/routeIcons';
 import { useToast } from '@/ui/toast';
-import { readActive, writeActive, type ActiveStop } from './activeStop';
+import { endHeld, readActive, writeActive, type ActiveStop } from './activeStop';
 import { FocusDone } from './FocusDone';
 import { useFocus } from './FocusProvider';
 
@@ -97,7 +97,7 @@ export function FocusEnd() {
   const latest = useRef(run);
   latest.current = run;
   useEffect(() => {
-    if (focus.ended) void latest.current();
+    if (focus.ended && !endHeld()) void latest.current();
   }, [focus.ended]);
   useEffect(() => {
     const on = () => void latest.current();

@@ -10,7 +10,7 @@ import { readFocusOrder, type FocusOrder } from './focusTalk';
 import { readShift, type ShiftSaid } from './shiftTalk';
 import { spokenHours } from './spoken';
 import { dictate } from './dictate';
-import { saidActs } from './sayOrder';
+import { eachThing, saidActs } from './sayOrder';
 import { tidyHeard } from './heard';
 
 /* O "+" também obedece: mudar, apagar, anotar, perguntar, focar e criar hábito. O resto da frase segue o caminho de sempre. */
@@ -321,7 +321,7 @@ function readOrder(input: string, today: DateKey): Act | null {
   }
 
   // "Bora estudar alemão 30 minutos", "começar o violão agora".
-  if (!/^vamos (?:dormir|ver|falar|esperar|manter|comer|beber|embora|sair|ficar|deitar|voltar|dar|fazer isso|nos |ajuda-)/.test(p) && (m = /^(?:(?:bora|vamos|partiu) |(?=(?:quero )?(?:comecar?|inici(?:ar?|e)) .*\bagora$))(?:quero )?(?:(?:comecar?|inici(?:ar?|e)) )?(?:a )?(?:[oa] )?(.+)$/.exec(p)) && !/\b(?:amanha|as \d|sabado|domingo|segunda|terca|quarta|quinta|sexta)\b/.test(p)) {
+  if (!/^vamos (?:dormir|ver|falar|esperar|manter|comer|beber|embora|sair|ficar|deitar|voltar|dar|fazer isso|nos |ajuda-)/.test(p) && (m = /^(?:(?:bora|vamos|partiu) |(?=(?:quero )?(?:comecar?|inici(?:ar?|e)) .*\bagora$))(?:quero )?(?:(?:comecar?|inici(?:ar?|e)) )?(?:a )?(?:[oa] )?(.+)$/.exec(p)) && !/\b(?:amanha|as \d|dia \d|\d{1,2}\/\d{1,2}|sabado|domingo|segunda|terca|quarta|quinta|sexta)\b/.test(p)) {
     const q = parseQuick(s.slice(s.length - m[1]!.length).replace(/\s+agora\b/i, ''), today);
     if (q && !q.time) return { raw, type: 'focus', minutes: q.ends ? Math.min(240, q.durationMin) : null, about: q.title, icon: q.icon };
   }
@@ -460,7 +460,7 @@ function sameHalf(a: Act, said: string, today: DateKey): Act[] {
 export function takeActs(input: string, today: DateKey): { acts: Act[]; rest: string } {
   const acts: Act[] = [];
   const rest: string[] = [];
-  const lines = input.split(/\n+/).filter((l) => {
+  const lines = input.split(/\n+/).flatMap(eachThing).filter((l) => {
     const said = saidActs(l, today);
     // Sem nada parecido marcado, o pedido volta a ser a frase: `raw` e `alt` já saem lidos.
     for (const a of said ?? []) acts.push(...sameHalf(a.type === 'move' && a.soft ? { ...a, alt: dictate(a.alt ?? a.raw) } : a.type === 'remove' && a.soft ? { ...a, raw: dictate(a.raw) } : a, l, today));

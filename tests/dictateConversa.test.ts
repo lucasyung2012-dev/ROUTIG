@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { spokenFix } from '@/domain/quickTitle';
+import { takeActs } from '@/domain/talkAct';
 import { lerConversa } from './corpus/lerConversa';
 
 /*
@@ -950,5 +952,49 @@ describe('segurança', () => {
   it('com duas parecidas, mostra as duas para a pessoa escolher', () => {
     expect(lerConversa('cancela a prova', '2026-11-18 14:00')).toEqual(['tira Prova :: Prova de matemática 23/11 | Prova de história 25/11']);
     expect(lerConversa('coloca o futebol na sexta', '2026-11-18 14:00')).toEqual(['muda Futebol para 20/11 :: Futebol 21/11 | Futebol com o Pedro 22/11']);
+  });
+});
+
+describe('um pedido para várias coisas', () => {
+  /** "remove|Dentista|2026-12-26", "move|Kumon||17:00|-30", "+ marca teatro". Os dois caminhos da tela: com e sem o acerto do ditado. */
+  const pedidos = (x: string) => {
+    const { acts, rest } = takeActs(x, '2026-12-21');
+    const ver = (a: Record<string, unknown>) => [a.type, a.q, a.date, a.time, a.shift].map((v) => v ?? '').join('|').replace(/\|+$/, '');
+    return [...acts.map((a) => ver(a as unknown as Record<string, unknown>)), ...(rest ? [`+ ${rest}`] : [])];
+  };
+  it.each([
+    ['apaga o dentista e a academia', ['remove|Dentista', 'remove|Academia']],
+    ['desmarca o dentista e a natação', ['remove|Dentista', 'remove|Natação']],
+    ['apaga o dentista, a academia e o cinema', ['remove|Dentista', 'remove|Academia', 'remove|Cinema']],
+    ['apaga o dentista e o cinema de sábado', ['remove|Dentista|2026-12-26', 'remove|Cinema|2026-12-26']],
+    ['cancela o dentista de quinta e o cinema de sexta', ['remove|Dentista|2026-12-24', 'remove|Cinema|2026-12-25']],
+    ['cancela hoje o Kumon e o treino', ['remove|Kumon|2026-12-21', 'remove|Treino|2026-12-21']],
+    ['apaga o pão e o queijo da lista', ['remove|Pão', 'remove|Queijo']],
+    ['apaga comprar caderno e lavar o tênis', ['remove|Comprar caderno', 'remove|Lavar o tênis']],
+    ['não vou mais no dentista e na academia', ['remove|Dentista', 'remove|Academia']],
+    ['amanhã não vou no Kumon nem no treino', ['remove|Kumon|2026-12-22', 'remove|Treino|2026-12-22']],
+    ['desmarquei o dentista e a natação', ['remove|Dentista', 'remove|Natação']],
+    ['muda o dentista e a academia pra sexta', ['move|Dentista|2026-12-25', 'move|Academia|2026-12-25']],
+    ['adianta o Kumon e o treino meia hora', ['move|Kumon|||-30', 'move|Treino|||-30']],
+    ['cancela o cinema e marca teatro', ['remove|Cinema', '+ marca teatro']],
+  ])('cada coisa com o seu artigo é um pedido: %s', (frase, certo) => {
+    expect(pedidos(frase)).toEqual(certo);
+    expect(pedidos(spokenFix(frase).text)).toEqual(certo);
+  });
+
+  it('tira uma e põe outra: a nova fica no mesmo dia', () => {
+    expect(pedidos('tira a academia de amanhã e põe natação')).toEqual(['remove|Academia|2026-12-22', '+ põe natação amanhã']);
+    expect(lerConversa('tira o Kumon de hoje e põe natação', '2026-11-18 14:00')).toEqual(['tira Kumon 18/11 :: Kumon 18/11', 'plano Natação 18/11']);
+    expect(pedidos('apaga o inglês, vou no dentista às 4')).toEqual(['remove|Inglês', '+ vou no dentista às 4']);
+  });
+
+  it.each([
+    ['apaga o pão e queijo da lista', 'Pão e queijo'],
+    ['cancela o jantar do Pedro e da Ana', 'Jantar do Pedro e da Ana'],
+    ['desmarca arte e cultura', 'Arte e cultura'],
+    ['apaga Romeu e Julieta', 'Romeu e Julieta'],
+  ])('nome com "e" continua uma coisa só: %s', (frase, q) => {
+    expect(pedidos(frase)).toEqual([`remove|${q}`]);
+    expect(pedidos(spokenFix(frase).text)).toEqual([`remove|${q}`]);
   });
 });

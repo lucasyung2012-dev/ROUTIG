@@ -95,6 +95,47 @@ describe('dias fora de casa ditos no "+"', () => {
     ['dia 5 às 9 tenho dentista', ['event|Dentista|2027-01-05|09:00']],
     ['dia 25 às 15h tenho inglês e às 17h vou correr', ['event|Inglês|2027-01-25|15:00', 'event|Correr|2027-01-25|17:00']],
   ])('o que não é ficar fora continua uma coisa em cada dia: %s', (frase, certo) => expect(lerTudo(frase, SAB)).toEqual(certo));
+
+  // A ida e a volta ditas juntas: antes saía "Viajar" num dia e uma tarefa "Volto" no outro.
+  it.each([
+    ['vou viajar amanhã e volto na quarta', ['span|Viajar|2027-01-03|fim 2027-01-06']],
+    ['vou pro sítio sexta e volto domingo', ['span|Vou pro sítio|2027-01-08|fim 2027-01-10']],
+    ['viajo dia 5 e volto dia 9', ['span|Viajo|2027-01-05|fim 2027-01-09']],
+    ['viajo sexta e volto segunda', ['span|Viajo|2027-01-08|fim 2027-01-11']],
+    ['vou viajar pra praia na sexta com meus pais e só volto na terça', ['span|Viajar pra praia com meus pais|2027-01-08|fim 2027-01-12']],
+    ['amanhã vou viajar e volto dia 9', ['span|Viajar|2027-01-03|fim 2027-01-09']],
+    ['a gente vai viajar sexta e volta domingo', ['span|A gente vai viajar|2027-01-08|fim 2027-01-10']],
+    ['vamos viajar na sexta e voltamos no domingo', ['span|Vamos viajar|2027-01-08|fim 2027-01-10']],
+    ['vamos viajar dia 5 e voltamos dia 9', ['span|Vamos viajar|2027-01-05|fim 2027-01-09']],
+    // O sábado dito no sábado é o da semana que vem, como no resto do "+".
+    ['vou acampar sábado que vem e volto domingo', ['span|Acampar|2027-01-09|fim 2027-01-10']],
+    ['viajo sábado e volto segunda', ['span|Viajo|2027-01-09|fim 2027-01-11']],
+  ])('a ida e a volta ditas juntas são um período só: %s', (frase, certo) => expect(lerTudo(frase, SAB)).toEqual(certo));
+
+  it.each([
+    ['vou viajar sexta e volto domingo', ['span|Viajar|2027-03-12|fim 2027-03-14']],
+    ['viajo dia 28 e volto dia 2', ['span|Viajo|2027-03-28|fim 2027-04-02']],
+    ['hoje e amanhã vou ficar no hotel', ['span|Ficar no hotel|2027-03-10|fim 2027-03-11']],
+  ])('a ida e a volta, ditas numa quarta de março: %s', (frase, certo) => expect(lerTudo(frase, QUA)).toEqual(certo));
+
+  it.each([
+    ['hoje e amanhã vou passar no hotel', ['span|Passar no hotel|2027-01-02|fim 2027-01-03']],
+    ['amanhã e depois de amanhã vou ficar na pousada', ['span|Ficar na pousada|2027-01-03|fim 2027-01-04']],
+    ['de sexta a domingo vou estar no sítio', ['span|Estar no sítio|2027-01-08|fim 2027-01-10']],
+  ])('dois dias seguidos fora de casa, ditos como hoje e amanhã: %s', (frase, certo) => expect(lerTudo(frase, SAB)).toEqual(certo));
+
+  it.each([
+    ['hoje e amanhã vou arrumar a mala da viagem', ['task|Arrumar a mala da viagem|2027-01-02', 'task|Arrumar a mala da viagem|2027-01-03']],
+    ['vou pagar o hotel amanhã e volto na quarta', ['task|Pagar o hotel|2027-01-03', 'task|Volto|2027-01-06']],
+    ['vou ao dentista amanhã e volto na quarta', ['event|Ir ao dentista|2027-01-03|09:00~', 'task|Volto|2027-01-06']],
+    ['hoje e amanhã tenho treino', ['task|Treino|2027-01-02', 'task|Treino|2027-01-03']],
+    ['visitar o site da escola amanhã', ['task|Visitar o site da escola|2027-01-03']],
+  ])('voltar a um lugar e trabalho sobre a viagem não viram período: %s', (frase, certo) => expect(lerTudo(frase, SAB)).toEqual(certo));
+
+  it('"vamos viajar dia 5" não começa um foco; "vamos estudar alemão 30 minutos" continua começando', () => {
+    expect(lerTudo('vamos viajar dia 5 e voltamos dia 9', SAB)[0]).not.toMatch(/^focus/);
+    expect(lerTudo('vamos estudar alemão 30 minutos', SAB)[0]).toMatch(/^focus/);
+  });
 });
 
 describe('o período do hotel guardado', () => {

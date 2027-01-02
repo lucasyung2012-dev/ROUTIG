@@ -48,7 +48,7 @@ import { bookTitleOf } from '@/data/libraryRepo';
 import { useTaskEditor } from '@/features/tasks/TaskEditor';
 import { Confetti } from '@/features/today/Celebrate';
 import { takeActs, type Act } from '@/domain/talkAct';
-import { ActCards, ActIcon, runAct, savable, useActs, useActText, withEver } from './ActCards';
+import { ActCards, ActIcon, pickOf, runAct, savable, useActs, useActText, waits, withEver } from './ActCards';
 import { DayFacts, FactIcon, factKey, factText, TimeBox, editedFact, type CardEdit } from './DayFacts';
 import { lookFor, paint } from '@/features/today/routeLook';
 import { playSfx } from '@/services/sfx';
@@ -192,6 +192,9 @@ function SavedRoute({ saved, describe, onRemove, onAnother, onClose, onDismiss }
 
 const withNight = <F extends { bed: number | null; wake: number | null; hours: number | null }>(f: F, d: { bed: number | null; wake: number | null } | undefined): F => (d && f.hours === null ? { ...f, bed: f.bed ?? d.bed, wake: f.wake ?? d.wake } : f);
 
+/** "Hmm", "ah": a pessoa ainda está pensando. */
+const THINKING = /^(?:h+u*m+|u+h+|a+h+|ã+h*|e+h+)[\s.,!?…]*$/i;
+
 /** O que foi escrito e ainda não entrou, enquanto o app está aberto. */
 const unsaved = new Map<string, string>();
 /** Junta com o que já esperava: fechar duas vezes seguidas não apaga o primeiro texto. */
@@ -249,7 +252,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const fix = useMemo(() => spokenFix(text), [text]);
   const spare = over || asGoal ? null : freeTime(text);
   const said = useMemo(() => {
-    if (spare) return { rest: '', acts: [], habits: [] };
+    if (spare || THINKING.test(fix.text.trim())) return { rest: '', acts: [], habits: [] };
     const all = over || asGoal ? { acts: [], rest: fix.text } : takeActs(fix.text, today);
     return { rest: all.rest, acts: all.acts.filter((a) => a.type !== 'habit'), habits: all.acts.flatMap((a) => (a.type === 'habit' ? [habitItem(a, today)] : [])) };
   }, [fix, today, over, asGoal, spare]);
@@ -257,12 +260,23 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const holidays = useLiveQuery(vacationEnd, []) ?? null;
   const [picking, setPicking] = useState('');
   const [nudge, setNudge] = useState(0);
-  const { list: orders, back, found, things } = useActs(said.acts, today);
+  const [other, setOther] = useState<string[]>([]);
+  const [days, setDays] = useState<Record<string, DateKey>>({});
+  const { list: orders, back, found, asks, things } = useActs(said.acts, today, other, days);
   const acts = orders.filter((a) => !gone.includes(a.raw));
   const [chosen, setChosen] = useState<Record<string, string>>({});
+  // A frase saiu do campo: a escolha dela sai junto, para não voltar marcada.
+  useEffect(() => {
+    const still = <T,>(x: Record<string, T>) => Object.fromEntries(Object.entries(x).filter(([k]) => text.includes(k.split('|')[0]!)));
+    setChosen(still);
+    setDays(still);
+    setOther((x) => x.filter((raw) => text.includes(raw)));
+  }, [text]);
   const actText = useActText(today);
-  const thingOf = (a: Act) => found.get(a.raw)?.find((x) => x.key === chosen[a.raw]) ?? found.get(a.raw)?.[0];
-  const toRun = acts.filter((a) => savable(a, found));
+  const thingOf = (a: Act) => pickOf(a, found, chosen);
+  const toRun = acts.filter((a) => savable(a, found, chosen));
+  /** Falta dizer qual das parecidas, ou para que dia. */
+  const waiting = acts.some((a) => waits(a, found, chosen));
   const rest = back.length ? [said.rest, ...back].filter(Boolean).join('\n') : said.rest;
   const known = useLiveQuery(() => loadKnown(over ? [day!] : [today, addDays(today, -1)], today), [today, over, day]);
   const pace = useLiveQuery(() => loadPace(today), [today]);
@@ -384,9 +398,9 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   };
 
   const save = async (run?: QuickItem) => {
-    if (!(items.length + heard.length + toRun.length) || saving) return false;
-    // Falta o dia: em vez de adivinhar, mostra a pergunta.
-    if (items.some(needsDay)) {
+    if (!(items.length + heard.length + toRun.length || waiting) || saving) return false;
+    // Falta o dia, ou qual das parecidas: em vez de adivinhar, mostra a pergunta.
+    if (waiting || items.some(needsDay)) {
       setNudge((n) => n + 1);
       return false;
     }
@@ -396,6 +410,14 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     } finally {
       setSaving(false);
     }
+  };
+  /** O botão diz o que vai acontecer: guardar, mudar, apagar, ou mais de um. */
+  const saveLabel = () => {
+    const drops = toRun.some((a) => a.type === 'remove');
+    const moves = toRun.some((a) => a.type === 'move' || a.type === 'rename');
+    const adds = items.length + heard.length > 0 || toRun.some((a) => a.type !== 'remove' && a.type !== 'move' && a.type !== 'rename');
+    if (drops || moves) return adds ? (drops && moves ? 'acts.doAll' : drops ? 'acts.doSaveRemove' : 'acts.doSaveMove') : drops && moves ? 'acts.doMoveRemove' : drops ? 'acts.doRemove' : 'acts.doMove';
+    return items.length ? 'quickAdd.save' : heard.length ? 'dayTalk.save' : 'acts.do';
   };
   const saveAll = async (run?: QuickItem) => {
     const done: Saved['items'] = [];
@@ -458,6 +480,10 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     if (done.length && !left.length) {
       navigator.vibrate?.(30);
       playSfx('added');
+      // A mesma frase, dita de novo, pergunta de novo.
+      setChosen({});
+      setDays({});
+      setOther([]);
       setSaved({ items: done, study, ...(items.length || !heard.length ? {} : { day: heard[0]!.date }) });
     }
     return !left.length;
@@ -539,7 +565,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
             {t('plan.freeGo', { time: longTime(spare) })}
           </Button>
         )}
-        <ActCards acts={acts} found={found} chosen={chosen} onChoose={(raw, key) => setChosen((x) => ({ ...x, [raw]: key }))} onRemove={(raw) => setGone((x) => [...x, raw])} onAdd={(raw, fresh) => setText((x) => (x.includes(raw) ? x.replace(raw, fresh) : fresh))} onClose={onClose} before={async () => !(items.length + heard.length + toRun.length) || !!(await save())} today={today} busy={busyOf(0)} />
+        <ActCards acts={acts} found={found} chosen={chosen} asks={asks} nudge={nudge} onDay={(raw, d) => setDays((x) => ({ ...x, [raw]: d }))} onOther={(raw) => setOther((x) => [...x, raw])} onChoose={(raw, key) => setChosen((x) => ({ ...x, [raw]: key }))} onRemove={(raw) => setGone((x) => [...x, raw])} onAdd={(raw, fresh) => setText((x) => (x.includes(raw) ? x.replace(raw, fresh) : fresh))} onClose={onClose} before={async () => !(items.length + heard.length + toRun.length || waiting) || !!(await save())} today={today} busy={busyOf(0)} />
         {items.length + heard.length + toRun.length > 0 ? (
           <>
             {heard.length > 0 && (
@@ -657,9 +683,9 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
             </ul>
             {loose.length > 1 && !over && <AskStart first={loose[0]!.i.title} options={starts} onPick={startAt} />}
             <Button variant="primary" size="lg" loading={saving} icon={<Sparkles className="h-5 w-5" />} onClick={() => void save()} className="h-14 text-lg">
-              {t(items.length ? 'quickAdd.save' : heard.length ? 'dayTalk.save' : toRun.every((a) => a.type === 'remove') ? 'acts.doRemove' : toRun.every((a) => a.type === 'move') ? 'acts.doMove' : 'acts.do')}
+              {t(saveLabel())}
             </Button>
-            {live && (
+            {live && !waiting && !toRun.some((a) => a.type === 'remove' || a.type === 'move' || a.type === 'rename') && (
               <Button variant="secondary" size="lg" disabled={saving} icon={<Play className="h-5 w-5 fill-current" />} onClick={() => void save(live)} className="h-14 text-lg">
                 {t('links.focusNow', { n: liveMin })}
               </Button>
@@ -667,6 +693,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
           </>
         ) : acts.length ? null : (
           <div>
+            {text.trim() && !spare && !gone.length && <p role="status" className="mb-3 text-lg font-semibold text-fg">{t('acts.talk')}</p>}
             {!over && <p className="text-sm font-medium text-muted">{t('quickAdd.examples')}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
               {(over ? [] : asGoal ? (['e5', 'e4'] as const) : (['e0', 'e1', 'e6', 'e7', 'e8', 'e9'] as const)).map((e) => (

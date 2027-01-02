@@ -215,6 +215,41 @@ function spans(s: string, today: DateKey, monday: DateKey): string {
   }
   const A = `hoje|(?:depois de )?amanha|${W}(?: que vem)?`;
   const at = (w: string, from: DateKey, same: boolean): DateKey => (w === 'hoje' ? today : /amanha/.test(w) ? addDays(today, /^dep/.test(w) ? 2 : 1) : addDays(from, (wdOf(w) - weekday(from) + 7) % 7 || (same ? 0 : 7)));
+  // Ficar fora de casa; arrumar a mala ou pagar a viagem é tarefa, e hora marcada é compromisso.
+  const stays = (p: string) => {
+    const v = /\b([a-z]+(?:ar|er|ir))\b/.exec(p)?.[1];
+    return TRIP.test(p) && !/\b(?:as|das) \d|\d ?h\b|\d ?horas?\b|\d:\d/.test(p) && (!v || /^(?:viajar|ficar|estar|dormir|hospedar|passar|acampar|sair|partir|embarcar)$/.test(v));
+  };
+  // "Vou viajar amanhã e volto na quarta", "viajo dia 5 e volto dia 9": a ida e a volta são um período só.
+  if (stays(flat(s))) {
+    const D = `hoje|(?:depois de )?amanha|${W}(?: que vem)?|dia \\d{1,2}(?: de (?:${M})|/\\d{1,2})?`;
+    const on = (w: string, from: DateKey, same: boolean): DateKey | null => {
+      const n = /^dia (\d{1,2})(?: de ([a-z]+)|\/(\d{1,2}))?/.exec(w);
+      if (!n) return at(w, from, same);
+      const month = n[2] ? MONTHS.indexOf(n[2]) + 1 : +(n[3] ?? 0);
+      for (let i = same ? 0 : 1; i < 370; i++) {
+        const d = addDays(from, i);
+        if (+d.slice(8) === +n[1]! && (!month || +d.slice(5, 7) === month)) return d;
+      }
+      return null;
+    };
+    const p = flat(s);
+    const back = new RegExp(`,? (?:e|mas)(?: (?:so|depois|ai|eu|a gente|nos))* (?:volto|volta|voltam|voltamos|retorno|(?:vou|vai|vamos|vao) voltar)(?: (?:pra|para) casa)?(?: so)? (?:(?:n[ao]|em) )?(${D})(?![a-z\\d/:])(?: (?:pra|para) casa)?`).exec(p);
+    const go = back && new RegExp(`(?<![a-z])(?:(?:n[ao]|em) )?(${D})(?![a-z\\d/:])`).exec(p.slice(0, back.index));
+    // "Voltamos" também é passado: só vale com "vou", "vai" ou "vamos" antes.
+    if (back && go && (!/ voltamos /.test(back[0]) || /\b(?:vou|vai|vamos|vao)\b/.test(p.slice(0, back.index)))) {
+      // O dia da semana de hoje, dito pelo nome, é o da semana que vem, como no resto do "+".
+      const from = on(go[1]!, today, go[1]!.startsWith('dia '));
+      const to = from && on(back[1]!, from, false);
+      if (from && to && to > from) s = `${s.slice(0, go.index)}de ${dm(from)} a ${dm(to)}${s.slice(go.index + go[0].length, back.index)}${s.slice(back.index + back[0].length)}`;
+    }
+  }
+  // "Hoje e amanhã vou ficar no hotel": dois dias seguidos fora de casa são um período só.
+  if (stays(flat(s)))
+    s = swap(s, /(?<![a-z])(hoje|amanha) e (amanha|depois de amanha)(?![a-z])/, (m) => {
+      const [from, to] = [at(m[1]!, today, true), at(m[2]!, today, true)];
+      return to === addDays(from, 1) ? `de ${dm(from)} a ${dm(to)}` : null;
+    });
   s = swap(s, new RegExp(`(?<![a-z])(?:(?:de|da|do|desde|n[ao]) )?(${A}) (?:a|ao|ate)(?: [oa])? (${W}|amanha|depois de amanha)(?: que vem)?(?![a-z]| de manha| a noite)`), (m) => {
     const before = flat(s).slice(0, m.index).trim();
     const [a, b] = [m[1]!, m[2]!];

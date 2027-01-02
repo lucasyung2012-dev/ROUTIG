@@ -6,8 +6,8 @@ import { likelyTimes, type Busy } from '@/domain/clash';
 import { shortName } from '@/domain/route';
 import { cn } from '@/ui/cn';
 
-const Chip = ({ children, onClick, label }: { children: ReactNode; onClick: () => void; label?: string }) => (
-  <button type="button" onClick={onClick} aria-label={label} className="min-h-11 min-w-0 rounded-xl bg-surface px-1 text-sm font-bold tabular text-fg transition active:scale-95">
+export const Chip = ({ children, onClick, label, on }: { children: ReactNode; onClick: () => void; label?: string; /** Quando fica marcado depois do toque. */ on?: boolean }) => (
+  <button type="button" onClick={onClick} aria-label={label} aria-pressed={on} className={cn('min-h-11 min-w-0 rounded-xl text-sm font-bold tabular transition active:scale-95', on === undefined ? 'px-1' : 'px-3', on ? 'bg-accent text-white' : 'bg-surface text-fg')}>
     {children}
   </button>
 );

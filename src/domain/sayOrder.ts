@@ -84,6 +84,57 @@ function minutes(said: string): number {
 }
 
 /* ---------- Um pedido por linha ---------- */
+const LAST_DAY = new RegExp(` (?:d[eo] |n[oa] |pr[ao] |para )?${DAY}$`);
+const PUTS = '(?:poe|ponha|coloc(?:a|que)|bot(?:a|e)|adicion(?:a|e))';
+/** Cada coisa com o seu artigo é uma coisa: "o dentista e a academia". "Pão e queijo" e "do Pedro e da Ana" são uma só. */
+const apart = (list: string[]) => list.length > 1 && list.every((x) => new RegExp(`^${DET} [a-z]`).test(flat(x)));
+const allAppt = (list: string[]) => list.length > 1 && list.every((x) => isAppt(x.replace(/^n(?=[oa] )/i, '')));
+/**
+ * Um pedido para várias coisas vira um pedido para cada uma; o resto volta igual. Nome colado ("Dentista e a academia")
+ * não acha nada na agenda, ou acha a coisa errada.
+ */
+export function eachThing(s: string): string[] {
+  const p = flat(s);
+  let m: RegExpExecArray | null;
+  // "Tira a academia de amanhã e põe natação": a nova fica no dia da que saiu.
+  if ((m = new RegExp(`^(${AUX}${KILL} ${FILL}(?:[oa]s?|meu|minha) .+?),? e (${PUTS} .+)$`).exec(p)) && !/ no lugar$/.test(p)) {
+    const on = LAST_DAY.exec(m[1]!);
+    const day = on && s.slice(on.index, m[1]!.length).trim();
+    const put = s.slice(-m[2]!.length);
+    return [...eachThing(s.slice(0, m[1]!.length)), day && !new RegExp(`\\b${DAY}\\b`).test(m[2]!) ? `${put} ${day.replace(/^(?:de|do) /i, '')}` : put];
+  }
+  // "Cancela o dentista e compra pão": apagar uma coisa e fazer outra.
+  if ((m = new RegExp(`^(${AUX}${KILL} ${FILL}(?:[oa]s?|meu|minha) .+?),? e ((?:compra|lava|arruma|estuda|faz|liga|pega|leva|manda|entrega) .+)$`).exec(p))) return [...eachThing(s.slice(0, m[1]!.length)), s.slice(-m[2]!.length)];
+  // "Apaga o inglês, vou no dentista às 4".
+  if ((m = new RegExp(`^(${AUX}${KILL} ${FILL}(?:[oa]s?|meu|minha) [^,]+?)(?:,| e)(?: eu)? (vou (?:n[oa]|pr[oa]|ao?) .+)$`).exec(p))) return [...eachThing(s.slice(0, m[1]!.length)), s.slice(-m[2]!.length)];
+  // "Apaga comprar caderno e lavar o tênis".
+  if ((m = new RegExp(`^(${AUX}${KILL} ${FILL})([a-z]+[aei]r [^,]+?) e ([a-z]+[aei]r .+)$`).exec(p)) && !/r $/.test(m[1]!)) return [s.slice(0, m[1]!.length + m[2]!.length), `${s.slice(0, m[1]!.length)}${s.slice(-m[3]!.length)}`];
+  // "Não vou mais no dentista e na academia", "amanhã não vou no Kumon nem no treino".
+  if ((m = new RegExp(`^((?:${DAY},? )?(?:eu )?nao vou(?: mais)?) (n[oa]s? [a-z]+(?: d[aeo] [a-z]+)?),? (?:e|nem) (n[oa]s? ${APPT}\\b.*)$`).exec(p))) return [s.slice(0, m[1]!.length + 1 + m[2]!.length), ...eachThing(`${s.slice(0, m[1]!.length)} ${s.slice(-m[3]!.length)}`)];
+  // "Desmarquei o dentista e a natação".
+  if ((m = /^((?:eu )?(?:cancelei|desmarquei|desmarcou|cancelou|cancelaram|desmarcaram) )([^?]+)$/.exec(p))) {
+    const list = targets(s.slice(m[1]!.length));
+    if (apart(list) && allAppt(list)) return list.map((x) => `${s.slice(0, m![1]!.length)}${x}`);
+  }
+  // "Cancela o cinema, o dentista e o médico".
+  if ((m = new RegExp(`^((?:${DAY},? )?${AUX}(${KILL}) ${FILL}(?:${DAY},? )?)(.+)$`).exec(p)) && !/ (?:tudo|todos|todas)\b/.test(p) && !MORE.test(flat(reason(s.slice(-m[3]!.length))))) {
+    const list = targets(swap(reason(s.slice(-m[3]!.length)), / d[ao] (?:minha |meu )?(?:lista|agenda|rota|calendario)$/, () => ''));
+    if (list.every((x) => flat(x).split(' ').length < 7) && (allAppt(list) || (apart(list) && !/^(?:tir|risc|esquec)|r$/.test(m[2]!)))) {
+      // "Amanhã apaga o inglês e o treino", "…o dentista e o cinema de sábado": um dia só vale para todos.
+      const first = new RegExp(`\\b${DAY}\\b`).exec(m[1]!);
+      const days = list.map((x) => LAST_DAY.exec(flat(x))?.[0]);
+      const last = days.filter(Boolean).length === 1 ? days.at(-1) : undefined;
+      return list.map((x, i) => `cancela ${x}${first ? ` ${s.slice(first.index, first.index + first[0].length)}` : last && i < list.length - 1 ? last : ''}`);
+    }
+  }
+  // "Muda o dentista e a academia pra sexta", "adia o Kumon e o treino uma hora".
+  if ((m = new RegExp(`^(${AUX}(?:mud|pass|remarc|adi|coloc|bot|jog|transf|antecip|adiant|atras|empurr)[a-z]* (?:em )?)(${DET} .+?)( (?:(?:pr[ao]s?|para|n[ao]) (?:as |o |a )?(?:${DAY}|dia |\\d|meio dia|uma |duas |tres |quatro |cinco |seis |sete |oito |nove |dez |onze ).*|(?:em |por |uns |umas )?${LONG}(?: .*)?))$`).exec(p))) {
+    const list = targets(s.slice(m[1]!.length, m[1]!.length + m[2]!.length));
+    const tail = s.slice(-m[3]!.length);
+    if (apart(list) && allAppt(list)) return list.map((x) => `${s.slice(0, m![1]!.length)}${x}${tail}`);
+  }
+  return [s];
+}
 /** Tira o cumprimento e separa pedidos ditos juntos. O que não é pedido fica como foi dito. */
 export function splitSaid(line: string): string[] {
   if (!/\s/.test(line.trim()) || /^\s*(?:anot|nota\b|frase\b|ideia\b|lista\b)/.test(flat(line))) return [line];
@@ -99,16 +150,10 @@ export function splitSaid(line: string): string[] {
   }
   // "Muda o dentista pra sexta o médico pra segunda".
   if ((m = new RegExp(`^(${AUX}(?:mud|pass|remarc|adi|coloc|bot)[a-z]*) (${DET} [a-z]+(?: [a-z]+)? (?:pr[ao]s?|para) (?:${DAY}|as \\d\\S*|\\d\\S*)),? (?:e )?(${DET} ${APPT}\\b.* (?:pr[ao]s?|para) (?:${DAY}|as \\d\\S*|\\d\\S*))$`).exec(flat(s)))) return [`${own(s, m, 1)} ${own(s, m, 2)}`, `muda ${s.slice(-m[3]!.length)}`];
-  // "Não vou no cinema e no dentista", "não vou no treino vou no cinema".
-  if ((m = new RegExp(`^((?:${DAY},? )?(?:eu )?nao vou(?: mais)?) (n[oa]s? [a-z]+) e (n[oa]s? ${APPT}\\b.*)$`).exec(flat(s)))) return [`${own(s, m, 1)} ${own(s, m, 2)}`, `${own(s, m, 1)} ${s.slice(-m[3]!.length)}`];
-  // "Cancela o cinema, o dentista e o médico".
+  const each = eachThing(s);
+  if (each.length > 1) return each.flatMap((x) => splitSaid(x));
   if ((m = new RegExp(`^((?:${DAY},? )?${AUX}${KILL} ${FILL})(.+)$`).exec(flat(s))) && !/ (?:tudo|todos|todas)\b/.test(flat(s)) && !MORE.test(flat(reason(s.slice(-m[2]!.length))))) {
     const list = targets(reason(s.slice(-m[2]!.length)));
-    if (list.length > 1 && list.every((x) => isAppt(x.replace(/^n(?=[oa] )/i, '')) && flat(x).split(' ').length < 7)) {
-      // "Amanhã apaga o inglês e o treino": o dia vale para todos.
-      const day = new RegExp(`^${DAY}`).exec(m[1]!)?.[0];
-      return list.map((x) => `cancela ${x}${day ? ` ${s.slice(0, day.length)}` : ''}`);
-    }
     // "Cancela o inglês que eu tô doente": como a pessoa está também conta.
     const how = /,? (?:(?:que|pois|porque|pq|ja que) )?(?:eu )?((?:to|estou|tou) .+)$/.exec(m[2]!);
     if (list.length === 1 && how && saysMood(how[1]!).length) return [s.slice(0, s.length - how[0].length), s.slice(-how[1]!.length)];

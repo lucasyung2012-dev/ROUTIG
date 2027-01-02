@@ -1,6 +1,6 @@
 import { fromMinutes, toMinutes } from '@/domain/events';
 import { exerciseLine } from '@/domain/gym';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowRight, BellRing, BookOpen, GraduationCap, Languages, ListOrdered, Music, Trophy, CalendarSearch, Dumbbell, Hand, HelpCircle, Hourglass, Moon, NotebookText, Dices, Lightbulb, Plus, ListChecks, NotebookPen, Play, Quote, Repeat, SearchX, Shuffle, Smartphone, Sun, Trash2, Wallet, X, type LucideIcon } from 'lucide-react';
@@ -13,13 +13,14 @@ import { currentBook, routeOf, shortName } from '@/domain/route';
 import { goalFor } from '@/domain/habitLink';
 import { openGoals } from '@/data/dayTalkRepo';
 import { hoursText } from '@/domain/journal';
+import { plain } from '@/domain/routeIcons';
 import { findThings, type Act } from '@/domain/talkAct';
 import type { AreaSaid } from '@/domain/areaTalk';
 import { saveArea } from '@/data/areaRepo';
 import type { Translate } from '@/i18n';
 import { useFocus } from '@/features/focus/FocusProvider';
 import { clashOf, type Busy } from '@/domain/clash';
-import { Clash } from './Ask';
+import { Chip, Clash } from './Ask';
 import { TimerCard } from './TimerCard';
 import { DayCard, ShiftCard } from './ShiftCard';
 import { short } from '@/features/today/LengthPills';
@@ -46,48 +47,78 @@ export function ActIcon({ act }: { act: Act }) {
   );
 }
 
+/** "Apaga minhas tarefas de hoje" é só das tarefas; "meus compromissos", só deles. */
+const onlyKind = (raw: string): Thing['kind'] | null => {
+  const p = plain(raw);
+  const [task, event] = [/\btarefas?\b/.test(p), /\bcompromissos?\b/.test(p)];
+  return task === event ? null : task ? 'task' : 'event';
+};
+/** "Adia o dentista", sem dizer para quando. Quem perguntou ou falou da hora só quer ver quando é. */
+const noDayYet = (raw: string) => {
+  const p = plain(raw);
+  return /\b(?:mud[ae]|adi[ae]|adiad[oa]|remar(?:ca|que)|adiant[ae]|antecip[ae]|empurr[ae]|atras[ae])\b/.test(p) && !/^(?:quando|que)\b|\b(?:hora|horario|mais tarde|mais cedo)\b/.test(p);
+};
+type Change = Extract<Act, { type: 'move' | 'remove' | 'remind' | 'rename' }>;
+const changes = (a: Act): a is Change => a.type === 'move' || a.type === 'remove' || a.type === 'remind' || a.type === 'rename';
+/** O que a ordem vai mudar. Com duas parecidas, só depois que a pessoa escolhe; a mesma coisa que se repete fica na próxima vez. */
+export function pickOf(a: Act, found: Map<string, Thing[]>, chosen: Record<string, string>): Thing | undefined {
+  const list = found.get(a.raw) ?? [];
+  const same = list.every((x) => x.series && plain(x.title) === plain(list[0]!.title)) && new Set(list.map((x) => x.date)).size === list.length;
+  return list.find((x) => x.key === chosen[a.raw]) ?? (list.length === 1 || same ? list[0] : undefined);
+}
+/** Falta a pessoa dizer qual é, ou para que dia vai. */
+export const waits = (a: Act, found: Map<string, Thing[]>, chosen: Record<string, string>) =>
+  changes(a) && !!found.get(a.raw)?.length && (!pickOf(a, found, chosen) || (a.type === 'move' && !a.date && !a.time && !a.minutes && !a.shift));
+
 /** Mudar e apagar precisam achar alguma coisa. Um pedido para apagar que não acha nada ("cancelar a Netflix") é uma tarefa. */
-export function useActs(acts: Act[], today: DateKey) {
+export function useActs(acts: Act[], today: DateKey, /** "É outra": vira coisa nova. */ other: string[], /** O dia escolhido em "Pra quando?". */ days: Record<string, DateKey>) {
   const things = useLiveQuery(() => loadThings(today), [today]);
   return useMemo(() => {
     const found = new Map<string, Thing[]>();
     const back: string[] = [];
+    const asks = new Set<string>();
+    const ofKind = (a: Act, list: Thing[]) => {
+      const kind = a.type === 'remove' && a.all ? onlyKind(a.raw) : null;
+      return kind ? list.filter((x) => x.kind === kind) : list;
+    };
     // "Apaga tudo de amanhã": um cartão para cada coisa, e dá para salvar alguma no X.
     const wide = acts.flatMap((a): Act[] => {
       if (a.type !== 'remove' || !a.all || !things) return [a];
-      const day = findThings(things, '', a.date);
+      const day = findThings(ofKind(a, things), '', a.date);
       return day.length ? day.map((x) => ({ ...a, raw: `${a.raw}#${x.key}`, key: x.key })) : [a];
     });
-    const list = wide.filter((a) => {
+    const list = wide.flatMap((a): Act[] => {
       if (a.type === 'remove' && a.key) {
         found.set(a.raw, (things ?? []).filter((x) => x.key === a.key));
-        return true;
+        return [a];
       }
-      if (a.type !== 'move' && a.type !== 'remove' && a.type !== 'when' && a.type !== 'remind' && a.type !== 'rename' && a.type !== 'until') return true;
+      if (a.type !== 'move' && a.type !== 'remove' && a.type !== 'when' && a.type !== 'remind' && a.type !== 'rename' && a.type !== 'until') return [a];
       // Uma série aparece uma vez só: a próxima.
-      const pool = (things ?? []).filter((x) => a.type !== 'remind' || (x.kind === 'event' && x.time));
+      const pool = ofKind(a, things ?? []).filter((x) => a.type !== 'remind' || (x.kind === 'event' && x.time));
       const all = a.type === 'until' && a.date ? [] : findThings(pool, a.q, a.type === 'move' ? a.from : a.type === 'remove' ? a.date : a.type === 'when' ? (a.date ?? null) : null);
       // "O treino das 7": com dois treinos, é o daquela hora.
       const was = a.type === 'move' && a.was ? toMinutes(a.was) % 720 : null;
       const same = was === null ? [] : all.filter((x) => x.time && toMinutes(x.time) % 720 === was);
       const seen = new Set<string>();
-      const f = (same.length ? same : all).filter((x) => (seen.has(x.id) ? false : !!seen.add(x.id))).slice(0, 4);
-      if (things && !f.length && ((a.type === 'remove' && a.soft) || (a.type === 'move' && a.soft))) {
+      const f = (same.length ? same : all).filter((x) => (seen.has(x.id) ? false : !!seen.add(x.id))).slice(0, 8);
+      if (things && ((a.type === 'move' && a.soft && other.includes(a.raw)) || (!f.length && ((a.type === 'remove' && a.soft) || (a.type === 'move' && a.soft))))) {
         back.push((a.type === 'move' && a.alt) || a.raw);
-        return false;
+        return [];
       }
       found.set(a.raw, f);
-      return true;
+      if (a.type !== 'when' || !f.length || !noDayYet(a.raw)) return [a];
+      asks.add(a.raw);
+      return [{ raw: a.raw, type: 'move', q: a.q, from: null, date: days[a.raw] ?? null, time: null, minutes: null }];
     });
-    return { list, back, found, things: things ?? [] };
-  }, [acts, things]);
+    return { list, back, found, asks, things: things ?? [] };
+  }, [acts, things, other, days]);
 }
 
 /** "Só hoje" ou "Sempre", tocado no cartão. */
 const EVER = '|sempre';
 export const withEver = (a: Act, chosen: Record<string, string>): Act => (a.type === 'move' && chosen[a.raw + EVER] ? { ...a, always: chosen[a.raw + EVER] === '1' ? true : undefined } : a);
 
-export const savable = (a: Act, found: Map<string, Thing[]>) => a.type === 'area' || a.type === 'habit' || a.type === 'note' || a.type === 'list' || a.type === 'phrase' || a.type === 'lift' || ((a.type === 'move' || a.type === 'remove' || a.type === 'remind' || a.type === 'rename') && !!found.get(a.raw)?.length);
+export const savable = (a: Act, found: Map<string, Thing[]>, chosen: Record<string, string>) => a.type === 'area' || a.type === 'habit' || a.type === 'note' || a.type === 'list' || a.type === 'phrase' || a.type === 'lift' || (changes(a) && !!found.get(a.raw)?.length && !waits(a, found, chosen));
 
 export async function runAct(a: Act, thing: Thing | undefined, today: DateKey, t: Translate): Promise<(() => Promise<unknown>) | null> {
   if (a.type === 'area')
@@ -140,13 +171,13 @@ export function useActText(today: DateKey) {
       case 'area':
         return areaText(a.area);
       case 'move':
-        return { title: thing ? shortName(thing.title) : capitalizeFirst(a.q), sub: thing && a.minutes && !a.time && !a.date && !a.shift ? t('acts.lasts', { time: short(a.minutes) }) : thing ? t('acts.move', { from: when(thing.date, thing.time) || t('acts.noDay'), to: when(movedTo(thing, a)[0], movedTo(thing, a)[1] ?? thing.time) }) : t('acts.lost') };
+        return { title: thing ? shortName(thing.title) : capitalizeFirst(a.q), sub: thing && a.minutes && !a.time && !a.date && !a.shift ? t('acts.lasts', { time: short(a.minutes) }) : thing && !a.date && !a.time && !a.shift ? capitalizeFirst(when(thing.date, thing.time) || t('acts.noDay')) : thing ? t('acts.move', { from: when(thing.date, thing.time) || t('acts.noDay'), to: when(movedTo(thing, a)[0], movedTo(thing, a)[1] ?? thing.time) }) : t('acts.lost') };
       case 'rename':
         return { title: thing ? a.title : capitalizeFirst(a.q), sub: thing ? t('acts.rename', { from: shortName(thing.title) }) : t('acts.lost') };
       case 'remind':
         return { title: thing ? shortName(thing.title) : capitalizeFirst(a.q), sub: thing ? [t(a.before >= 1440 ? 'acts.remindDays' : 'acts.remind', { time: a.before >= 1440 ? a.before / 1440 : hoursText(a.before / 60) }), when(thing.date, thing.time)].join(' · ') : t('acts.lost') };
       case 'remove':
-        return { title: thing ? shortName(thing.title) : a.not ? capitalizeFirst(a.raw) : capitalizeFirst(a.q || when(a.date, null)), sub: thing ? [t('acts.remove'), when(thing.date, thing.time)].filter(Boolean).join(' · ') : t(a.not ? 'acts.not' : a.q ? 'acts.lost' : 'acts.empty') };
+        return { title: thing ? shortName(thing.title) : a.not ? capitalizeFirst(a.raw) : capitalizeFirst(a.q || when(a.date, null)), sub: thing ? [t('acts.remove'), when(thing.date, thing.time)].filter(Boolean).join(' · ') : t(a.not ? 'acts.not' : a.q ? 'acts.lost' : onlyKind(a.raw) ? `acts.none.${onlyKind(a.raw)!}` : 'acts.empty') };
       default:
         return { title: '', sub: '' };
     }
@@ -155,12 +186,14 @@ export function useActText(today: DateKey) {
 }
 
 /** O que o "+" entendeu como ordem ou pergunta. As respostas aparecem na hora. */
-export function ActCards({ acts, found, chosen, onChoose, onRemove, onAdd, onClose, before, today, busy }: { /** Guarda o resto do que foi dito antes de sair. */ before: () => Promise<boolean>; /** Não existe: vira coisa nova. */ onAdd: (raw: string, text: string) => void; busy: Busy[]; acts: Act[]; found: Map<string, Thing[]>; chosen: Record<string, string>; onChoose: (raw: string, key: string) => void; onRemove: (raw: string) => void; onClose: () => void; today: DateKey }) {
+export function ActCards({ acts, found, chosen, asks, nudge, onChoose, onDay, onOther, onRemove, onAdd, onClose, before, today, busy }: { /** Os que ainda não têm dia. */ asks: Set<string>; /** Tentou guardar sem responder. */ nudge: number; onDay: (raw: string, date: DateKey) => void; /** Não é a que já existe. */ onOther: (raw: string) => void; /** Guarda o resto do que foi dito antes de sair. */ before: () => Promise<boolean>; /** Não existe: vira coisa nova. */ onAdd: (raw: string, text: string) => void; busy: Busy[]; acts: Act[]; found: Map<string, Thing[]>; chosen: Record<string, string>; onChoose: (raw: string, key: string) => void; onRemove: (raw: string) => void; onClose: () => void; today: DateKey }) {
   const { t } = useSettings();
   const { text, when } = useActText(today);
   const navigate = useNavigate();
   if (!acts.length) return null;
-  const picked = (a: Act) => (found.get(a.raw) ?? []).find((l) => l.key === chosen[a.raw]) ?? found.get(a.raw)?.[0];
+  const picked = (a: Act) => pickOf(a, found, chosen);
+  /** Ainda sem saber qual: mostra o que foi pedido. */
+  const unsure = (a: Act) => ({ title: capitalizeFirst('q' in a ? a.q : ''), sub: a.type === 'remove' ? t('acts.remove') : a.type === 'move' ? capitalizeFirst(when(a.date, a.time)) : a.type === 'rename' ? a.title : a.type === 'remind' ? text(a, found.get(a.raw)![0]).sub.split(' · ')[0]! : '' });
   // O que muda ou sai na mesma frase já conta no lugar novo.
   const after = (me: Act): Busy[] => {
     let out = busy;
@@ -224,8 +257,8 @@ export function ActCards({ acts, found, chosen, onChoose, onRemove, onAdd, onClo
         if (a.type === 'shift' && a.to) return <DayCard key={a.raw} act={a} to={a.to} today={today} before={before} onClose={onClose} />;
         if (a.type === 'shift') return <ShiftCard key={a.raw} act={a} today={today} before={before} onClose={onClose} />;
         const thing = picked(a);
-        const lost = a.type === 'move' && !thing && (a.time || a.date) ? a : null;
-        const about = text(a, thing);
+        const lost = a.type === 'move' && !list.length && (a.time || a.date) ? a : null;
+        const about = !thing && list.length ? unsure(a) : text(a, thing);
         const [toDay, toTime] = a.type === 'move' && thing ? movedTo(thing, a) : [null, null];
         const time = toTime ?? thing?.time;
         const hit = toDay && time && thing?.kind === 'event' ? clashOf({ title: '', date: toDay, time, minutes: (a.type === 'move' && a.minutes) || thing.minutes }, after(a)) : null;
@@ -256,9 +289,8 @@ export function ActCards({ acts, found, chosen, onChoose, onRemove, onAdd, onClo
               </div>
             )}
             {list.length > 1 && (
-              <div className="w-full pr-2">
-                <p className="mb-1.5 text-sm font-medium text-fg">{t('acts.which')}</p>
-                <div className="flex flex-wrap gap-2" role="group" aria-label={t('acts.which')}>
+              <Question key={`q${nudge}`} nudge={thing ? 0 : nudge} title={t('acts.which')}>
+                <div className="flex flex-wrap gap-2">
                   {list.map((l) => (
                     <button key={l.key} type="button" aria-pressed={l === thing} onClick={() => onChoose(a.raw, l.key)} className={cn('min-h-11 rounded-2xl px-3 py-1.5 text-left text-sm font-medium transition active:scale-95', l === thing ? 'bg-accent text-white' : 'bg-surface text-fg')}>
                       {shortName(l.title)}
@@ -266,12 +298,72 @@ export function ActCards({ acts, found, chosen, onChoose, onRemove, onAdd, onClo
                     </button>
                   ))}
                 </div>
-              </div>
+              </Question>
+            )}
+            {asks.has(a.raw) && a.type === 'move' && thing && <PickDay key={`d${nudge}`} nudge={a.date ? 0 : nudge} thing={thing} value={a.date} earlier={/\b(?:adiant|antecip)/.test(plain(a.raw))} today={today} onPick={(d) => onDay(a.raw, d)} />}
+            {a.type === 'move' && a.soft && list.length > 0 && (
+              <Button className="mb-1 mr-2 w-full" icon={<Plus className="h-5 w-5" aria-hidden />} onClick={() => onOther(a.raw)}>
+                {t('acts.other')}
+              </Button>
             )}
           </li>
         );
       })}
     </ul>
+  );
+}
+
+/** Uma pergunta do cartão. Quem tenta guardar sem responder é levado até ela. */
+function Question({ nudge, title, children }: { nudge: number; title: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (nudge) box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }, [nudge]);
+  return (
+    <div ref={box} role="group" aria-label={title} className={cn('mb-1 mr-2 w-full rounded-2xl', nudge > 0 && 'animate-shake bg-accent/15 p-3')}>
+      <p className="mb-1.5 font-semibold text-fg">{title}</p>
+      {children}
+    </div>
+  );
+}
+
+/** "Adia o dentista": para quando? Os dois dias seguintes ao que está marcado (ou os de antes, para adiantar), ou qualquer outro. */
+function PickDay({ nudge, thing, value, earlier, today, onPick }: { nudge: number; thing: Thing; value: DateKey | null; earlier: boolean; today: DateKey; onPick: (d: DateKey) => void }) {
+  const { t, settings } = useSettings();
+  const { dayName } = useActText(today);
+  const from = thing.date && thing.date > today ? thing.date : today;
+  const days = (earlier ? [-2, -1] : [1, 2]).map((n) => addDays(from, n)).filter((d) => d >= today);
+  const short = (d: DateKey) => (d <= addDays(today, 1) ? dayName(d) : d === addDays(today, 2) ? t('acts.dayAfter') : formatDateKey(d, settings.locale, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, ''));
+  const free = value && !days.includes(value) ? value : null;
+  return (
+    <Question nudge={nudge} title={t('acts.toWhen')}>
+      <div className="flex flex-wrap gap-2">
+        {days.map((d) => (
+          <Chip key={d} on={value === d} onClick={() => onPick(d)}>
+            {capitalizeFirst(short(d))}
+          </Chip>
+        ))}
+        <label className={cn('relative flex min-h-11 items-center rounded-xl px-3 text-sm font-bold focus-within:ring-2 focus-within:ring-accent', free ? 'bg-accent text-white' : 'bg-surface text-fg')}>
+          <span aria-hidden>{free ? capitalizeFirst(short(free)) : t('acts.otherDay')}</span>
+          {/* O calendário do aparelho por cima, invisível, como nas horas. */}
+          <input
+            type="date"
+            aria-label={t('acts.otherDay')}
+            min={today}
+            value={free ?? ''}
+            onChange={(e) => e.target.value >= today && onPick(e.target.value)}
+            onClick={(e) => {
+              try {
+                e.currentTarget.showPicker?.();
+              } catch {
+                /* o toque já abre o calendário */
+              }
+            }}
+            className="absolute inset-0 h-full w-full min-w-0 cursor-pointer opacity-0"
+          />
+        </label>
+      </div>
+    </Question>
   );
 }
 

@@ -165,7 +165,8 @@ describe('hábitos ditados', () => {
     ['ligar pra Ana toda semana', ['habit {"title":"Ligar pra Ana","times":1,"weekdays":[],"time":null}']],
     ['hábito lavar o tênis toda semana', ['habit {"title":"Lavar o tênis","times":1,"weekdays":[],"time":null}']],
     ['correr dois dias na semana', ['goal|Correr|2x por semana']],
-    ['correr terça e sexta', ['task|Correr|2027-03-12|rep25']],
+    // Dois dias sem "toda" nem hora: um em cada dia, só nesta semana.
+    ['correr terça e sexta', ['task|Correr|2027-03-16', 'task|Correr|2027-03-12']],
   ])('toda semana, fim de semana, três dias na semana: %s', (frase, certo) => expect(lerTudo(frase, AGORA)).toEqual(certo));
 
   it.each([

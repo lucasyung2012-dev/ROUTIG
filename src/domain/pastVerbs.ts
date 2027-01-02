@@ -60,3 +60,23 @@ const THINGS = new Set('sou vou dou estou show meu teu seu ceu eu deu pneu museu
 /** O que outra pessoa fez, sem acento: "gostou", "comeu", "saiu", "gostaram". */
 export const theirPast = (w: string): boolean =>
   !THINGS.has(w) && (/^[a-z]{2,}(?:[^aeio]|[eio])ou$/.test(w) || (/[ei]u$/.test(w) && IR.has(`${w.slice(0, -2)}i`)) || (/^[a-z]+[ei]ram$/.test(w) && IR.has(`${w.slice(0, -4)}i`)) || /^[a-z]{3,}aram$/.test(w) || /^(?:caiu|saiu|fez|foi|deu|veio|teve|disse|trouxe|ficou|quis|soube|viu|leu|foram|fizeram|vieram|deram|disseram|trouxeram|sairam|cairam)$/.test(w));
+
+const ODD_ME = /^(?:fui|fiz|li|vi|ri|tive|estive|dei|pus|trouxe|quis|sai|cai|soube|pude|disse)$/;
+/** O que "eu" fiz, sem acento, com os irregulares. */
+export const myPast = (w: string): boolean => ODD_ME.test(w) || (regularPast(w) && !isFuture(w));
+
+const ODD_WE: Record<string, string> = { foi: 'fomos', fez: 'fizemos', teve: 'tivemos', deu: 'demos', veio: 'viemos', trouxe: 'trouxemos', quis: 'quisemos', esteve: 'estivemos', disse: 'dissemos', pos: 'pusemos', viu: 'vimos', leu: 'lemos', riu: 'rimos', saiu: 'saímos', caiu: 'caímos', soube: 'soubemos', pode: 'pudemos' };
+/** "A gente jogou, comeu e saiu" → "jogamos", "comemos", "saímos". `null` se não é verbo no passado. */
+export function toWe(w: string): string | null {
+  if (ODD_WE[w]) return ODD_WE[w]!;
+  if (!theirPast(w) || /ram$/.test(w)) return null;
+  return w.endsWith('ou') ? `${w.slice(0, -2)}amos` : w.endsWith('eu') ? `${w.slice(0, -2)}emos` : w.endsWith('iu') ? `${w.slice(0, -2)}imos` : null;
+}
+const NOT_WE = /^(?:vamos|temos|estamos|somos|precisamos|devemos|podemos|queremos|iremos|fazemos|moramos|gostamos|achamos|ramos|amamos|lemos|combinamos|marcamos|esperamos|informamos|comunicamos|avisamos|lembramos|convidamos|solicitamos|agradecemos|pedimos|desejamos)$/;
+/** "Dirigimos", "embarcamos", "visitamos": o que "nós" fizemos. */
+export function wePast(w: string): boolean {
+  if (NOT_WE.test(w)) return false;
+  if (/^(?:fomos|fizemos|tivemos|demos|viemos|trouxemos|quisemos|estivemos|dissemos|pusemos|vimos|saimos|caimos|rimos|soubemos|pudemos)$/.test(w)) return true;
+  if (/^[a-z]{2,}amos$/.test(w)) return regularPast(`${w.slice(0, -4).replace(/c$/, 'qu').replace(/g$/, 'gu')}ei`) || regularPast(`${w.slice(0, -4)}ei`);
+  return /^[a-z]+[ei]mos$/.test(w) && IR.has(`${w.slice(0, -4)}i`);
+}

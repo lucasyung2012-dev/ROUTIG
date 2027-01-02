@@ -9,6 +9,8 @@ import { saidDay } from './saidDay';
 import { readFocusOrder, type FocusOrder } from './focusTalk';
 import { readShift, type ShiftSaid } from './shiftTalk';
 import { spokenHours } from './spoken';
+import { dictate } from './dictate';
+import { saidActs } from './sayOrder';
 import { tidyHeard } from './heard';
 
 /* O "+" também obedece: mudar, apagar, anotar, perguntar, focar e criar hábito. O resto da frase segue o caminho de sempre. */
@@ -441,11 +443,30 @@ function readOrder(input: string, today: DateKey): Act | null {
   return null;
 }
 
+/** Manhã e noite sem dizer. Coisa de manhã ou de dia útil fica na hora dita. */
+const BY_DAY = /\b(?:dentista|medic[oa]|consulta|exame|vacina|provas?|aulas?|reuniao|escola|curso)\b/;
+/** "Passa o jantar para as 9": sem dizer manhã nem noite, o jantar continua de noite. Para outro dia, a hora é a que foi dita. */
+function sameHalf(a: Act, said: string, today: DateKey): Act[] {
+  if (a.type !== 'move' || !a.time || a.time < '01:00' || a.time >= '12:00' || /\b(?:manha|madrugada|cedo|am)\b/.test(plain(said))) return [a];
+  if (a.date && a.date !== today) {
+    // "O jantar pra sexta às 8": o nome diz que é de noite.
+    const t = parseQuick(`${a.q} às ${Number(a.time.slice(0, 2))}${a.time.slice(2)}`, today)?.time;
+    return [t && t.slice(3) === a.time.slice(3) && Number(t.slice(0, 2)) % 12 === Number(a.time.slice(0, 2)) % 12 && /jantar|balada|cinema|show/.test(plain(a.q)) ? { ...a, time: t } : a];
+  }
+  return [BY_DAY.test(plain(a.q)) && a.time >= '07:00' ? a : { ...a, half: true }];
+}
+
 /** Separa as ordens do que é para adicionar ou contar. Uma ordem vai até o próximo verbo de ordem, ou o fim da frase. */
 export function takeActs(input: string, today: DateKey): { acts: Act[]; rest: string } {
   const acts: Act[] = [];
   const rest: string[] = [];
-  for (const heard of tidyHeard(input, today).split(/\n+/)) {
+  const lines = input.split(/\n+/).filter((l) => {
+    const said = saidActs(l, today);
+    // Sem nada parecido marcado, o pedido volta a ser a frase: `raw` e `alt` já saem lidos.
+    for (const a of said ?? []) acts.push(...sameHalf(a.type === 'move' && a.soft ? { ...a, alt: dictate(a.alt ?? a.raw) } : a.type === 'remove' && a.soft ? { ...a, raw: dictate(a.raw) } : a, l, today));
+    return !said;
+  });
+  for (const heard of tidyHeard(lines.join('\n'), today).split(/\n+/)) {
     const area = takeAreas(heard, today);
     acts.push(...area.acts);
     if (!area.rest) continue;
@@ -459,8 +480,7 @@ export function takeActs(input: string, today: DateKey): { acts: Act[]; rest: st
       const two = a?.type === 'remove' && !a.all ? a.q.split(/\s+e\s+(?=(?:[oa]s?|meu|minha)\s)/i) : [];
       if (a?.type === 'remove' && two.length > 1) acts.push(...two.map((q) => ({ ...a, q: cap(q.replace(/^(?:[oa]s?|meu|minha)\s+/i, '')), raw: `${a.raw} #${q}`, soft: false })));
       // "Passa o jantar para as 9": sem dizer manhã nem noite, o jantar continua de noite.
-      else if (a?.type === 'move' && a.time && a.time >= '01:00' && a.time < '12:00' && !/\b(?:manha|madrugada|cedo|am)\b/.test(plain(part))) acts.push({ ...a, half: true });
-      else if (a) acts.push(a);
+      else if (a) acts.push(...sameHalf(a, part, today));
       else if (part.trim()) keep.push(part.trim());
     }
     if (keep.length) rest.push(parts.length > 1 ? keep.join('. ') : line);

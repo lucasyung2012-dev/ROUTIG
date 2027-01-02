@@ -1,5 +1,6 @@
 import { dictate } from './dictate';
 import type { QuickKind } from './quickParse';
+import { saidActs, splitSaid } from './sayOrder';
 import { plain } from './routeIcons';
 
 const VERB = '(?=[a-zà-ú]+(?:ar|er|ir|or)\\b)';
@@ -26,16 +27,27 @@ export function shortTitle(raw: string): { title: string; note?: string } {
   // "Começar a tocar violão" é tocar; "aprender a tocar" é aprender.
   if (VOLTAR.test(s)) s = s.replace(/^\S+ a /i, '');
   else for (const [re, by] of RULES) s = s.replace(re, by);
-  s = s.replace(/^(fiz|estudei|pratiquei|treinei|joguei|li|toquei|assisti) (?:de|por) (?=[a-zà-ú]{3})/i, '$1 ').replace(/\s+(?:mas|por[ée]m)$/i, '');
+  s = s.replace(/^(fiz|estudei|pratiquei|treinei|joguei|li|toquei|assisti) (?:de|por) (?!(?:manh[ãa]|tarde|noite|madrugada|novo)(?![a-zà-ú]))(?=[a-zà-ú]{3})/i, '$1 ').replace(/\s+(?:mas|por[ée]m)$/i, '');
   s = s.replace(/[\s,;:.-]+$/, '').trim() || raw;
   return { title: s.charAt(0).toLocaleUpperCase() + s.slice(1), ...(note ? { note: note.charAt(0).toLocaleUpperCase() + note.slice(1) } : {}) };
 }
 
 const SAID: Record<string, QuickKind> = { compromisso: 'event', evento: 'event', tarefa: 'task', habito: 'habit', objetivo: 'goal', meta: 'goal' };
+/** Texto colado: número de lista, cabeçalho de mensagem e "Data:", "Horário:" em linhas separadas. */
+function pasted(input: string): string {
+  return input
+    .replace(/^\s*\[\d{1,2}\/\d{1,2}(?:\/\d{2,4})?,? \d{1,2}:\d{2}(?::\d{2})?\] [^:\n]{1,40}: /gm, '')
+    .replace(/^\s*\d{1,2}[.)]\s+(?=[a-zà-ú])/gim, '')
+    .replace(/(?<=\S)\n(?:data|dia|quando): *(?=\d)/gi, ' dia ')
+    .replace(/(?<=\S)\n(?:hor[áa]rio|hora): *(?:[àa]s )?(?=\d)/gi, ' às ')
+    .replace(/(?<=(?: dia | às )\d[^\n]*)\n(?:local|onde|lugar): *(?=\S)/gi, ', ');
+}
+/** Pedido, pergunta e conversa ficam como foram ditos, para `takeActs` ler; o resto passa pelas regras de ditado. */
+const heard = (input: string): string => pasted(input).split('\n').flatMap(splitSaid).map((l) => (saidActs(l) ? l : dictate(l))).join('\n');
 /** "…, não, é um hábito": a última coisa dita troca de tipo, e a correção sai do texto. */
 export function spokenFix(input: string): { text: string; kind: QuickKind | null } {
   // "Às 10 e pouco" é lá pelas 10.
-  const text = dictate(input.replace(/(?<=\b(?:\d{1,2}(?:[:h]\d{2})?(?: horas?)?|meia-?\s?noite|meio-?\s?dia|uma|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)) e (?:pouc[oa]s?|pouquinho)(?![\p{L}])/giu, ''));
+  const text = heard(input.replace(/(?<=\b(?:\d{1,2}(?:[:h]\d{2})?(?: horas?)?|meia-?\s?noite|meio-?\s?dia|uma|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)) e (?:pouc[oa]s?|pouquinho)(?![\p{L}])/giu, ''));
   const m = /(?:^|[\s,.;]+)(?:(?:n[ãa]o|na verdade|ali[áa]s|isso|ele|ela)[\s,.]+)*(?:(?:n[ãa]o )?[ée] (?:isso|(?:um |uma )?(?:compromisso|evento|tarefa|h[áa]bito|objetivo|meta))[\s,.]+)?(?:[ée]|era|vira|muda (?:para|pra)) (?:um |uma )?(compromisso|evento|tarefa|h[áa]bito|objetivo|meta)[\s.!]*$/i.exec(text);
   const rest = m ? text.slice(0, m.index).trim() : '';
   // "Qual é a meta" não é correção: precisa sobrar o que corrigir.

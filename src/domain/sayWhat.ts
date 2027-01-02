@@ -180,8 +180,8 @@ function asHabit(s: string): string {
     if (l.length > 2 && l.every((x) => new RegExp(`^${INF}`).test(flat(x)))) return l.map((x) => `${x} todo dia`).join('\n');
   }
   s = once(s, /^(habito .+?) (?:toda semana|todas as semanas|semanalmente|a cada semana)$/, (m, own) => `${own.slice(0, m[1]!.length)} 1 vez por semana`);
-  // "Correr terça e quinta": treino em dois dias é de toda semana, e não duas tarefas.
-  s = once(s, new RegExp(`^((?:${WISH})?(?:habito )?(?:correr|nadar|treinar|caminhar|malhar|pedalar|meditar)(?: (?!tod[oa]s?\\b|n?[ao]s?\\b|${WD}\\b)[a-z]+)?) (?:n?[ao]s? )?(${WD} e (?:n?[ao]s? )?${WD})$`), (m, own) => `${own.slice(0, m[1]!.length)} toda ${ending(own, m[2]!)}`);
+  // "Hábito correr terça e quinta" é de toda semana. Sem "hábito" nem "toda", são os dois próximos dias, um de cada.
+  s = once(s, new RegExp(`^((?:${WISH})?(?:habito )(?:correr|nadar|treinar|caminhar|malhar|pedalar|meditar)(?: (?!tod[oa]s?\\b|n?[ao]s?\\b|${WD}\\b)[a-z]+)?) (?:n?[ao]s? )?(${WD} e (?:n?[ao]s? )?${WD})$`), (m, own) => `${own.slice(0, m[1]!.length)} toda ${ending(own, m[2]!)}`);
   const p = flat(s);
   if (/^habito/.test(p)) return s;
   const today = new RegExp(`(?<![a-z])(?:${DAY}|amanha|agora|ontem|ate)(?![a-z])|\\bas \\d`).test(p);

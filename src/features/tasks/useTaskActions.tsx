@@ -6,6 +6,7 @@ import { blockers, isClosedKind, statusKind, type Task } from '@/domain/tasks';
 import { playSfx } from '@/services/sfx';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { useToast } from '@/ui/toast';
+import { once } from '@/ui/inFlight';
 import type { TasksData } from './useTasksData';
 
 /** Concluir/reabrir com aviso de bloqueio e mensagem da próxima ocorrência. */
@@ -29,7 +30,8 @@ export function useTaskActions(data: TasksData): { toggle: (task: Task) => void;
   };
 
   const run = (task: Task) =>
-    toggleDone(task.id).then((r) => {
+    once(`task:${task.id}`, () => toggleDone(task.id)).then((r) => {
+      if (!r) return;
       if (!isClosedKind(statusKind(data.config, task.statusId))) playSfx('done');
       if (!r.completedOccurrence && !isClosedKind(statusKind(data.config, task.statusId))) toast.show(t('today.done', { title: task.title }), 'success', { label: t('today.undo'), run: () => void toggleDone(task.id).catch(reportError) });
       reportResult(r);

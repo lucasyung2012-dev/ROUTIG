@@ -95,12 +95,14 @@ export function localIso(d: Date): string {
 
 export interface AlertInput {
   today: DateKey;
+  /** O momento da conta (ISO local): o lembrete visto tarde diz quanto falta de verdade. Sem ele, a antecedência escolhida. */
+  now?: string;
   /** Tarefas em aberto (o chamador já tirou as concluídas e as da lixeira). */
   openTasks: Array<{ id: string; title: string; dueDate: DateKey | null; dueTime: string | null }>;
   /** Provas e trabalhos sem nota, com data. */
   assessments: Array<{ id: string; name: string; subject: string; date: DateKey; time: string | null }>;
   /** Ocorrências de eventos de ontem a amanhã, com horário e lembretes (minutos antes). */
-  events: Array<{ id: string; title: string; date: DateKey; startTime: string | null; reminders: number[]; approx?: boolean }>;
+  events: Array<{ id: string; title: string; date: DateKey; startTime: string | null; reminders: number[]; approx?: boolean; /** O dia da série, quando esta vez mudou de dia. */ series?: DateKey }>;
   /** Hábitos esperados hoje e ainda sem registro. */
   habitsDue: Array<{ id: string; name: string }>;
   /** Objetivos em aberto com prazo. */
@@ -174,9 +176,18 @@ export function computeAlerts(input: AlertInput, cfg: NotifConfig): Alert[] {
     for (const e of input.events) {
       if (!e.startTime) continue;
       const leads = e.reminders.length ? e.reminders : cfg.eventDefaultMin > 0 ? [cfg.eventDefaultMin] : [];
+      const start = atTime(e.date, e.startTime);
+      const now = input.now;
+      // Já tocou e ainda não começou: fica só o mais perto, senão o mesmo compromisso apareceria duas vezes igual.
+      const due = now ? leads.filter((m) => m > 0 && minus(e.date, e.startTime!, m) <= now) : [];
       for (const m of leads) {
+        if (now && (m > 0 ? start <= now || (due.includes(m) && m > Math.min(...due)) : e.date < today)) continue;
+        const real = now && due.includes(m) ? Math.max(1, Math.round((new Date(start).getTime() - new Date(now).getTime()) / 60_000)) : m;
+        // De longe, hora cheia: "48h", e não "47h59".
+        const left = real !== m && real >= 120 ? Math.round(real / 60) * 60 : real;
         const kind = m > 0 ? 'soon' : funKind(e.title);
-        add('events', `event:${e.id}:${e.date}:${m}`, minus(e.date, e.startTime, m), '/calendar', line(kind, `${e.title}${e.date}`), { e: emojiOf(e.title), title: e.title, time: `${e.approx ? '≈ ' : ''}${e.startTime}`, lead: m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}` });
+        // Mudada para um dia que já tem outra vez da série: chave só dela.
+        add('events', `event:${e.id}:${e.date}:${m}${e.series ? `:${e.series}` : ''}`, minus(e.date, e.startTime, m), '/calendar', line(kind, `${e.title}${e.date}`), { e: emojiOf(e.title), title: e.title, time: `${e.approx ? '≈ ' : ''}${e.startTime}`, lead: left < 60 ? `${left} min` : `${Math.floor(left / 60)}h${left % 60 ? String(left % 60).padStart(2, '0') : ''}` });
       }
     }
   if (on('habits') && input.habitsDue.length) {

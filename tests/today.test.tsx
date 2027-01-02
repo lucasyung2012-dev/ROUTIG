@@ -104,7 +104,7 @@ describe('rota: os módulos viram paradas e concluir volta para eles', () => {
     await add('almoço de família hoje, aproximadamente meio-dia e 10 até 2');
     const [e] = await getDb().events.toArray();
     expect(e).toMatchObject({ title: 'Almoço de família', startTime: '12:10', durationMin: 110, approx: true, reminders: [30, 0] });
-    const alerts = computeAlerts(await gatherAlertInput(1), DEFAULT_NOTIF_CONFIG).filter((a) => a.category === 'events');
+    const alerts = computeAlerts(await gatherAlertInput(1, new Date(`${T}T08:00:00`)), DEFAULT_NOTIF_CONFIG).filter((a) => a.category === 'events');
     expect(alerts.map((a) => a.at.slice(11, 16))).toEqual(['11:40', '12:10']);
     expect(alerts[0]!.title.key).toMatch(/^notif\.fun\.soon\.v\d$/);
     expect(alerts[1]!.title.key).toMatch(/^notif\.fun\.food\.v\d$/);

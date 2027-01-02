@@ -13,6 +13,7 @@ import { stepMinutes, turnOf } from '@/domain/routineRun';
 import { lookFor } from '@/features/today/routeLook';
 import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
+import { once } from '@/ui/inFlight';
 
 interface Run {
   id: string;
@@ -78,7 +79,7 @@ function RoutineCard({ habit, steps, run, onRun }: { habit: Habit; steps: Array<
   const total = left.reduce((n, s) => n + stepMinutes(s.text), 0);
   const c = 2 * Math.PI * 52;
   const go = (step: string, later: string[]) => onRun({ id: habit.id, date: today, step, since: Date.now(), later });
-  const next = async () => {
+  const next = () => once(`habit:${habit.id}`, async () => {
     const rest = steps.map((s) => (s.id === cur.id ? { ...s, done: true } : s));
     const all = await toggleStep({ source: 'habit', refId: habit.id }, cur.id, today);
     if (all) {
@@ -91,12 +92,12 @@ function RoutineCard({ habit, steps, run, onRun }: { habit: Habit; steps: Array<
     const later = (run?.later ?? []).filter((x) => x !== cur.id);
     const n = turnOf(rest, later);
     if (n) go(n.id, later);
-  };
-  const tick = async (id: string) => {
+  });
+  const tick = (id: string) => once(`habit:${habit.id}`, async () => {
     if (!(await toggleStep({ source: 'habit', refId: habit.id }, id, today))) return;
     onRun(null);
     await completeStop(habitStop(habit, false), today, 0);
-  };
+  });
   const skip = () => {
     const later = [...(run?.later ?? []).filter((x) => x !== cur.id), cur.id];
     const n = turnOf(steps, later);

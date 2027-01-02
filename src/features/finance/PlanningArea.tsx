@@ -10,7 +10,7 @@ import { getDb } from '@/data/db';
 import { financeHistory, loadPlanPrefs, restoreBudgetCategory, restoreBudgetEntry, saveBudgetCategory, saveBudgetEntry, savePlanPrefs, softDeleteBudgetCategory, softDeleteBudgetEntry, type PlanPrefs } from '@/data/financePlanRepo';
 import { FinanceRuleError } from '@/data/financeRepo';
 import { capitalizeFirst, formatDateKey, toDateKey, todayKey } from '@/domain/dates';
-import { budgetMonth, reserveTarget, type BudgetCategory, type BudgetEntry, type Currency } from '@/domain/finance';
+import { budgetMonth, reserveTarget, typedNumber, typedText, type BudgetCategory, type BudgetEntry, type Currency } from '@/domain/finance';
 import { GoalDialog, GoalProgressView, StatusBadge } from '@/features/goals/goalsUi';
 import { useGoals } from '@/features/goals/useGoals';
 import { Button } from '@/ui/Button';
@@ -25,7 +25,6 @@ import { Money } from './financeUi';
 import { useHidden } from './useFinance';
 import { DayBudgetCard, MonthRaceCard } from './MonthPace';
 
-const num = (v: string) => (v.trim() === '' ? 0 : Number(v.replace(',', '.')));
 
 /** Planejamento (Parte 16.6): metas financeiras e reserva de emergência. */
 export function PlanningArea() {
@@ -133,11 +132,16 @@ function Reserve({ prefs, onChange }: { prefs: PlanPrefs; onChange: (p: PlanPref
   const { t, settings } = useSettings();
   const hidden = useHidden();
   const r = prefs.reserve;
-  const [cost, setCost] = useState(r.monthlyCost ? String(r.monthlyCost) : '');
-  const [saved, setSaved] = useState(r.saved ? String(r.saved) : '');
-  const calc = reserveTarget(num(cost), r.months, num(saved));
-  const covered = num(cost) > 0 ? num(saved) / num(cost) : 0;
-  const commit = (p: Partial<PlanPrefs['reserve']>) => onChange({ ...prefs, reserve: { ...r, monthlyCost: num(cost), saved: num(saved), ...p } });
+  const [cost, setCost] = useState(r.monthlyCost ? typedText(r.monthlyCost, settings.locale) : '');
+  const [saved, setSaved] = useState(r.saved ? typedText(r.saved, settings.locale) : '');
+  // Texto que não é número não apaga o que estava guardado.
+  const num = (v: string, old: number) => {
+    const n = typedNumber(v, settings.locale);
+    return Number.isFinite(n) ? n : old;
+  };
+  const calc = reserveTarget(num(cost, r.monthlyCost), r.months, num(saved, r.saved));
+  const covered = num(cost, r.monthlyCost) > 0 ? num(saved, r.saved) / num(cost, r.monthlyCost) : 0;
+  const commit = (p: Partial<PlanPrefs['reserve']>) => onChange({ ...prefs, reserve: { ...r, monthlyCost: num(cost, r.monthlyCost), saved: num(saved, r.saved), ...p } });
   return (
     <Surface className="flex flex-col gap-3">
       <div className="on-grid -mx-1 rounded-3xl p-5 text-white" style={{ backgroundColor: '#0E8F83' }}>
@@ -406,14 +410,14 @@ export function SetupArea() {
 }
 
 function CategoryDialog({ cat, onClose }: { cat?: BudgetCategory; onClose: () => void }) {
-  const { t } = useSettings();
+  const { t, settings } = useSettings();
   const toast = useToast();
   const [name, setName] = useState(cat?.name ?? '');
   const [kind, setKind] = useState<'income' | 'expense'>(cat?.kind ?? 'expense');
-  const [planned, setPlanned] = useState(cat ? String(cat.planned) : '');
+  const [planned, setPlanned] = useState(cat ? typedText(cat.planned, settings.locale) : '');
   const save = async () => {
     try {
-      await saveBudgetCategory(cat?.id ?? null, name, kind, num(planned));
+      await saveBudgetCategory(cat?.id ?? null, name, kind, typedNumber(planned, settings.locale));
       toast.show(t('finance.saved'));
       onClose();
     } catch (e) {
@@ -469,16 +473,16 @@ function CategoryDialog({ cat, onClose }: { cat?: BudgetCategory; onClose: () =>
 }
 
 function EntryDialog({ cats, entry, onClose }: { cats: BudgetCategory[]; entry: BudgetEntry | null; onClose: () => void }) {
-  const { t } = useSettings();
+  const { t, settings } = useSettings();
   const toast = useToast();
   const today = todayKey();
   const [date, setDate] = useState(entry?.date ?? today);
   const [categoryId, setCategoryId] = useState(entry?.categoryId ?? cats[0]?.id ?? '');
-  const [amount, setAmount] = useState(entry ? String(entry.amount).replace('.', ',') : '');
+  const [amount, setAmount] = useState(entry ? typedText(entry.amount, settings.locale) : '');
   const [description, setDescription] = useState(entry?.description ?? '');
   const save = async () => {
     try {
-      await saveBudgetEntry(entry?.id ?? null, date, categoryId, num(amount), description, today);
+      await saveBudgetEntry(entry?.id ?? null, date, categoryId, typedNumber(amount, settings.locale), description, today);
       toast.show(t('finance.saved'));
       onClose();
     } catch {

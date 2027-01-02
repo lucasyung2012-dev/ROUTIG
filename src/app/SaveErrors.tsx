@@ -10,6 +10,8 @@ const DEXIE = new Set<string>(Object.values(Dexie.errnames as unknown as Record<
 export function isStorageError(e: unknown): boolean {
   const name = (e as { name?: unknown } | null)?.name;
   if (name === 'QuotaExceededError' || name === 'TransactionInactiveError') return true;
+  // Gravação em lote que falhou: vem sem `inner`.
+  if (name === 'BulkError' || e instanceof Dexie.ModifyError) return true;
   // "AbortError" e "NotFoundError" também vêm do compartilhar e do microfone: os do banco trazem `inner`.
   return typeof name === 'string' && DEXIE.has(name) && 'inner' in (e as object);
 }

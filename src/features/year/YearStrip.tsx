@@ -18,11 +18,10 @@ export function YearStrip({ today }: { today: DateKey }) {
   const now = useFight(today);
   const [shake, setShake] = useState(0);
   if (!now) return null;
-  const { year, month, data } = now;
-  const boss = data.bosses[month];
-  const fight = now.fight(month);
-  const turn = today.slice(5) >= '12-26' || today.slice(5) <= '01-31';
-  if (isBlank(data) && !turn) return null;
+  const { year, data } = now;
+  const { boss, fight } = now.turn;
+  const newYear = today.slice(5) >= '12-26' || today.slice(5) <= '01-31';
+  if (isBlank(data) && !boss && !newYear) return null;
   if (!boss || !fight)
     return (
       <Link to="/my-year" className="yr relative mt-4 flex items-center gap-4 overflow-hidden rounded-3xl p-4 transition active:scale-[0.98]">
@@ -37,11 +36,11 @@ export function YearStrip({ today }: { today: DateKey }) {
       playSfx(fight.left === 1 ? 'finish' : 'done');
       setShake((n) => n + 1);
     }
-    await hitBoss(year, month, today, on);
+    await hitBoss(now.turn.year, now.turn.month, today, on);
     if (on) toast.show(t(fight.left === 1 ? 'myYear.won' : 'myYear.hitDone', { name: boss.name, count: fight.left - 1 }), 'success');
   };
   return (
-    <section aria-label={t('myYear.title', { year })} className="yr relative mt-4 flex items-center gap-2 overflow-hidden rounded-3xl pr-3" style={{ background: '#c92a1f' }}>
+    <section aria-label={t('myYear.title', { year: now.turn.year })} className="yr relative mt-4 flex items-center gap-2 overflow-hidden rounded-3xl pr-3" style={{ background: '#c92a1f' }}>
       <span className="yr-dots" style={{ '--dot': '#a81d14', maskImage: 'linear-gradient(90deg,#000,transparent 60%)', WebkitMaskImage: 'linear-gradient(90deg,#000,transparent 60%)' } as React.CSSProperties} aria-hidden />
       <Link to="/my-year" className="relative flex min-w-0 flex-1 items-center gap-2 py-3 pl-2">
         <span key={shake} className={cn('shrink-0', shake > 0 && 'yr-hit')}>

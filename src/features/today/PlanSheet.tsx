@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CalendarCheck, CalendarPlus, MonitorPlay, Plus, X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -42,6 +42,11 @@ export function PlanSheet({ date, today, titleOf, onClose }: { date: DateKey; to
   const [drafts, setDrafts] = useState<Draft[]>(() => unsaved.get(date)?.drafts ?? []);
   const [text, setText] = useState(() => unsaved.get(date)?.text ?? '');
   useEffect(() => void unsaved.delete(date), [date]);
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => void (closed.current = true);
+  }, []);
   useEffect(() => {
     if (!prefs) return;
     setUntil((x) => x ?? prefs.until);
@@ -68,6 +73,7 @@ export function PlanSheet({ date, today, titleOf, onClose }: { date: DateKey; to
         setText('');
         setAsking(false);
       } catch {
+        if (closed.current) unsaved.set(date, { drafts, text });
         toast.show(t('today.failed'), 'error');
       } finally {
         setBusy(false);
@@ -78,7 +84,8 @@ export function PlanSheet({ date, today, titleOf, onClose }: { date: DateKey; to
         open
         onClose={() => {
           // Fechou sem guardar: o que foi dito volta quando a folha abrir de novo.
-          if (told) unsaved.set(date, { drafts, text });
+          // No meio de guardar, não: voltaria o que já entrou.
+          if (told && !busy) unsaved.set(date, { drafts, text });
           onClose();
         }}
         closeLabel={t('common.close')}

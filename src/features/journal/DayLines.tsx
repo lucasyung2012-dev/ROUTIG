@@ -18,6 +18,7 @@ import { Dialog } from '@/ui/Dialog';
 import { Field, Input } from '@/ui/Field';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
+import { once } from '@/ui/inFlight';
 import { Label } from './pages';
 
 /** A rotina do dia, em ordem de hora. O que a pessoa contou se corrige com um toque. */
@@ -47,7 +48,7 @@ export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: 
   const next = open.filter((x) => !gone(x));
   const rows = dayRows(done, { wake: woke, bed: slept });
   // O que estava marcado e já passou: a pessoa diz se aconteceu, e a parada da rota leva junto o objetivo dela.
-  const settle = async (x: JournalThing, did: boolean) => {
+  const settle = (x: JournalThing, did: boolean) => once(`event:${x.event}`, async () => {
     try {
       const stop = (await loadRouteDay(date, todayKey(), settings.weekStartsOn)).stops.find((s) => !s.done && s.source === 'event' && s.refId.startsWith(`${x.event}:`));
       if (!stop) return;
@@ -56,7 +57,7 @@ export function DayLines({ date, things, habits, empty, woke, slept, onSleep }: 
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
   const list = (all: Array<JournalThing | DayRow>, ask = false) => (
     <ul className="px-4 pt-1">
       {all.map((x) => {

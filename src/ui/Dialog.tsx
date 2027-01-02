@@ -9,7 +9,7 @@ import { IconButton } from './IconButton';
 import { cn } from './cn';
 
 interface DialogProps {
-  /** Por cima do foco em tela cheia. */
+  /** Por cima das telas cheias (foco, folha, desenho). */
   above?: boolean;
   open: boolean;
   onClose: () => void;
@@ -107,7 +107,7 @@ export function Dialog({ above, open, onClose, title, description, children, foo
   const color = brand || !!id;
 
   return createPortal(
-    <div className={cn('screen-fill fixed inset-x-0 top-0 flex items-end justify-center p-0 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:items-center sm:p-6', above ? 'z-[70]' : 'z-50')}>
+    <div className={cn('screen-fill fixed inset-x-0 top-0 flex items-end justify-center p-0 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:items-center sm:p-6', above ? 'z-[85]' : 'z-50')}>
       <div className="absolute inset-0 animate-[fade_200ms_ease-out_both] bg-bg/70 backdrop-blur-sm" onClick={leave} aria-hidden />
       <div
         ref={panel}

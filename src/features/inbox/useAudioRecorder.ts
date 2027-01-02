@@ -32,10 +32,18 @@ export function useAudioRecorder(onDone: (blob: Blob, name: string) => Promise<v
     // Fechou a tela enquanto o aparelho pedia a permissão: o microfone não fica ligado.
     if (!alive.current) return stream.getTracks().forEach((tr) => tr.stop());
     const chunks: Blob[] = [];
-    const r = new MediaRecorder(stream, o.bits ? { audioBitsPerSecond: o.bits } : undefined);
+    const off = () => stream.getTracks().forEach((tr) => tr.stop());
+    let r: MediaRecorder;
+    try {
+      r = new MediaRecorder(stream, o.bits ? { audioBitsPerSecond: o.bits } : undefined);
+    } catch (e) {
+      // O gravador não abriu: o microfone não fica ligado.
+      off();
+      throw e;
+    }
     r.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     r.onstop = () => {
-      stream.getTracks().forEach((tr) => tr.stop());
+      off();
       window.clearInterval(timer.current);
       setRecording(false);
       const type = r.mimeType || 'audio/webm';
@@ -43,7 +51,12 @@ export function useAudioRecorder(onDone: (blob: Blob, name: string) => Promise<v
       const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
       void onDone(new Blob(chunks, { type }), `audio-${stamp}.${ext}`);
     };
-    r.start();
+    try {
+      r.start();
+    } catch (e) {
+      off();
+      throw e;
+    }
     rec.current = r;
     setSeconds(0);
     setRecording(true);

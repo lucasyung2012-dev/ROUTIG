@@ -8,15 +8,17 @@ interface ConfirmDialogProps {
   confirmLabel: string;
   cancelLabel: string;
   danger?: boolean;
+  above?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
 /** Confirmação antes de ações difíceis de desfazer (Parte 34, regra 13). */
-export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel, danger = false, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel, danger = false, above, onConfirm, onCancel }: ConfirmDialogProps) {
   return (
     <Dialog
       plain
+      above={above}
       open={open}
       onClose={onCancel}
       title={title}

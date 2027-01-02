@@ -40,6 +40,7 @@ import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
 import { LoadingState } from '@/ui/States';
 import { useToast } from '@/ui/toast';
+import { once, useGoing } from '@/ui/inFlight';
 import { CineView, useCalm } from './cine/CineView';
 import { Trip } from './Trip';
 import './painel.css';
@@ -85,6 +86,7 @@ export function PainelPage() {
   const toast = useToast();
   const navigate = useNavigate();
   const focus = useFocus();
+  const going = useGoing();
   const quick = useQuickAdd();
   const taskEditor = useTaskEditor();
   const eventEditor = useEventEditor();
@@ -139,14 +141,15 @@ export function PainelPage() {
     };
   };
   const told = (title: string, undo: () => Promise<unknown>) => toast.show(t('today.done', { title }), 'success', { label: t('today.undo'), run: () => void undo().catch(failed) });
-  const check = (stop: Stop, minutes?: number) => {
-    navigator.vibrate?.(30);
-    playSfx('done');
-    void complete(stop, minutes).then((undo) => told(titleOf(t, stop), undo), failed);
-  };
+  const check = (stop: Stop, minutes?: number) =>
+    void once(stop.key, () => {
+      navigator.vibrate?.(30);
+      playSfx('done');
+      return complete(stop, minutes);
+    }).then((undo) => undo && told(titleOf(t, stop), undo), failed);
   const tick = (h: DayHabit) => {
     const stop = habitStop(h, h.done);
-    if (h.done) void uncheckStop(stop, today).catch(failed);
+    if (h.done) void once(stop.key, () => uncheckStop(stop, today)).catch(failed);
     else check(stop, 0);
   };
 
@@ -167,7 +170,7 @@ export function PainelPage() {
 
   const change = (message: string, run: () => Promise<(() => Promise<unknown>) | void>) => {
     setSheet(null);
-    run().then((undo) => toast.show(message, 'success', undo ? { label: t('today.undo'), run: () => void undo().catch(failed) } : undefined), failed);
+    return run().then((undo) => toast.show(message, 'success', undo ? { label: t('today.undo'), run: () => void undo().catch(failed) } : undefined), failed);
   };
   const dropActive = async (s: Stop) => {
     if (s.key === parkedAt) setParked(null);
@@ -220,7 +223,7 @@ export function PainelPage() {
               <span className="line-clamp-3">{hero.title}</span>
             </h1>
             <p className="painel-sombra max-w-[32rem] text-[1.03rem]">{hero.sub}</p>
-            <button type="button" onClick={hero.run} className="painel-btn mt-auto">
+            <button type="button" disabled={!!next && !running && going.has(next.stop.key)} aria-busy={(!!next && !running && going.has(next.stop.key)) || undefined} onClick={hero.run} className="painel-btn mt-auto disabled:opacity-50">
               {hero.action}
             </button>
           </div>
@@ -248,7 +251,7 @@ export function PainelPage() {
                 <Tick key={h.id} name={h.name} done={h.done} part={h.part} few={habits.length + line.ticks.length < 6} onClick={() => tick(h)} />
               ))}
               {line.ticks.map((s) => (
-                <Tick key={s.key} name={titleOf(t, s)} done={s.done} few={habits.length + line.ticks.length < 6} onClick={() => (s.done ? void uncheckStop(s, today).catch(failed) : check(s))} />
+                <Tick key={s.key} name={titleOf(t, s)} done={s.done} few={habits.length + line.ticks.length < 6} onClick={() => (s.done ? void once(s.key, () => uncheckStop(s, today)).catch(failed) : check(s))} />
               ))}
             </ul>
           )}
@@ -294,7 +297,7 @@ export function PainelPage() {
           later={laterThan(sheet, day.stops).filter((s) => active?.stop.key !== s.key).map((s) => ({ stop: s, title: titleOf(t, s) }))}
           onLength={(n) => change(t('stop.lengthDone', { title: titleOf(t, sheet), time: short(n) }), () => setStopMinutes(sheet, n))}
           onClose={() => setSheet(null)}
-          onSkip={() => change(t('stop.skipped', { title: titleOf(t, sheet) }), async () => (await dropActive(sheet), skipStop(sheet, today)))}
+          onSkip={() => void once(sheet.key, () => change(t('stop.skipped', { title: titleOf(t, sheet) }), async () => (await dropActive(sheet), skipStop(sheet, today))))}
           onEdit={() => edit(sheet)}
           onRemove={() => change(t('stop.removed', { title: sheet.title, name: t(`modules.${HOME_OF(sheet)}`) }), async () => (await dropActive(sheet), removeStop(sheet)))}
           onUncheck={() => change(t('stop.unchecked', { title: sheet.title }), () => uncheckStop(sheet, today))}
@@ -335,7 +338,8 @@ export function PainelPage() {
               toast.show(t('today.focus.left'), 'success', {
                 label: t('today.undo'),
                 run: () => {
-                  focus.restore(timer);
+                  // Já começou outro: o de antes não toma o lugar dele.
+                  if (!focus.restore(timer)) return toast.show(t('today.focus.busy'), 'info');
                   writeActive(was);
                   setTrip(trip);
                 },

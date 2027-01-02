@@ -206,8 +206,15 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const draftKey = `${asGoal}:${day ?? ''}`;
   const [text, setText] = useState(() => unsaved.get(draftKey) ?? '');
   useEffect(() => void unsaved.delete(draftKey), [draftKey]);
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => void (closed.current = true);
+  }, []);
+  /** Fechou no meio de guardar: volta só o que não entrou. */
+  const leftover = (s: string) => void (closed.current && s.trim() && unsaved.set(draftKey, s));
   const dismiss = () => {
-    if (text.trim()) unsaved.set(draftKey, text);
+    if (text.trim() && !saving) unsaved.set(draftKey, text);
     onClose();
   };
   const [chapters, setChapters] = useState<Record<string, number>>({});
@@ -439,6 +446,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     if (order.length > 1) await saveOrder(today, order).catch(() => undefined);
     // O que não entrou continua escrito, para corrigir.
     setText(left.join('\n'));
+    leftover(left.join('\n'));
     if (run && !left.length) await startLive(run);
     else
     if (done.length && !left.length) {
@@ -460,6 +468,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
       playSfx('added');
       setSaved({ items: [{ item: null, undo: () => softDeleteItem(id) }], kept: true });
     } catch (e) {
+      leftover(text);
       const code = e instanceof InboxRuleError ? e.code : '';
       toast.show(t(code === 'too_large' ? 'inbox.fileTooLarge' : code === 'quota' ? 'inbox.quota' : 'errors.saveFailed'), 'error');
     } finally {
@@ -496,7 +505,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
           toast.show(t(saved.items[n]!.act ? 'acts.undone' : 'quickAdd.removed'));
         }}
         onAnother={() => setSaved(null)}
-        onClose={go(() => saved.kept || navigate(saved.day ? `/journal?d=${saved.day}` : '/'))}
+        onClose={go(() => saved.kept || (saved.day ? navigate(`/journal?d=${saved.day}`) : navigate('/', { state: { day: true } })))}
         onDismiss={onClose}
       />
     );

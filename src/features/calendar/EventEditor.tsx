@@ -148,8 +148,10 @@ function EventEditorForm({ target, onClose, cal }: { target: EditorTarget; onClo
     return false;
   };
 
+  const [busy, setBusy] = useState(false);
   const save = async (s?: EditScope) => {
-    if (!validTitle()) return;
+    if (busy || !validTitle()) return;
+    setBusy(true);
     try {
       if (!event) {
         await createEvent(draft);
@@ -192,6 +194,8 @@ function EventEditorForm({ target, onClose, cal }: { target: EditorTarget; onClo
       onClose();
     } catch (e) {
       fail(e);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -248,7 +252,7 @@ function EventEditorForm({ target, onClose, cal }: { target: EditorTarget; onClo
               <Button variant="ghost" onClick={tryClose}>
                 {t('common.cancel')}
               </Button>
-              <Button variant="primary" onClick={() => void save()}>
+              <Button variant="primary" loading={busy} onClick={() => void save()}>
                 {event ? t('calendar.editor.save') : t('calendar.editor.create')}
               </Button>
             </div>
@@ -441,6 +445,7 @@ function EventEditorForm({ target, onClose, cal }: { target: EditorTarget; onClo
             <Button
               key={s}
               variant={scope === 'delete' ? 'danger' : 'secondary'}
+              disabled={busy}
               className="justify-start"
               onClick={() => {
                 const action = scope;

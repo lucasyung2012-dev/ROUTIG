@@ -135,7 +135,10 @@ export function GoalDialog({ goal, preset, refs, parentId, onClose, onSaved }: {
   const indicators = input.indicators.length || way !== 'number' ? input.indicators : [{ id: 'novo', name: input.name.trim(), unit: read?.unit ?? '', start: 0, target: read?.target ?? 10 }];
   const setInd = (id: string, p: Partial<GoalInput['indicators'][number]>) => set({ indicators: indicators.map((i) => (i.id === id ? { ...i, ...p } : i)) });
 
+  const [saving, setSaving] = useState(false);
   const save = async () => {
+    if (saving) return;
+    setSaving(true);
     try {
       const milestones = msTitle.trim() && way === 'end' ? [...input.milestones, milestone(msTitle)] : input.milestones;
       const data: GoalInput = {
@@ -155,6 +158,8 @@ export function GoalDialog({ goal, preset, refs, parentId, onClose, onSaved }: {
       onClose();
     } catch (e) {
       toast.show(e instanceof GoalRuleError && e.code === 'duplicate' ? t('goals.errors.duplicate') : t('goals.errors.invalid'), 'error');
+    } finally {
+      setSaving(false);
     }
   };
   const milestone = (title: string) => ({ id: newId('ms'), title: title.trim(), date: null, done: false, doneAt: null });
@@ -173,7 +178,7 @@ export function GoalDialog({ goal, preset, refs, parentId, onClose, onSaved }: {
       closeLabel={t('common.close')}
       title={goal ? t('goals.edit') : t('goals.new')}
       footer={
-        <Button variant="primary" disabled={!input.name.trim()} onClick={() => void save()} className="w-full">
+        <Button variant="primary" loading={saving} disabled={!input.name.trim()} onClick={() => void save()} className="w-full">
           {t('common.save')}
         </Button>
       }
@@ -265,7 +270,10 @@ export function CheckinDialog({ goal, onClose }: { goal: Goal; onClose: () => vo
   const [value, setValue] = useState('');
   const [level, setLevel] = useState<number | null>(null);
   const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
   const save = async () => {
+    if (saving) return;
+    setSaving(true);
     try {
       const v = indicatorId && value.trim() ? Number(value) : null;
       await addCheckin(goal.id, { date, indicatorId: v === null ? null : indicatorId, value: v, level, note });
@@ -273,6 +281,8 @@ export function CheckinDialog({ goal, onClose }: { goal: Goal; onClose: () => vo
       onClose();
     } catch (e) {
       toast.show(e instanceof GoalRuleError && e.code === 'future' ? t('goals.errors.future') : t('goals.errors.checkin'), 'error');
+    } finally {
+      setSaving(false);
     }
   };
   return (
@@ -287,7 +297,7 @@ export function CheckinDialog({ goal, onClose }: { goal: Goal; onClose: () => vo
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" onClick={() => void save()}>
+          <Button variant="primary" loading={saving} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>

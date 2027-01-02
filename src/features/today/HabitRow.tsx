@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Plus, X, type LucideIcon } from 'lucide-react';
+import { Check, Plus, X, type LucideIcon, LoaderCircle } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { createHabit, softDeleteHabit } from '@/data/habitsRepo';
 import type { DayHabit } from '@/data/routeRepo';
@@ -10,6 +10,7 @@ import { iconFor } from '@/domain/routeIcons';
 import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
 import { useToast } from '@/ui/toast';
+import { useGoing } from '@/ui/inFlight';
 import { Confetti } from './Celebrate';
 import { forWhite, habitColor, lookFor } from './routeLook';
 
@@ -76,6 +77,7 @@ export function HabitRow({ habits, onToggle }: { habits: DayHabit[]; onToggle: (
 /** Um hábito num bloco da cor dele: segurar enche o bloco de baixo para cima, como um copo. */
 function Tile({ habit: h, few, onDone, onShort }: { habit: DayHabit; few: boolean; onDone: () => void; onShort: () => void }) {
   const { t } = useSettings();
+  const wait = useGoing().has(`habit:${h.id}`);
   const [holding, setHolding] = useState(false);
   const timer = useRef(0);
   const from = useRef({ x: 0, y: 0 });
@@ -105,6 +107,7 @@ function Tile({ habit: h, few, onDone, onShort }: { habit: DayHabit; few: boolea
       <button
         type="button"
         aria-pressed={h.done}
+        aria-busy={wait || undefined}
         aria-label={h.goalName ? t('habitRow.ofGoal', { name: h.name, goal: h.goalName }) : h.name}
         onPointerDown={down}
         onPointerMove={(e) => Math.hypot(e.clientX - from.current.x, e.clientY - from.current.y) > 10 && cancel()}
@@ -126,7 +129,7 @@ function Tile({ habit: h, few, onDone, onShort }: { habit: DayHabit; few: boolea
             <Icon className="h-5 w-5" aria-hidden />
           </span>
           <span className={cn('flex h-7 w-7 items-center justify-center rounded-full', h.done ? 'animate-pop bg-white' : 'border-2 border-muted/50')} style={{ color }}>
-            {h.done && <Check className="h-4 w-4" strokeWidth={3.5} aria-hidden />}
+            {wait ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : h.done && <Check className="h-4 w-4" strokeWidth={3.5} aria-hidden />}
           </span>
         </span>
         <span className={cn('relative line-clamp-2 text-[0.9375rem] font-semibold leading-tight transition-colors duration-300', full || (h.part ?? 0) > 0.35 ? 'text-white' : 'text-fg')}>{h.name}</span>

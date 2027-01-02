@@ -6,7 +6,7 @@ import { playSfx } from '@/services/sfx';
 import { KindSwitch } from './KindSwitch';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getDb } from '@/data/db';
-import { CalendarDays, CalendarX, Check, FolderKanban, Link2, ListChecks, Paperclip, Lock, Plus, SkipForward, Timer, Trash2, X } from 'lucide-react';
+import { CalendarDays, CalendarX, Check, FolderKanban, Link2, ListChecks, Paperclip, Lock, Plus, SkipForward, Timer, Trash2, X, LoaderCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useSettings } from '@/app/SettingsProvider';
 import { createTask, restoreTask, skipOccurrence, softDeleteTask, taskHistory, updateTask } from '@/data/tasksRepo';
@@ -35,6 +35,7 @@ import { IconButton } from '@/ui/IconButton';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { failKey } from '@/ui/failKey';
+import { once, useGoing } from '@/ui/inFlight';
 import { useStatusName, useTasksData, type TasksData } from './useTasksData';
 import { useTaskActions } from './useTaskActions';
 
@@ -169,17 +170,24 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
     onClose();
   };
 
+  const [creating, setCreating] = useState(false);
+  const going = useGoing();
+  const marking = !!taskId && going.has(`task:${taskId}`);
   const create = async () => {
+    if (creating) return;
     if (!draft.title.trim()) {
       setTitleError(true);
       return;
     }
+    setCreating(true);
     try {
       const created = await createTask(draft);
       toast.show(t('tasks.added'));
       onCreated(created.id);
     } catch (e) {
       actions.reportError(e);
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -227,7 +235,7 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
             <Button variant="ghost" onClick={onClose}>
               {t('common.cancel')}
             </Button>
-            <Button variant="primary" icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => void create()}>
+            <Button variant="primary" loading={creating} icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => void create()}>
               {t('tasks.editor.create')}
             </Button>
           </>
@@ -257,10 +265,11 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
             <button
               type="button"
               onClick={() => task && actions.toggle(task)}
+              aria-busy={marking || undefined}
               aria-label={closed ? t('tasks.reopen', { title: draft.title }) : t('tasks.markDone', { title: draft.title })}
               className={cn('relative mt-2.5 flex h-7 w-7 shrink-0 before:absolute before:-inset-2.5 before:content-[""] items-center justify-center rounded-full ring-2 transition', closed ? 'bg-success text-white ring-success' : 'ring-line hover:ring-accent')}
             >
-              {closed && <Check className="h-4 w-4" aria-hidden />}
+              {marking ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : closed && <Check className="h-4 w-4" aria-hidden />}
             </button>
           )}
           <div className="min-w-0 flex-1">
@@ -319,8 +328,8 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
               </Select>
             )}
           </Field>
-        <RecurrenceEditor draft={draft} onChange={(recurrence) => change({ recurrence })} task={task} onSkip={() => taskId && void skipOccurrence(taskId).then((r) => {
-          const occ = r.completedOccurrence;
+        <RecurrenceEditor draft={draft} onChange={(recurrence) => change({ recurrence })} task={task} skipping={marking} onSkip={() => taskId && void once(`task:${taskId}`, () => skipOccurrence(taskId)).then((r) => {
+          const occ = r?.completedOccurrence;
           if (occ?.next) toast.show(t('tasks.occurrenceSkipped', { date: formatDateKey(occ.date, settings.locale), next: formatDateKey(occ.next, settings.locale) }));
         }, actions.reportError)} />
 
@@ -598,6 +607,7 @@ function ChecklistEditor({ items, onChange }: { items: TaskInput['checklist']; o
 }
 
 function SubtasksEditor({ parent, data, onOpen, onToggle }: { parent: Task; data: TasksData; onOpen: (id: string) => void; onToggle: (t: Task) => void }) {
+  const going = useGoing();
   const { t } = useSettings();
   const toast = useToast();
   const [text, setText] = useState('');
@@ -612,10 +622,11 @@ function SubtasksEditor({ parent, data, onOpen, onToggle }: { parent: Task; data
               <button
                 type="button"
                 onClick={() => onToggle(c)}
+                aria-busy={going.has(`task:${c.id}`) || undefined}
                 aria-label={closed ? t('tasks.reopen', { title: c.title }) : t('tasks.markDone', { title: c.title })}
                 className={cn('relative flex h-5 w-5 shrink-0 before:absolute before:-inset-3 before:content-[""] items-center justify-center rounded-full ring-2', closed ? 'bg-success text-white ring-success' : 'ring-line')}
               >
-                {closed && <Check className="h-3 w-3" aria-hidden />}
+                {going.has(`task:${c.id}`) ? <LoaderCircle className="h-3 w-3 animate-spin" aria-hidden /> : closed && <Check className="h-3 w-3" aria-hidden />}
               </button>
               <button type="button" onClick={() => onOpen(c.id)} className={cn('min-h-11 min-w-0 flex-1 truncate text-left text-sm', closed ? 'text-subtle line-through' : 'text-fg')}>
                 {c.title}
@@ -734,7 +745,7 @@ function PausesEditor({ recurrence: r, onChange }: { recurrence: Recurrence; onC
   );
 }
 
-function RecurrenceEditor({ draft, onChange, task, onSkip }: { draft: TaskInput; onChange: (r: Recurrence | null) => void; task?: Task; onSkip: () => void }) {
+function RecurrenceEditor({ draft, onChange, task, skipping, onSkip }: { skipping: boolean; draft: TaskInput; onChange: (r: Recurrence | null) => void; task?: Task; onSkip: () => void }) {
   const { t, settings } = useSettings();
   const r = draft.recurrence;
   const weekdayName = (d: number) => new Intl.DateTimeFormat(settings.locale, { weekday: 'short' }).format(new Date(2024, 0, 7 + d, 12));
@@ -803,7 +814,7 @@ function RecurrenceEditor({ draft, onChange, task, onSkip }: { draft: TaskInput;
             </span>
           ))}
           {task?.recurrence && task.dueDate && (
-            <Button size="sm" variant="ghost" icon={<SkipForward className="h-4 w-4" aria-hidden />} onClick={onSkip}>
+            <Button size="sm" variant="ghost" loading={skipping} icon={<SkipForward className="h-4 w-4" aria-hidden />} onClick={onSkip}>
               {t('tasks.editor.skipNext')}
             </Button>
           )}

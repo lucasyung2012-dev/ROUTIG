@@ -7,10 +7,12 @@ import { ALL, BASE, buildFont, PER_PAGE, ready, SMALL, TALL, thin, type Ink } fr
 import { playSfx } from '@/services/sfx';
 import { BackLink } from '@/ui/BackLink';
 import { Button } from '@/ui/Button';
-import { markPenSeen, penWasSeen } from '@/ui/penSeen';
+import { PenChip } from '@/ui/PenChip';
+import { penOnlyNow, penTouched, usePenOnly, useTouchGuard } from '@/ui/penSeen';
 import { PageHeader } from '@/ui/PageHeader';
 import { LoadingState } from '@/ui/States';
 import { Switch } from '@/ui/Switch';
+import { cn } from '@/ui/cn';
 
 const PAGES = Math.ceil(ALL.length / PER_PAGE);
 const path = (s: Ink) => {
@@ -25,6 +27,10 @@ function Cell({ ch, ink, onInk }: { ch: string; ink: Ink[]; onInk: (l: Ink[]) =>
   const { t } = useSettings();
   const [live, setLive] = useState<Ink | null>(null);
   const line = useRef<Ink | null>(null);
+  const by = useRef(-1);
+  const svg = useRef<SVGSVGElement>(null);
+  const penOnly = usePenOnly();
+  useTouchGuard(svg, () => line.current !== null);
   const at = (e: { clientX: number; clientY: number }, el: Element) => {
     const r = el.getBoundingClientRect();
     return [((e.clientX - r.left) / r.width) * 1000, ((e.clientY - r.top) / r.height) * 1000];
@@ -32,30 +38,34 @@ function Cell({ ch, ink, onInk }: { ch: string; ink: Ink[]; onInk: (l: Ink[]) =>
   return (
     <div className="note-paper relative overflow-hidden rounded-2xl ring-1 ring-line">
       <svg
+        ref={svg}
         viewBox="0 0 1000 1000"
         role="img"
         aria-label={t(ink.length ? 'myLetter.cellDone' : 'myLetter.cell', { letter: ch })}
-        className="block aspect-square w-full touch-none select-none"
+        className={cn('block aspect-square w-full select-none', penOnly ? 'touch-pan-y' : 'touch-none')}
         onPointerDown={(e) => {
-          if (e.pointerType === 'pen') markPenSeen();
-          else if (penWasSeen() && e.pointerType === 'touch') return;
+          if (e.pointerType === 'pen') penTouched();
+          else if (line.current || (penOnlyNow() && e.pointerType === 'touch')) return;
+          by.current = e.pointerId;
           e.preventDefault();
           e.currentTarget.setPointerCapture?.(e.pointerId);
           line.current = at(e, e.currentTarget);
           setLive([...line.current]);
         }}
         onPointerMove={(e) => {
-          if (!line.current) return;
+          if (!line.current || e.pointerId !== by.current) return;
           const all = e.nativeEvent.getCoalescedEvents?.() ?? [];
           for (const p of all.length ? all : [e.nativeEvent]) line.current.push(...at(p, e.currentTarget));
           setLive([...line.current]);
         }}
-        onPointerUp={() => {
+        onPointerUp={(e) => {
+          if (e.pointerId !== by.current) return;
           if (line.current) onInk([...ink, thin(line.current)]);
           line.current = null;
           setLive(null);
         }}
-        onPointerCancel={() => {
+        onPointerCancel={(e) => {
+          if (e.pointerId !== by.current) return;
           line.current = null;
           setLive(null);
         }}
@@ -117,6 +127,12 @@ export function MyLetterPage() {
       <div className="note-paper rounded-2xl px-4 py-3 text-[1.7rem] leading-snug ring-1 ring-line" style={{ fontFamily: "'Amostra', 'Patrick Hand', cursive" }}>
         {t('myLetter.sample')}
       </div>
+      <div className="-my-1 flex min-h-11 items-center justify-between gap-3">
+        <p className="text-sm text-muted" aria-live="polite">
+          {t('myLetter.progress', { page: at + 1, pages: PAGES, count, total: ALL.length })}
+        </p>
+        <PenChip />
+      </div>
       <div className="grid grid-cols-3 gap-2.5">
         {chars.map((c) => (
           <Cell
@@ -133,9 +149,6 @@ export function MyLetterPage() {
           />
         ))}
       </div>
-      <p className="text-center text-sm text-muted" aria-live="polite">
-        {t('myLetter.progress', { page: at + 1, pages: PAGES, count, total: ALL.length })}
-      </p>
       <div className="grid grid-cols-2 gap-3">
         <Button disabled={at === 0} onClick={() => setPage(at - 1)}>
           {t('common.back')}

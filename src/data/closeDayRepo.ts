@@ -44,7 +44,7 @@ export async function settle(stop: Stop, what: Leftover, date: DateKey, target: 
     if (!task) return;
     if (what === 'next') await updateTask(task.id, { dueDate: target });
     // A que se repete só pula esta vez; a outra fica em Tarefas, sem dia.
-    else if (task.recurrence) await skipOccurrence(task.id);
+    else if (task.recurrence) await skipOccurrence(task.id, task.dueDate);
     else await updateTask(task.id, { dueDate: null, dueTime: null });
     return;
   }

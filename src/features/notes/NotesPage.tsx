@@ -33,6 +33,7 @@ import { useToast } from '@/ui/toast';
 import { ColorPicker } from '@/ui/ColorPicker';
 import { cn } from '@/ui/cn';
 import { useKept } from '@/ui/useKept';
+import { once, useGoing } from '@/ui/inFlight';
 import { NoteEditor } from './NoteEditor';
 import { useNotesData, type NotesData } from './useNotesData';
 
@@ -43,11 +44,15 @@ export function NotesPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const data = useNotesData();
-  const [filter, setFilter] = useKept<Filter>('notes.filter', '/notes', () => ({ kind: 'all' }));
+  const [rawFilter, setFilter] = useKept<Filter>('notes.filter', '/notes', () => ({ kind: 'all' }));
+  // O caderno ou a coleção escolhida sumiu (apagada aqui ou em outro aparelho): mostra todas.
+  const gone = !data.loading && ((rawFilter.kind === 'notebook' && !data.notebooks.some((x) => x.id === rawFilter.id)) || (rawFilter.kind === 'collection' && !data.collections.some((x) => x.id === rawFilter.id)));
+  const filter = useMemo<Filter>(() => (gone ? { kind: 'all' } : rawFilter), [gone, rawFilter]);
   const [query, setQuery] = useKept('notes.query', '/notes', () => '');
   const [tag, setTag] = useKept<string | null>('notes.tag', '/notes', () => null);
   const tags = useMemo(() => tagCounts(data.notes), [data.notes]);
   const onTag = tag && tags.some((x) => x.tag === tag) ? tag : null;
+  const going = useGoing();
   const [trashOpen, setTrashOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const toast = useToast();
@@ -66,7 +71,7 @@ export function NotesPage() {
   const hasFavorites = data.notes.some((n) => n.favorite);
   const current = id ? data.notes.find((n) => n.id === id) : undefined;
 
-  const create = async (tpl?: NoteTemplate) => {
+  const create = (tpl?: NoteTemplate) => once('new:note', async () => {
     try {
       const note = await createNote(
         emptyNoteInput({
@@ -81,7 +86,7 @@ export function NotesPage() {
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
 
   const fmt = new Intl.DateTimeFormat(settings.locale, { day: 'numeric', month: 'short' });
 
@@ -101,7 +106,7 @@ export function NotesPage() {
           <>
             {data.trash.length > 0 && <IconButton label={t('notes.trash')} icon={<Trash2 className="h-5 w-5" />} onClick={() => setTrashOpen(true)} />}
             <IconButton label={t('notes.fromTemplate')} icon={<LayoutTemplate className="h-5 w-5" />} onClick={() => setTemplatesOpen(true)} />
-            <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => void create()}>
+            <Button variant="primary" size="sm" loading={going.has('new:note')} icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => void create()}>
               {t('notes.newNote')}
             </Button>
           </>

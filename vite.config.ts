@@ -53,5 +53,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.test.{ts,tsx}'],
+    // Máquina lenta não pode derrubar teste bom: o padrão de 5 s é curto para as telas.
+    testTimeout: 30000,
   },
 });

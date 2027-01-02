@@ -1,5 +1,6 @@
 import { memo, useEffect, useId, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
-import { markPenSeen, penWasSeen } from '@/ui/penSeen';
+import { PenChip } from '@/ui/PenChip';
+import { choosePenOnly, penOnlyNow, penTouched, usePenOnly, useTouchGuard } from '@/ui/penSeen';
 import { createPortal } from 'react-dom';
 import {
   Check,
@@ -67,7 +68,6 @@ const HIGHLIGHT_SIZES = [12, 20, 32] as const;
 const BOARD_W = 1000;
 const GRID = 40;
 const ZOOMS = [1, 1.5, 2, 3, 4] as const;
-const PEN_ONLY_KEY = 'routig.notes.penOnly';
 const SHAPES_KEY = 'routig.notes.shapes';
 /** Tempo parado com a caneta encostada para a forma "se endireitar". */
 const HOLD_MS = 550;
@@ -167,7 +167,7 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, pas
   const [hlColor, setHlColor] = useState<string>(HIGHLIGHT_COLORS[0]);
   const [size, setSize] = useState<number>(SIZES[1]);
   const [hlSize, setHlSize] = useState<number>(HIGHLIGHT_SIZES[1]);
-  const [penOnly, setPenOnly] = useState(() => readFlag(PEN_ONLY_KEY, penWasSeen()));
+  const penOnly = usePenOnly();
   const [autoShapes, setAutoShapes] = useState(() => readFlag(SHAPES_KEY, true));
   const [current, setCurrent] = useState<Stroke | null>(null);
   const [lasso, setLasso] = useState<Pt[] | null>(null);
@@ -187,8 +187,6 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, pas
   const gesture = useRef<{ kind: 'draw' | 'shape' | 'lasso' | 'move' | 'pan' | 'erase'; start: Pt; base: Stroke[]; client: Pt; pan: Pt } | null>(null);
   const latest = useRef(strokes);
   latest.current = strokes;
-  const penOnlyRef = useRef(penOnly);
-  penOnlyRef.current = penOnly;
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
 
@@ -245,27 +243,8 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, pas
     };
   }, [fullscreen]);
 
-  /*
-   * No iPad, só `touch-action: none` não basta: o Safari às vezes começa a rolar a
-   * página quando a caneta encosta, mexe a tela e cancela o traço. Bloqueamos o
-   * toque direto no elemento (listener não passivo). Com "Só a caneta desenha",
-   * o dedo continua rolando a página, a não ser com zoom (aí o dedo move a folha).
-   */
-  useEffect(() => {
-    const el = svg.current;
-    if (!el) return;
-    const block = (e: TouchEvent) => {
-      const touches = [...e.touches, ...e.changedTouches];
-      const stylus = touches.some((tt) => (tt as Touch & { touchType?: string }).touchType === 'stylus');
-      if (!penOnlyRef.current || stylus || zoomRef.current > 1) e.preventDefault();
-    };
-    el.addEventListener('touchstart', block, { passive: false });
-    el.addEventListener('touchmove', block, { passive: false });
-    return () => {
-      el.removeEventListener('touchstart', block);
-      el.removeEventListener('touchmove', block);
-    };
-  }, []);
+  // Com zoom o dedo move a folha; no meio de um traço, a mão não rola a página.
+  useTouchGuard(svg, () => zoomRef.current > 1 || activePointer.current !== null);
 
   useEffect(() => () => window.clearTimeout(holdTimer.current), []);
 
@@ -307,8 +286,8 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, pas
   };
 
   /** Com "Só a caneta", o dedo não risca; com zoom, o dedo move a folha. */
-  const fingerPans = (e: { pointerType: string }) => penOnly && e.pointerType === 'touch' && zoom > 1;
-  const allowed = (e: { pointerType: string }) => !penOnly || e.pointerType === 'pen' || e.pointerType === 'mouse' || fingerPans(e);
+  const fingerPans = (e: { pointerType: string }) => penOnlyNow() && e.pointerType === 'touch' && zoom > 1;
+  const allowed = (e: { pointerType: string }) => !penOnlyNow() || e.pointerType === 'pen' || e.pointerType === 'mouse' || fingerPans(e);
 
   const eraseAt = (x: number, y: number) => {
     const radius = 14;
@@ -347,9 +326,7 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, pas
     if (g && (g.kind === 'erase' || g.kind === 'move') && latest.current !== g.base) liveChange(g.base);
   };
   const penDown = () => {
-    markPenSeen();
-    // Quem já escolheu no botão "Só a caneta" continua com a escolha.
-    if (!penOnly && readFlag(PEN_ONLY_KEY, true)) setPenOnly(true);
+    penTouched();
     if (activePointer.current !== null && activeTouch.current) dropGesture();
   };
 
@@ -456,10 +433,6 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, pas
 
   const toolButton = (id: Tool, label: string, icon: ReactNode) => <IconButton size="sm" label={label} active={tool === id} icon={icon} onClick={() => setTool(id)} />;
 
-  const setPen = (on: boolean) => {
-    setPenOnly(on);
-    writeFlag(PEN_ONLY_KEY, on);
-  };
   const setShapes = (on: boolean) => {
     setAutoShapes(on);
     writeFlag(SHAPES_KEY, on);
@@ -502,7 +475,7 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, pas
       </div>
       {filePick}
       {more && (
-        <Dialog open onClose={() => setMore(false)} closeLabel={t('common.close')} title={t('notes.draw.more')}>
+        <Dialog open above onClose={() => setMore(false)} closeLabel={t('common.close')} title={t('notes.draw.more')}>
           <div className="flex flex-col gap-5">
             <div className="grid grid-cols-3 gap-2">
               {tile(t('notes.draw.shapeTool'), Shapes, () => setTool('shape'), { on: tool === 'shape' })}
@@ -516,7 +489,7 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, pas
               {tile(t('notes.draw.saveImage'), Download, () => void saveImage())}
               {tile(t('notes.draw.taller'), MoveVertical, () => onPatch({ height: Math.min(3000, height + 400) }), { off: height >= 3000 })}
               {tile(t('notes.draw.shapes'), autoShapes ? Check : Wand2, () => setShapes(!autoShapes), { on: autoShapes, stay: true })}
-              {tile(t('notes.draw.penOnly'), penOnly ? Check : PenLine, () => setPen(!penOnly), { on: penOnly, stay: true })}
+              {tile(t('notes.draw.penOnly'), penOnly ? Check : PenLine, () => choosePenOnly(!penOnly), { on: penOnly, stay: true })}
               {tile(t('notes.draw.clear'), Trash2, () => setConfirmClear(true), { off: strokes.length === 0 })}
             </div>
             <div className="flex flex-col gap-2">
@@ -686,11 +659,12 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, pas
           </>
         )}
         {tool === 'hand' && <span className="text-xs text-muted">{zoom > 1 ? t('notes.draw.handHint') : t('notes.draw.handNeedsZoom')}</span>}
-        <label className={cn('ml-auto flex items-center gap-2 text-xs text-muted', phone && 'hidden')} title={t('notes.draw.penOnlyHint')}>
+        <PenChip className="ml-auto" />
+        <label className={cn('ml-auto flex items-center gap-2 text-xs text-muted', (phone || penOnly) && 'hidden')} title={t('notes.draw.penOnlyHint')}>
           <input
             type="checkbox"
             checked={penOnly}
-            onChange={(e) => setPen(e.target.checked)}
+            onChange={(e) => choosePenOnly(e.target.checked)}
             className="h-4 w-4 accent-[rgb(var(--accent))]"
           />
           {t('notes.draw.penOnly')}
@@ -710,7 +684,7 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, pas
             fullscreen ? 'h-full w-full' : 'w-full overflow-hidden rounded-2xl ring-1 ring-line',
             tool === 'eraser' ? 'cursor-cell' : tool === 'hand' ? 'cursor-grab' : tool === 'lasso' ? 'cursor-default' : 'cursor-crosshair',
           )}
-          style={{ touchAction: 'none', aspectRatio: fullscreen ? undefined : `${BOARD_W} / ${height}`, WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } as CSSProperties}
+          style={{ touchAction: penOnly && zoom === 1 && !fullscreen ? 'pan-y' : 'none', aspectRatio: fullscreen ? undefined : `${BOARD_W} / ${height}`, WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } as CSSProperties}
           onPointerDown={(e) => {
             if (e.pointerType === 'pen') penDown();
             if (!allowed(e) || activePointer.current !== null) return;
@@ -818,6 +792,7 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, pas
         </svg>
       </div>
       <ConfirmDialog
+        above
         open={confirmClear}
         danger
         title={t('notes.draw.clearTitle')}

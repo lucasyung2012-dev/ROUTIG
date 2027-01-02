@@ -4,7 +4,7 @@
  * código, e o public/push-sw.js mostra a frase guardada.
  */
 import { gatherAlertInput } from './notificationsRepo';
-import { computeAlerts, inQuietHours, type Alert, type NotifConfig } from '@/domain/notifications';
+import { computeAlerts, inQuietHours, localIso, type Alert, type NotifConfig } from '@/domain/notifications';
 import { addDays, parseDateKey, todayKey } from '@/domain/dates';
 import { askRobot, hasRobot } from '@/services/robot';
 
@@ -87,7 +87,8 @@ export async function upcomingAlerts(cfg: NotifConfig, weekStartsOn: 0 | 1, now 
   const out = new Map<string, Alert>();
   for (let d = 0; d < PUSH_DAYS; d++) {
     const at = d === 0 ? now : parseDateKey(addDays(today, d));
-    for (const a of computeAlerts(await gatherAlertInput(weekStartsOn, at), cfg)) {
+    // Tudo aqui ainda vai tocar: o que falta se conta de quando toca, e não da hora em que este dia foi olhado.
+    for (const a of computeAlerts({ ...(await gatherAlertInput(weekStartsOn, at)), now: localIso(now) }, cfg)) {
       if (d > 1 && !(FAR.includes(a.category) || (a.category === 'route' && d < 3))) continue;
       // "Atrasadas" de um dia futuro contaria tarefas que ainda dá tempo de fazer.
       if (d > 0 && a.key.startsWith('tasks-overdue')) continue;

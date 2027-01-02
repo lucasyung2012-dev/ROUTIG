@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check } from 'lucide-react';
+import { Check, LoaderCircle } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { comingHere, stopsHere, type TodayModule } from '@/data/onTodayRepo';
 import { completeStop, loadRouteDay, uncheckStop } from '@/data/routeRepo';
@@ -14,6 +14,7 @@ import { playSfx } from '@/services/sfx';
 import { capitalizeFirst } from '@/features/dashboard/DashboardPage.tsx';
 import { cn } from '@/ui/cn';
 import { useToast } from '@/ui/toast';
+import { once, useGoing } from '@/ui/inFlight';
 
 const HERE: readonly string[] = ['music', 'sports', 'languages', 'library', 'academy', 'projects'] satisfies TodayModule[];
 export const hasToday = (id: string): id is TodayModule => HERE.includes(id);
@@ -29,13 +30,14 @@ export function HereToday({ id }: { id: TodayModule }) {
     const hero = id === 'library' ? heroGoal(await getDb().goals.toArray()) : undefined;
     return hero ? stops.filter((s) => s.key !== `goal:${hero.id}`) : stops;
   }, [id, today, settings.weekStartsOn]);
+  const going = useGoing();
   if (!d?.length) return null;
   const nameOf = (s: Stop) => {
     if (s.source === 'study') return t('onToday.study', { name: s.title });
     const m = !s.short && s.source === 'goal' ? readMark(s.from) : null;
     return m ? chapterName(t, s.title, Number(m.n), m.unit) : s.title;
   };
-  const toggle = async (s: Stop) => {
+  const toggle = (s: Stop) => once(s.key, async () => {
     try {
       if (s.done) return await uncheckStop(s, today);
       const undo = await completeStop({ ...s, title: s.source === 'study' ? s.title : nameOf(s) }, today, s.minutes);
@@ -44,7 +46,7 @@ export function HereToday({ id }: { id: TodayModule }) {
     } catch {
       toast.show(t('today.failed'), 'error');
     }
-  };
+  });
   return (
     <section className="mb-6">
       <h2 className="text-lg font-bold tracking-tight text-fg">{t('onToday.title')}</h2>
@@ -52,7 +54,7 @@ export function HereToday({ id }: { id: TodayModule }) {
         {d.map((s) => (
           <li key={s.key} className="flex min-h-14 items-center gap-3">
             <button type="button" aria-pressed={s.done} aria-label={t(s.done ? 'tasks.reopen' : 'tasks.markDone', { title: nameOf(s) })} onClick={() => void toggle(s)} className={cn('relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-2 transition before:absolute before:-inset-2.5 before:content-[""] active:scale-90', s.done ? 'bg-success text-white ring-success' : 'ring-line')}>
-              {s.done && <Check className="h-4 w-4" strokeWidth={3} aria-hidden />}
+              {going.has(s.key) ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : s.done && <Check className="h-4 w-4" strokeWidth={3} aria-hidden />}
             </button>
             <Link to="/" className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-3">
               <span className={cn('min-w-0 font-semibold', s.done ? 'text-muted' : 'text-fg')}>{nameOf(s)}</span>

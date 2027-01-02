@@ -55,7 +55,7 @@ function Band({ bg, dot, torn = true, children }: { bg: string; dot?: string; to
   );
 }
 
-function Head({ hand, title, pop = true, drop, edit, onEdit }: { hand: string; title: string; pop?: boolean; drop?: string; edit: string; onEdit: () => void }) {
+function Head({ hand, title, pop = true, drop, edit, onEdit }: { hand: string; title: string; pop?: boolean; drop?: string; edit: string; /** Sem isso, não há lápis: é o chefão do ano que está acabando. */ onEdit?: () => void }) {
   return (
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
@@ -64,9 +64,11 @@ function Head({ hand, title, pop = true, drop, edit, onEdit }: { hand: string; t
           {title}
         </h2>
       </div>
-      <button type="button" aria-label={edit} onClick={onEdit} className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition active:scale-90">
-        <Pencil className="h-5 w-5" aria-hidden />
-      </button>
+      {onEdit && (
+        <button type="button" aria-label={edit} onClick={onEdit} className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition active:scale-90">
+          <Pencil className="h-5 w-5" aria-hidden />
+        </button>
+      )}
     </div>
   );
 }
@@ -89,8 +91,7 @@ export function MyYearPage() {
   const names = useMemo(() => MONTHS.map((m) => formatDateKey(`2027-${m}-01`, settings.locale, { month: 'long' })), [settings.locale]);
   if (!now) return <LoadingState label={t('common.loading')} lines={8} />;
   const { year, month, data } = now;
-  const boss = data.bosses[month];
-  const fight = now.fight(month);
+  const { boss, fight, month: bossOf } = now.turn;
   const save = async (change: (y: MyYear) => MyYear) => {
     const before = await changeMyYear(year, change);
     toast.show(t('common.saved'), 'success', { label: t('plan.undo'), run: () => void changeMyYear(year, () => before) });
@@ -107,7 +108,7 @@ export function MyYearPage() {
       setShake((n) => n + 1);
       setBurst(last);
     }
-    await hitBoss(year, month, today, on);
+    await hitBoss(now.turn.year, bossOf, today, on);
   };
   const tick = (s: Step) => (s.done ? { text: s.text } : { ...s, done: today });
   const day = (d: string) => formatDateKey(d, settings.locale, { day: 'numeric', month: 'long' });
@@ -140,7 +141,7 @@ export function MyYearPage() {
         <Band bg="#c92a1f" dot="#a81d14">
           {boss && fight ? (
             <>
-              <Head hand={t('myYear.bossOf', { month: names[+month - 1]! })} title={boss.name} drop="#170a33" edit={t('myYear.edit.boss', { month: names[+month - 1]! })} onEdit={() => setEditing({ kind: 'boss', month })} />
+              <Head hand={t('myYear.bossOf', { month: names[+bossOf - 1]! })} title={boss.name} drop="#170a33" edit={t('myYear.edit.boss', { month: names[+bossOf - 1]! })} onEdit={now.turn.year === year ? () => setEditing({ kind: 'boss', month: bossOf }) : undefined} />
               <div className="relative">
                 {burst && fight.won && <Confetti />}
                 <div key={shake} className={cn(shake > 0 && 'yr-hit')}>

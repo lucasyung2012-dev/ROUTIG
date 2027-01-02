@@ -135,10 +135,22 @@ export function WeekPage() {
     }
   };
 
+  const back = () => {
+    if (step === 0) return navigate('/');
+    if (closed) {
+      // Rever depois de fechar: as respostas voltam a ficar lembradas, junto com o passo.
+      setClosed(false);
+      setComment(comment);
+      setMood(mood);
+      setPicks(picks);
+    }
+    setStep(step - 1);
+  };
+
   return (
     <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
       <div className="flex items-center gap-3">
-        <IconButton label={t('week.back')} icon={<ChevronLeft className="h-5 w-5" />} onClick={() => (step === 0 ? navigate('/') : setStep(step - 1))} />
+        <IconButton label={t('week.back')} icon={<ChevronLeft className="h-5 w-5" />} onClick={back} />
         <div role="progressbar" aria-label={t('week.step', { n: step + 1, total: STEPS })} aria-valuemin={1} aria-valuemax={STEPS} aria-valuenow={step + 1} className="flex flex-1 gap-1.5">
           {Array.from({ length: STEPS }, (_, i) => (
             <span key={i} className={cn('h-2 flex-1 rounded-full transition-colors duration-500', i <= step ? 'bg-brand' : 'bg-surface-3')} />

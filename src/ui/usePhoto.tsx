@@ -112,7 +112,7 @@ function PhotoEditor({ photo, name, aspect, onClose, onDone }: { photo: Blob; na
   };
 
   return (
-    <Dialog
+    <Dialog above
       open
       onClose={onClose}
       closeLabel={t('common.close')}

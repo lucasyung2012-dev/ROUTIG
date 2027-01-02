@@ -7,6 +7,8 @@ import { captureFile, softDeleteItem } from '@/data/inboxRepo';
 import { addLine, loadJournalDay, loadMotto, removeLine, saveJournalDay, saveMotto } from '@/data/journalRepo';
 import { createHabit, setHabitLog } from '@/data/habitsRepo';
 import { loadHistory } from '@/data/historyRepo';
+import { changeMyYear, loadMyYear } from '@/data/myYearRepo';
+import type { MyYear } from '@/domain/myYear';
 import { uncheckStop } from '@/data/routeRepo';
 import { habitStop } from '@/data/journalRepo';
 import { hasAppPin, removeAppPin, setAppPin } from '@/data/securityRepo';
@@ -92,6 +94,91 @@ describe('restaurar com a sincronização ligada', () => {
     expect(mergeRemote(await tables(), [other]).incoming).toEqual({});
     const there = mergeRemote(other, [await tables()]).incoming.journalDays![0] as { lines: Array<{ id: string }> };
     expect(there.lines.map((l) => l.id)).toEqual(['cedo', 'saiu', 'tarde']);
+  });
+
+  it('em todos os aparelhos: as decisões e os passos do ano criados depois continuam', async () => {
+    const year = async () => (await loadMyYear(2027)) as MyYear;
+    await changeMyYear(2027, (y) => ({ ...y, mission: 'a de antes', decisions: [{ title: 'Dormir cedo', steps: [{ text: 'celular fora' }, { text: 'ler' }] }, { title: 'saiu', steps: [] }], build: { title: '', items: [{ text: 'mesa' }] }, bosses: { '03': { name: 'Sono', art: 'pillow', life: 5, rule: 'x', hits: ['2027-03-01'] } } }));
+    const b = await backup();
+    await changeMyYear(2027, (y) => ({
+      ...y,
+      win: 'escrito depois',
+      mission: 'mudou',
+      decisions: [{ title: ' dormir  CEDO', steps: [{ text: 'celular fora', done: '2027-01-02' }, { text: 'ler' }, { text: 'ler' }, { text: 'banho antes' }] }, { title: 'nova', steps: [{ text: 'um' }] }],
+      build: { title: 'Quarto', items: [{ text: 'mesa', note: 'x' }, { text: 'luz' }] },
+      bosses: { '03': { ...y.bosses['03']!, name: 'outro', hits: ['2027-03-01', '2027-03-02'] }, '04': { name: 'Tela', art: 'reel', life: 5, rule: 'y', hits: [] } },
+    }));
+    const other = await tables();
+    await restoreEverywhere(b);
+    const y = await year();
+    expect(y.decisions).toEqual([{ title: 'Dormir cedo', steps: [{ text: 'celular fora' }, { text: 'ler' }, { text: 'ler' }, { text: 'banho antes' }] }, { title: 'saiu', steps: [] }, { title: 'nova', steps: [{ text: 'um' }] }]);
+    expect(y).toMatchObject({ win: 'escrito depois', mission: 'a de antes', build: { title: 'Quarto', items: [{ text: 'mesa' }, { text: 'luz' }] } });
+    expect([y.bosses['03']!.name, y.bosses['03']!.hits, y.bosses['04']!.name]).toEqual(['Sono', ['2027-03-01', '2027-03-02'], 'Tela']);
+    // O outro aparelho recebe o mesmo, e restaurar de novo não muda nada.
+    const there = mergeRemote(other, [await tables()]).incoming.kv as Array<{ key: string; value: unknown }>;
+    expect(there.find((r) => r.key === 'year.2027')!.value).toEqual(y);
+    await restoreEverywhere(b);
+    expect(await year()).toEqual(y);
+  });
+
+  it('em todos os aparelhos: nas outras chaves, o que foi criado depois continua e o que já existia volta', async () => {
+    const put = (o: Record<string, unknown>) => getDb().kv.bulkPut(Object.entries(o).map(([key, value]) => ({ key, value, updatedAt: '2027-03-01T00:00:00.000Z' })));
+    const plan = (at: Record<string, number>) => ({ at, treat: null });
+    const before = {
+      dayPlans: { '2027-03-10': plan({ a: 600 }) },
+      journalMoodWords: { zureta: 'sad' },
+      quickKinds: { prova: 'event' },
+      theory: { ear: { level: 1 } },
+      'calendar.config': { categories: [{ id: 'c1', name: 'Casa' }] },
+      'dashboard.config': { activeId: 'p1', profiles: [{ id: 'p1', name: 'Um' }] },
+      myPark: { spots: { g1: 12 }, looks: {}, built: { g1: 1 }, decor: [{ cell: 3, kind: 'tree' }], wins: ['s|a'], gifts: [] },
+      weekPlan: { week: '2027-03-01', goalIds: ['g1'], closed: '2027-02-28', moods: { '2027-02-28': 3 } },
+      routeExtra: { date: '2027-03-09', ids: ['g1'] },
+      routeNext: { date: '2027-03-11', ids: ['g1'] },
+      routineSteps: { date: '2027-03-10', done: { h: ['s1'] } },
+      'journalMotto:2027-03': '',
+      'miss:1': { id: '1', deletedAt: '2027-03-01' },
+      'gym.live': { planId: 'velho', items: [] },
+      planPrefs: { until: 1200, treat: 0 },
+    };
+    await put(before);
+    const b = await backup();
+    await put({
+      dayPlans: { '2027-03-10': plan({ a: 700 }), '2027-03-11': plan({ b: 480 }) },
+      journalMoodWords: { zureta: 'calm', pilhado: 'great' },
+      quickKinds: { prova: 'task', kumon: 'habit' },
+      theory: { ear: { level: 4 }, notes: { level: 2 } },
+      'calendar.config': { categories: [{ id: 'c1', name: 'mudou' }, { id: 'c2', name: 'Time' }] },
+      'dashboard.config': { activeId: 'p2', profiles: [{ id: 'p1', name: 'mudou' }, { id: 'p2', name: 'Dois' }] },
+      myPark: { spots: { g1: 20, g2: 24 }, looks: { g2: 'x' }, built: { g1: 2 }, decor: [{ cell: 7, kind: 'tree' }, { cell: 8, kind: 'bench' }], wins: ['s|a', 's|b'], gifts: [] },
+      weekPlan: { week: '2027-03-08', goalIds: ['g2'], closed: '2027-03-07', moods: { '2027-02-28': 1, '2027-03-07': 4 } },
+      routeExtra: { date: '2027-03-10', ids: ['g2'] },
+      routeNext: { date: '2027-03-11', ids: ['g1', 'g2'] },
+      routineSteps: { date: '2027-03-10', done: { h: ['s1', 's2'] } },
+      'journalMotto:2027-03': 'devagar',
+      'miss:1': { id: '1', deletedAt: null },
+      'gym.live': null,
+      planPrefs: { until: 1300, treat: 30 },
+    });
+    await restoreEverywhere(b);
+    const now = Object.fromEntries((await getDb().kv.toArray()).filter((r) => r.key in before).map((r) => [r.key, r.value]));
+    expect(now).toEqual({
+      dayPlans: { '2027-03-10': plan({ a: 600 }), '2027-03-11': plan({ b: 480 }) },
+      journalMoodWords: { zureta: 'sad', pilhado: 'great' },
+      quickKinds: { prova: 'event', kumon: 'habit' },
+      theory: { ear: { level: 1 }, notes: { level: 2 } },
+      'calendar.config': { categories: [{ id: 'c1', name: 'Casa' }, { id: 'c2', name: 'Time' }] },
+      'dashboard.config': { activeId: 'p1', profiles: [{ id: 'p1', name: 'Um' }, { id: 'p2', name: 'Dois' }] },
+      myPark: { spots: { g1: 12, g2: 24 }, looks: { g2: 'x' }, built: { g1: 1 }, decor: [{ cell: 3, kind: 'tree' }, { cell: 8, kind: 'bench' }], wins: ['s|a', 's|b'], gifts: [] },
+      weekPlan: { week: '2027-03-08', goalIds: ['g2'], closed: '2027-03-07', moods: { '2027-02-28': 3, '2027-03-07': 4 } },
+      routeExtra: { date: '2027-03-10', ids: ['g2'] },
+      routeNext: { date: '2027-03-11', ids: ['g1', 'g2'] },
+      routineSteps: { date: '2027-03-10', done: { h: ['s1', 's2'] } },
+      'journalMotto:2027-03': 'devagar',
+      'miss:1': { id: '1', deletedAt: null },
+      'gym.live': null,
+      planPrefs: { until: 1200, treat: 0 },
+    });
   });
 
   it('os PINs e as preferências de cópia ficam como estão agora, nos dois jeitos de restaurar', async () => {

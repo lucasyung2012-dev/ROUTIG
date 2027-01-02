@@ -103,6 +103,13 @@ function usePrefs() {
 /** Dias olhados para achar descobertas: uma semana só é pouco para comparar. */
 const LOOK_BACK = 60;
 
+/** Com que comparar. Período ainda no meio: o mesmo pedaço do anterior, sem passar do fim dele (30 de março contra fevereiro). */
+export function pieceBefore(range: Range, today: DateKey): Range {
+  const whole = previousRange(range);
+  if (range.to <= today || range.from > today) return whole;
+  return { from: whole.from, to: [addDays(whole.from, diffDays(today, range.from)), whole.to].sort()[0]! };
+}
+
 /** Insights: uma página só. O período em cima, o que aconteceu, por que, e o que fazer agora. `?view=focus` abre um módulo. */
 export function InsightsPage() {
   const { t, settings } = useSettings();
@@ -120,9 +127,7 @@ export function InsightsPage() {
   const privacy = useLiveQuery(() => loadPrivacy(), []);
   const financePin = useLiveQuery(() => hasFinancePin(), []);
   const range = kind === 'custom' ? custom : rangeFor(kind, anchor, settings.weekStartsOn);
-  // Semana ainda no meio: compara com o mesmo pedaço da anterior, e não com ela inteira.
-  const whole = previousRange(range);
-  const prev = range.to > today && range.from <= today ? { from: whole.from, to: addDays(whole.from, diffDays(today, range.from)) } : whole;
+  const prev = pieceBefore(range, today);
   const end = range.to < today ? range.to : today;
   const start = [range.from, addDays(end, 1 - LOOK_BACK)].sort()[0]!;
   const sheets = useLiveQuery(async () => (await loadSheets(Array.from({ length: Math.max(0, diffDays(end, start) + 1) }, (_, i) => addDays(start, i)), today)).days, [start, end, today]);

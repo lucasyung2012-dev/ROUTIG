@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from 'dexie';
 import { isPurged, readPurged } from '@/domain/trash';
 import { APP_VERSION } from '@/app/version';
 import { DB_SCHEMA_VERSION, getDb, later, type KvRecord } from './db';
+import { keepAdded } from './restoreJoin';
 import { LOCAL_ONLY_KV } from '@/domain/sync';
 import type { JournalDay } from '@/domain/journal';
 import { keepLater, stampParts } from '@/domain/journalMerge';
@@ -292,24 +293,6 @@ export async function restoreEverywhere(backup: BackupFile): Promise<SnapshotInf
     }
   });
   return safety;
-}
-
-/** Chaves que guardam uma lista de coisas criadas pela pessoa (fichas, categorias, cartas, ano). */
-const LIST_KEYS = /^(gym\.plans|tasks\.config|calendar\.config|interests\.categories|history\.overrides|my\.letter|year\.)/;
-/** O valor do backup com o que foi acrescentado depois dele. Lista de coisas sem id volta como no backup. */
-function keepAdded(key: string, back: unknown, cur: unknown): unknown {
-  return LIST_KEYS.test(key) ? join(back, cur) : back;
-}
-function join(back: unknown, cur: unknown): unknown {
-  if (Array.isArray(back) && Array.isArray(cur)) {
-    const idOf = (x: unknown) => (x && typeof x === 'object' ? (x as { id?: unknown }).id : x);
-    if ([...back, ...cur].some((x) => idOf(x) === undefined)) return back;
-    const has = new Set(back.map(idOf));
-    return [...back, ...cur.filter((x) => !has.has(idOf(x)))];
-  }
-  if (!back || !cur || typeof back !== 'object' || typeof cur !== 'object' || Array.isArray(back) || Array.isArray(cur)) return back;
-  const [b, c] = [back as Record<string, unknown>, cur as Record<string, unknown>];
-  return { ...c, ...Object.fromEntries(Object.entries(b).map(([k, v]) => [k, k in c ? join(v, c[k]) : v])) };
 }
 
 /** O mesmo conteúdo, sem contar a versão nem a ordem dos campos. */

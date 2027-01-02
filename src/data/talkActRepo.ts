@@ -59,7 +59,7 @@ export async function removeThing(x: Thing): Promise<Undo> {
   }
   const before = (await db.tasks.get(x.id))!;
   if (before.recurrence) {
-    await skipOccurrence(x.id);
+    await skipOccurrence(x.id, before.dueDate);
     return () => undoSkip(before);
   }
   await softDeleteTask(x.id);

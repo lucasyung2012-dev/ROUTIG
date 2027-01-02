@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import type { DateKey } from '@/domain/dates';
-import type { BudgetCategory, BudgetEntry, Currency } from '@/domain/finance';
+import { typedNumber, typedText, type BudgetCategory, type BudgetEntry, type Currency } from '@/domain/finance';
 import { dayBudget, monthBefore, monthRace } from '@/domain/monthPace';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
@@ -56,9 +56,9 @@ export function DayBudgetCard({ cats, entries, today, limit, currency, onLimit }
 }
 
 function LimitDialog({ value, currency, onClose, onSave }: { value: number; currency: Currency; onClose: () => void; onSave: (n: number) => void }) {
-  const { t } = useSettings();
-  const [text, setText] = useState(value ? String(value).replace('.', ',') : '');
-  const n = text.trim() === '' ? 0 : Number(text.replace(',', '.'));
+  const { t, settings } = useSettings();
+  const [text, setText] = useState(value ? typedText(value, settings.locale) : '');
+  const n = typedNumber(text, settings.locale);
   const ok = Number.isFinite(n) && n >= 0;
   const save = () => {
     if (!ok) return;

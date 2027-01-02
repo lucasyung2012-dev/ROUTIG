@@ -200,7 +200,9 @@ describe('o que a pessoa fez continua lá', () => {
     const was = api.timer!;
     act(() => api.discard());
     await waitFor(async () => expect(await loadActiveTimer()).toBeNull());
-    act(() => api.restore(was));
+    act(() => void expect(api.restore(was)).toBe(true));
+    // Com um foco no lugar, o antigo não entra.
+    act(() => void expect(api.restore({ ...was, startedAt: '2020-01-01T10:00:00.000Z' })).toBe(false));
     await waitFor(async () => expect(await loadActiveTimer()).toMatchObject({ startedAt: was.startedAt }));
   });
 
@@ -291,7 +293,7 @@ describe('caneta', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
     expect(await screen.findByText(/Não deu para salvar/)).toBeTruthy();
     expect(close).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     await waitFor(() => expect(close).toHaveBeenCalled());
     expect(save).toHaveBeenCalledTimes(2);
     expect(await notesRepo.loadDaySheet(todayKey())).toHaveLength(1);

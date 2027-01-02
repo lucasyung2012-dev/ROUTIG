@@ -11,6 +11,8 @@ import {
   parseTransactionsCsv,
   rowError,
   TX_TYPES,
+  typedNumber,
+  typedText,
   type AssetInput,
   type Currency,
   type FinAsset,
@@ -45,6 +47,7 @@ export function Qty({ value }: { value: number }) {
   return <span className="tabular">{value.toLocaleString(settings.locale, { maximumFractionDigits: 8 })}</span>;
 }
 
+/** Só para a prévia da importação, que converte a cada tecla. Nos formulários, `typedNumber`. */
 const num = (v: string) => (v.trim() === '' ? 0 : Number(v.replace(',', '.')));
 
 /* ---------- Ativo ---------- */
@@ -127,18 +130,19 @@ export function AssetDialog({ asset, onClose, onSaved }: { asset?: FinAsset; onC
 /* ---------- Movimentação ---------- */
 
 export function TxDialog({ asset, tx, onClose }: { asset: FinAsset; tx?: FinTransaction; onClose: () => void }) {
-  const { t } = useSettings();
+  const { t, settings } = useSettings();
   const toast = useToast();
   const today = todayKey();
   const [type, setType] = useState<TxType>(tx?.type ?? 'buy');
   const [date, setDate] = useState(tx?.date ?? today);
-  const [quantity, setQuantity] = useState(tx?.quantity ? String(tx.quantity) : '');
-  const [price, setPrice] = useState(tx?.price ? String(tx.price) : '');
-  const [fees, setFees] = useState(tx?.fees ? String(tx.fees) : '');
-  const [amount, setAmount] = useState(tx?.amount ? String(tx.amount) : '');
+  const [quantity, setQuantity] = useState(tx?.quantity ? typedText(tx.quantity, settings.locale) : '');
+  const [price, setPrice] = useState(tx?.price ? typedText(tx.price, settings.locale) : '');
+  const [fees, setFees] = useState(tx?.fees ? typedText(tx.fees, settings.locale) : '');
+  const [amount, setAmount] = useState(tx?.amount ? typedText(tx.amount, settings.locale) : '');
   const [note, setNote] = useState(tx?.note ?? '');
   const trade = type === 'buy' || type === 'sell';
   const save = async () => {
+    const num = (v: string) => typedNumber(v, settings.locale);
     const input: TxInput = { assetId: asset.id, date, type, quantity: num(quantity), price: num(price), fees: num(fees), amount: num(amount), source: tx?.source ?? 'manual', note };
     try {
       await saveTransaction(tx?.id ?? null, input, today);
@@ -207,7 +211,7 @@ export function TxDialog({ asset, tx, onClose }: { asset: FinAsset; tx?: FinTran
 /* ---------- Valor atual ---------- */
 
 export function QuoteDialog({ asset, onClose }: { asset: FinAsset; onClose: () => void }) {
-  const { t } = useSettings();
+  const { t, settings } = useSettings();
   const toast = useToast();
   const today = todayKey();
   const [date, setDate] = useState(today);
@@ -215,7 +219,7 @@ export function QuoteDialog({ asset, onClose }: { asset: FinAsset; onClose: () =
   const [source, setSource] = useState('');
   const save = async () => {
     try {
-      await saveQuote(asset.id, date, num(price), source, today);
+      await saveQuote(asset.id, date, typedNumber(price, settings.locale), source, today);
       toast.show(t('finance.saved'));
       onClose();
     } catch {

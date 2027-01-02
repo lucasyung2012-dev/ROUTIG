@@ -6,7 +6,7 @@ import { isClosedKind, statusKind } from '@/domain/tasks';
 import { todayStatus } from '@/domain/habits';
 import { isOpenGoal } from '@/domain/goals';
 import { hasUserData, isBackupStale } from '@/domain/backup';
-import { migrateNotifConfig, pruneKeys, type AlertInput, type NotifConfig } from '@/domain/notifications';
+import { localIso, migrateNotifConfig, pruneKeys, type AlertInput, type NotifConfig } from '@/domain/notifications';
 import { loadTasksConfig } from './tasksRepo';
 import { currentCounts, listExports, loadBackupPrefs } from './backupRepo';
 import { loadReportPrefs } from './weeklyReportRepo';
@@ -91,9 +91,10 @@ export async function gatherAlertInput(weekStartsOn: 0 | 1, now = new Date()): P
   const [streak, day] = await Promise.all([loadStreak(today, weekStartsOn), loadRouteDay(today, today, weekStartsOn)]);
   return {
     today,
+    now: localIso(now),
     openTasks: tasks.filter((t) => !off(`task:${t.id}`) && !(t.dueDate && t.dueDate < today && lateDay(t.title, t.dueDate, t.dueTime ?? '12:00') === today && off(`task:${t.id}`, t.dueDate)) && !isClosedKind(statusKind(tasksCfg, t.statusId))).map((t) => ({ id: t.id, title: t.title, dueDate: t.dueDate && t.dueTime ? lateDay(t.title, t.dueDate, t.dueTime) : t.dueDate, dueTime: t.dueTime })),
     assessments: assessments.filter((a) => a.date! >= today && a.date! <= addDays(today, 30)).map((a) => ({ id: a.id, name: a.name, subject: subjectName.get(a.subjectId) ?? '', date: a.date!, time: a.time })),
-    events: events.flatMap((e) => occurrencesInRange(e, addDays(today, -1), addDays(today, daysAhead(e.reminders))).filter((o) => !off(`event:${e.id}:${o.seriesDate}`, o.date)).map((o) => ({ id: e.id, title: o.title, date: o.startTime ? lateDay(o.title, o.date, o.startTime) : o.date, startTime: o.startTime, reminders: e.reminders, approx: e.approx }))),
+    events: events.flatMap((e) => occurrencesInRange(e, addDays(today, -1), addDays(today, daysAhead(e.reminders))).filter((o) => !off(`event:${e.id}:${o.seriesDate}`, o.date)).map((o) => ({ id: e.id, title: o.title, date: o.startTime ? lateDay(o.title, o.date, o.startTime) : o.date, startTime: o.startTime, ...(o.seriesDate !== o.date ? { series: o.seriesDate } : {}), reminders: e.reminders, approx: e.approx }))),
     habitsDue: habits.filter((h) => {
       if (off(`habit:${h.id}`)) return false;
       const st = todayStatus(h, logsByHabit.get(h.id) ?? new Map(), today, weekStartsOn);

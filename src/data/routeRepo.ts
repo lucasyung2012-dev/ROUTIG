@@ -544,7 +544,7 @@ export async function completeStop(stop: Stop, date: DateKey, minutes = stop.min
   if (stop.source === 'task') {
     const before = await db.tasks.get(stop.refId);
     if (!before) throw new Error('not_found');
-    await toggleDone(stop.refId);
+    await toggleDone(stop.refId, before.dueDate);
     undo.push(async () => {
       const cur = await db.tasks.get(stop.refId);
       await db.tasks.put({ ...before, rev: (cur?.rev ?? before.rev) + 1, updatedAt: nowIso() });

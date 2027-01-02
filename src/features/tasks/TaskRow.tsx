@@ -1,5 +1,5 @@
 import { OnToday } from '@/features/now/OnToday';
-import { CalendarClock, Check, Flag, ListChecks, Lock, Paperclip, Repeat } from 'lucide-react';
+import { CalendarClock, Check, Flag, ListChecks, Lock, Paperclip, Repeat, LoaderCircle } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { capitalizeFirst, diffDays, formatDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { iconFor } from '@/domain/routeIcons';
@@ -7,6 +7,7 @@ import { lookFor, paint } from '@/features/today/routeLook';
 import { Steps } from '@/features/today/Steps';
 import { blockers, checklistProgress, isClosedKind, isOverdue, statusKind, type Priority, type Task } from '@/domain/tasks';
 import { cn } from '@/ui/cn';
+import { useGoing } from '@/ui/inFlight';
 import type { TasksData } from './useTasksData';
 
 export const PRIORITY_CLASS: Record<Priority, string> = {
@@ -36,6 +37,7 @@ interface TaskRowProps {
 
 /** Uma tarefa numa lista: círculo para concluir, título e os sinais que importam. */
 export function TaskRow({ task, data, onOpen, onToggle, compact = false, hideDay = false }: TaskRowProps) {
+  const going = useGoing().has(`task:${task.id}`);
   const { t, settings } = useSettings();
   const today = todayKey();
   const closed = isClosedKind(statusKind(data.config, task.statusId));
@@ -61,6 +63,7 @@ export function TaskRow({ task, data, onOpen, onToggle, compact = false, hideDay
       <button
         type="button"
         onClick={() => onToggle(task)}
+        aria-busy={going || undefined}
         aria-label={closed ? t('tasks.reopen', { title: task.title }) : t('tasks.markDone', { title: task.title })}
         aria-pressed={closed}
         className={cn(
@@ -68,7 +71,7 @@ export function TaskRow({ task, data, onOpen, onToggle, compact = false, hideDay
           closed ? 'bg-success text-white ring-success' : cn(PRIORITY_RING[task.priority], 'hover:ring-accent'),
         )}
       >
-        {closed && <Check className="h-3.5 w-3.5" aria-hidden />}
+        {going ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden /> : closed && <Check className="h-3.5 w-3.5" aria-hidden />}
       </button>
 
       <button type="button" onClick={() => onOpen(task.id)} className="min-w-0 flex-1 text-left">

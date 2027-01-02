@@ -55,7 +55,10 @@ export function TasksPage({ initialView, showClosed: closed }: { initialView?: T
   const editor = useTaskEditor();
   const actions = useTaskActions(data);
   const [chosen, setView] = useState<ViewId>(() => initialView ?? readView());
-  const [filter, setFilter] = useState<TaskFilter>(() => ({ ...EMPTY_FILTER, showClosed: !!closed }));
+  const [rawFilter, setFilter] = useState<TaskFilter>(() => ({ ...EMPTY_FILTER, showClosed: !!closed }));
+  // A lista escolhida sumiu (apagada aqui ou em outro aparelho): mostra todas.
+  const gone = !data.loading && !!rawFilter.listId && rawFilter.listId !== 'none' && !data.lists.some((l) => l.id === rawFilter.listId);
+  const filter = useMemo(() => (gone ? { ...rawFilter, listId: null } : rawFilter), [gone, rawFilter]);
   useModuleAdd(t('tasks.newTask'), () => editor.newTask({ listId: filter.listId && filter.listId !== 'none' ? filter.listId : null }));
   const [trashOpen, setTrashOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);

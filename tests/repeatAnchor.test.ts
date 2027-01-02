@@ -260,3 +260,49 @@ describe('desmarcar uma tarefa que se repete', () => {
     expect([now.dueDate, now.occurrences.map((o) => o.date)]).toEqual(['2027-03-10', ['2027-03-09']]);
   });
 });
+
+describe('a mesma vez pedida duas vezes', () => {
+  const stopOf = (id: string): Stop => ({ key: `task:${id}`, source: 'task', refId: id, title: 'Conta', from: '', icon: 'star', minutes: 0, at: null, approx: false, done: false, short: false }) as Stop;
+  const ways: Array<[string, (id: string) => Promise<unknown>, 'done' | 'skipped']> = [
+    ['concluir', (id) => toggleDone(id), 'done'],
+    ['concluir pelo estado', (id) => updateTask(id, { statusId: 'done' }), 'done'],
+    ['concluir a parada', (id) => completeStop(stopOf(id), '2027-01-20'), 'done'],
+    ['pular', (id) => skipOccurrence(id), 'skipped'],
+  ];
+
+  it.each(ways)('%s: dois toques com o banco ocupado andam um mês só', async (_, act, kind) => {
+    const t = await make('Conta', '2027-01-20', rec('monthly'));
+    const db = getDb();
+    const long = db.transaction('rw', db.tables, async () => {
+      for (let i = 0; i < 60; i++) await db.tasks.count();
+    });
+    await Promise.all([act(t.id), act(t.id)]);
+    await long;
+    const now = (await db.tasks.get(t.id))!;
+    expect([now.dueDate, now.occurrences.map((o) => [o.date, o.kind])]).toEqual(['2027-02-20', [['2027-01-20', kind]]]);
+    // Terminou: a vez seguinte continua valendo.
+    await act(t.id);
+    expect(await due(t.id)).toBe('2027-03-20');
+  });
+
+  it('com o dia da vez, o segundo pedido não faz nada, mesmo depois de o primeiro terminar', async () => {
+    for (const act of [toggleDone, skipOccurrence]) {
+      const t = await make('Conta', '2027-01-20', rec('monthly'));
+      const first = await act(t.id, '2027-01-20');
+      const before = await getDb().tasks.get(t.id);
+      const again = await act(t.id, '2027-01-20');
+      expect(again.completedOccurrence).toEqual(first.completedOccurrence);
+      expect(await getDb().tasks.get(t.id)).toEqual(before);
+      await act(t.id, '2027-02-20');
+      expect(await due(t.id)).toBe('2027-03-20');
+    }
+  });
+
+  it('a tarefa comum: dois toques ao mesmo tempo concluem, e o toque seguinte reabre', async () => {
+    const t = await createTask({ ...emptyTaskInput(), title: 'x' });
+    await Promise.all([toggleDone(t.id), toggleDone(t.id)]);
+    expect((await getDb().tasks.get(t.id))!.completedAt).not.toBeNull();
+    await toggleDone(t.id);
+    expect((await getDb().tasks.get(t.id))!.completedAt).toBeNull();
+  });
+});

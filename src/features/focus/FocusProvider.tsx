@@ -41,8 +41,8 @@ export interface FocusApi {
   resize: (minutes: number) => void;
   finish: (notes: string, countGoal?: boolean) => Promise<FocusSession>;
   discard: () => void;
-  /** Devolve um foco descartado (Desfazer). */
-  restore: (t: FocusTimer) => void;
+  /** Devolve um foco descartado (Desfazer). Responde se deu: com outro foco correndo, não. */
+  restore: (t: FocusTimer) => boolean;
   setSound: (s: FocusSound) => void;
   setEnvironment: (e: FocusEnvironment) => void;
   setConfig: (c: FocusConfig) => Promise<void>;
@@ -206,7 +206,11 @@ export function FocusProvider({ children }: { children: ReactNode }) {
         return saved;
       },
       discard: () => setTimer(null),
-      restore: (t) => !timerRef.current && setTimer(t),
+      restore: (t) => {
+        if (timerRef.current) return false;
+        setTimer(t);
+        return true;
+      },
       setSound: (s) => {
         sound.unlock();
         if (timerRef.current) setTimer({ ...timerRef.current, sound: s });

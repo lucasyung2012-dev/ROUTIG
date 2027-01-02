@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Shuffle, Sunrise, BellRing, CalendarHeart, Check, Clapperboard, FileText, Flag, Gift, Moon, MoreHorizontal, Play, Plus, SlidersHorizontal, Sparkles, Sprout, Sun, X } from 'lucide-react';
+import { Shuffle, Sunrise, BellRing, CalendarHeart, Check, Clapperboard, FileText, Flag, Gift, Moon, MoreHorizontal, Play, Plus, SlidersHorizontal, Sparkles, Sprout, Sun, X, LoaderCircle } from 'lucide-react';
 import { enoughYear, yearOffer } from '@/data/yearRepo';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
@@ -46,6 +46,7 @@ import { useKept } from '@/ui/useKept';
 import { Dialog } from '@/ui/Dialog';
 import { LoadingState } from '@/ui/States';
 import { useToast } from '@/ui/toast';
+import { once, useGoing } from '@/ui/inFlight';
 import { Confetti, StreakCelebration } from './Celebrate';
 import { FlameArt } from './FlameArt';
 import { StreakSheet } from './StreakSheet';
@@ -155,7 +156,6 @@ export function TodayPage() {
   const [chosen, setChosen] = useState<string | null>(null);
   const [burst, setBurst] = useState<string | null>(null);
   const [party, setParty] = useState<Streak | null>(null);
-  const busy = useRef(false);
   // A hora da rota anda sozinha, sem depender do relógio do foco.
   const [, beat] = useState(0);
   useEffect(() => {
@@ -165,6 +165,13 @@ export function TodayPage() {
   // Veio de um aviso: a parada dele já aparece aberta, com o Começar.
   const [query, setQuery] = useSearchParams();
   const go = query.get('go');
+  // Chegou com uma parada para mostrar (notificação, "+", busca): abre o dia, e não a semana.
+  const arrived = useLocation();
+  const how = useNavigationType();
+  useEffect(() => {
+    if (arrived.search || (how !== 'POP' && (arrived.state as { day?: boolean } | null)?.day)) setView('day');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arrived.key]);
   const draw = query.get('draw');
   // Veio do parque: começa agora o objetivo daquela construção.
   const startGoal = useRef<(id: string, minutes: number, ran: number) => void>(() => undefined);
@@ -204,9 +211,7 @@ export function TodayPage() {
     return chapter ? chapterName(t, s.title, chapter.n, chapter.unit) : s.title;
   };
   const running = !!focus.timer && !!active;
-  const complete = async (stop: Stop, minutes?: number, date = today) => {
-    if (busy.current) return;
-    busy.current = true;
+  const complete = (stop: Stop, minutes?: number, date = today) => once(stop.key, async () => {
     const first = !streak.todayCounts;
     try {
       const clockNow = new Date().getHours() * 60 + new Date().getMinutes();
@@ -256,10 +261,8 @@ export function TodayPage() {
       }
     } catch {
       toast.show(t('today.failed'), 'error');
-    } finally {
-      busy.current = false;
     }
-  };
+  });
 
   startGoal.current = (id, min, ran) =>
     void (async () => {
@@ -273,7 +276,7 @@ export function TodayPage() {
 
   const toggleHabit = (h: DayHabit) => {
     const stop = habitStop(h, h.done);
-    if (h.done) void uncheckStop(stop, today).catch(() => toast.show(t('today.failed'), 'error'));
+    if (h.done) void once(stop.key, () => uncheckStop(stop, today)).catch(() => toast.show(t('today.failed'), 'error'));
     else void complete(stop, 0);
   };
 
@@ -356,7 +359,7 @@ export function TodayPage() {
 
   const change = (message: string, run: () => Promise<(() => Promise<unknown>) | void>) => {
     setPicked(null);
-    run()
+    return run()
       .then((undo) => toast.show(message, 'success', undo ? { label: t('today.undo'), run: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) } : undefined))
       .catch(() => toast.show(t('today.failed'), 'error'));
   };
@@ -524,7 +527,7 @@ export function TodayPage() {
         </div>
         <PlanCards today={today} stops={day.stops} spare={day.spare} plan={plan ?? null} running={running} free={Math.min(180, Math.max(0, Math.round(Number(query.get('free') ?? 0)) || 0))} titleOf={titleOf} onStuck={setStuckKey} onPlan={setPlanning} onStart={(s) => void begin(s)} onEdit={edit} />
         {!running && <PlanBack today={today} plan={plan ?? null} onPlan={setPlanning} />}
-        <Route clock={clock} onMissed={(s) => change(t('today.missed', { title: titleOf(s) }), () => skipStop(s, today))} onPick={(s) => setChosen(s.key)} lit={firstOpen} stops={list} wakeMeta={rested} onWake={wakeUp} nextIndex={nextIndex} burst={burst} titleOf={titleOf} onMore={(s) => (s.key === WAKE ? navigate('/journal') : setPicked(s))} activeKey={running ? active!.stop.key : null} onComplete={(s) => (running && active!.stop.key === s.key ? setJourney(true) : isSleep(s.title) && canSleep && leftovers(day.stops).length ? setReview(true) : void complete(s))} onStart={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void begin(s))} tomorrow={tomorrow ? titleOf(tomorrow) : ''} />
+        <Route clock={clock} onMissed={(s) => void once(s.key, () => change(t('today.missed', { title: titleOf(s) }), () => skipStop(s, today)))} onPick={(s) => setChosen(s.key)} lit={firstOpen} stops={list} wakeMeta={rested} onWake={wakeUp} nextIndex={nextIndex} burst={burst} titleOf={titleOf} onMore={(s) => (s.key === WAKE ? navigate('/journal') : setPicked(s))} activeKey={running ? active!.stop.key : null} onComplete={(s) => (running && active!.stop.key === s.key ? setJourney(true) : isSleep(s.title) && canSleep && leftovers(day.stops).length ? setReview(true) : void complete(s))} onStart={(s) => (running && active!.stop.key === s.key ? setJourney(true) : void begin(s))} tomorrow={tomorrow ? titleOf(tomorrow) : ''} />
         </section>
         </>
       )}
@@ -533,7 +536,7 @@ export function TodayPage() {
           stop={old}
           when={t(oldToday ? 'already.today' : 'already.tomorrow')}
           onSwap={(title) => change(t('already.swapped', { title }), () => renameStop(old, title))}
-          onSkip={() => change(t('already.skipped', { title: old.title }), () => skipStop(old, oldDay))}
+          onSkip={() => void once(old.key, () => change(t('already.skipped', { title: old.title }), () => skipStop(old, oldDay)))}
         />
       )}
 
@@ -614,7 +617,7 @@ export function TodayPage() {
           later={laterThan(picked, day.stops).filter((s) => active?.stop.key !== s.key).map((s) => ({ stop: s, title: titleOf(s) }))}
           onLength={(n) => change(t('stop.lengthDone', { title: titleOf(picked), time: short(n) }), () => setStopMinutes(picked, n))}
           onClose={() => setPicked(null)}
-          onSkip={() => change(t('stop.skipped', { title: titleOf(picked) }), async () => (await dropActive(picked), skipStop(picked, today)))}
+          onSkip={() => void once(picked.key, () => change(t('stop.skipped', { title: titleOf(picked) }), async () => (await dropActive(picked), skipStop(picked, today))))}
           onEdit={() => edit(picked)}
           onRemove={() => change(t('stop.removed', { title: picked.title, name: t(`modules.${HOME_OF(picked)}`) }), async () => (await dropActive(picked), removeStop(picked)))}
           onUncheck={() => change(t('stop.unchecked', { title: picked.title }), () => uncheckStop(picked, today))}
@@ -641,7 +644,8 @@ export function TodayPage() {
               toast.show(t('today.focus.left'), 'success', {
                 label: t('today.undo'),
                 run: () => {
-                  focus.restore(timer);
+                  // Já começou outro: o de antes não toma o lugar dele.
+                  if (!focus.restore(timer)) return toast.show(t('today.focus.busy'), 'info');
                   writeActive(was);
                   setJourney(true);
                 },
@@ -715,7 +719,7 @@ export function TodayPage() {
   );
 }
 
-const mainBtn = 'flex h-12 shrink-0 items-center gap-2 rounded-2xl bg-brand px-5 text-base max-[379px]:px-4 font-bold text-white transition hover:brightness-110 active:scale-95';
+const mainBtn = 'flex h-12 shrink-0 items-center gap-2 rounded-2xl bg-brand px-5 text-base max-[379px]:px-4 font-bold text-white transition hover:brightness-110 active:scale-95 disabled:opacity-50';
 /** O que já foi feito encolhe. */
 const DONE_ROW = 52;
 const NEXT_ROW = 148;
@@ -744,6 +748,7 @@ function DayRing({ done, total, label }: { done: number; total: number; label: s
 /** A rota desenhada: o caminho aceso avança até a próxima parada. */
 function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, nextIndex, burst, titleOf, activeKey, onComplete, onStart, onMore, tomorrow }: { /** Agora, em minutos. */ clock: number; onMissed: (s: Stop) => void; /** Quanto dormiu, ou a que horas foi dormir. */ wakeMeta: string; onWake: (then?: () => void) => void; onPick: (s: Stop) => void; lit: number; onMore: (s: Stop) => void; stops: Stop[]; nextIndex: number; burst: string | null; titleOf: (s: Stop) => string; activeKey: string | null; onComplete: (s: Stop) => void; onStart: (s: Stop) => void; tomorrow: string }) {
   const { t, settings } = useSettings();
+  const going = useGoing();
   const navigate = useNavigate();
   const arrived = nextIndex < 0;
   const hold = useHold((key) => {
@@ -787,6 +792,7 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
           const PartIcon = part && PART_ICON[part];
           // O capítulo vai na linha de baixo: um nome comprido não esconde qual é.
           const chapter = s.short ? null : readMark(s.from);
+          const wait = going.has(s.key);
           const own = !s.done && s.goal && plain(s.goal.name) !== plain(s.title) ? shortName(s.goal.name) : '';
           // "Ler" às 21h: mostra logo qual livro é.
           const title = own && chapter ? own : titleOf(s);
@@ -815,6 +821,7 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
               <button
                 type="button"
                 disabled={s.done}
+                aria-busy={wait || undefined}
                 onClick={() => (isNext ? onMore(s) : onPick(s))}
                 aria-label={s.done ? `${t('today.doneLabel')}: ${title}` : isNext ? t('stop.more', { title }) : t('today.pick', { title })}
                 aria-hidden={isNext || undefined}
@@ -826,7 +833,7 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
                   isNext && 'animate-halo',
                 )}
               >
-                {s.done ? <Check className="h-4 w-4" strokeWidth={3.5} aria-hidden /> : <Icon className={isNext ? 'h-7 w-7' : 'h-5 w-5'} aria-hidden />}
+                {wait ? <LoaderCircle className={cn('animate-spin', isNext ? 'h-7 w-7' : 'h-5 w-5')} aria-hidden /> : s.done ? <Check className="h-4 w-4" strokeWidth={3.5} aria-hidden /> : <Icon className={isNext ? 'h-7 w-7' : 'h-5 w-5'} aria-hidden />}
               </button>
               <div onClick={s.done || isNext ? undefined : () => onPick(s)} style={{ height: head }} className={cn('flex min-w-0 flex-col', isNext ? 'pt-5' : 'justify-center')}>
                 <p className={cn('leading-snug', s.done ? 'truncate text-[0.9375rem]' : 'line-clamp-2', isNext ? 'text-xl font-bold text-fg' : s.done ? 'font-medium text-muted' : 'font-semibold text-fg')}>{chapter && !own ? shortName(s.title) : title}</p>
@@ -844,30 +851,30 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
                         </button>
                       </>
                     ) : isSleep(s.title) ? (
-                      <button type="button" onClick={() => onComplete(s)} className={mainBtn}>
+                      <button type="button" disabled={wait} onClick={() => onComplete(s)} className={mainBtn}>
                         <Moon className="h-5 w-5 fill-current" aria-hidden />
                         {t('night.title')}
                       </button>
                     ) : s.source === 'event' && !startable(s.title) ? (
                       <>
-                      <button type="button" onClick={() => onComplete(s)} className={mainBtn}>
+                      <button type="button" disabled={wait} onClick={() => onComplete(s)} className={mainBtn}>
                         <Check className="h-5 w-5" strokeWidth={3} aria-hidden />
                         {did}
                       </button>
                       {over && (
-                        <button type="button" onClick={() => onMissed(s)} className="h-12 shrink-0 rounded-2xl bg-surface-2 px-4 font-semibold text-fg transition active:scale-95">
+                        <button type="button" disabled={wait} onClick={() => onMissed(s)} className="h-12 shrink-0 rounded-2xl bg-surface-2 px-4 font-semibold text-fg transition active:scale-95">
                           {t('today.missedIt')}
                         </button>
                       )}
                       </>
                     ) : (
                       <>
-                        <button type="button" onClick={() => onStart(s)} className={mainBtn}>
+                        <button type="button" disabled={wait} onClick={() => onStart(s)} className={mainBtn}>
                           <Play className="h-5 w-5 fill-current" aria-hidden />
                           {activeKey === s.key ? t('today.resume') : t('today.start')}
                         </button>
                         {activeKey !== s.key && (
-                          <button type="button" onClick={() => onComplete(s)} aria-label={t('today.complete', { title })} className="flex h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-surface-2 px-4 font-semibold text-fg transition active:scale-95">
+                          <button type="button" disabled={wait} onClick={() => onComplete(s)} aria-label={t('today.complete', { title })} className="flex h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-surface-2 px-4 font-semibold text-fg transition active:scale-95 disabled:opacity-50">
                             <Check className="h-5 w-5 text-success" strokeWidth={3} aria-hidden />
                             <span className="max-[379px]:hidden">{t('today.already')}</span>
                           </button>
@@ -879,11 +886,11 @@ function Route({ clock, onMissed, wakeMeta, onWake, onPick, lit: litTo, stops, n
               </div>
               {over && !isNext && (
                 <div className="-mr-11 -mt-1 flex gap-2">
-                  <button type="button" onClick={() => onComplete(s)} aria-label={`${did}: ${title}`} className="flex h-11 items-center gap-1.5 rounded-2xl bg-surface-2 px-4 font-semibold text-fg transition active:scale-95">
+                  <button type="button" disabled={wait} onClick={() => onComplete(s)} aria-label={`${did}: ${title}`} className="flex h-11 items-center gap-1.5 rounded-2xl bg-surface-2 px-4 font-semibold text-fg transition active:scale-95 disabled:opacity-50">
                     <Check className="h-5 w-5 text-success" strokeWidth={3} aria-hidden />
                     {did}
                   </button>
-                  <button type="button" onClick={() => onMissed(s)} aria-label={`${t('today.missedIt')}: ${title}`} className="h-11 rounded-2xl px-4 font-semibold text-muted transition active:scale-95">
+                  <button type="button" disabled={wait} onClick={() => onMissed(s)} aria-label={`${t('today.missedIt')}: ${title}`} className="h-11 rounded-2xl px-4 font-semibold text-muted transition active:scale-95">
                     {t('today.missedIt')}
                   </button>
                 </div>

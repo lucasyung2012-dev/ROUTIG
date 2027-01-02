@@ -123,7 +123,7 @@ function plans(s: string, today: string): string {
   s = swap(s, /\b(tenho que|preciso|vou|quero|tenho|fui|e|ai|amanha|hoje) (?:tipo assim|tipo|assim|meio que) (?=[a-z])/, (m) => `${m[1]} `);
   s = swap(s, /(?<=[a-z]) (?:tipo|acho que|sei la)(?= (?:as|das|umas|pelas|la pelas|de|por volta) \S*(?:\d|uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze))/, () => '');
   s = swap(s, /^(?:lembrei que|e que|entao e que|sabe que|ah e) (?=(?:amanha|hoje|dia|eu|tem|tenho|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b)/, () => '');
-  s = swap(s, /^(?:sei la|tipo assim|tipo|entao|bom|olha),? (?=[a-z])/, () => '');
+  s = swap(s, /^(?:sei la|tipo assim|tipo|entao|bom(?! dia\b)|olha),? (?=[a-z])/, () => '');
   s = swap(s, /^primeiro (?=(?:vou |eu vou )?[a-z]+r\b.*\bdepois\b)/, () => '');
   s = swap(s, /\bse der tempo,? /, () => '');
   // Duas coisas de cada vez: a prova tem o dia dela, e o estudo, o dele.

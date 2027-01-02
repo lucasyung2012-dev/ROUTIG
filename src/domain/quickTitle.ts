@@ -5,7 +5,8 @@ import { plain } from './routeIcons';
 const VERB = '(?=[a-zà-ú]+(?:ar|er|ir|or)\\b)';
 const RULES: Array<[RegExp, string]> = [
   [/^(?:aprender|come[çc]ar|voltar|passar) a (?:aprender a )?(?:tocar|falar|jogar|cantar) (?:o |a |uma? )?/i, 'Aprender '],
-  [new RegExp(`^(?:come[çc]ar|voltar|passar|continuar) (?:a )?${VERB}`, 'i'), ''],
+  // "Passar protetor solar" não é "passar a fazer".
+  [new RegExp(`^(?:(?:come[çc]ar|voltar|continuar) (?:a )?|passar a )${VERB}`, 'i'), ''],
   [new RegExp(`^(?:conseguir|tentar|poder|ficar de|dar um jeito de) ${VERB}`, 'i'), ''],
   [/^(?:terminar|acabar|finalizar) de (?:ler|escutar|assistir|ver) /i, 'Terminar '],
   [/^(?:terminar|acabar|finalizar) de (?:fazer|desenvolver|criar|programar|construir|montar) /i, 'Terminar '],
@@ -38,7 +39,7 @@ export function spokenFix(input: string): { text: string; kind: QuickKind | null
   const m = /(?:^|[\s,.;]+)(?:(?:n[ãa]o|na verdade|ali[áa]s|isso|ele|ela)[\s,.]+)*(?:(?:n[ãa]o )?[ée] (?:isso|(?:um |uma )?(?:compromisso|evento|tarefa|h[áa]bito|objetivo|meta))[\s,.]+)?(?:[ée]|era|vira|muda (?:para|pra)) (?:um |uma )?(compromisso|evento|tarefa|h[áa]bito|objetivo|meta)[\s.!]*$/i.exec(text);
   const rest = m ? text.slice(0, m.index).trim() : '';
   // "Qual é a meta" não é correção: precisa sobrar o que corrigir.
-  if (!m || rest.split(/\s+/).length < 1 || !rest || /\b(?:qual|que|meu|minha|o|a|um|uma)$/i.test(rest)) return { text, kind: null };
+  if (!m || rest.split(/\s+/).length < 1 || !rest || /(?<!\p{L})(?:qual|que|meu|minha|o|a|um|uma)$/iu.test(rest)) return { text, kind: null };
   return { text: rest, kind: SAID[plain(m[1]!)]! };
 }
 

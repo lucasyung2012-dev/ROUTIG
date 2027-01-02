@@ -2,6 +2,7 @@ import { wordsToNumber } from './heard';
 import { keepDay } from './daySaid';
 import { everyday } from './dictateDay';
 import { flat, swap } from './swap';
+import { sayWhat } from './sayWhat';
 import { sayWhen } from './sayWhen';
 import { tidySpeech } from './tidySpeech';
 
@@ -73,7 +74,7 @@ const misheard = (text: string): string => {
   const T = `(?:\\d{1,2}(?::\\d\\d|h(?:\\d\\d)?)?|${HOUR})(?: e (?:meia|${MIN}))?(?: da ${PART})?`;
   const alone = new RegExp(`(?:^|[,.;\\n] ?| (?=(?:e|ai|dai|depois) ))(?:(?:e|ai|dai|depois|entao|hoje|amanha) )*(?:(?:as|das?|do|de|ate|pelas|umas|desde|a) )+${T}(?: (?:as|ate|ate as|a) ${T})?$`);
   const onlyTime = (before: string) => alone.test(before);
-  s = swap(s, /(?<=[a-z0-9]) (?:e )?(?:(?:hoje|agora) )?eu (?:(?:ainda|tambem) )*(quero|vou|irei|preciso|tenho que)(?: (?:ainda|tambem))*(?= [a-z]+r\b)/, (m) => (/(?:^|[\s,.;])(?:que|se|quando|porque|onde|como|hoje|amanha|ontem|agora|depois|ai|entao|domingo|segunda|terca|quarta|quinta|sexta|sabado|feira|tambem|ainda|mas|so)$/.test(flat(s).slice(0, m.index)) || onlyTime(flat(s).slice(0, m.index)) ? null : ` depois ${m[1]}`));
+  s = swap(s, /(?<=[a-z0-9]) (?:e )?(?:(?:hoje|agora) )?eu (?:(?:ainda|tambem) )*(quero|vou|irei|preciso|tenho que)(?: (?:ainda|tambem))*(?= [a-z]+r\b)/, (m) => (/(?:^|[\s,.;])(?:que|se|quando|porque|onde|como|hoje|amanha|ontem|agora|depois|ai|entao|domingo|segunda|terca|quarta|quinta|sexta|sabado|feira|tambem|ainda|mas|so)$/.test(flat(s).slice(0, m.index)) || onlyTime(flat(s).slice(0, m.index)) || /(?:^|[\s,.;])(?:de )?\d{1,2}\/\d{1,2} (?:a|ate) \d{1,2}\/\d{1,2}$/.test(flat(s).slice(0, m.index)) ? null : ` depois ${m[1]}`));
   s = swap(s, /\b(?:ainda|tambem) (quero|vou|irei|preciso|tenho que)(?= )/, (m) => m[1]!);
   s = swap(s, /\b(quero|vou|irei|preciso|tenho que) (?:(?:ainda|tambem) )+(?=[a-z]+r\b)/, (m) => `${m[1]} `);
   s = swap(s, /\b(?:psicina|picina|pscina|piscna)(s?)\b/, (m) => `piscina${m[1]}`);
@@ -201,4 +202,4 @@ function line(input: string, now: Date): string {
 }
 
 const oneLine = (l: string, now: Date): string => (AS_SAID.test(flat(l)) ? [l] : tidySpeech(l, now).split('\n')).map((x) => line(x, now)).join('\n');
-export const dictate = (input: string, now = new Date()): string => input.split('\n').flatMap((l) => sayWhen(l, now).split('\n')).map((l) => keepDay(l, (x) => oneLine(x, now))).join('\n');
+export const dictate = (input: string, now = new Date()): string => input.split('\n').flatMap((l) => sayWhat(l, now).split('\n')).flatMap((l) => sayWhen(l, now).split('\n')).map((l) => keepDay(l, (x) => oneLine(x, now))).join('\n');

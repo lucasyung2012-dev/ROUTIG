@@ -15,3 +15,9 @@ export function swap(s: string, re: RegExp, by: (m: RegExpExecArray, own: string
   }
   return s;
 }
+/** Igual a `swap`, uma vez só: para regra que começa em `^`, que casaria de novo no que sobrou. */
+export function once(s: string, re: RegExp, by: (m: RegExpExecArray, own: string) => string | null): string {
+  const m = re.exec(flat(s));
+  const v = m && by(m, s.slice(m.index, m.index + m[0].length));
+  return m && v !== null ? s.slice(0, m.index) + v + s.slice(m.index + m[0].length) : s;
+}

@@ -28,6 +28,14 @@ const spelled = (s: string) =>
     .replace(/(\d{1,4})(?: reais)? e (\d{2})(?: centavos)?(?!\d| (?:reais|no |na ))/g, '$1,$2')
     .replace(/(\d{1,4})(?: reais)? e (\d{2})(?= (?:no|na) )/g, '$1,$2');
 
+/** Tira o que é quantidade: "2 cadernos", "3 copos de água", "30 minutos", "nota 10". O número que sobra pode ser preço. */
+const UNITS = '(?:minutos?|min|horas?|dias?|m[eê]s|meses|semanas?|copos?|litros?|p[aá]ginas?|cap[ií]tulos?|pontos?|quilos?|kg|km|vezes|anos?|s[eé]ries|aulas?)';
+export const noAmounts = (s: string): string =>
+  s
+    .replace(new RegExp(`(?<![\\d,.$]|r\\$ )\\b\\d{1,3} ${UNITS}(?![\\p{L}])`, 'giu'), ' ')
+    .replace(/(?<![\p{L}])nota \d{1,2}(?:[.,]\d)?(?![\p{L}\d])/giu, ' ')
+    .replace(/(?<![\p{L}])((?:comprei|comi|tomei|bebi|ganhei|recebi|vendi)(?: mais| s[oó])?) (?:1 (?!(?:real|conto|pila|d[aeo]s?|n[ao]s?|em|com|por|pr[ao]|e)(?![\p{L}]))\p{L}{3,}|(?:[2-9]|\d{2,3}) (?!reais|contos|pilas)\p{L}{2,}s(?![\p{L}]))/giu, '$1 ');
+
 /** "20 no lanche e 15 no uber" são dois gastos. */
 export function parseMonies(input: string): QuickMoney[] {
   // "Comprei um caderno de 20 e uma caneta de 5": o preço vem depois do nome.
@@ -64,15 +72,17 @@ export function parseMoney(input: string): QuickMoney | null {
   // "Ganhei o jogo de 3 a 1" é placar.
   if (/\d+ ?(?:a|x|×) ?\d+/.test(input) && !/reais|r\$|conto/i.test(input)) return null;
   // "Tomei açaí às 4h00" é hora, não dinheiro.
-  const m = /([+-])?\s*(?:r\$\s*)?(?<!\d|\dh|\d:)(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:reais|real|conto|pila|r\$))?(?!\d|:\d| ?h(?:\d|oras?\b|\b))/i.exec(input);
+  // "Comprei 2 cadernos por 20 reais", "o livro 3 por 40": o preço é o que tem "reais", ou o que vem depois de "por".
+  const sure = /(?<!\d)([+-])?(?:r\$\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*reais)?|(?<![\d.,])(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:reais|real|conto|pila)s?)(?![\p{L}\d])/iu.exec(input) ?? (/^comprei\b.*\d.*\bpor \d/i.test(input) ? /(?<=\bpor )()(\d+(?:[.,]\d{1,2})?)(?![\p{L}\d])/iu.exec(input) : null);
+  const m = sure ?? /([+-])?\s*(?:r\$\s*)?(?<!\d|\dh|\d:)(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:reais|real|conto|pila|r\$))?(?!\d|:\d| ?h(?:\d|oras?\b|\b))/i.exec(input);
   if (!m) return null;
-  const raw = m[2]!;
+  const raw = (sure ? (m[2] ?? m[3]) : m[2])!;
   const amount = Number(/\.\d{3}/.test(raw) ? raw.replace(/\./g, '').replace(',', '.') : raw.replace(',', '.'));
   if (!(amount > 0) || amount > 10_000_000) return null;
   const rest = `${input.slice(0, m.index)} ${input.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim();
   const f = fold(input);
   const kind = m[1] === '+' || (m[1] !== '-' && /mesada|salario|ganhei|\bme (?:deu|deram|pagou|mandou)\b|recebi|vendi|\bpix de\b|allowance|salary|earned|received|sold/.test(f)) ? 'income' : 'expense';
-  const title = rest.replace(/\s+(?:no|na|em|de|com|pelo|por) (?:d[ée]bito|cr[ée]dito|pix|dinheiro|cart[ãa]o)(?: de (?:d[ée]bito|cr[ée]dito))?(?![\p{L}])/iu, '').replace(/\s+me (?:deu|deram|pagou|pagaram|mandou)(?= )/i, '').replace(/\s+(?:custou|custaram|foi|deu|me deu|me deram|me pagou|me mandou)$/i, '').replace(/^(?:gastei|paguei|vendi|comprei|comi|bebi|tomei|almocei|lanchei|jantei|ganhei|recebi|spent|paid|bought)\s+/i, '').replace(/^(?:do|da|dos|das|de|no|na|num|numa|com|em|um|uma|on|for|from)\s+(?:(?:meu|minha|my)\s+)?|^(?:o|a|meu|minha)\s+/i, '').replace(/^(?:meu|minha)\s+/i, '').replace(/\s+(?:de|por|no|na|com|em|for|on)$/i, '').trim();
+  const title = rest.replace(/\s+(?:no|na|em|de|com|pelo|por) (?:d[ée]bito|cr[ée]dito|pix|dinheiro|cart[ãa]o)(?: de (?:d[ée]bito|cr[ée]dito))?(?![\p{L}])/iu, '').replace(/\s+me (?:deu|deram|pagou|pagaram|mandou)(?= )/i, '').replace(/\s+(?:custou|custaram|foi|deu|me deu|me deram|me pagou|me mandou)$/i, '').replace(/^(?:gastei|paguei|vendi|comprei|comi|bebi|tomei|almocei|lanchei|jantei|ganhei|recebi|dividi|rachei|spent|paid|bought)\s+/i, '').replace(/^(?:do|da|dos|das|de|no|na|nos|nas|num|numa|nuns|numas|pelo|pela|pelos|pelas|pra|pro|para|com|em|um|uma|uns|umas|on|for|from)\s+(?:(?:meu|minha|my)\s+)?|^(?:o|a|meu|minha)\s+/i, '').replace(/^(?:meu|minha)\s+/i, '').replace(/\s+(?:de|por|no|na|com|em|for|on)$/i, '').replace(/ de (?=com )/i, ' ').trim();
   const name = title.charAt(0).toLocaleUpperCase() + title.slice(1);
   return { title: name.slice(0, 200), amount, kind, category: kind === 'income' ? 'income' : (CATS.find(([, r]) => r.test(f))?.[0] ?? 'other') };
 }

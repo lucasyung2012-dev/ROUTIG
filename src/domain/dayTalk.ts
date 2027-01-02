@@ -10,7 +10,7 @@ import { endOf, findAfter, sameSubject, toldAlready, type Known } from './known'
 import { readMoods, saysMood, type MoodId } from './moods';
 import { tidyHeard } from './heard';
 import { splitDates } from './manyDates';
-import { parseMoney, parseMonies, type QuickMoney } from './quickMoney';
+import { noAmounts, parseMoney, parseMonies, type QuickMoney } from './quickMoney';
 import { dateSaid, daySaid } from './daySaid';
 import { regularPast, theirPast } from './pastVerbs';
 import { longDays, parseQuick, type QuickItem } from './quickParse';
@@ -361,7 +361,7 @@ function pastFact(raw: string, date: DateKey, today: DateKey): DayFact | null {
   const end = til && !new RegExp(`(?:das?|do|as|de|desde|partir d[aeo]s?) ${T_ONE} ate`).test(flat(raw)) ? parseQuick(`x às ${til[1]}`, today)?.time : null;
   if (til && end) raw = `${raw.slice(0, til.index)}${raw.slice(til.index + til[0].length)}`;
   if (/\b(?:gastei|paguei|ganhei|recebi|comprei)\b/.test(p) || (/^(?:comi|bebi|tomei|almocei|lanchei|jantei)\b/.test(p.trim()) && /\d (?:reais|conto)\b|r\$/.test(p))) {
-    const money = parseMoney(raw);
+    const money = /\d/.test(noAmounts(raw)) || !/\d/.test(raw) ? parseMoney(raw) : null;
     if (money) return { type: 'money', date, money };
   }
 
@@ -667,6 +667,8 @@ function flowNext(plans: QuickItem[]): void {
   });
 }
 
+/** Verbos de casa e de escola que só separam com uma coisa depois: "tirar o lixo", "secar a louça". "Dar uma volta" e "começar a ler" não. */
+const MORE = '(?:tirar (?!fotos?\\b)|dar (?!uma?\\b|certo\\b|tempo\\b)|passar (?!(?:a|o|na|no|em|de|mal|bem|com|por|pel[oa]) (?:tarde|noite|dia|manha|fim|casa)\\b|(?:n[oa]|em|de|mal|bem|com|por)\\b)|falar com |comecar (?!a [a-z]+[aei]r\\b)|colocar (?!n[oa]\\b|em\\b|para\\b|pra\\b|dentro\\b)|(?:secar|separar|consertar|corrigir|organizar|recolher|revisar|responder|imprimir|apresentar|estender|encher|encapar|copiar|resolver|cortar|carregar|enviar|pesquisar) )(?=[a-z])';
 /** "Comprar pão, estudar alemão e tocar violão": cada verbo é uma coisa. */
 function chores(s: string): string[] {
   const from = new RegExp(`^${'(?:(?:hoje|(?:depois de )?amanha) )?(?:eu )?(?:quero|vou|preciso|tenho que|tenho de)'} `).exec(flat(s.trim()));
@@ -676,12 +678,12 @@ function chores(s: string): string[] {
   const cuts: number[] = [];
   const p = flat(t);
   // "Pedir pra mamãe comprar pão": o segundo verbo é o recado para a outra pessoa.
-  const told = /\b(?:pedir|lembrar|avisar|falar|mandar|dizer|ajudar|ensinar|convidar|chamar|levar)\b(?![^,]*\be )/.test(p);
-  if (!told) for (const m of p.matchAll(new RegExp(`(?<=([a-z0-9]+) )(?:${VERBS})(?= )`, 'g'))) if (!/^(?:o|a|os|as|um|uma|de|do|da|e|em|no|na|para|pra|pro|por|sem|que|com|ate|ao|vou|quero|preciso|nao|so|meu|minha)$/.test(m[1]!) && !new RegExp(`^${INF}$`).test(m[1]!)) cuts.push(m.index);
+  const told = new RegExp(`\\b(?:pedir|lembrar|avisar|falar|mandar|dizer|ajudar|ensinar|convidar|chamar|levar)\\b(?![^,]*\\be )(?=[^,]* ${INF}|[^,]*$)`).test(p) && !/^(?!.*\b(?:pedir|lembrar|avisar|dizer|ajudar|ensinar|convidar|chamar)\b.* e ).* e (?:falar com|(?:levar|mandar) (?!pr[oa]|para|n[oa]s? )) ?[^,]*$/.test(p);
+  if (!told) for (const m of p.matchAll(new RegExp(`(?<=([a-z0-9]+) )(?:(?:${VERBS})(?= )|(?=${MORE}))`, 'g'))) if (!/^(?:o|a|os|as|um|uma|de|do|da|e|em|no|na|para|pra|pro|por|sem|que|com|ate|ao|vou|quero|preciso|nao|so|meu|minha|ou)$/.test(m[1]!) && !new RegExp(`^${INF}$`).test(m[1]!)) cuts.push(m.index);
   for (const c of cuts.reverse()) t = `${t.slice(0, c).trimEnd()}, ${t.slice(c)}`;
   const l = t.split(/\s*,\s*(?:e\s+)?|\s+e\s+/).map((x) => x.trim()).filter(Boolean);
   // "Correr e estudar matemática": o primeiro já está completo, então são duas coisas.
-  const alone = l.length === 2 && /^(?:correr|treinar|almocar|jantar|lanchar|nadar|malhar|caminhar|meditar|descansar|cozinhar|dormir|passear|(?!(?:ficar|sentar|deitar|parar|ir|sair|voltar|tentar|pegar) )\S+ (?!e\b).+)$/.test(flat(l[0]!)) && new RegExp(`^(?:${VERBS})\\b`).test(flat(l[1]!)) && !told;
+  const alone = l.length === 2 && /^(?:correr|treinar|almocar|jantar|lanchar|nadar|malhar|caminhar|meditar|descansar|cozinhar|dormir|passear|(?!(?:ficar|sentar|deitar|parar|ir|sair|voltar|tentar|pegar) )\S+ (?!e\b).+)$/.test(flat(l[0]!)) && new RegExp(`^(?:(?:${VERBS})\\b|${MORE})`).test(flat(l[1]!)) && !told;
   return (t.includes(',') || alone) && l.length > 1 && l.every(isInf) ? l.map((x, i) => (i ? x : `${s.trim().slice(0, day.length)}${x}`)) : [s];
 }
 const VERBS = 'fazer|estudar|tocar|ler|jogar|tomar|ir|lavar|arrumar|comprar|terminar|correr|treinar|jantar|almocar|assistir|programar|dormir|acordar|escrever|limpar|ligar|praticar|desenhar|passear|cozinhar|escovar|ver|beber|comer|mandar|pagar|levar|buscar|pegar|guardar|dobrar|varrer|regar|descansar|meditar|caminhar|nadar|malhar|montar|gravar|editar|trocar|visitar|brincar|devolver|entregar|lanchar|escutar|ouvir|cantar|pintar|alongar|preparar';
@@ -891,8 +893,8 @@ export function parseAll(input: string, today: DateKey, date: DateKey = today, n
     }
     // "Gastei 20 no lanche e 15 no uber", "o lanche custou 18 reais", "meu pai me deu 50 reais".
     const paid = flat(l).trim();
-    // "Tomei banho às 7 por 30 minutos": os números são da hora, e não do preço.
-    const priced = /\d/.test(paid.replace(/\b(?:as|das|da|ate|pelas|umas|desde) (?:as |umas )?\d{1,2}(?::\d\d| ?h(?:oras?)?(?:\d\d)?(?![a-z]))?(?: e meia)?(?! ?(?:reais|real|conto|pila|,\d))|\b\d{1,3} ?(?:minutos?|min|horas?)\b/g, ' '));
+    // "Tomei banho às 7 por 30 minutos", "comprei 2 pães": os números são da hora ou da quantidade, e não do preço.
+    const priced = /\d/.test(noAmounts(paid).replace(/\b(?:as|das|da|ate|pelas|umas|desde) (?:as |umas )?\d{1,2}(?::\d\d| ?h(?:oras?)?(?:\d\d)?(?![a-z]))?(?: e meia)?(?! ?(?:reais|real|conto|pila|,\d))|\b\d{1,3} ?(?:minutos?|min|horas?)\b/g, ' '));
     const cash = (priced && /^(?:(?:hoje|ontem|eu) )*(?:gastei|paguei|ganhei|recebi|vendi|comprei|comi|tomei|dividi|dividimos|rachei|rachamos)\b(?!\D*$)/.test(paid) && !/\b(?:depois|acordei|almocei|agora)\b/.test(paid)) || /^(?:minha )?(?:mesada|salario) (?:de )?(?:r\$ ?)?\d/.test(paid) || /^(?:[oa]s? |meu |minha )?.{2,40} (?:custou|custaram|me (?:deu|deram|pagou|mandou)) (?:r\$ ?)?(?:\d|[a-z ]+ reais)/.test(paid) ? parseMonies(l) : [];
     if (cash.length) {
       const d = date === today && /\bontem\b/.test(paid) ? addDays(today, -1) : date;

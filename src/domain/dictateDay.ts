@@ -23,7 +23,8 @@ export function everyday(input: string, now: Date): string {
   s = swap(s, /,? se (?:der|sobrar)(?: um)?(?: tempo)?[.!]?$/, () => '');
   // "Se chover eu vou ver filme": a condição fica nas observações. "Se chover eu não vou": é um recado, e a academia fica.
   const cond = new RegExp(`^(se (?!${WISH}\\b|nao\\b)(?:(?!\\b(?:nao )?${WISH}\\b)[^,\\n])+?),? (?:eu )?((nao )?${WISH} .+)$`).exec(flat(s))
-    ?? new RegExp(`^(?:eu )?((nao )?${WISH} .+?),? (se (?:chover|nao chover|(?:fizer|estiver|tiver|tiver sol|puder|parar de|minha|meu|[oa]|eu) ?.*))$`).exec(flat(s));
+    // "Ver se o Pedro terminou": o "se" é do que se vai ver, e não uma condição.
+    ?? new RegExp(`^(?:eu )?((nao )?${WISH} .+?(?<!\\b(?:ver|saber|perguntar|conferir|descobrir|olhar|checar|testar))),? (se (?:chover|nao chover|(?:fizer|estiver|tiver|tiver sol|puder|parar de|minha|meu|[oa]|eu) ?.*))$`).exec(flat(s));
   if (cond) {
     const first = /^se /.test(cond[0]);
     const cut = (part: string) => s.slice(flat(s).lastIndexOf(part), flat(s).lastIndexOf(part) + part.length);

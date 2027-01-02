@@ -15,7 +15,7 @@ const UNIT = ['um', 'dois', 'tres', 'quatro', 'cinco', 'seis', 'sete', 'oito', '
 const DAYS: Record<string, number> = { primeiro: 1, catorze: 14, trinta: 30, 'trinta e um': 31, ...Object.fromEntries(UNIT.map((w, i) => [w, i + 1])), ...Object.fromEntries(UNIT.slice(0, 9).map((w, i) => [`vinte e ${w}`, 21 + i])) };
 /** O dia do mês por extenso, do mais comprido para o mais curto. */
 const DW = Object.keys(DAYS).sort((a, b) => b.length - a.length).join('|');
-const TRIP = /\b(?:viag\w+|viaj\w+|acamp\w*|excurs\w+|ferias|retiro|passeio|praia|sitio)\b/;
+const TRIP = /\b(?:viag\w+|viaj\w+|acamp\w*|excurs\w+|ferias|retiro|passeio|praia|sitio|hotel|pousada|resort|hostel|chale|airbnb)\b/;
 /** Aulas e treinos: dois ou mais dias ditos são de toda semana. */
 const WEEKLY = /\b(?:aulas?|treinos?|treinar|academia|kumon|violao|piano|guitarra|bateria|futebol|futsal|natacao|volei|basquete|judo|danca|ballet|yoga|ingles|alemao|espanhol|frances|terapia|ensaios?|curso|reforco|escola|trabalho)\b/;
 /** "Jogos da escola" e "campeonato de futebol" acontecem uma vez só, mesmo falando de escola e de futebol. */
@@ -163,6 +163,18 @@ export function sayDay(s: string, today: DateKey, told: boolean): string {
   return manyDays(s);
 }
 
+/** Dois dias do mês viram datas: o fim é a próxima vez que esse dia chega; o começo, a última vez antes dele. */
+function monthSpan(a: number, b: number, month: number | null, today: DateKey): [DateKey, DateKey] | null {
+  if (a < 1 || a > 31 || b < 1 || b > 31 || a === b) return null;
+  let to: DateKey | null = null;
+  for (let i = 0; i < 370 && !to; i++) {
+    const d = addDays(today, i);
+    if (+d.slice(8) === b && (!month || +d.slice(5, 7) === month)) to = d;
+  }
+  if (!to) return null;
+  for (let i = 1; i <= 31; i++) if (+addDays(to, -i).slice(8) === a) return [addDays(to, -i), to];
+  return null;
+}
 /** De um dia até outro: "de amanhã até domingo", "de terça a sábado", "viajar sexta por três dias". */
 function spans(s: string, today: DateKey, monday: DateKey): string {
   // "Férias de julho começam dia 5 e vão até dia 30".
@@ -172,6 +184,22 @@ function spans(s: string, today: DateKey, monday: DateKey): string {
   });
   const p0 = flat(s);
   if (/\btod[oa]s? /.test(p0)) return s;
+  // "Do dia 2 ao dia 4", "dias 2 a 4 no hotel": um intervalo de dias do mês, já com as datas.
+  // "A viagem é do dia 2 ao dia 9": o "é" só liga, e sai; o "e" que junta duas coisas fica.
+  const IS = '(?:(e|eh|sao|sera|serao|vai ser|vao ser) )?';
+  const lead = (m: RegExpExecArray, own: string) => (m[1] === 'e' && !/^é/i.test(own) ? own.slice(0, 2) : '');
+  s = swap(s, new RegExp(`(?<![a-z\\d])${IS}(?:(?:d?os|n?os|d[eo]|n?o) )?dias? (\\d{1,2}) (?:ao?|ate)(?: o)?(?: dia)? (\\d{1,2})(?: de (${M})|/(\\d{1,2}))?(?![\\d:/]| ?h\\b| horas?\\b)`), (m, own) => {
+    const r = monthSpan(+m[2]!, +m[3]!, m[4] ? MONTHS.indexOf(m[4]) + 1 : m[5] ? +m[5] : null, today);
+    return r ? `${lead(m, own)}de ${dm(r[0])} a ${dm(r[1])}` : null;
+  });
+  // "Nos dias 2, 3 e 4 vou ficar no hotel": dias seguidos fora de casa são um período só, não três coisas.
+  if (TRIP.test(flat(s)) && !/\b(?:as|das) \d|\d ?h\b|\d:\d/.test(flat(s)))
+    s = swap(s, new RegExp(`(?<![a-z\\d])${IS}(?:n?os )?dias? (\\d{1,2}(?:(?:, ?(?:e )?| e | )\\d{1,2})+)(?: de (${M})|/(\\d{1,2}))?(?![\\d:h/])`), (m, own) => {
+      const list = m[2]!.match(/\d+/g)!.map(Number);
+      if (list.some((n, i) => i && n !== list[i - 1]! + 1 && !(n === 1 && list[i - 1]! >= 28))) return null;
+      const r = monthSpan(list[0]!, list[list.length - 1]!, m[3] ? MONTHS.indexOf(m[3]) + 1 : m[4] ? +m[4] : null, today);
+      return r ? `${lead(m, own)}de ${dm(r[0])} a ${dm(r[1])}` : null;
+    });
   // "De segunda a sexta da semana que vem", "semana que vem de segunda a quarta".
   const week = new RegExp(`(?:semana que vem,? )?\\bde (${W}) (?:a|ate) (${W})(?: da semana que vem)?(?![a-z])`);
   if (/\bsemana que vem\b/.test(week.exec(p0)?.[0] ?? ''))

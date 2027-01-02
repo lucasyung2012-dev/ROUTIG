@@ -52,6 +52,8 @@ export function daySaid(s: string): DaySaid | null {
     rest = s.slice(0, at).replace(/[\s,]+$/, '');
   }
   if (OTHER.test(flat(rest))) return null;
+  // "Dia 5 a 9 vou viajar": o dia abre um intervalo, quem lê é a regra de intervalo.
+  if (m && /^(?:ao?|ate)(?: o)?(?: dia)? \d{1,2}(?!\d|:| ?h\b| horas?\b)/.test(flat(rest))) return null;
   const past = /^(?:anteontem|.*passad[ao])$/.test(flat(said)) || isDone(rest);
   if (past && /^(?:daqui|depois|.*(?:que vem|proxim))/.test(flat(said))) return null;
   return { said, rest, past };

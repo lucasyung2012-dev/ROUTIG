@@ -63,7 +63,7 @@ const KIND = /^(?:objetivo|compromisso|tarefa|evento|h[áa]bito|parada) (?:d[aeo
 const FREQ = '(?:tod[oa]s? (?:os )?dias?|diariamente|every day|(?:por|ao|a) dia|\\d (?:x|vezes|dias) (?:por|na) semana|tod[oa]s? )';
 /** Coisas pequenas de todo dia: são hábito, não tarefa. */
 const SMALL = new RegExp(`^(?:quero |vou |preciso )?(?:beber|tomar) .*\\b(?:agua|vitamina|remedio)\\b.*${FREQ}|^(?:quero |vou |preciso )?(?:arrumar a cama|meditar|alongar|escovar os dentes|passar fio dental|dormir cedo|drink water|meditate|make my bed)\\b.*${FREQ}`);
-const PAST = { test: (w: string): boolean => /^(?:fui|fiz|sai|tive)$/.test(w) || regularPast(w) };
+const PAST = { test: (w: string): boolean => /^(?:fui|fiz|sai|tive|roi)$/.test(w) || regularPast(w) };
 const INF = /^(?:ler|ir|ver|[a-z]+(?:ar|er|ir))\b/;
 
 const items = (s: string) => s.split(/\s*,\s*(?:e\s+)?|\s+e\s+/).map(tidy).filter(Boolean);
@@ -159,6 +159,8 @@ function readAct(input: string, today: DateKey): Act | null {
   return { ...a, raw, ...(c.was ? { was: c.was } : {}), ...(c.alt ? { alt: c.alt, soft: true as const } : {}) };
 }
 
+/** "Arrumar a mochila pra amanhã", "passar o uniforme pra segunda": se não há nada parecido marcado, é a tarefa desse dia. "Arruma" e "passa" são pedidos. */
+const chore = (p: string, when: { time: string | null }) => !when.time && /^(?:(?:eu )?(?:preciso|vou|quero) )?(?:arrumar|passar|trocar|corrigir|ajustar) /.test(p) && !/\b(?:aula|treino|dentista|medic[oa]|consulta|reuniao|prova|jogo|ensaio|compromisso|evento|kumon|academia|jantar|almoco|horario)\b/.test(p);
 function readOrder(input: string, today: DateKey): Act | null {
   const raw = input.trim();
   const s = spokenHours(raw).replace(/\s+/g, ' ').trim();
@@ -214,7 +216,7 @@ function readOrder(input: string, today: DateKey): Act | null {
   if ((m = /^(.{3,40}?) (?:hoje )?nao(?: hoje)?$/.exec(p)) && /hoje/.test(p) && !PAST.test(m[1]!.split(' ')[0]!)) return { raw, type: 'remove', q: cap(tidy(s.slice(0, m[1]!.length))), date: today, soft: false, not: true };
   if (/^(?:esquece|deixa (?:pra la|quieto)|nada nao|deixa)[\s!.]*$/.test(p)) return { raw, type: 'say', text: 'Tudo bem. Não guardei nada.' };
   if (/^(?:cara ou coroa|joga uma moeda|flip a coin)/.test(p)) return { raw, type: 'say', text: Math.random() < 0.5 ? 'Cara' : 'Coroa' };
-  if (/^(?:oi+|ola|e ai|eai|bom dia|boa (?:tarde|noite)|obrigad[oa]|valeu|vlw|brigad[oa]|k{3,}|(?:ha|rs){2,}|hi|hello|thanks|thank you|quem e voce|o que voce (?:faz|sabe fazer)|ajuda|help|what can you do)[\s!?.]*$/.test(p)) return { raw, type: 'hello' };
+  if (/^(?:oi+|ola|e ai|eai|bom dia|boa (?:tarde|noite)|obrigad[oa]|valeu|vlw|brigad[oa]|k{3,}|(?:ha|rs){2,}|hi|hello|thanks|thank you|quem e voce|o que voce (?:faz|sabe fazer)|ajuda|help|what can you do|ok|okay|okey|blz|beleza|ta(?: bom| certo)?|certo|sim|legal|pronto|perfeito|entendi|tchau|falou|ate (?:mais|logo|amanha)|muito obrigad[oa]|(?:oi|ola),? (?:bom dia|boa (?:tarde|noite)|tudo bem))[\s!?.]*$/.test(p)) return { raw, type: 'hello' };
   if (!/[a-z0-9]/.test(p)) return { raw, type: 'dunno' };
   if ((m = /^(?:quando|que (?:dia|horas?)|when)(?: (?:e|vai ser|sera|(?:eu )?tenho|vai ter|comecam?|comeca|terminam?|acabam?|vai comecar|is))? (?:[oa]s? |meu |minha |my |the )?(.+?)\??$/.exec(p)) && !/\b(?:vou|irei|quero)\b|,/.test(p) && /\?$|^(?:quando|que (?:dia|horas?)) (?:e|vai ser|sera|(?:eu )?tenho|vai ter|comeca|termina|acaba|vai comecar)\b|^when/.test(p)) {
     const q = tidy(s.slice(m.index + m[0].length - m[1]!.length - (p.endsWith('?') ? 1 : 0)));
@@ -273,6 +275,13 @@ function readOrder(input: string, today: DateKey): Act | null {
     if (l.length > 2 && !l.some((x) => INF.test(flat(x)))) return { raw, type: 'list', title: /buy/.test(p) ? 'Shopping' : 'Compras', items: l.map(cap), date: q!.hasDate ? q!.date : null };
   }
 
+  // "Arrumar o quarto: dobrar roupa, limpar mesa e varrer": a tarefa e os passos dela.
+  if ((m = new RegExp(`^((?:(?:eu )?(?:preciso|vou|tenho que) )?(?:${INF.source.slice(1)}[^:,]*|(?:redacao|trabalho|projeto|licao|festa|viagem|mala|mochila)[^:,]*?))(?:\\s*:| com os passos:?) (.+)$`).exec(p)) && /,/.test(m[2]!) && !REMOVE.test(p) && !/^(?:se|que) /.test(m[2]!)) {
+    const l = items(s.slice(s.length - m[2]!.length));
+    const q = parseQuick(s.slice(0, m[1]!.length), today);
+    if (q && !q.time && l.length > 2 && l.every((x) => x.length < 60)) return { raw, type: 'list', title: q.title, items: l.map(cap), date: q.hasDate ? q.date : null };
+  }
+
   /* ---------- Foco agora ---------- */
   const order = readFocusOrder(s);
   if (order) return { raw, type: 'timer', order };
@@ -325,9 +334,20 @@ function readOrder(input: string, today: DateKey): Act | null {
   if (named || SMALL.test(p)) {
     const body = named ? s.slice(named[0].length) : s;
     // "Dormir 8 horas" é quanto, e não a que horas.
-    if (/^dormir (?:pelo menos )?\d{1,2} ?h(?:oras?)?$/.test(plain(body.trim()))) return { raw, type: 'habit', title: cap(tidy(body)), icon: iconFor(body), times: null, weekdays: [], time: null };
-    const q = parseQuick(body.replace(/\s+(?:por|ao) dia\b/i, ' todo dia'), today);
-    if (q) return { raw, type: 'habit', title: q.title, icon: q.icon, times: q.perWeek && q.perWeek < 7 ? q.perWeek : null, weekdays: q.repeat.length === 7 ? [] : q.repeat, time: q.time };
+    if (/^dormir (?:pelo menos |no minimo |umas )?(?:\d{1,2}|seis|sete|oito|nove|dez) ?h(?:oras?)?$/.test(plain(body.trim()))) return { raw, type: 'habit', title: cap(tidy(body)), icon: iconFor(body), times: null, weekdays: [], time: null };
+    // "Ficar no máximo 2 horas no celular", "jogar só 1 hora": quanto tempo fica no nome.
+    const long = named ? /(?<=\b(?:so|maximo|pelo menos|no minimo|ate|menos de|apenas) |\bficar )(?:por )?(?:\d{1,3}|uma|duas|tres|quatro) (?:horas?|minutos?|min)\b/.exec(flat(body)) : null;
+    const said = long ? `${body.slice(0, long.index)}qqlong${body.slice(long.index + long[0].length)}` : body;
+    const q = parseQuick(said.replace(/\s+(?:por|ao) dia\b/i, ' todo dia'), today);
+    // "No máximo 1 hora de celular por dia" chega como "no máximo celular por 60 minutos": o nome volta ao que foi dito.
+    const most = named ? /^((?:no )?maximo|(?:no )?minimo|pelo menos|so) ([a-z ]+) por (\d+) minutos$/.exec(flat(body).trim()) : null;
+    if (q && most) {
+      const n = Number(most[3]);
+      const head = /max/.test(most[1]!) ? 'No máximo' : /min/.test(most[1]!) ? 'No mínimo' : most[1] === 'so' ? 'Só' : 'Pelo menos';
+      const thing = body.trim().slice(most[1]!.length + 1, most[1]!.length + 1 + most[2]!.length);
+      return { raw, type: 'habit', title: `${head} ${n % 60 ? `${n} minutos` : `${n / 60} ${n === 60 ? 'hora' : 'horas'}`} de ${thing}`, icon: q.icon, times: null, weekdays: [], time: null };
+    }
+    if (q) return { raw, type: 'habit', title: (long ? q.title.replace(/qqlong/i, body.slice(long.index, long.index + long[0].length)) : q.title).replace(/(?<=no máximo |pelo menos |no mínimo |só )por (60|120|180) minutos$/i, (_a, n: string) => `${Number(n) / 60} ${n === '60' ? 'hora' : 'horas'}`), icon: q.icon, times: q.perWeek && q.perWeek < 7 ? q.perWeek : null, weekdays: q.repeat.length === 7 ? [] : q.repeat, time: q.time };
   }
 
   /* ---------- Mudar e apagar ---------- */
@@ -342,7 +362,7 @@ function readOrder(input: string, today: DateKey): Act | null {
   }
   // "De 8 em 8 horas", "a cada dois dias": acontece sempre, é hábito.
   if (/ de (\d{1,2}) em \1 horas$/.test(p)) return { raw, type: 'habit', title: cap(tidy(s)), icon: iconFor(s), times: null, weekdays: [], time: null };
-  if ((m = /(?:^| )a cada (dois|2|tres|3) dias(?: |$)/.exec(p))) return { raw, type: 'habit', title: cap(tidy(`${s.slice(0, m.index)} ${s.slice(m.index + m[0].length)}`.replace(/\s+/g, ' '))), icon: iconFor(s), times: /dois|2/.test(m[1]!) ? 4 : 2, weekdays: [], time: null };
+  if ((m = /(?:^| )a cada (dois|2|tres|3|quatro|4|cinco|5|seis|6) dias(?: |$)/.exec(p))) return { raw, type: 'habit', title: cap(tidy(`${s.slice(0, m.index)} ${s.slice(m.index + m[0].length)}`.replace(/\s+/g, ' '))), icon: iconFor(s), times: /dois|2/.test(m[1]!) ? 4 : /tres|3|quatro|4/.test(m[1]!) ? 2 : 1, weekdays: [], time: null };
   // "O jogo foi cancelado", "cancelaram o jogo".
   if ((m = /^(?:[oa]s? |meu |minha )(.+?) (?:foi |ta |esta )?(?:cancelad[oa]|desmarcad[oa])s?$/.exec(p) ?? /^(?:cancelaram|desmarcaram) (?:[oa]s? |meu |minha )?(.+)$/.exec(p))) {
     const what = parseQuick(s.slice(p.indexOf(m[1]!), p.indexOf(m[1]!) + m[1]!.length), today);
@@ -387,7 +407,7 @@ function readOrder(input: string, today: DateKey): Act | null {
     const what = parseQuick(bare, today);
     if (what && when && (when.time || when.hasDate) && /^qq$/i.test(when.title)) {
       const sure = bare !== s.slice(start, start + m[2]!.length) || said.length !== m[3]!.length || /^(?:coloc|bot|deix|por|poe)/.test(m[1]!);
-      return { raw, type: 'move', q: what.title, from: what.hasDate ? what.date : null, date: when.hasDate ? when.date : null, time: when.time, minutes: when.ends ? when.durationMin : null, soft: true, ...(sure ? { alt: `${bare} ${/^\d/.test(said) ? 'às ' : ''}${said}` } : {}) };
+      return { raw, type: 'move', q: what.title, from: what.hasDate ? what.date : null, date: when.hasDate ? when.date : null, time: when.time, minutes: when.ends ? when.durationMin : null, soft: true, ...(sure ? { alt: `${bare} ${/^\d/.test(said) ? 'às ' : ''}${said}` } : chore(p, when) && !what.hasDate ? { alt: s } : {}) };
     }
   }
   if ((m = MOVE.exec(cut(p)))) {
@@ -397,7 +417,7 @@ function readOrder(input: string, today: DateKey): Act | null {
     if (when && (when.time || when.hasDate) && /^qq$/i.test(when.title)) {
       const start = p.indexOf(m[1]!, 0);
       const what = parseQuick(s.slice(start, start + m[1]!.length), today);
-      if (what) return { raw, type: 'move', q: cap(what.title.replace(/^(?:hor[áa]rio|hora|dia) d[aeo]s?\s+/i, '')), from: what.hasDate ? what.date : null, date: when.hasDate ? when.date : null, time: when.time, minutes: when.ends ? when.durationMin : null };
+      if (what) return { raw, type: 'move', q: cap(what.title.replace(/^(?:hor[áa]rio|hora|dia) d[aeo]s?\s+/i, '')), from: what.hasDate ? what.date : null, date: when.hasDate ? when.date : null, time: when.time, minutes: when.ends ? when.durationMin : null, ...(chore(p, when) && !what.hasDate ? { soft: true as const, alt: s } : {}) };
     }
   }
   // "Não vou mais no cinema", "não preciso mais comprar pão".
@@ -445,7 +465,9 @@ export function takeActs(input: string, today: DateKey): { acts: Act[]; rest: st
     }
     if (keep.length) rest.push(parts.length > 1 ? keep.join('. ') : line);
   }
-  return { acts, rest: rest.join('\n') };
+  // "Beleza, cancela o cinema": o cumprimento só tem resposta quando vem sozinho.
+  const real = acts.filter((a) => a.type !== 'hello');
+  return { acts: real.length || rest.length ? real : acts.slice(0, 1), rest: rest.join('\n') };
 }
 
 /** O que é de uma área sai inteiro, antes de a frase ser cortada: a vírgula de "esteira, escada e perna" é do treino. */

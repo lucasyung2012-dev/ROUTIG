@@ -132,7 +132,9 @@ function takeDue(x: Text, today: DateKey): DateKey | null {
   const to = '(?:^|[\\s,.;])(?:ate|until|by) (?:[oa] )?';
   const m = x.take(new RegExp(`${to}(?:dia (\\d{1,2})(?:/(\\d{1,2}))?|(\\d{1,2})/(\\d{1,2}))(?!\\d|\\s?h|:)`));
   if (m) return dayOf(Number(m[1] ?? m[3]), Number(m[2] ?? m[4] ?? 0), today);
-  if (x.take(new RegExp(`${to}(?:fim|final) d[oe] (?:mes|semestre)(?![a-z])`))) return addDays(addMonths(`${today.slice(0, 7)}-01`, 1), -1);
+  if (x.take(new RegExp(`${to}(?:fim|final) d[oe] semestre(?![a-z])`))) return `${today.slice(0, 4)}-${today.slice(5, 7) <= '06' ? '06-30' : '12-31'}`;
+  if (x.take(new RegExp(`${to}depois de amanha(?![a-z])`))) return addDays(today, 2);
+  if (x.take(new RegExp(`${to}(?:fim|final) d[oe] mes(?![a-z])`))) return addDays(addMonths(`${today.slice(0, 7)}-01`, 1), -1);
   if (x.take(new RegExp(`${to}(?:fim|final) d[oe] ano(?![a-z])`))) return `${today.slice(0, 4)}-12-31`;
   if (x.take(new RegExp(`${to}(?:fim|final) da semana(?![a-z])`))) return addDays(today, (7 - weekday(today)) % 7 || 7);
   if (x.take(new RegExp(`${to}(?:amanha|tomorrow)(?![a-z])`))) return addDays(today, 1);
@@ -145,6 +147,11 @@ function takeDue(x: Text, today: DateKey): DateKey | null {
   }
   return null;
 }
+
+/** Lição, redação, capítulo: mesmo com prazo longo, é uma tarefa com dia, e não um objetivo. */
+const SCHOOL = /\b(?:redacao|trabalho (?:de|da|do)|relatorio|resumo|licao|dever|tarefa|capitulo \d|paginas? \d|lista de exercicios|exercicios? (?:de|da|do)|slides?|apresentacao|seminario|maquete|cartaz)\b/;
+/** O que se alcança aos poucos: com um prazo longe, é objetivo. "Entregar" e "pagar" são tarefas. */
+const REACH = /^\s*(?:(?:eu )?(?:preciso|vou) )?(?:conseguir|juntar|guardar|economizar|poupar|perder \d|emagrecer|chegar n[oa]|nadar|correr|tirar \d|melhorar|aprender|zerar|montar uma?|fazer (?:\d+ (?!exercicio|questo|pagina|licoe|trabalho)|uma? (?:jogo|robo|app|aplicativo|site|livro|canal|filme|musica|video)))\b/;
 
 /** Minutos do dia a partir das partes de HOUR. Sem "da manhã", 1 a 6 é da tarde. */
 function minutesOf(g: Array<string | undefined>, evening: boolean): number | null {
@@ -165,7 +172,7 @@ const word = (w: string) => new RegExp(`${B}(?:${w})${E}`);
 
 /** Coisas que se praticam sempre, sem fim marcado: sem dia nem hora, viram objetivo e não tarefa. */
 const dm = (d: DateKey) => `${+d.slice(8)}/${+d.slice(5, 7)}`;
-export const PRACTICE = /^\s*(?:(?:tocar|praticar|treinar) |(?:estudar|aprender|falar) (?:alemao|chines|mandarim|ingles|espanhol|frances|japones|coreano|italiano)|(?:ir (?:na|a|pra|para a) |fazer )?(?:academia|kumon|musculacao|yoga|natacao|esportes?|exercicios?)\b|correr\b|meditar\b|(?:practice|play the|play guitar|work out|study german|study chinese)\b)/;
+export const PRACTICE = /^\s*(?:(?:tocar|praticar|treinar) |(?:estudar|aprender|falar) (?:alemao|chines|mandarim|ingles|espanhol|frances|japones|coreano|italiano)|(?:ir (?:na|a|pra|para a) |fazer )?(?:academia|kumon|musculacao|yoga|natacao|esportes?|exercicios?(?! (?:de (?:matematica|portugues|historia|geografia|ciencias|fisica|quimica|biologia|ingles|gramatica|redacao|fixacao|casa)|d[ao]s? (?:pagina|livro|apostila|escola|capitulo|aula|prova|caderno)|\d)))\b|correr\b|meditar\b|(?:practice|play the|play guitar|work out|study german|study chinese)\b)/;
 
 const WD = 'domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado';
 /** "Viagem para a praia sexta a domingo", "vou viajar de sexta até domingo": os dois dias viram datas. */
@@ -211,7 +218,11 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   const alternate = !!x.take(word('(?:um )?dia sim,? (?:e )?(?:outro |um )?dia nao|every other day'));
   x.swap(/ (?:na |a )?(?:semana que vem|proxima semana|next week)(?![a-z])/, () => ` dia ${dm(addDays(today, (8 - weekday(today)) % 7 || 7))} `);
   x.swap(/ (?:no |o )?(?:mes que vem|proximo mes|next month)(?![a-z])/, () => ` dia ${dm(`${addMonths(`${today.slice(0, 7)}-01`, 1)}`)} `);
-  x.swap(/ (?:n?[oe]ss?t?e |no |este |esse )?(?:fim de semana|final de semana|weekend)(?![a-z])/, () => ` dia ${dm(addDays(today, (6 - weekday(today) + 7) % 7))} `);
+  let weekend = false;
+  x.swap(/ (?:n?[oe]ss?t?e |no |este |esse |o )?(?:fim de semana|final de semana|weekend)(?![a-z])/, () => {
+    weekend = true;
+    return ` dia ${dm(addDays(today, (6 - weekday(today) + 7) % 7))} `;
+  });
   x.swap(/ (?:ate|antes d[oe]) (?:o )?natal(?![a-z])/, () => ' ate dia 24/12 ');
   if (/^\s*(?!r\$)[a-z]/.test(x.p)) x.swap(/ (?:por|ao) dia(?![a-z]| \d)/, () => ' todo dia ');
   // Comprar o presente ou o bolo "do aniversário" é uma vez só: todo ano volta o aniversário, e não o que se faz por causa dele.
@@ -245,7 +256,9 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   const times = x.take(/(\d)\s?(?:x|vez(?:es)?|dias?) (?:por|n?a|da) semana/) ?? x.take(/(\d) times a week/);
   if (times) perWeek = Math.min(7, Math.max(1, Number(times[1])));
   let chapters: number | null = null;
-  const ch = x.take(/[(,]?\s?(?:\b(?:com|de) )?\b(\d{1,3}) (?:capitulos|chapters)\)?/);
+  // "Ler 3 capítulos": é quanto ler agora, e fica no nome. "Ler Hunger Games, 27 capítulos" é o livro inteiro.
+  const some = /^\s*(?:(?:hoje|amanha) )?(?:(?:eu )?(?:quero |vou |preciso ))?(?:ler|reler|estudar|revisar) \d{1,3} capitulos(?! (?:antes|depois))/.test(x.p);
+  const ch = some ? null : x.take(/[(,]?\s?(?:\b(?:com|de) )?\b(\d{1,3}) (?:capitulos|chapters)\)?/);
   if (ch) chapters = Number(ch[1]);
 
   /* ---------- Repetição ---------- */
@@ -376,14 +389,17 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     .replace(/[,.;]+(?=[,.;])/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-  const wantsGoal = /^\s*(?:(?:meu |novo )?(?:objetivo|meta|goal)\b|(?:eu )?quero (?:aprender|terminar|comecar|ler|virar|melhorar|conseguir)|aprender )/.test(all) || perWeek !== null || chapters !== null || untilSeason || (!!due && start === null && diffDays(due, today) > 7 && /^\s*(?:(?:eu )?quero|terminar|acabar|finalizar|desenvolver|ler|escrever|criar|finish|build|read)\b/.test(all)) || (start === null && !date && !(due && diffDays(due, today) <= 7) && (!repeat.length || repeat.length === 7 || less) && PRACTICE.test(all.replace(/^\s*(?:quero |vou )?(?:comecar|voltar|passar) a /, ''))) || (start === null && !date && repeat.length === 7 && /^\s*(?:quero |vou )?(?:ler|escrever|desenhar|read)\b/.test(all));
+  const wantsGoal = /^\s*(?:(?:meu |novo )?(?:objetivo|meta|goal)\b|(?:eu )?quero (?:aprender|terminar|comecar|ler|virar|melhorar|conseguir)|aprender )/.test(all) || perWeek !== null || chapters !== null || untilSeason || (!!due && start === null && diffDays(due, today) > 7 && /^\s*(?:(?:eu )?quero|terminar|acabar|finalizar|desenvolver|ler|escrever|criar|finish|build|read)\b/.test(all) && !(SCHOOL.test(all) && !/^\s*(?:eu )?quero\b/.test(all))) || (!!due && start === null && diffDays(due, today) > 7 && REACH.test(all) && !SCHOOL.test(all)) || (start === null && !date && !(due && diffDays(due, today) <= 7) && (!repeat.length || repeat.length === 7 || less) && PRACTICE.test(all.replace(/^\s*(?:quero |vou )?(?:comecar|voltar|passar) a /, ''))) || (start === null && !date && repeat.length === 7 && /^\s*(?:quero |vou )?(?:ler|escrever|desenhar|read)\b/.test(all));
   // "Tocar violão todo dia" é um objetivo de 7 vezes por semana.
   if (wantsGoal && (repeat.length === 7 || less) && start === null && perWeek === null) perWeek = repeat.length;
+  // "Marcar o dentista", "colocar o lixo pra fora": sem dia nem hora, o verbo é a tarefa, e não um pedido ao app.
+  const keep = !date && start === null && !repeat.length && /^(?:(?:eu )?(?:preciso|vou|quero) )?(?:marcar (?:[oa]|uma?) |colocar [oa]s? )/i.test(title);
   for (let i = 0; i < 4; i++)
-    title = title
+    title = (keep && /^(?:marcar|colocar)\b/i.test(title) ? `=${title}` : title)
       .replace(/^(?:(?:meu |novo )?(?:objetivo|meta|goal)(?: [ée])?:?|(?:eu )?(?:tenho|preciso) (?:que|de)(?= [a-zà-ú]+r\b)|eu (?:tenho|vou ter|quero)|tenho|tem(?= [a-zà-ú]{4})|vou ter|quero|(?:eu )?(?:vou|irei|preciso|pretendo)(?= [a-zà-ú]+r\b)|adicion(?:ar?|e)|coloc(?:ar?|que)|bota(?:r)?|marc(?:ar?|que)|(?:me |eu )?lembr(?:ar|a|e)(?: eu| me)? (?:de|que)|(?:um )?(?:lembrete|alarme|aviso) (?:para|pra|de)(?= [a-zà-ú]+r\b)|bora|remind me to)\s+/i, '')
       .replace(/^(?:[,.;:-]|(?:e|de|do|da|no|na|às|as|em|um|uma)(?=\s))\s*/i, '')
-      .replace(/(?:[\s,.;:-]+(?:e|de|do|da|no|na|às|as|em|até|ao|aos|a|o|das|dos|por|para|pra|pro|at|on))$|[\s,.;:-]+$/i, '')
+      .replace(/^=/, '')
+      .replace(/(?:[\s,.;:-]+(?:a partir|e|de|do|da|no|na|às|as|em|até|ao|aos|a|o|das|dos|por|para|pra|pro|at|on))$|[\s,.;:-]+$/i, '')
       .trim();
   // "Comemoração à noite dia 24": sem hora dita, vale uma aproximada.
   if ((date || (repeat.length && repeat.length < 7)) && !endDate && start === null && !wantsGoal) {
@@ -413,7 +429,11 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
 
   const icon = iconFor(input);
   const vacation = /\b(ferias|vacation|holidays)\b/.test(all);
-  const away = !due && (vacation || (icon === 'trip' && !/^\s*(?!viajar|ir\b)[a-z]+(?:ar|er|ir)\b/.test(all)) || /\b(feriado|natal|ano novo|ano-novo|reveillon)\b/.test(all));
+  // "Reservar o hotel" e "arrumar a mala da viagem" são tarefas; ficar, dormir ou passar uns dias lá é que tira o dia de casa.
+  const chore = new RegExp(`^\\s*(?:(?:hoje|(?:depois de )?amanha|(?:n[ao] )?(?:proxim[ao] )?(?:domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira)?(?: que vem)?|(?:n?o )?dia \\d{1,2}(?:/\\d{1,2})?),? )*(?:(?:eu|a gente|nos) )?(?:(?:vou|vamos|vai|irei|quero|preciso|tenho que|tenho de|devo) )?(?:me )?(?!viajar\\b|ir\\b|ficar\\b|estar\\b|dormir\\b|hospedar\\b|passar (?:[ao]s? |uns |umas |\\d+ )?(?:dias?|semanas?|noites?|feriado|ferias|natal|ano novo|carnaval|pascoa)\\b${weekend ? '|passar\\b' : ''})[a-z]+(?:ar|er|ir)\\b`).test(all.replace(/\s+/g, ' '));
+  const away = !due && (vacation || (icon === 'trip' && !chore) || /\b(feriado|natal|ano novo|ano-novo|reveillon)\b/.test(all));
+  // "Passar o fim de semana na praia": sábado e domingo fora.
+  if (weekend && away && icon === 'trip' && !endDate && !repeat.length && start === null && date && weekday(date) === 6) endDate = addDays(date, 1);
   // Prova com dia marcado ocupa o dia no calendário, não é uma tarefa de riscar.
   const exam = /^(?:(?:tenho|tem|vou ter|a|uma|minha) )*(?:prova|simulado|recuperacao)\b/.test(all.trim()) && !due;
   const appointment = /^(?:ir (?:no |na |ao |a )?)?(?:dentista|medic[oa]|consulta|exame|reuniao|cinema|show|teatro|festa|vacina|oftalmo|dermato|psicolog[oa]|fisioterapia|dentist|doctor|appointment|meeting)\b/.test(all.trim());

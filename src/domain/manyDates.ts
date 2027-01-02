@@ -74,7 +74,8 @@ export function splitDates(line: string): string[] | null {
     const parts = line.split(/,\s+|;\s*|\s+e\s+/).map((p) => p.trim()).filter(Boolean);
     const each = parts.map((p) => ({ p, a: anchors(p) }));
     if (!each.every(({ p, a }) => a.length === 1 && body(p.slice(0, a[0]!.at) + p.slice(a[0]!.end)))) return null;
-    return each.flatMap(({ p, a }) => phrases(body(strip(p.slice(0, a[0]!.at), ORDER) + p.slice(a[0]!.end)), a[0]!.text));
+    // "De 2/1 a 4/1 vou viajar": o "a 4/1" fecha um intervalo, e o pedaço fica como foi dito.
+    return each.flatMap(({ p, a }) => (/^a \d/.test(a[0]!.text) && /\d $/.test(flat(p).slice(0, a[0]!.at)) ? [p] : phrases(body(strip(p.slice(0, a[0]!.at), ORDER) + p.slice(a[0]!.end)), a[0]!.text)));
   }
   const said = list.map((a, i) => line.slice(a.end, list[i + 1]?.at ?? line.length));
   const what = said.map(body);

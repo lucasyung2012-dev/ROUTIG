@@ -57,6 +57,7 @@ import { Switch } from '@/ui/Switch';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import type { AcademyData } from './useAcademyData';
 import type { SubjectExtras } from './useSubjectExtras';
 import { LibraryLinked } from '@/features/library/libraryUi';
@@ -65,6 +66,7 @@ import { LibraryLinked } from '@/features/library/libraryUi';
 
 export function ContentsTab({ subject, data, extras }: { subject: Subject; data: AcademyData; extras: SubjectExtras }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState<ContentKind>('unit');
@@ -74,7 +76,7 @@ export function ContentsTab({ subject, data, extras }: { subject: Subject; data:
   const progress = contentProgress(extras.contents, levels.length);
   const fail = (e: unknown) => toast.show(e instanceof AcademyRuleError && e.code === 'duplicate' ? t('academy.errors.duplicate') : t('errors.saveFailed'), 'error');
 
-  const add = async () => {
+  const add = lock(async () => {
     if (!title.trim()) return;
     const text = title;
     setTitle('');
@@ -84,7 +86,7 @@ export function ContentsTab({ subject, data, extras }: { subject: Subject; data:
       setTitle(text);
       fail(e);
     }
-  };
+  });
 
   const remove = async (c: Content) => {
     const ids = await softDeleteContent(c.id);
@@ -115,7 +117,7 @@ export function ContentsTab({ subject, data, extras }: { subject: Subject; data:
             </Select>
           </div>
           <Input aria-label={t('academy.contents.new')} placeholder={t('academy.contents.newPlaceholder')} value={title} maxLength={200} className="min-w-0 flex-1 basis-48" onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} />
-          <Button icon={<Plus className="h-4 w-4" />} disabled={!title.trim()} onClick={() => void add()}>
+          <Button loading={busy} icon={<Plus className="h-4 w-4" />} disabled={!title.trim()} onClick={() => void add()}>
             {t('academy.contents.add')}
           </Button>
         </div>
@@ -182,17 +184,18 @@ export function ContentsTab({ subject, data, extras }: { subject: Subject; data:
 
 function AddChildDialog({ parent, subjectId, onClose }: { parent: Content; subjectId: string; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState<ContentKind>(childKind(parent.kind));
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await createContent(subjectId, parent.id, kind, title);
       onClose();
     } catch (e) {
       toast.show(e instanceof AcademyRuleError && e.code === 'duplicate' ? t('academy.errors.duplicate') : t('errors.saveFailed'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -205,7 +208,7 @@ function AddChildDialog({ parent, subjectId, onClose }: { parent: Content; subje
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!title.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!title.trim()} onClick={() => void save()}>
             {t('academy.contents.add')}
           </Button>
         </>
@@ -289,6 +292,7 @@ export function LessonsTab({ subject, data, extras }: { subject: Subject; data: 
 
 function LessonDialog({ subject, data, extras, lesson, onClose, onDeleted }: { subject: Subject; data: AcademyData; extras: SubjectExtras; lesson: Lesson | null; onClose: () => void; onDeleted: (id: string) => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [input, setInput] = useState<LessonInput>(() =>
     lesson
@@ -299,7 +303,7 @@ function LessonDialog({ subject, data, extras, lesson, onClose, onDeleted }: { s
   const set = (p: Partial<LessonInput>) => setInput((i) => ({ ...i, ...p }));
   const nodes = flattenTree(contentTree(extras.contents));
 
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await saveLesson(lesson?.id ?? null, input);
       // Conteúdo visto em aula passa a "em andamento" (nunca a "dominado": domínio é outra coisa).
@@ -309,7 +313,7 @@ function LessonDialog({ subject, data, extras, lesson, onClose, onDeleted }: { s
     } catch {
       toast.show(t('academy.errors.invalid'), 'error');
     }
-  };
+  });
 
   return (
     <Dialog
@@ -328,7 +332,7 @@ function LessonDialog({ subject, data, extras, lesson, onClose, onDeleted }: { s
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" onClick={() => void save()}>
+          <Button loading={busy} variant="primary" onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>
@@ -401,11 +405,12 @@ function LessonDialog({ subject, data, extras, lesson, onClose, onDeleted }: { s
 
 export function DoubtsTab({ subject, extras }: { subject: Subject; extras: SubjectExtras }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [question, setQuestion] = useState('');
   const [contentId, setContentId] = useState<string>('');
   const nodes = flattenTree(contentTree(extras.contents));
-  const add = async () => {
+  const add = lock(async () => {
     if (!question.trim()) return;
     const q = question;
     setQuestion('');
@@ -415,7 +420,7 @@ export function DoubtsTab({ subject, extras }: { subject: Subject; extras: Subje
       setQuestion(q);
       toast.show(e instanceof AcademyRuleError && e.code === 'duplicate' ? t('academy.errors.duplicate') : t('errors.saveFailed'), 'error');
     }
-  };
+  });
   return (
     <div className="flex flex-col gap-4">
       <Surface className="flex flex-col gap-3">
@@ -434,7 +439,7 @@ export function DoubtsTab({ subject, extras }: { subject: Subject; extras: Subje
               </Select>
             </div>
           )}
-          <Button variant="primary" icon={<CircleHelp className="h-4 w-4" />} disabled={!question.trim()} onClick={() => void add()}>
+          <Button loading={busy} variant="primary" icon={<CircleHelp className="h-4 w-4" />} disabled={!question.trim()} onClick={() => void add()}>
             {t('academy.doubts.add')}
           </Button>
         </div>
@@ -476,6 +481,7 @@ export function DoubtsTab({ subject, extras }: { subject: Subject; extras: Subje
 
 export function WorkTab({ subject, extras }: { subject: Subject; extras: SubjectExtras }) {
   const { t, settings } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const navigate = useNavigate();
   const tasksData = useTasksData();
@@ -488,7 +494,7 @@ export function WorkTab({ subject, extras }: { subject: Subject; extras: Subject
   // Usa as tarefas vivas do Tasks (mesmo registro, já atualizado).
   const live = (id: string) => tasksData.active.find((x) => x.id === id);
 
-  const addTask = async () => {
+  const addTask = lock(async () => {
     if (!taskTitle.trim()) return;
     const title = taskTitle;
     setTaskTitle('');
@@ -498,9 +504,9 @@ export function WorkTab({ subject, extras }: { subject: Subject; extras: Subject
       setTaskTitle(title);
       toast.show(t('errors.saveFailed'), 'error');
     }
-  };
+  });
 
-  const addWork = async () => {
+  const addWork = lock(async () => {
     if (!workName.trim()) return;
     try {
       const p = await createProject(emptyProjectInput({ name: workName, category: 'school', color: subject.color, subjectId: subject.id }));
@@ -508,7 +514,7 @@ export function WorkTab({ subject, extras }: { subject: Subject; extras: Subject
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
 
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
@@ -536,7 +542,7 @@ export function WorkTab({ subject, extras }: { subject: Subject; extras: Subject
         )}
         <div className="flex gap-2">
           <Input aria-label={t('academy.work.new')} placeholder={t('academy.work.newPlaceholder')} value={workName} maxLength={200} className="min-w-0 flex-1" onChange={(e) => setWorkName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void addWork()} />
-          <Button icon={<Plus className="h-4 w-4" />} disabled={!workName.trim()} onClick={() => void addWork()}>
+          <Button loading={busy} icon={<Plus className="h-4 w-4" />} disabled={!workName.trim()} onClick={() => void addWork()}>
             {t('academy.work.create')}
           </Button>
         </div>
@@ -573,21 +579,22 @@ export function WorkTab({ subject, extras }: { subject: Subject; extras: Subject
 
 export function MaterialsTab({ subject, extras }: { subject: Subject; extras: SubjectExtras }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const navigate = useNavigate();
   const [linking, setLinking] = useState(false);
-  const newNote = async () => {
+  const newNote = lock(async () => {
     try {
       const n = await createNote(emptyNoteInput({ title: subject.name, links: [{ type: 'subject', id: subject.id }] }));
       navigate(`/notes/${n.id}`);
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" icon={<NotebookPen className="h-4 w-4" />} onClick={() => void newNote()}>
+        <Button loading={busy} variant="primary" icon={<NotebookPen className="h-4 w-4" />} onClick={() => void newNote()}>
           {t('academy.materials.newNote')}
         </Button>
         <Button variant="secondary" onClick={() => setLinking(true)}>

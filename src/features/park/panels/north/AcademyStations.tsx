@@ -21,6 +21,7 @@ import { LoadingState } from '@/ui/States';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { ControlRoomLink, Empty, Pane, Station, Stat, useStationState } from './station';
 import { nextSessions } from './stationData';
 
@@ -275,6 +276,7 @@ function ReviewDesk() {
 
 function PlanDesk({ data }: { data: AcademyData }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const today = todayKey();
   const dayLabel = useDayLabel();
@@ -289,14 +291,14 @@ function PlanDesk({ data }: { data: AcademyData }) {
   const live = all.filter((s) => !s.deletedAt).sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '99').localeCompare(b.time ?? '99'));
   const overdue = live.filter((s) => s.status === 'planned' && s.date < today);
   const week = live.filter((s) => s.date >= today && s.date <= addDays(today, 6));
-  const add = async () => {
+  const add = lock(async () => {
     try {
       await createSession({ subjectId, contentIds: [], assessmentId: null, kind, date, time: null, durationMin: minutes, priority: 'none', notes: '' });
       toast.show(t('park.native.north.academy.sessionAdded'));
     } catch (e) {
       toast.show(e instanceof AcademyRuleError && e.code === 'duplicate' ? t('academy.errors.duplicate') : t('academy.errors.invalid'), 'error');
     }
-  };
+  });
   const status = (s: StudySession, next: StudySession['status']) => void setSessionStatus(s.id, next).catch((e: unknown) => toast.show(t(failKey(e)), 'error'));
   const row = (s: StudySession) => {
     const sub = data.subjectById.get(s.subjectId);
@@ -344,7 +346,7 @@ function PlanDesk({ data }: { data: AcademyData }) {
             <option value="review">{t('academy.plan.kinds.review')}</option>
           </Select>
         </div>
-        <Button variant="primary" size="sm" className="w-fit" icon={<Plus className="h-4 w-4" />} disabled={!subjectId} onClick={() => void add()}>
+        <Button loading={busy} variant="primary" size="sm" className="w-fit" icon={<Plus className="h-4 w-4" />} disabled={!subjectId} onClick={() => void add()}>
           {t('park.native.north.academy.plan')}
         </Button>
       </Pane>

@@ -70,6 +70,7 @@ import { heroBook, heroGoal } from '@/features/library/current';
 import { chapterName, unitWords } from '@/features/library/units';
 import { BackLink } from '@/ui/BackLink';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 
 /** Cada módulo abre no que dá para fazer agora: uma ação principal e uma linha para escrever. */
 const CARDS: Partial<Record<NavModuleId, () => JSX.Element | null>> = {
@@ -246,6 +247,8 @@ function AcademyNow() {
 
 function LanguagesNow() {
   const { t } = useSettings();
+  const [, lock] = useLock();
+  const add = lock((p: (typeof LANGUAGE_PRESETS)[number]) => createLanguage(p).then(() => playSfx('added')));
   const navigate = useNavigate();
   const saved = useSaved();
   const [pick, setPick] = useState<string | null>(null);
@@ -261,7 +264,7 @@ function LanguagesNow() {
     return (
       <NowCard id="languages" title={t('now.languages.empty')}>
         {LANGUAGE_PRESETS.filter((p) => !p.native).map((p) => (
-          <Act key={p.code} soft={p.code !== 'de' && p.code !== 'zh'} onClick={() => void createLanguage(p).then(() => playSfx('added'))}>
+          <Act key={p.code} soft={p.code !== 'de' && p.code !== 'zh'} onClick={() => void add(p)}>
             {p.name}
           </Act>
         ))}
@@ -395,6 +398,7 @@ function ProjectsNow() {
 
 function MusicNow() {
   const { t } = useSettings();
+  const [, lock] = useLock();
   const saved = useSaved();
   const today = todayKey();
   const [song, setSong] = useState<string | null>(null);
@@ -406,12 +410,12 @@ function MusicNow() {
     return { inst, songs, min: min + (await focusMinutes('instrument', null, addDays(today, -6))) };
   }, [today]);
   if (!d) return null;
-  const log = async (durationMin: number) => {
+  const log = lock(async (durationMin: number) => {
     // Sem instrumento cadastrado: o primeiro registro já cria o violão.
     const inst = d.inst ?? (await createInstrument({ ...GUITAR_PRESET, startedOn: null, notes: '' }));
     const p = await savePractice(null, { ...emptyPracticeInput(inst.id, today), durationMin, songIds: song ? [song] : [] });
     saved(`${d.songs.find((x) => x.id === song)?.name ?? inst.name}, ${durationMin} min`, () => softDeletePractice(p.id), 'done');
-  };
+  });
   return (
     <>
     <div className="mb-6">
@@ -441,6 +445,7 @@ function MusicNow() {
 const SPORT_COLORS = ['#30A46C', '#16B8A6', '#438BEA', '#F76B15', '#8E4EC6'];
 function SportsNow() {
   const { t } = useSettings();
+  const [, lock] = useLock();
   const navigate = useNavigate();
   const saved = useSaved();
   const today = todayKey();
@@ -453,10 +458,10 @@ function SportsNow() {
   }, []);
   if (!d) return null;
   const last = (id: string) => d.acts.filter((a) => a.sportId === id && a.durationMin).sort((a, b) => b.date.localeCompare(a.date))[0]?.durationMin ?? 60;
-  const log = async (sportId: string, name: string, durationMin: number) => {
+  const log = lock(async (sportId: string, name: string, durationMin: number) => {
     const a = await saveActivity(null, { ...emptyActivityInput(sportId, 'training', today), durationMin }, today);
     saved(`${name}, ${durationMin} min`, () => softDeleteActivity(a.id), 'done');
-  };
+  });
   const week = d.acts.filter((a) => a.date > addDays(today, -7)).length;
   return (
     <>
@@ -662,6 +667,8 @@ function NotesNow() {
   const { t } = useSettings();
   const saved = useSaved();
   const navigate = useNavigate();
+  const [, lock] = useLock();
+  const draw = lock(async () => navigate(`/notes/${(await createNote(emptyNoteInput({ mode: 'blocks', blocks: [newBlock('drawing')] }))).id}`));
   return (
     <NowCard id="notes" title={t('now.notes.title')} sub={t('now.notes.sub')}>
       <QuickLine
@@ -676,7 +683,7 @@ function NotesNow() {
           return true;
         }}
       />
-      <Act soft onClick={() => void createNote(emptyNoteInput({ mode: 'blocks', blocks: [newBlock('drawing')] })).then((n) => navigate(`/notes/${n.id}`))}>
+      <Act soft onClick={() => void draw()}>
         {t('now.notes.draw')}
       </Act>
     </NowCard>
@@ -685,6 +692,7 @@ function NotesNow() {
 
 function LibraryNow() {
   const { t } = useSettings();
+  const [, lock] = useLock();
   const saved = useSaved();
   const today = todayKey();
   const d = useLiveQuery(async () => {
@@ -720,11 +728,11 @@ function LibraryNow() {
       {book && (
         <Act
           icon={<Check className="h-5 w-5" strokeWidth={3} aria-hidden />}
-          onClick={() => {
+          onClick={lock(async () => {
             const title = chapterName(t, book.title, book.read + 1, book.unit);
-            if (!r) return void readTo(d.item!.id, book.read + 1, (x, n) => chapterName(t, x, n, book.unit)).then((undo) => saved(title, undo, 'done'));
-            void completeStop({ key: `goal:${d.goal!.id}`, source: 'goal', refId: d.goal!.id, title, from: '', icon: 'book', minutes: r.minutes, at: null, approx: false, done: false, short: false }, today).then((undo) => saved(title, undo, 'done'));
-          }}
+            if (!r) return saved(title, await readTo(d.item!.id, book.read + 1, (x, n) => chapterName(t, x, n, book.unit)), 'done');
+            saved(title, await completeStop({ key: `goal:${d.goal!.id}`, source: 'goal', refId: d.goal!.id, title, from: '', icon: 'book', minutes: r.minutes, at: null, approx: false, done: false, short: false }, today), 'done');
+          })}
         >
           {t('now.library.read', { ...unitWords(t, book.unit), n: book.read + 1 })}
         </Act>

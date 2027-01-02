@@ -18,6 +18,7 @@ import { LoadingState } from '@/ui/States';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { ControlRoomLink, Empty, Pane, Station, useStationState } from './station';
 import { grammarToReview, withPronunciation } from './stationData';
 
@@ -291,10 +292,11 @@ function ReviewCorner({ lang }: { lang: Language }) {
 
 function QuickVocab({ lang }: { lang: Language }) {
   const { t } = useSettings();
+  const [, lock] = useLock();
   const toast = useToast();
   const [term, setTerm] = useState('');
   const [translation, setTranslation] = useState('');
-  const add = async () => {
+  const add = lock(async () => {
     try {
       await createVocab({ ...emptyVocabInput(lang.id, lang.profile), term, translation });
       setTerm('');
@@ -303,7 +305,7 @@ function QuickVocab({ lang }: { lang: Language }) {
     } catch (e) {
       toast.show(e instanceof LanguageRuleError && e.code === 'duplicate' ? t('languages.vocab.duplicate') : t('languages.vocab.invalid'), 'error');
     }
-  };
+  });
   return (
     <Pane title={t('languages.vocab.new')}>
       <form
@@ -329,11 +331,12 @@ function QuickVocab({ lang }: { lang: Language }) {
 
 function LogSession({ lang }: { lang: Language }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [activity, setActivity] = useStationState<LanguageActivity>('languages.activity', 'conversation');
   const [minutes, setMinutes] = useState(20);
   const [content, setContent] = useState('');
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await saveLanguageSession(null, { languageId: lang.id, date: todayKey(), activity, durationMin: minutes, content: content.trim(), difficulties: '', result: '', notes: '', noteIds: [] });
       setContent('');
@@ -341,7 +344,7 @@ function LogSession({ lang }: { lang: Language }) {
     } catch {
       toast.show(t('academy.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Pane title={`${t('languages.newSession')} · ${lang.name}`}>
       <div className="grid grid-cols-2 gap-2">
@@ -355,7 +358,7 @@ function LogSession({ lang }: { lang: Language }) {
         <Input aria-label={t('park.native.north.minutes')} type="number" inputMode="numeric" min={1} max={600} value={minutes} onChange={(e) => setMinutes(Math.max(1, Math.min(600, Math.round(Number(e.target.value)) || 1)))} />
       </div>
       <Input aria-label={t('languages.content')} placeholder={t('languages.contentPlaceholder')} value={content} maxLength={2000} onChange={(e) => setContent(e.target.value)} />
-      <Button size="sm" variant="primary" className="w-fit" icon={<Plus className="h-4 w-4" />} onClick={() => void save()}>
+      <Button loading={busy} size="sm" variant="primary" className="w-fit" icon={<Plus className="h-4 w-4" />} onClick={() => void save()}>
         {t('park.native.north.languages.logToday')}
       </Button>
     </Pane>

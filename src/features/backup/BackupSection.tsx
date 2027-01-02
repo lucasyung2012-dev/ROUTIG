@@ -36,7 +36,7 @@ import {
   type RecoveryPlan,
   type ReminderDays,
 } from '@/domain/backup';
-import { loadSyncState, syncReady } from '@/data/syncRepo';
+import { loadSyncState, syncNow, syncReady } from '@/data/syncRepo';
 import { formatBytes } from '@/services/storage';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
@@ -308,6 +308,17 @@ function summary(counts: Record<string, number>, t: Translate): string {
   return (['tasks', 'notes', 'events', 'projects'] as const).map((k) => `${t(`backup.tables.${k}`)}: ${counts[k] ?? 0}`).join(' · ');
 }
 
+/** Traz o que falta dos outros aparelhos antes de restaurar em todos. Diz se deu; rede parada não prende a tela. */
+const SYNC_WAIT_MS = 45_000;
+const syncedFirst = () =>
+  Promise.race([
+    syncNow(loadSyncState()).then(
+      () => true,
+      () => false,
+    ),
+    new Promise<boolean>((done) => window.setTimeout(() => done(false), SYNC_WAIT_MS)),
+  ]);
+
 function RestorePreview({ backup, source, ignored, encrypted, current, onClose }: { backup: BackupFile; source: string; ignored: string[]; encrypted: boolean; current: Record<string, number>; onClose: () => void }) {
   const { t, settings } = useSettings();
   const toast = useToast();
@@ -345,8 +356,14 @@ function RestorePreview({ backup, source, ignored, encrypted, current, onClose }
   const created = backup.createdAt ? new Intl.DateTimeFormat(settings.locale, { dateStyle: 'long', timeStyle: 'short' }).format(new Date(backup.createdAt)) : '—';
 
   const [synced] = useState(() => syncReady(loadSyncState()));
-  const restore = async (everywhere = false) => {
+  // Não deu para sincronizar antes: a pessoa decide.
+  const [unsynced, setUnsynced] = useState(false);
+  const restore = async (everywhere = false, anyway = false) => {
     setRunning(true);
+    if (everywhere && !anyway && !(await syncedFirst())) {
+      setRunning(false);
+      return setUnsynced(true);
+    }
     try {
       await (everywhere ? restoreEverywhere : restoreBackup)(backup);
       toast.show(t('backup.restored'));
@@ -370,12 +387,16 @@ function RestorePreview({ backup, source, ignored, encrypted, current, onClose }
           <Button variant="ghost" disabled={running} onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          {mode === 'replace' && synced && (
+          {mode === 'replace' && synced && !unsynced && (
             <Button variant="secondary" disabled={!agreed || running} onClick={() => void restore()}>
               {t('backup.restoreHere')}
             </Button>
           )}
-          {mode === 'replace' ? (
+          {unsynced ? (
+            <Button variant="danger" loading={running} onClick={() => void restore(true, true)}>
+              {t('backup.restoreAnyway')}
+            </Button>
+          ) : mode === 'replace' ? (
             <Button variant="danger" disabled={!agreed} loading={running} onClick={() => void restore(synced)}>
               {t(synced ? 'backup.restoreAll' : 'backup.restoreConfirm')}
             </Button>
@@ -387,6 +408,11 @@ function RestorePreview({ backup, source, ignored, encrypted, current, onClose }
         </>
       }
     >
+      {unsynced ? (
+        <p role="alert" className="rounded-2xl bg-warning/10 p-4 text-sm leading-relaxed text-fg ring-1 ring-warning/30">
+          {t('backup.syncFailed')}
+        </p>
+      ) : (
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Badge tone="success" icon={<ShieldCheck className="h-3.5 w-3.5" />}>
@@ -410,6 +436,7 @@ function RestorePreview({ backup, source, ignored, encrypted, current, onClose }
         />
         {mode === 'recover' ? <RecoverPanel all={all} plan={plan} groups={groups} setGroups={setGroups} /> : <ReplacePanel synced={synced} backup={backup} current={current} ignored={ignored} agreed={agreed} setAgreed={setAgreed} />}
       </div>
+      )}
     </Dialog>
   );
 }

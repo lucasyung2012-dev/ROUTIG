@@ -16,11 +16,13 @@ import { EmptyState, LoadingState } from '@/ui/States';
 import { WeekStrip } from '@/ui/WeekStrip';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
+import { useLock } from '@/ui/inFlight';
 import { useMusic } from './useMusic';
 
 /** Música (Parte 11): só aparecem os instrumentos adicionados; o violão vem primeiro. */
 export function MusicPage() {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const data = useMusic();
   const [adding, setAdding] = useState(false);
@@ -29,14 +31,14 @@ export function MusicPage() {
   const weekAgo = addDays(todayKey(), -6);
   const hasGuitar = data.instruments.some((i) => i.kind === 'guitar');
 
-  const addGuitar = async () => {
+  const addGuitar = lock(async () => {
     try {
       await createInstrument({ ...GUITAR_PRESET, startedOn: null, notes: '' });
       toast.show(t('music.instrumentAdded'));
     } catch (e) {
       toast.show(e instanceof MusicRuleError && e.code === 'duplicate' ? t('music.errors.duplicateInstrument') : t('music.errors.invalid'), 'error');
     }
-  };
+  });
 
   return (
     <div className="flex flex-col gap-6">
@@ -55,7 +57,7 @@ export function MusicPage() {
             body={t('music.empty')}
             action={
               <div className="flex flex-wrap justify-center gap-2">
-                <Button variant="primary" icon={<Guitar className="h-4 w-4" />} onClick={() => void addGuitar()}>
+                <Button loading={busy} variant="primary" icon={<Guitar className="h-4 w-4" />} onClick={() => void addGuitar()}>
                   {t('music.addGuitar')}
                 </Button>
                 <Button variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
@@ -107,7 +109,7 @@ export function MusicPage() {
         </ul>
       )}
       {data.instruments.length > 0 && !hasGuitar && (
-        <Button variant="ghost" size="sm" className="w-fit" icon={<Guitar className="h-4 w-4" />} onClick={() => void addGuitar()}>
+        <Button loading={busy} variant="ghost" size="sm" className="w-fit" icon={<Guitar className="h-4 w-4" />} onClick={() => void addGuitar()}>
           {t('music.addGuitar')}
         </Button>
       )}
@@ -134,12 +136,13 @@ export function MusicPage() {
 
 function AddInstrumentDialog({ onClose, used }: { onClose: () => void; used: number }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [name, setName] = useState('');
   const [tuning, setTuning] = useState('');
   const [strings, setStrings] = useState(0);
   const [color, setColor] = useState<string>(PALETTE[(used + 9) % PALETTE.length]!);
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await createInstrument({ name, kind: 'other', color, tuning, strings, startedOn: null, notes: '' });
       toast.show(t('music.instrumentAdded'));
@@ -147,7 +150,7 @@ function AddInstrumentDialog({ onClose, used }: { onClose: () => void; used: num
     } catch (e) {
       toast.show(e instanceof MusicRuleError && e.code === 'duplicate' ? t('music.errors.duplicateInstrument') : t('music.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -159,7 +162,7 @@ function AddInstrumentDialog({ onClose, used }: { onClose: () => void; used: num
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!name.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!name.trim()} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>

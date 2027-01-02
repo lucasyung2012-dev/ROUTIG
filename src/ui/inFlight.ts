@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 
 /** O que está sendo guardado agora. Vale no app todo: a mesma tarefa aparece em mais de uma tela. */
 let going: ReadonlySet<string> = new Set();
@@ -25,3 +25,23 @@ export const useGoing = () =>
     subs.add(f);
     return () => void subs.delete(f);
   }, () => going);
+
+/** A trava de um formulário: `const [busy, lock] = useLock()` e `const save = lock(async () => …)`. Vale para o botão e para o Enter. */
+export function useLock() {
+  const on = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const lock =
+    <A extends unknown[], R>(run: (...a: A) => Promise<R>) =>
+    async (...a: A): Promise<R | undefined> => {
+      if (on.current) return undefined;
+      on.current = true;
+      setBusy(true);
+      try {
+        return await run(...a);
+      } finally {
+        on.current = false;
+        setBusy(false);
+      }
+    };
+  return [busy, lock] as const;
+}

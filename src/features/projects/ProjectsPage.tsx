@@ -25,6 +25,7 @@ import { useToast } from '@/ui/toast';
 import { ColorPicker as AppColorPicker } from '@/ui/ColorPicker';
 import { cn } from '@/ui/cn';
 import { usePointerDrag } from '@/ui/usePointerDrag';
+import { useLock } from '@/ui/inFlight';
 import { useProjectsData, type ProjectsData } from './useProjectsData';
 
 const VIEWS = [
@@ -425,12 +426,13 @@ function ProjectsCalendar({ projects }: { projects: Project[] }) {
 
 function NewProjectDialog({ color, onClose }: { color: string; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const navigate = useNavigate();
   const [input, setInput] = useState(() => emptyProjectInput({ color }));
   const [steps, setSteps] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const create = async () => {
+  const create = lock(async () => {
     if (!input.name.trim()) return;
     try {
       const p = await createProject({ ...input, milestones: stepsFrom(steps, todayKey()) });
@@ -440,7 +442,7 @@ function NewProjectDialog({ color, onClose }: { color: string; onClose: () => vo
     } catch {
       setError(t('projects.invalid'));
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -452,7 +454,7 @@ function NewProjectDialog({ color, onClose }: { color: string; onClose: () => vo
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!input.name.trim()} onClick={() => void create()}>
+          <Button loading={busy} variant="primary" disabled={!input.name.trim()} onClick={() => void create()}>
             {t('projects.create')}
           </Button>
         </>

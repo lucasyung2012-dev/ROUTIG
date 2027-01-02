@@ -23,6 +23,7 @@ import { Field, Input, Select, Textarea } from '@/ui/Field';
 import { Segmented } from '@/ui/Segmented';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 
 export function Dots({ value, onChange, label }: { value: number | null; onChange: (v: number | null) => void; label: string }) {
   return (
@@ -46,6 +47,7 @@ export function Dots({ value, onChange, label }: { value: number | null; onChang
 /** Registro rápido (Parte 12.3): tipo, data e duração na frente; o resto em "mais detalhes". */
 export function ActivityDialog({ sport, activity, type, items, onClose }: { sport: Sport; activity?: SportActivity; type?: ActivityType; items: SportItem[]; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const today = todayKey();
   const [input, setInput] = useState<ActivityInput>(() => (activity ? activityInputOf(activity) : emptyActivityInput(sport.id, type ?? 'training', today)));
@@ -55,7 +57,7 @@ export function ActivityDialog({ sport, activity, type, items, onClose }: { spor
   const skillItems = items.filter((i) => i.category !== 'position');
   const positions = items.filter((i) => i.category === 'position');
 
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await saveActivity(activity?.id ?? null, input, today);
       toast.show(t('sports.saved'));
@@ -63,7 +65,7 @@ export function ActivityDialog({ sport, activity, type, items, onClose }: { spor
     } catch (e) {
       toast.show(e instanceof SportRuleError && e.code === 'future' ? t('sports.errors.future') : t('sports.errors.invalid'), 'error');
     }
-  };
+  });
   const remove = async () => {
     if (!activity) return;
     await softDeleteActivity(activity.id);
@@ -89,7 +91,7 @@ export function ActivityDialog({ sport, activity, type, items, onClose }: { spor
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" onClick={() => void save()}>
+          <Button loading={busy} variant="primary" onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>
@@ -195,10 +197,11 @@ export function ActivityDialog({ sport, activity, type, items, onClose }: { spor
 
 export function SportItemDialog({ sport, category, item, onClose }: { sport: Sport; category: SportItemCategory; item?: SportItem; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [input, setInput] = useState<SportItemInput>(() => (item ? { sportId: item.sportId, category: item.category, name: item.name, confidence: item.confidence, difficulties: item.difficulties, notes: item.notes } : { sportId: sport.id, category, name: '', confidence: null, difficulties: '', notes: '' }));
   const set = (p: Partial<SportItemInput>) => setInput((i) => ({ ...i, ...p }));
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await saveSportItem(item?.id ?? null, input);
       toast.show(t('sports.saved'));
@@ -206,7 +209,7 @@ export function SportItemDialog({ sport, category, item, onClose }: { sport: Spo
     } catch (e) {
       toast.show(e instanceof SportRuleError && e.code === 'duplicate' ? t('sports.errors.duplicateItem') : t('sports.errors.invalid'), 'error');
     }
-  };
+  });
   const remove = async () => {
     if (!item) return;
     await softDeleteSportItem(item.id);
@@ -229,7 +232,7 @@ export function SportItemDialog({ sport, category, item, onClose }: { sport: Spo
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!input.name.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!input.name.trim()} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>

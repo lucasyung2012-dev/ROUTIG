@@ -16,6 +16,7 @@ import { Select } from '@/ui/Field';
 import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { canSpeak, displayTerm, speak, speakTextOf } from './vocabUtils';
 
 const NEW_PER_SESSION = 20;
@@ -119,6 +120,7 @@ const RATING_STYLE: Record<Rating, string> = {
  */
 export function LanguageReviewSession({ lang, deck, manual, direction, onClose }: { lang: Language; deck: LanguageDeck; manual: boolean; direction: 'forward' | 'backward'; onClose: () => void }) {
   const { t } = useSettings();
+  const [, lock] = useLock();
   const today = todayKey();
   const data = useReviewItems(lang.id);
   const [order, setOrder] = useState<string[] | null>(null);
@@ -148,7 +150,7 @@ export function LanguageReviewSession({ lang, deck, manual, direction, onClose }
     onClose();
   };
 
-  const answer = async (r: Rating) => {
+  const answer = lock(async (r: Rating) => {
     if (!item) return;
     if (item.kind === 'vocab') await answerVocab(item.id, r, manual);
     else await answerGrammar(item.id, r, manual);
@@ -160,7 +162,7 @@ export function LanguageReviewSession({ lang, deck, manual, direction, onClose }
     if (r === 'again' && !requeued.includes(item.id)) setRequeued((q) => [...q, item.id]);
     setFlipped(false);
     setIndex((i) => i + 1);
-  };
+  });
 
   const speakText = item?.kind === 'vocab' ? speakTextOf(item.v) : '';
 

@@ -49,6 +49,7 @@ import { IconButton } from '@/ui/IconButton';
 import { Switch } from '@/ui/Switch';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
+import { useLock } from '@/ui/inFlight';
 import { DecimalInput, ModelEditor } from './academyUi';
 import type { AcademyData } from './useAcademyData';
 
@@ -60,6 +61,7 @@ const errText = (e: unknown, t: ReturnType<typeof useSettings>['t']) =>
 /** Cria ou edita um ano letivo: instituição, série, períodos e o modelo de nota. */
 export function YearDialog({ year, onClose }: { year: AcademicYear | null; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [label, setLabel] = useState(year?.label ?? String(new Date().getFullYear()));
   const [institution, setInstitution] = useState(year?.institution ?? '');
@@ -69,7 +71,7 @@ export function YearDialog({ year, onClose }: { year: AcademicYear | null; onClo
   const [levels, setLevels] = useState<string[]>(masteryLevelsOf(year));
   const [error, setError] = useState<string | null>(null);
 
-  const save = async () => {
+  const save = lock(async () => {
     try {
       if (year) await updateYear(year.id, { label, institution, grade, periods, model, masteryLevels: levels.map((l) => l.trim()).filter(Boolean) });
       else await createYear({ label, institution, grade, periods, model, masteryLevels: levels });
@@ -78,7 +80,7 @@ export function YearDialog({ year, onClose }: { year: AcademicYear | null; onClo
     } catch (e) {
       setError(errText(e, t));
     }
-  };
+  });
 
   const removePeriod = async (p: AcademicPeriod) => {
     if (await periodInUse(p.id)) {
@@ -101,7 +103,7 @@ export function YearDialog({ year, onClose }: { year: AcademicYear | null; onClo
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!label.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!label.trim()} onClick={() => void save()}>
             {year ? t('common.save') : t('academy.year.create')}
           </Button>
         </>
@@ -175,6 +177,7 @@ export function YearDialog({ year, onClose }: { year: AcademicYear | null; onClo
 
 export function SubjectDialog({ data, subject, onClose, onCreated }: { data: AcademyData; subject: Subject | null; onClose: () => void; onCreated?: (s: Subject) => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [name, setName] = useState(subject?.name ?? '');
   const [kind, setKind] = useState<SubjectKind>(subject?.kind ?? 'subject');
@@ -190,7 +193,7 @@ export function SubjectDialog({ data, subject, onClose, onCreated }: { data: Aca
   const [model, setModel] = useState<GradingModel>(subject?.model ?? data.year?.model ?? defaultGradingModel());
   const [error, setError] = useState<string | null>(null);
 
-  const save = async () => {
+  const save = lock(async () => {
     if (!data.year) return;
     try {
       if (subject) await updateSubject(subject.id, { name, kind, color, teacherId, notes, model: ownModel ? model : null });
@@ -204,7 +207,7 @@ export function SubjectDialog({ data, subject, onClose, onCreated }: { data: Aca
     } catch (e) {
       setError(errText(e, t));
     }
-  };
+  });
 
   return (
     <Dialog
@@ -219,7 +222,7 @@ export function SubjectDialog({ data, subject, onClose, onCreated }: { data: Aca
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!name.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!name.trim()} onClick={() => void save()}>
             {subject ? t('common.save') : t('academy.subject.create')}
           </Button>
         </>
@@ -286,6 +289,8 @@ export function TeachersDialog({ data, onClose }: { data: AcademyData; onClose: 
   const [name, setName] = useState('');
   const [removing, setRemoving] = useState<Teacher | null>(null);
   const fail = (e: unknown) => toast.show(t(failKey(e)), 'error');
+  const [busy, lock] = useLock();
+  const add = lock(() => createTeacher(name).then(() => setName(''), fail));
   return (
     <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('academy.teachers.title')} description={t('academy.teachers.privacy')} footer={<Button onClick={onClose}>{t('common.done')}</Button>}>
       <ul className="flex flex-col gap-3">
@@ -304,8 +309,8 @@ export function TeachersDialog({ data, onClose }: { data: AcademyData; onClose: 
         ))}
       </ul>
       <div className="mt-4 flex gap-2">
-        <Input aria-label={t('academy.teachers.name')} placeholder={t('academy.teachers.newName')} value={name} maxLength={80} className="min-w-0 flex-1" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && void createTeacher(name).then(() => setName(''), fail)} />
-        <Button icon={<Plus className="h-4 w-4" />} disabled={!name.trim()} onClick={() => void createTeacher(name).then(() => setName(''), fail)}>
+        <Input aria-label={t('academy.teachers.name')} placeholder={t('academy.teachers.newName')} value={name} maxLength={80} className="min-w-0 flex-1" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && void add()} />
+        <Button icon={<Plus className="h-4 w-4" />} loading={busy} disabled={!name.trim()} onClick={() => void add()}>
           {t('academy.teachers.add')}
         </Button>
       </div>
@@ -330,6 +335,7 @@ export function TeachersDialog({ data, onClose }: { data: AcademyData; onClose: 
 
 export function AssessmentDialog({ data, assessment, subjectId, periodId, onClose }: { data: AcademyData; assessment: Assessment | null; subjectId: string; periodId: string | null; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [input, setInput] = useState<AssessmentInput>(() => (assessment ? { ...assessment } : emptyAssessmentInput(subjectId, periodId ?? data.year?.periods[0]?.id ?? null)));
   const [error, setError] = useState<string | null>(null);
@@ -341,7 +347,7 @@ export function AssessmentDialog({ data, assessment, subjectId, periodId, onClos
   };
   const scoreBad = input.score !== null && input.score > input.maxScore;
 
-  const save = async () => {
+  const save = lock(async () => {
     try {
       if (assessment) await updateAssessment(assessment.id, input);
       else await createAssessment(input);
@@ -350,7 +356,7 @@ export function AssessmentDialog({ data, assessment, subjectId, periodId, onClos
     } catch (e) {
       setError(errText(e, t));
     }
-  };
+  });
 
   const remove = async () => {
     if (!assessment) return;
@@ -382,7 +388,7 @@ export function AssessmentDialog({ data, assessment, subjectId, periodId, onClos
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!input.name.trim() || scoreBad} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!input.name.trim() || scoreBad} onClick={() => void save()}>
             {assessment ? t('common.save') : t('academy.assessment.create')}
           </Button>
         </>

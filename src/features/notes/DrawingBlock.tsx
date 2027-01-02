@@ -1,4 +1,5 @@
 import { memo, useEffect, useId, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
+import { isTablet } from '@/features/today/DayPaper';
 import { PenChip } from '@/ui/PenChip';
 import { choosePenOnly, penOnlyNow, penTouched, usePenOnly, useTouchGuard } from '@/ui/penSeen';
 import { createPortal } from 'react-dom';
@@ -659,16 +660,19 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, pas
           </>
         )}
         {tool === 'hand' && <span className="text-xs text-muted">{zoom > 1 ? t('notes.draw.handHint') : t('notes.draw.handNeedsZoom')}</span>}
-        <PenChip className="ml-auto" />
-        <label className={cn('ml-auto flex items-center gap-2 text-xs text-muted', (phone || penOnly) && 'hidden')} title={t('notes.draw.penOnlyHint')}>
-          <input
-            type="checkbox"
-            checked={penOnly}
-            onChange={(e) => choosePenOnly(e.target.checked)}
-            className="h-4 w-4 accent-[rgb(var(--accent))]"
-          />
-          {t('notes.draw.penOnly')}
-        </label>
+        {/* O botão da caneta e a caixa dividem o mesmo lugar, já guardado. */}
+        <div className="ml-auto grid items-center justify-items-end [&>*]:[grid-area:1/1]">
+          <PenChip room={!phone || isTablet()} />
+          <label className={cn('flex items-center gap-2 text-xs text-muted', phone ? 'hidden' : penOnly && 'invisible')} title={t('notes.draw.penOnlyHint')}>
+            <input
+              type="checkbox"
+              checked={penOnly}
+              onChange={(e) => choosePenOnly(e.target.checked)}
+              className="h-4 w-4 accent-[rgb(var(--accent))]"
+            />
+            {t('notes.draw.penOnly')}
+          </label>
+        </div>
       </div>
       {tool === 'pen' && autoShapes && !phone && <p className="text-[0.7rem] text-subtle">{t('notes.draw.shapesHint')}</p>}
 

@@ -52,6 +52,7 @@ import { EmptyState, LoadingState } from '@/ui/States';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 
 type Tab = 'open' | 'snoozed' | 'processed' | 'archived';
 const TABS: Tab[] = ['open', 'snoozed', 'processed', 'archived'];
@@ -378,6 +379,7 @@ function ItemCard({ item, openItems }: { item: InboxItem; openItems: InboxItem[]
 /** Também usado pela bandeja de chegadas do Campus (park/LiveFeed.tsx): a mesma conversão, com prévia. */
 export function ConvertDialog({ item, suggestion, type, openItems, onClose }: { item: InboxItem; suggestion: Suggestion; type: 'task' | 'event' | 'note'; openItems: InboxItem[]; onClose: () => void }) {
   const { t, settings } = useSettings();
+  const [busy, lock] = useLock();
   const navigate = useNavigate();
   const toast = useToast();
   const cal = useCalendarData();
@@ -402,7 +404,7 @@ export function ConvertDialog({ item, suggestion, type, openItems, onClose }: { 
     [title, cal, openItems, item.id],
   );
 
-  const create = async () => {
+  const create = lock(async () => {
     if (!title.trim()) {
       setError(t('tasks.editor.titleRequired'));
       return;
@@ -439,7 +441,7 @@ export function ConvertDialog({ item, suggestion, type, openItems, onClose }: { 
     } catch {
       setError(t('tasks.editor.invalid'));
     }
-  };
+  });
 
   const typeName = t(`inbox.types.${type}`).toLocaleLowerCase(settings.locale);
   return (
@@ -454,7 +456,7 @@ export function ConvertDialog({ item, suggestion, type, openItems, onClose }: { 
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" onClick={() => void create()}>
+          <Button loading={busy} variant="primary" onClick={() => void create()}>
             {t('inbox.confirm')}
           </Button>
         </>

@@ -27,6 +27,7 @@ import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { forWhite } from '@/features/today/routeLook';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { ChordDiagram, ChordSheetView, ItemDialog, PracticeDialog, SongDialog, VideoLink } from './musicUi';
 import { useMusic, type MusicData } from './useMusic';
 import { LibraryLinked } from '@/features/library/libraryUi';
@@ -420,6 +421,7 @@ function PracticeTab({ ins, data, onEdit, onNew }: { ins: Instrument; data: Musi
 
 function Materials({ ins, data }: { ins: Instrument; data: MusicData }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const navigate = useNavigate();
   const [linking, setLinking] = useState(false);
@@ -428,18 +430,18 @@ function Materials({ ins, data }: { ins: Instrument; data: MusicData }) {
   const all = useLiveQuery(() => getDb().notes.filter((n) => !n.deletedAt).toArray(), []) ?? [];
   const ids = new Set((notes ?? []).map((n) => n.id));
   const others = all.filter((n) => !ids.has(n.id));
-  const newNote = async () => {
+  const newNote = lock(async () => {
     try {
       const n = await createNote(emptyNoteInput({ title: ins.name, links: [{ type: 'instrument', id: ins.id }] }));
       navigate(`/notes/${n.id}`);
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" icon={<NotebookPen className="h-4 w-4" />} onClick={() => void newNote()}>
+        <Button loading={busy} variant="primary" icon={<NotebookPen className="h-4 w-4" />} onClick={() => void newNote()}>
           {t('music.newNote')}
         </Button>
         <Button variant="secondary" onClick={() => setLinking(true)}>
@@ -525,10 +527,11 @@ function History({ ins, data }: { ins: Instrument; data: MusicData }) {
 
 function EditInstrumentDialog({ ins, onClose }: { ins: Instrument; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [input, setInput] = useState<InstrumentInput>(() => instrumentInputOf(ins));
   const set = (p: Partial<InstrumentInput>) => setInput((i) => ({ ...i, ...p }));
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await updateInstrument(ins.id, input);
       toast.show(t('music.saved'));
@@ -536,7 +539,7 @@ function EditInstrumentDialog({ ins, onClose }: { ins: Instrument; onClose: () =
     } catch {
       toast.show(t('music.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -548,7 +551,7 @@ function EditInstrumentDialog({ ins, onClose }: { ins: Instrument; onClose: () =
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!input.name.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!input.name.trim()} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>

@@ -16,6 +16,7 @@ import { EmptyState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 
 /** Diário de Investimentos (Parte 16.7): decisão, por quê, o que esperava e, depois, o que aconteceu. */
 export function JournalArea({ assets }: { assets: FinAsset[] }) {
@@ -94,6 +95,7 @@ export function JournalArea({ assets }: { assets: FinAsset[] }) {
 
 function JournalDialog({ entry, assets, onClose }: { entry?: JournalEntry; assets: FinAsset[]; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const today = todayKey();
   const [input, setInput] = useState<JournalInput>(() =>
@@ -102,7 +104,7 @@ function JournalDialog({ entry, assets, onClose }: { entry?: JournalEntry; asset
       : { date: today, assetId: null, decision: '', justification: '', expectation: '', scenario: '', risks: '', learning: '', reviewOn: null, outcome: '', comparison: null },
   );
   const set = (p: Partial<JournalInput>) => setInput((i) => ({ ...i, ...p }));
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await saveJournal(entry?.id ?? null, input, today);
       toast.show(t('finance.saved'));
@@ -110,7 +112,7 @@ function JournalDialog({ entry, assets, onClose }: { entry?: JournalEntry; asset
     } catch (e) {
       toast.show(e instanceof FinanceRuleError && e.code === 'future' ? t('finance.errors.future') : t('finance.errors.invalid'), 'error');
     }
-  };
+  });
   const remove = async () => {
     if (!entry) return;
     await softDeleteJournal(entry.id);
@@ -139,7 +141,7 @@ function JournalDialog({ entry, assets, onClose }: { entry?: JournalEntry; asset
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!input.decision.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!input.decision.trim()} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>

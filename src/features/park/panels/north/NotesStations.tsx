@@ -14,6 +14,7 @@ import { LoadingState } from '@/ui/States';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { ControlRoomLink, Empty, Pane, Station, useStationState } from './station';
 import { handwrittenNotes } from './stationData';
 
@@ -89,11 +90,12 @@ function NoteList({ notes, onOpen, empty, extra }: { notes: Note[]; onOpen: (id:
 
 function Reception({ data, onOpen }: { data: NotesData; onOpen: (id: string) => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [title, setTitle] = useState('');
   const [text, setText] = useStationState('notes.capture', '');
   const [q, setQ] = useState('');
-  const capture = async () => {
+  const capture = lock(async () => {
     try {
       await createNote(emptyNoteInput({ title: title.trim(), blocks: textToBlocks(text) }));
       setTitle('');
@@ -102,14 +104,14 @@ function Reception({ data, onOpen }: { data: NotesData; onOpen: (id: string) => 
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
   const list = q.trim() ? data.notes.filter((n) => matchesNote(n, q)) : data.notes;
   return (
     <>
       <Pane title={t('park.native.north.notes.quickCapture')}>
         <Input aria-label={t('notes.titlePlaceholder')} placeholder={t('notes.titlePlaceholder')} value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} />
         <Textarea aria-label={t('park.native.north.notes.captureText')} placeholder={t('notes.quickPlaceholder')} rows={4} value={text} onChange={(e) => setText(e.target.value)} />
-        <Button variant="primary" size="sm" icon={<NotebookPen className="h-4 w-4" />} disabled={!title.trim() && !text.trim()} onClick={() => void capture()}>
+        <Button loading={busy} variant="primary" size="sm" icon={<NotebookPen className="h-4 w-4" />} disabled={!title.trim() && !text.trim()} onClick={() => void capture()}>
           {t('park.native.north.notes.saveNote')}
         </Button>
       </Pane>
@@ -130,14 +132,15 @@ function Reception({ data, onOpen }: { data: NotesData; onOpen: (id: string) => 
 function useCreateAndOpen(onOpen: (id: string) => void) {
   const { t } = useSettings();
   const toast = useToast();
-  return async (input: NoteInput) => {
+  const [, lock] = useLock();
+  return lock(async (input: NoteInput) => {
     try {
       const n = await createNote(input);
       onOpen(n.id);
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
 }
 
 function Writing({ data, onOpen }: { data: NotesData; onOpen: (id: string) => void }) {
@@ -207,18 +210,19 @@ function Handwriting({ data, onOpen }: { data: NotesData; onOpen: (id: string) =
 
 function Organize({ data, onOpen }: { data: NotesData; onOpen: (id: string) => void }) {
   const { t } = useSettings();
+  const [, lock] = useLock();
   const toast = useToast();
   const [name, setName] = useState('');
   const [shelf, setShelf] = useStationState<string>('notes.shelf', 'all');
   const save = (n: Note, patch: Partial<NoteInput>) => void saveNote(n.id, { ...inputOf(n), ...patch }).catch((e: unknown) => toast.show(t(failKey(e)), 'error'));
-  const addNotebook = async () => {
+  const addNotebook = lock(async () => {
     try {
       await createNotebook(name, LIST_COLORS[data.notebooks.length % LIST_COLORS.length]!);
       setName('');
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
   const shown = data.notes.filter((n) => (shelf === 'all' ? true : shelf === 'fav' ? n.favorite : shelf === 'none' ? n.notebookId === null : n.notebookId === shelf));
   const chip = (key: string, label: string, count: number, color?: string) => (
     <button key={key} type="button" aria-pressed={shelf === key} onClick={() => setShelf(key)} className={cn('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm ring-1 ring-inset', shelf === key ? 'bg-accent/15 text-accent ring-accent/40' : 'bg-surface/70 text-muted ring-line hover:text-fg')}>

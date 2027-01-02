@@ -28,6 +28,7 @@ import { failKey } from '@/ui/failKey';
 import { usePhoto } from '@/ui/usePhoto';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { forWhite, lookFor } from '@/features/today/routeLook';
 import { StartFocus } from '@/features/focus/StartFocus';
 import { iconFor } from '@/domain/routeIcons';
@@ -542,6 +543,8 @@ function ProjectCalendar({ data, projectId }: { data: ProjectsData; projectId: s
 function ProjectNotes({ project }: { project: Project }) {
   const { t } = useSettings();
   const navigate = useNavigate();
+  const [busy, lock] = useLock();
+  const newNote = lock(async () => navigate(`/notes/${(await createNote(emptyNoteInput({ title: project.name, links: [{ type: 'project', id: project.id }] }))).id}`));
   const notes = useLiveQuery(() => getDb().notes.filter((n) => !n.deletedAt && n.links.some((l) => l.type === 'project' && l.id === project.id)).toArray(), [project.id]);
   return (
     <Surface className="flex flex-col gap-3">
@@ -551,7 +554,8 @@ function ProjectNotes({ project }: { project: Project }) {
           size="sm"
           variant="secondary"
           icon={<NotebookPen className="h-4 w-4" aria-hidden />}
-          onClick={() => void createNote(emptyNoteInput({ title: project.name, links: [{ type: 'project', id: project.id }] })).then((n) => navigate(`/notes/${n.id}`))}
+          loading={busy}
+          onClick={() => void newNote()}
         >
           {t('projects.newNote')}
         </Button>

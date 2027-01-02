@@ -12,6 +12,7 @@ import { Input, Select } from '@/ui/Field';
 import { LoadingState } from '@/ui/States';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import type { TasksSector } from '../../interiors/east';
 import { Chips, Empty, SectionTitle, Stat, Station, rowClass, useStationMemory } from './station';
 
@@ -122,12 +123,13 @@ interface Draft {
 
 function Capture({ data, toggle, onError }: { data: TasksData; toggle: Toggle; onError: (e: unknown) => void }) {
   const { t } = useSettings();
+  const [, lock] = useLock();
   const toast = useToast();
   const [draft, setDraft] = useStationMemory<Draft>('tasks.capture', () => ({ title: '', due: '', priority: 'none', listId: '' }));
   const set = (p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p }));
   const today = todayKey();
   const recent = useMemo(() => [...data.active].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5), [data.active]);
-  const create = async () => {
+  const create = lock(async () => {
     const title = draft.title.trim();
     if (!title) return;
     const sent = draft;
@@ -140,7 +142,7 @@ function Capture({ data, toggle, onError }: { data: TasksData; toggle: Toggle; o
       setDraft((d) => ({ ...d, title: d.title || title }));
       onError(e);
     }
-  };
+  });
   return (
     <>
       <form
@@ -281,12 +283,13 @@ function Kanban({ data, toggle, report, onError }: { data: TasksData; toggle: To
 
 function Lists({ data, toggle, onError }: { data: TasksData; toggle: Toggle; onError: (e: unknown) => void }) {
   const { t } = useSettings();
+  const [, lock] = useLock();
   const toast = useToast();
   const [listId, setListId] = useStationMemory<string>('tasks.lists', () => data.lists[0]?.id ?? 'none');
   const [text, setText] = useStationMemory<string>('tasks.lists.text', () => '');
   const current = listId === 'none' || data.lists.some((l) => l.id === listId) ? listId : 'none';
   const tasks = openTasks(data).filter((x) => !x.parentId && (current === 'none' ? !x.listId : x.listId === current));
-  const add = async () => {
+  const add = lock(async () => {
     const title = text.trim();
     if (!title) return;
     setText('');
@@ -297,7 +300,7 @@ function Lists({ data, toggle, onError }: { data: TasksData; toggle: Toggle; onE
       setText((cur) => cur || title);
       onError(e);
     }
-  };
+  });
   return (
     <>
       <Chips
@@ -376,7 +379,7 @@ function Deadlines({ data, toggle, report, onError }: { data: TasksData; toggle:
   const days = [...new Set(soon.map((x) => x.dueDate as string))].sort();
   const noDue = open.filter((x) => !x.dueDate && !x.parentId).length;
   const skip = (task: Task) => (
-    <button type="button" onClick={() => void skipOccurrence(task.id).then(report, onError)} className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-fg">
+    <button type="button" onClick={() => void skipOccurrence(task.id, task.dueDate).then(report, onError)} className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-fg">
       <SkipForward className="h-3.5 w-3.5" aria-hidden />
       {t('tasks.editor.skipNext')}
     </button>

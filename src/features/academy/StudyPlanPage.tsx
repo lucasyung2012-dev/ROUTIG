@@ -19,6 +19,7 @@ import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { useAcademyData, type AcademyData } from './useAcademyData';
 
 /** Sessões de estudo do ano letivo aberto (todas as disciplinas dele). */
@@ -208,6 +209,7 @@ export function ContentPicker({ subjectId, value, onChange }: { subjectId: strin
 
 function SessionDialog({ data, session, subjectId, onClose }: { data: AcademyData; session: StudySession | null; subjectId: string; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [input, setInput] = useState<StudySessionInput>(() =>
     session
@@ -216,7 +218,7 @@ function SessionDialog({ data, session, subjectId, onClose }: { data: AcademyDat
   );
   const set = (p: Partial<StudySessionInput>) => setInput((i) => ({ ...i, ...p }));
   const exams = data.assessments.filter((a) => a.subjectId === input.subjectId && a.date && a.date >= todayKey());
-  const save = async () => {
+  const save = lock(async () => {
     try {
       if (session) await updateSession(session.id, input);
       else await createSession(input);
@@ -225,7 +227,7 @@ function SessionDialog({ data, session, subjectId, onClose }: { data: AcademyDat
     } catch (e) {
       toast.show(e instanceof AcademyRuleError && e.code === 'duplicate' ? t('academy.errors.duplicate') : t('academy.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -238,7 +240,7 @@ function SessionDialog({ data, session, subjectId, onClose }: { data: AcademyDat
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" onClick={() => void save()}>
+          <Button loading={busy} variant="primary" onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>
@@ -311,6 +313,7 @@ function SessionDialog({ data, session, subjectId, onClose }: { data: AcademyDat
 /** Distribui revisões antes de uma prova: mostra as datas antes de criar (nada é criado sem confirmar). */
 export function DistributeDialog({ data, onClose, examId: initialExamId }: { data: AcademyData; onClose: () => void; examId?: string }) {
   const { t, settings } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const today = todayKey();
   const exams = data.assessments.filter((a) => a.date && a.date >= today);
@@ -322,12 +325,12 @@ export function DistributeDialog({ data, onClose, examId: initialExamId }: { dat
   const [skip, setSkip] = useState<string[]>([]);
   const chosen = dates.filter((d) => !skip.includes(d));
 
-  const create = async () => {
+  const create = lock(async () => {
     if (!exam) return;
     const n = await createSessions(chosen.map((date) => ({ subjectId: exam.subjectId, contentIds, assessmentId: exam.id, kind: 'review' as const, date, time: null, durationMin: duration, priority: 'high' as const, notes: '' })));
     toast.show(t('academy.plan.distributed', { count: n }));
     onClose();
-  };
+  });
 
   return (
     <Dialog
@@ -342,7 +345,7 @@ export function DistributeDialog({ data, onClose, examId: initialExamId }: { dat
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!exam || chosen.length === 0} onClick={() => void create()}>
+          <Button loading={busy} variant="primary" disabled={!exam || chosen.length === 0} onClick={() => void create()}>
             {t('academy.plan.createCount', { count: chosen.length })}
           </Button>
         </>
@@ -403,17 +406,18 @@ export function DistributeDialog({ data, onClose, examId: initialExamId }: { dat
 
 function CompleteDialog({ s, onClose }: { s: StudySession; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [minutes, setMinutes] = useState(s.durationMin);
   const [difficulties, setDifficulties] = useState(s.difficulties);
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await setSessionStatus(s.id, 'done', { actualMin: minutes, difficulties });
       onClose();
     } catch {
       toast.show(t('academy.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -426,7 +430,7 @@ function CompleteDialog({ s, onClose }: { s: StudySession; onClose: () => void }
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" icon={<Check className="h-4 w-4" />} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" icon={<Check className="h-4 w-4" />} onClick={() => void save()}>
             {t('academy.plan.markDone')}
           </Button>
         </>

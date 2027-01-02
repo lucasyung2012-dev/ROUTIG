@@ -34,6 +34,7 @@ import { Field, Input, Select, Textarea } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { useObjectUrl } from '@/features/files/useObjectUrl';
 
 /* ---------- Diagrama de acorde ---------- */
@@ -164,11 +165,12 @@ function Dots({ value, onChange, label }: { value: number | null; onChange: (v: 
 
 export function ItemDialog({ instrument, category, item, onClose }: { instrument: Instrument; category: MusicCategory; item?: MusicItem; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [input, setInput] = useState<MusicItemInput>(() => (item ? itemInputOf(item) : emptyItemInput(instrument.id, category)));
   const set = (p: Partial<MusicItemInput>) => setInput((i) => ({ ...i, ...p }));
   const fretsOk = !input.frets || !!parseFrets(input.frets, instrument.strings);
-  const save = async () => {
+  const save = lock(async () => {
     try {
       if (item) await updateItem(item.id, input);
       else await createItem(input);
@@ -177,7 +179,7 @@ export function ItemDialog({ instrument, category, item, onClose }: { instrument
     } catch (e) {
       toast.show(e instanceof MusicRuleError && e.code === 'duplicate' ? t('music.errors.duplicateItem') : t('music.errors.invalid'), 'error');
     }
-  };
+  });
   const remove = async () => {
     if (!item) return;
     await softDeleteItem(item.id);
@@ -201,7 +203,7 @@ export function ItemDialog({ instrument, category, item, onClose }: { instrument
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!input.name.trim() || !fretsOk} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!input.name.trim() || !fretsOk} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>
@@ -279,6 +281,7 @@ function FileChip({ file, onRemove }: { file: { fileId: string; name: string }; 
 
 export function SongDialog({ instrument, song, onClose }: { instrument: Instrument; song?: Song; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [input, setInput] = useState<SongInput>(() => (song ? songInputOf(song) : emptySongInput(instrument.id)));
   const [chordText, setChordText] = useState(() => (song?.chords ?? []).join(' '));
@@ -287,7 +290,7 @@ export function SongDialog({ instrument, song, onClose }: { instrument: Instrume
   const set = (p: Partial<SongInput>) => setInput((i) => ({ ...i, ...p }));
   const fromSheet = chordsInSheet(input.chordSheet).filter((c) => !parseChordList(chordText).some((x) => x.toLowerCase() === c.toLowerCase()));
 
-  const save = async () => {
+  const save = lock(async () => {
     const data = { ...input, chords: parseChordList(chordText) };
     try {
       if (song) await updateSong(song.id, data);
@@ -297,7 +300,7 @@ export function SongDialog({ instrument, song, onClose }: { instrument: Instrume
     } catch (e) {
       toast.show(e instanceof MusicRuleError && e.code === 'duplicate' ? t('music.errors.duplicateSong') : input.videoUrl && !/^https?:\/\//i.test(input.videoUrl) ? t('music.errors.url') : t('music.errors.invalid'), 'error');
     }
-  };
+  });
   const addFiles = async (files: FileList | null) => {
     if (!files?.length) return;
     setUploading(true);
@@ -338,7 +341,7 @@ export function SongDialog({ instrument, song, onClose }: { instrument: Instrume
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!input.name.trim() || uploading} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!input.name.trim() || uploading} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>
@@ -449,13 +452,14 @@ function MultiPick({ label, options, value, onChange }: { label: string; options
 
 export function PracticeDialog({ instrument, session, songs, items, onClose }: { instrument: Instrument; session?: PracticeSession; songs: Song[]; items: MusicItem[]; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const today = todayKey();
   const [input, setInput] = useState<PracticeInput>(() => (session ? practiceInputOf(session) : emptyPracticeInput(instrument.id, today)));
   const set = (p: Partial<PracticeInput>) => setInput((i) => ({ ...i, ...p }));
   const notes = useLiveQuery(() => getDb().notes.filter((n) => !n.deletedAt).toArray(), []) ?? [];
   const activeSongs = songs.filter((s) => s.status !== 'archived' || input.songIds.includes(s.id));
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await savePractice(session?.id ?? null, input);
       toast.show(t('music.practiceSaved', { min: input.durationMin }));
@@ -463,7 +467,7 @@ export function PracticeDialog({ instrument, session, songs, items, onClose }: {
     } catch {
       toast.show(t('music.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -477,7 +481,7 @@ export function PracticeDialog({ instrument, session, songs, items, onClose }: {
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" onClick={() => void save()}>
+          <Button loading={busy} variant="primary" onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>

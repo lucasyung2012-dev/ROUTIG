@@ -13,6 +13,7 @@ import { useMusic, type MusicData } from '@/features/music/useMusic';
 import { Button } from '@/ui/Button';
 import { Field, Input, Select } from '@/ui/Field';
 import { useToast } from '@/ui/toast';
+import { useLock } from '@/ui/inFlight';
 import { PeriodSwitch, Readout, Row, Screen, SectionTitle, Station, usePeriodRange, type Period } from './station';
 
 /*
@@ -43,20 +44,21 @@ function InstrumentSelect({ data, value, onChange }: { data: MusicData; value: s
 
 function NoInstruments() {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
-  const addGuitar = async () => {
+  const addGuitar = lock(async () => {
     try {
       await createInstrument({ ...GUITAR_PRESET, startedOn: null, notes: '' });
       toast.show(t('music.instrumentAdded'));
     } catch (e) {
       toast.show(e instanceof MusicRuleError && e.code === 'duplicate' ? t('music.errors.duplicateInstrument') : t('music.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm font-medium text-fg">{t('music.emptyTitle')}</p>
       <p className="text-sm text-muted">{t('music.empty')}</p>
-      <Button variant="primary" size="sm" className="self-start" icon={<Guitar className="h-4 w-4" />} onClick={() => void addGuitar()}>
+      <Button loading={busy} variant="primary" size="sm" className="self-start" icon={<Guitar className="h-4 w-4" />} onClick={() => void addGuitar()}>
         {t('music.addGuitar')}
       </Button>
     </div>
@@ -67,6 +69,7 @@ function NoInstruments() {
 
 export function MusicAtriumStation() {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const data = useMusic();
   const [ins, setPicked] = useInstrumentPick(data);
@@ -76,7 +79,7 @@ export function MusicAtriumStation() {
   const today = todayKey();
   const weekAgo = addDays(today, -6);
 
-  const save = async () => {
+  const save = lock(async () => {
     if (!ins) return;
     try {
       await savePractice(null, { ...emptyPracticeInput(ins.id, today), durationMin: min, practiced: practiced.trim() });
@@ -85,7 +88,7 @@ export function MusicAtriumStation() {
     } catch {
       toast.show(t('music.errors.invalid'), 'error');
     }
-  };
+  });
 
   return (
     <Station building="music" name={t('park.native.westsouth.music.station')} hint={t('park.native.westsouth.music.instrumentsHint')}>
@@ -143,7 +146,7 @@ export function MusicAtriumStation() {
               <Button size="sm" variant="ghost" icon={<ListPlus className="h-4 w-4" />} onClick={() => setFull(ins)}>
                 {t('park.native.westsouth.music.fullForm')}
               </Button>
-              <Button size="sm" variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => void save()}>
+              <Button loading={busy} size="sm" variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => void save()}>
                 {t('park.native.westsouth.music.logPractice', { name: ins.name, min })}
               </Button>
             </div>

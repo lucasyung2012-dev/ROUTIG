@@ -19,11 +19,13 @@ import { WeekStrip } from '@/ui/WeekStrip';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
+import { useLock } from '@/ui/inFlight';
 import { useLanguages } from './useLanguages';
 
 /** Idiomas (Parte 10): estudo por conta própria, separado da Academy. */
 export function LanguagesPage() {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const data = useLanguages();
   const [adding, setAdding] = useState(false);
@@ -33,10 +35,10 @@ export function LanguagesPage() {
   const weekAgo = addDays(today, -6);
   const missing = LANGUAGE_PRESETS.filter((p) => !data.languages.some((l) => l.name.toLowerCase() === p.name.toLowerCase()));
 
-  const addPresets = async () => {
+  const addPresets = lock(async () => {
     const n = await createLanguages(missing);
     toast.show(t('languages.presetsAdded', { count: n }));
-  };
+  });
 
   return (
     <div className="flex flex-col gap-6">
@@ -55,7 +57,7 @@ export function LanguagesPage() {
             body={t('languages.empty')}
             action={
               <div className="flex flex-wrap justify-center gap-2">
-                <Button variant="primary" icon={<Sparkles className="h-4 w-4" />} onClick={() => void addPresets()}>
+                <Button loading={busy} variant="primary" icon={<Sparkles className="h-4 w-4" />} onClick={() => void addPresets()}>
                   {t('languages.addPresets')}
                 </Button>
                 <Button variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
@@ -94,7 +96,7 @@ export function LanguagesPage() {
             })}
           </ul>
           {missing.length > 0 && (
-            <Button variant="ghost" size="sm" className="w-fit" icon={<Sparkles className="h-4 w-4" />} onClick={() => void addPresets()}>
+            <Button loading={busy} variant="ghost" size="sm" className="w-fit" icon={<Sparkles className="h-4 w-4" />} onClick={() => void addPresets()}>
               {t('languages.addMissing', { names: missing.map((m) => m.name).join(', ') })}
             </Button>
           )}
@@ -123,12 +125,13 @@ export function LanguagesPage() {
 
 function AddLanguageDialog({ onClose, usedColors }: { onClose: () => void; usedColors: number }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [native, setNative] = useState(false);
   const [color, setColor] = useState<string>(PALETTE[(usedColors + 4) % PALETTE.length]!);
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await createLanguage({ name, code, color, native });
       toast.show(t('languages.added'));
@@ -136,7 +139,7 @@ function AddLanguageDialog({ onClose, usedColors }: { onClose: () => void; usedC
     } catch (e) {
       toast.show(e instanceof LanguageRuleError && e.code === 'duplicate' ? t('languages.duplicate') : t('academy.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -148,7 +151,7 @@ function AddLanguageDialog({ onClose, usedColors }: { onClose: () => void; usedC
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!name.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!name.trim()} onClick={() => void save()}>
             {t('languages.create')}
           </Button>
         </>

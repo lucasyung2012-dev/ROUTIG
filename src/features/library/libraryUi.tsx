@@ -22,6 +22,7 @@ import { Field, Input, Select, Textarea } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 
 export const KIND_ICON: Record<LibraryKind, typeof FileText> = {
   pdf: FileText,
@@ -113,6 +114,7 @@ const chip = (on: boolean) => cn('inline-flex min-h-11 items-center gap-1.5 roun
 /** Adicionar ou editar: o nome (ou um link), a foto da capa e o resto o app sugere. */
 export function ItemDialog({ item, collections, preset, refs, onClose }: { item?: LibraryItem; collections: LibraryCollection[]; folders?: string[]; preset?: Partial<ItemMeta>; refs?: EntityRef[]; onClose: () => void }) {
   const { t, settings } = useSettings();
+  const [locked, lock] = useLock();
   const toast = useToast();
   const options = useRefOptions();
   const all = useLiveQuery(() => getDb().libraryItems.filter((i) => !i.deletedAt).toArray(), []);
@@ -157,7 +159,7 @@ export function ItemDialog({ item, collections, preset, refs, onClose }: { item?
     const f = meta.coverId ? await getDb().files.get(meta.coverId) : undefined;
     if (f) photo.adjust(f.blob);
   };
-  const save = async () => {
+  const save = lock(async () => {
     const data: ItemMeta = { ...meta, title, kind, url: read.url || meta.url, readStatus: kind === 'book' ? meta.readStatus : null, tags: normalizeTags([...meta.tags, ...tag.split(',')]) };
     try {
       if (item) {
@@ -172,7 +174,7 @@ export function ItemDialog({ item, collections, preset, refs, onClose }: { item?
       const code = e instanceof LibraryRuleError ? e.code : 'invalid';
       toast.show(code === 'duplicate' ? t('library.errors.duplicateLink') : meta.url && !/^https?:\/\//i.test(meta.url) ? t('library.errors.url') : t('library.errors.invalid'), 'error');
     }
-  };
+  });
   const remove = async () => {
     if (!item) return;
     await softDeleteItem(item.id);
@@ -195,7 +197,7 @@ export function ItemDialog({ item, collections, preset, refs, onClose }: { item?
               {t('library.delete')}
             </Button>
           )}
-          <Button variant="primary" disabled={!title || busy} onClick={() => void save()}>
+          <Button loading={locked} variant="primary" disabled={!title || busy} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>
@@ -345,6 +347,7 @@ export function ItemDialog({ item, collections, preset, refs, onClose }: { item?
 
 export function ImportDialog({ collections, onClose, refs }: { collections: LibraryCollection[]; folders?: string[]; onClose: () => void; refs?: EntityRef }) {
   const { t, settings } = useSettings();
+  const [, lock] = useLock();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [cands, setCands] = useState<ImportCandidate[] | null>(null);
@@ -362,7 +365,7 @@ export function ImportDialog({ collections, onClose, refs }: { collections: Libr
     }
   };
   const chosen = useMemo(() => cands?.filter((c) => c.include && !c.tooLarge) ?? [], [cands]);
-  const confirm = async () => {
+  const confirm = lock(async () => {
     if (!cands) return;
     setBusy(true);
     try {
@@ -376,7 +379,7 @@ export function ImportDialog({ collections, onClose, refs }: { collections: Libr
     } finally {
       setBusy(false);
     }
-  };
+  });
   return (
     <Dialog
       open

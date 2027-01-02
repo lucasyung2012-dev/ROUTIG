@@ -1,4 +1,4 @@
-import { plain } from '@/domain/routeIcons';
+import { plain } from './routeIcons';
 
 /*
  * Restaurar em todos os aparelhos, nas chaves que guardam várias coisas num registro só: o que já existia
@@ -82,6 +82,9 @@ const KEYS: Array<[RegExp, Join]> = [
   // O treino aberto é o de agora: um antigo, já terminado, não reabre.
   [/^gym\.live$/, (_, cur) => cur],
 ];
+
+/** As chaves em que o que chega atrasado de outro aparelho ainda se junta ao que foi restaurado (domain/sync.ts). */
+export const joinsLate = (key: string): boolean => key !== 'gym.live' && KEYS.some(([k]) => k.test(key));
 
 /** O valor do backup com o que foi criado depois dele. Preferência volta como no backup. */
 export function keepAdded(key: string, back: unknown, cur: unknown): unknown {

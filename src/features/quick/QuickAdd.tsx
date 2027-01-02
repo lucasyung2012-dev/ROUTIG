@@ -194,6 +194,11 @@ const withNight = <F extends { bed: number | null; wake: number | null; hours: n
 
 /** O que foi escrito e ainda não entrou, enquanto o app está aberto. */
 const unsaved = new Map<string, string>();
+/** Junta com o que já esperava: fechar duas vezes seguidas não apaga o primeiro texto. */
+const stow = (key: string, s: string) => {
+  const old = (unsaved.get(key) ?? '').split('\n').filter(Boolean);
+  unsaved.set(key, [...old, ...s.split('\n').filter((x) => x.trim() && !old.includes(x))].join('\n'));
+};
 
 function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: DateKey | null; onClose: () => void; onForm: (f: FormDialog) => void }) {
   const { t, settings } = useSettings();
@@ -212,9 +217,9 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     return () => void (closed.current = true);
   }, []);
   /** Fechou no meio de guardar: volta só o que não entrou. */
-  const leftover = (s: string) => void (closed.current && s.trim() && unsaved.set(draftKey, s));
+  const leftover = (s: string) => void (closed.current && s.trim() && stow(draftKey, s));
   const dismiss = () => {
-    if (text.trim() && !saving) unsaved.set(draftKey, text);
+    if (text.trim() && !saving) stow(draftKey, text);
     onClose();
   };
   const [chapters, setChapters] = useState<Record<string, number>>({});

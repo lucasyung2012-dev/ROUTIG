@@ -33,7 +33,7 @@ import { useToast } from '@/ui/toast';
 import { ColorPicker } from '@/ui/ColorPicker';
 import { cn } from '@/ui/cn';
 import { useKept } from '@/ui/useKept';
-import { once, useGoing } from '@/ui/inFlight';
+import { once, useGoing, useLock } from '@/ui/inFlight';
 import { NoteEditor } from './NoteEditor';
 import { useNotesData, type NotesData } from './useNotesData';
 
@@ -332,7 +332,8 @@ function NewShelfDialog({ data, onClose }: { data: NotesData; onClose: () => voi
   const [kind, setKind] = useState<'notebook' | 'collection'>('notebook');
   const [name, setName] = useState('');
   const [color, setColor] = useState<string>(LIST_COLORS[data.notebooks.length % LIST_COLORS.length]!);
-  const save = () => void (kind === 'notebook' ? createNotebook(name, color) : createCollection(name)).then(() => (playSfx('added'), onClose()), (e: unknown) => toast.show(t(failKey(e)), 'error'));
+  const [busy, lock] = useLock();
+  const save = lock(() => (kind === 'notebook' ? createNotebook(name, color) : createCollection(name)).then(() => (playSfx('added'), onClose()), (e: unknown) => toast.show(t(failKey(e)), 'error')));
   return (
     <Dialog
       open
@@ -340,7 +341,7 @@ function NewShelfDialog({ data, onClose }: { data: NotesData; onClose: () => voi
       closeLabel={t('common.close')}
       title={t(kind === 'notebook' ? 'notes.addNotebook' : 'notes.addCollection')}
       footer={
-        <Button variant="primary" disabled={!name.trim()} onClick={save}>
+        <Button variant="primary" loading={busy} disabled={!name.trim()} onClick={() => void save()}>
           {t('common.save')}
         </Button>
       }

@@ -21,6 +21,7 @@ import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
 import { Input } from '@/ui/Field';
+import { useLock } from '@/ui/inFlight';
 
 /** Quanto da música já sai: as partes marcadas ou, sem partes, o andamento dito. */
 const share = (s: Song) => (s.status === 'mastered' ? 1 : s.parts?.length ? s.parts.reduce((n, p) => n + p.level, 0) / (s.parts.length * 2) : (s.progress ?? 0) / 100);
@@ -60,6 +61,7 @@ function Staff({ hot }: { hot: boolean }) {
 /** O violão de hoje: a música da aula ou a que travou, as que ficaram pela metade, ritmo, teoria e ouvido. */
 export function PracticeHome() {
   const { t, settings } = useSettings();
+  const [, lock] = useLock();
   const navigate = useNavigate();
   const focus = useFocus();
   const today = todayKey();
@@ -80,14 +82,14 @@ export function PracticeHome() {
     focus.start({ mode: 'custom', kind: 'music', taskId: null, ref: null, environment: 'nature', sound: 'none', customMin: 25 });
     navigate('/focus');
   };
-  const add = async () => {
+  const add = lock(async () => {
     if (!name.trim()) return;
     const q = parseSong(name) ?? { name: name.trim() };
     const s = await createSong({ ...emptySongInput((await ensureGuitar()).id), ...q, status: 'learning' });
     await patchSong(s.id, { pickedOn: today });
     setName('');
     setAdding(false);
-  };
+  });
   const train = (skill: TheorySkill) =>
     setRound({
       skill,

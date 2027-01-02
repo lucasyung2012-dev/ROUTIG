@@ -96,6 +96,19 @@ export function saveSyncState(s: SyncState) {
   }
 }
 
+let forgets = 0;
+/**
+ * "Só neste aparelho": o que foi juntado antes já não está aqui. A próxima sincronização lê de novo as cópias
+ * dos outros, antes de enviar a deste. Vale também para uma que esteja no meio.
+ */
+export function forgetReceived(): void {
+  forgets++;
+  const s = loadSyncState();
+  if (s.key) saveSyncState({ ...s, seen: {}, seenAt: { ...hoursOf(s.seen), ...s.seenAt } });
+}
+/** Cópias juntadas por uma versão antiga do app não têm a hora: vale a do arquivo. */
+const hoursOf = (seen: SyncState['seen']) => Object.fromEntries(Object.entries(seen).map(([name, ver]) => [deviceOf(name), ver]));
+
 /** Pronto para sincronizar sozinho, sem janela de login: conectado e com a chave dos dados. */
 export function syncReady(s: SyncState): boolean {
   return !!s.key && !!s.clientId;
@@ -343,6 +356,9 @@ export async function syncNow(s: SyncState, interactive = false): Promise<SyncRe
 }
 
 async function runSync(s: SyncState, interactive: boolean): Promise<SyncResult & { files: number }> {
+  const start = forgets;
+  /** Restaurou no meio desta: nada conta como recebido. */
+  const still = (seen: SyncState['seen']) => (forgets === start ? seen : {});
   const r = await remote(s, interactive);
   const key = await importKey(s.key);
   const files = await r.list();
@@ -361,9 +377,7 @@ async function runSync(s: SyncState, interactive: boolean): Promise<SyncResult &
   const remotes: BackupTables[] = [];
   const seen: Record<string, string> = {};
   const seenAt: Record<string, string> = { ...s.seenAt };
-  // Cópias juntadas por uma versão antiga do app não têm a hora: vale a do arquivo.
-  const before = Object.fromEntries(Object.entries(s.seen).map(([name, ver]) => [deviceOf(name), ver]));
-  const known: Known = { me: s.deviceId, sentAt: s.sentAt || s.lastSync, seenAt: { ...before, ...s.seenAt }, devices: [] };
+  const known: Known = { me: s.deviceId, sentAt: s.sentAt || s.lastSync, seenAt: { ...hoursOf(s.seen), ...s.seenAt }, devices: [] };
   for (const f of others) {
     // Arquivo que não mudou desde a última junção: os dados dele já estão aqui.
     if (f.ver && s.seen[f.name] === f.ver) {
@@ -384,7 +398,7 @@ async function runSync(s: SyncState, interactive: boolean): Promise<SyncResult &
   }
   const changed = await mergeHere(remotes, known);
   // Se o envio falhar agora, o que foi juntado aqui ainda precisa ir.
-  if (changed) saveSyncState((s = { ...s, sentSeq: 0 }));
+  if (changed) saveSyncState((s = { ...s, seen: still(s.seen), sentSeq: 0 }));
   // Arquivos (PDFs, imagens, anexos) antes da cópia dos dados: quem ler a cópia já encontra os arquivos.
   const failed = await syncFiles(r, key, files);
   // Envia a cópia deste aparelho só se algo mudou aqui (alteração local ou dados recebidos agora).
@@ -396,7 +410,7 @@ async function runSync(s: SyncState, interactive: boolean): Promise<SyncResult &
     const text = JSON.stringify({ deviceId: s.deviceId, deviceName: s.deviceName, at, schema: DB_SCHEMA_VERSION, tables: await collectSyncTables() });
     await r.write(deviceFile(s.deviceId), await encryptText(text, key), mine);
   }
-  const state = { ...s, lastSync: nowIso(), lastChanged: changed, seen, seenAt, sentSeq: mark, ...(send ? { sentAt: at } : {}) };
+  const state = { ...s, lastSync: nowIso(), lastChanged: changed, seen: still(seen), seenAt, sentSeq: mark, ...(send ? { sentAt: at } : {}) };
   saveSyncState(state);
   return { changed, devices: others.length + 1, state, reset, files: failed };
 }

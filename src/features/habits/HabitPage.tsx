@@ -23,6 +23,7 @@ import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { dayLook, Heatmap, Legend, LogDialog, QuickLog, useFrequencyLabel, useValueLabel, useTapDay, useWeekdayNames } from './habitsUi';
 import { HabitDialog } from './HabitForm';
 import { useHabits, type HabitsData } from './useHabits';
@@ -407,13 +408,14 @@ function HistoryTab({ habit, data, onPick }: { habit: Habit; data: HabitsData; o
 
 function PauseDialog({ habit, onClose }: { habit: Habit; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const today = todayKey();
   const [mode, setMode] = useState<'open' | 'range'>('open');
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(addDays(today, 6));
   const [label, setLabel] = useState('');
-  const save = async () => {
+  const save = lock(async () => {
     try {
       if (mode === 'open') await pauseHabit(habit.id, label);
       else await addPause(habit.id, from, to, label);
@@ -422,7 +424,7 @@ function PauseDialog({ habit, onClose }: { habit: Habit; onClose: () => void }) 
     } catch {
       toast.show(t('habits.errors.pauseRange'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -435,7 +437,7 @@ function PauseDialog({ habit, onClose }: { habit: Habit; onClose: () => void }) 
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" onClick={() => void save()}>
+          <Button loading={busy} variant="primary" onClick={() => void save()}>
             {t('habits.pause')}
           </Button>
         </>

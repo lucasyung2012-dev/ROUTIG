@@ -16,6 +16,7 @@ import { Switch } from '@/ui/Switch';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 
 export const SEASON_LOOK: Record<SeasonKind, { icon: LucideIcon }> = {
   vacation: { icon: Sun },
@@ -102,12 +103,13 @@ export function Seasons({ events }: { events: CalendarEvent[] }) {
 
 function SeasonDialog({ initial, onClose }: { initial: Draft; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [d, setD] = useState(initial);
   const [error, setError] = useState(false);
   const set = (c: Partial<Draft>) => setD((x) => ({ ...x, ...c }));
 
-  const save = async () => {
+  const save = lock(async () => {
     if (!d.start || !d.endDate || d.endDate <= d.start) return setError(true);
     const patch = { title: d.title.trim() || t(`seasons.kinds.${d.kind}`), categoryId: d.kind, allDay: true, start: d.start, endDate: d.endDate, startTime: null, load: d.load, yearly: d.yearly };
     try {
@@ -119,7 +121,7 @@ function SeasonDialog({ initial, onClose }: { initial: Draft; onClose: () => voi
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
   const remove = async () => {
     const id = d.event!.id;
     await softDeleteEvent(id);
@@ -140,7 +142,7 @@ function SeasonDialog({ initial, onClose }: { initial: Draft; onClose: () => voi
               {t('seasons.remove')}
             </Button>
           )}
-          <Button variant="primary" onClick={() => void save()}>
+          <Button loading={busy} variant="primary" onClick={() => void save()}>
             {t('seasons.save')}
           </Button>
         </>

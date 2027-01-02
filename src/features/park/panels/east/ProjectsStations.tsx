@@ -17,6 +17,7 @@ import { LoadingState } from '@/ui/States';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import type { ProjectsSector } from '../../interiors/east';
 import { Chips, Empty, SectionTitle, Station, rowClass, useStationMemory } from './station';
 
@@ -122,6 +123,7 @@ function Gallery({ data, toggle }: { data: ProjectsData; toggle: (task: Task) =>
 
 function ProjectDetail({ p, data, toggle }: { p: Project; data: ProjectsData; toggle: (task: Task) => void }) {
   const { t, settings } = useSettings();
+  const [, lock] = useLock();
   const toast = useToast();
   const editor = useTaskEditor();
   const save = useSave();
@@ -130,7 +132,7 @@ function ProjectDetail({ p, data, toggle }: { p: Project; data: ProjectsData; to
   const tasks = data.tasksOf(p.id).filter((x) => !x.parentId);
   const isDone = (x: Task) => isClosedKind(statusKind(data.tasks.config, x.statusId));
   const openTasks = tasks.filter((x) => !isDone(x));
-  const addTask = async () => {
+  const addTask = lock(async () => {
     const title = task.trim();
     if (!title) return;
     setTask('');
@@ -141,7 +143,7 @@ function ProjectDetail({ p, data, toggle }: { p: Project; data: ProjectsData; to
       setTask((cur) => cur || title);
       toast.show(t('errors.saveFailed'), 'error');
     }
-  };
+  });
   const addMilestone = () => {
     const title = milestone.trim().slice(0, 200);
     if (!title) return;

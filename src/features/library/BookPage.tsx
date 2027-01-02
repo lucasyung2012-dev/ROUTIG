@@ -1,7 +1,7 @@
 import { OnToday } from '@/features/now/OnToday';
 import { BackLink as BackTo } from '@/ui/BackLink';
 import { StartFocus } from '@/features/focus/StartFocus';
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { ArrowUp, Check, Pencil, Play, Star, X, Search } from 'lucide-react';
@@ -22,6 +22,7 @@ import { Surface } from '@/ui/Surface';
 import { WeekBars } from '@/ui/WeekBars';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { FindBook } from './Shelf';
 import { Cover, coverColor } from './Cover';
 import { ItemDialog } from './libraryUi';
@@ -105,16 +106,17 @@ export function BookPage() {
 /** Como o livro é dividido: capítulos, partes, edições, páginas ou nada. */
 function HowMany({ item, s, onDone }: { item: LibraryItem; s: BookState; onDone?: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [unit, setUnit] = useState<BookUnit>(() => (item.unit || s.chapters ? s.unit : guessUnit(item)));
   const [n, setN] = useState<Partial<Record<BookUnit, number>>>(s.chapters ? { [s.unit]: s.chapters } : {});
   const count = n[unit] ?? { chapters: 20, parts: 3, issues: 6, pages: item.pages ?? 200, none: 0 }[unit];
-  const save = async () => {
+  const save = lock(async () => {
     const undo = await setChapters(item.id, count, unit);
     playSfx('added');
     if (s.read && unit !== s.unit) toast.show(t('bookPage.changed'), 'success', { label: t('today.undo'), run: () => void undo() });
     onDone?.();
-  };
+  });
   return (
     <Surface className="flex flex-col gap-4">
       <h2 className={h2}>{t('bookPage.howMany')}</h2>
@@ -127,7 +129,7 @@ function HowMany({ item, s, onDone }: { item: LibraryItem; s: BookState; onDone?
       </div>
       <p className="text-muted">{t(unit === 'none' ? 'bookPage.noneWhy' : 'bookPage.howManyWhy')}</p>
       {unit !== 'none' && <Stepper key={unit} label={t(`bookUnits.${unit}.name`)} value={count} min={1} max={unit === 'pages' ? 5000 : 300} step={unit === 'pages' ? 10 : 1} onChange={(v) => setN({ ...n, [unit]: v })} />}
-      <Button variant="primary" size="lg" onClick={() => void save()}>
+      <Button loading={busy} variant="primary" size="lg" onClick={() => void save()}>
         {t('common.save')}
       </Button>
     </Surface>
@@ -344,20 +346,19 @@ function Diary({ item, unit }: { item: LibraryItem; unit: BookUnit }) {
   const toast = useToast();
   const [text, setText] = useState('');
   const list = [...(item.thoughts ?? [])].reverse();
-  const save = (e: FormEvent) => {
-    e.preventDefault();
+  const [, lock] = useLock();
+  const save = lock(async () => {
     if (!text.trim()) return;
-    void addThought(item.id, text).then(() => {
-      playSfx('added');
-      setText('');
-    });
-  };
+    await addThought(item.id, text);
+    playSfx('added');
+    setText('');
+  });
   return (
     <section className="flex flex-col gap-3" aria-labelledby="book-diary">
       <h2 id="book-diary" className={h2}>
         {t('bookPage.diary')}
       </h2>
-      <form onSubmit={save} className="flex items-center gap-2 rounded-xl bg-surface p-1.5 pl-4 ring-1 ring-line focus-within:ring-2 focus-within:ring-accent">
+      <form onSubmit={(e) => (e.preventDefault(), void save())} className="flex items-center gap-2 rounded-xl bg-surface p-1.5 pl-4 ring-1 ring-line focus-within:ring-2 focus-within:ring-accent">
         <input value={text} maxLength={2000} aria-label={t('bookPage.diary')} placeholder={t('bookPage.diaryPh')} enterKeyHint="done" onChange={(e) => setText(e.target.value)} className="h-11 min-w-0 flex-1 bg-transparent text-base text-fg outline-none focus-visible:outline-none placeholder:text-muted" />
         <button type="submit" disabled={!text.trim()} aria-label={t('common.save')} className="flex h-11 w-11 items-center justify-center rounded-lg bg-accent text-white transition active:scale-90 disabled:opacity-40">
           <ArrowUp className="h-5 w-5" aria-hidden />

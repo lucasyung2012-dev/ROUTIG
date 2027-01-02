@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -12,6 +12,7 @@ import { createTask, updateTask } from '@/data/tasksRepo';
 import { emptyTaskInput } from '@/domain/tasks';
 import { BackupSection } from '@/features/backup/BackupSection';
 import { SyncSection } from '@/features/settings/SyncSection';
+import { exportKey, newDataKey } from '@/services/syncCrypto';
 import { translate, type MessageKey } from '@/i18n';
 import { ToastProvider } from '@/ui/toast';
 
@@ -40,6 +41,8 @@ beforeEach(() => {
   setBackupDbForTests(new BackupDB(`test-tela-copia-b-${id}`));
 });
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe('tela de backup', () => {
   it('arquivo que não dá para ler termina com uma mensagem', async () => {
     wrap(<BackupSection />);
@@ -60,7 +63,43 @@ describe('tela de backup', () => {
     expect(screen.getByRole('button', { name: tr('backup.restoreHere') })).toBeDisabled();
     await userEvent.click(screen.getByRole('checkbox', { name: tr('backup.agree') }));
     await userEvent.click(screen.getByRole('button', { name: tr('backup.restoreAll') }));
+    // Sem internet, a pessoa decide: cancelar não muda nada.
+    expect(await screen.findByText(tr('backup.syncFailed'))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: tr('backup.restoreHere') })).toBeNull();
+    expect(await getDb().tasks.get(t.id)).toMatchObject({ title: 'estragado', rev: 2 });
+    await userEvent.click(screen.getAllByRole('button', { name: tr('common.cancel') }).at(-1)!);
+    await waitFor(() => expect(screen.queryByText(tr('backup.syncFailed'))).toBeNull());
+    expect(await getDb().tasks.get(t.id)).toMatchObject({ title: 'estragado', rev: 2 });
+
+    await pick(async () => text);
+    await userEvent.click(await screen.findByText(tr('backup.modeReplace')));
+    await userEvent.click(screen.getByRole('checkbox', { name: tr('backup.agree') }));
+    await userEvent.click(screen.getByRole('button', { name: tr('backup.restoreAll') }));
+    await userEvent.click(await screen.findByRole('button', { name: tr('backup.restoreAnyway') }));
     await waitFor(async () => expect(await getDb().tasks.get(t.id)).toMatchObject({ title: 'certo', rev: 3 }));
+  });
+
+  it('em todos os aparelhos, com internet: sincroniza antes, sem perguntar', async () => {
+    const key = await exportKey(await newDataKey());
+    saveSyncState({ ...loadSyncState(), clientId: 'x.apps.googleusercontent.com', email: 'a@b.c', key, auto: false });
+    localStorage.setItem('routig.google.token', JSON.stringify({ value: 'acc', until: 4e12, clientId: 'x.apps.googleusercontent.com' }));
+    const t = await createTask({ ...emptyTaskInput(), title: 'certo' });
+    const { text } = await buildBackupText();
+    await updateTask(t.id, { title: 'estragado' });
+    const sent: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.includes('/upload/')) sent.push((await getDb().tasks.get(t.id))!.title);
+      return new Response(JSON.stringify(url.includes('/userinfo') ? { email: 'a@b.c' } : url.includes('/upload/') ? { id: 'x' } : { files: [] }));
+    });
+    wrap(<BackupSection />);
+    await pick(async () => text);
+    await userEvent.click(await screen.findByText(tr('backup.modeReplace')));
+    await userEvent.click(screen.getByRole('checkbox', { name: tr('backup.agree') }));
+    await userEvent.click(screen.getByRole('button', { name: tr('backup.restoreAll') }));
+    await waitFor(async () => expect(await getDb().tasks.get(t.id)).toMatchObject({ title: 'certo' }));
+    expect(sent.length).toBeGreaterThan(0);
+    expect(new Set(sent)).toEqual(new Set(['estragado']));
+    expect(screen.queryByText(tr('backup.syncFailed'))).toBeNull();
   });
 
   it('sem sincronização, continua um botão só', async () => {

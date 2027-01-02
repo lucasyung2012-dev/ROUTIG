@@ -25,6 +25,8 @@ export interface KvRecord {
   key: string;
   value: unknown;
   updatedAt: string;
+  /** Voltou de um backup em todos os aparelhos: a hora da versão trocada (domain/sync.ts). Some na próxima gravação. */
+  restored?: string;
 }
 
 /**

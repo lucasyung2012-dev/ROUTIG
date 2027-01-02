@@ -16,6 +16,7 @@ import { EmptyState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 
 /**
  * Mercado (Parte 16.5): notícias, indicadores, inflação, juros, moedas, índices, calendário econômico e cenários.
@@ -111,10 +112,11 @@ export function MarketArea() {
 
 function MarketDialog({ entry, defaultKind, onClose }: { entry?: MarketEntry; defaultKind: MarketKind; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [input, setInput] = useState<MarketInput>(() => (entry ? { kind: entry.kind, title: entry.title, value: entry.value, date: entry.date, source: entry.source, url: entry.url, nature: entry.nature, notes: entry.notes } : { kind: defaultKind, title: '', value: '', date: todayKey(), source: '', url: '', nature: 'fact', notes: '' }));
   const set = (p: Partial<MarketInput>) => setInput((i) => ({ ...i, ...p }));
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await saveMarket(entry?.id ?? null, input);
       toast.show(t('finance.saved'));
@@ -122,7 +124,7 @@ function MarketDialog({ entry, defaultKind, onClose }: { entry?: MarketEntry; de
     } catch {
       toast.show(t('finance.market.errors.invalid'), 'error');
     }
-  };
+  });
   const remove = async () => {
     if (!entry) return;
     await softDeleteMarket(entry.id);
@@ -146,7 +148,7 @@ function MarketDialog({ entry, defaultKind, onClose }: { entry?: MarketEntry; de
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!input.title.trim() || !input.source.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!input.title.trim() || !input.source.trim()} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>

@@ -36,6 +36,7 @@ import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { unitWords } from '@/features/library/units';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { GoalDialog, GoalProgressView, StatusBadge } from './goalsUi';
 import { StartFocus } from '@/features/focus/StartFocus';
 import { GoalRhythm, PaceBar, countLogs, useGoalLogs, usePaceText, WeekDots } from './GoalPace';
@@ -224,6 +225,11 @@ function Hero({ goal, data }: { goal: Goal; data: GoalsData }) {
 function Stages({ goal }: { goal: Goal }) {
   const { t, settings } = useSettings();
   const [title, setTitle] = useState('');
+  const [, lock] = useLock();
+  const add = lock(async () => {
+    await addMilestone(goal.id, title, null);
+    setTitle('');
+  });
   const next = goal.milestones.find((m) => !m.done);
   return (
     <Surface className="flex flex-col gap-3">
@@ -244,7 +250,7 @@ function Stages({ goal }: { goal: Goal }) {
         className="flex items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (title.trim()) void addMilestone(goal.id, title, null).then(() => setTitle(''));
+          if (title.trim()) void add();
         }}
       >
         <Input aria-label={t('goals.newStage')} value={title} maxLength={200} placeholder={t('goals.milestonePlaceholder')} onChange={(e) => setTitle(e.target.value)} />
@@ -258,6 +264,7 @@ function Stages({ goal }: { goal: Goal }) {
 
 function HowItGoes({ goal, data }: { goal: Goal; data: GoalsData }) {
   const { t, settings } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [note, setNote] = useState('');
   const [value, setValue] = useState('');
@@ -267,7 +274,7 @@ function HowItGoes({ goal, data }: { goal: Goal; data: GoalsData }) {
   const checkins = data.checkinsOf(goal.id);
   const measured = goal.type === 'measurable' && goal.indicators.length > 0;
   const ind = goal.indicators.find((i) => i.id === indId) ?? goal.indicators[0];
-  const save = async () => {
+  const save = lock(async () => {
     try {
       const v = measured && value.trim() ? Number(value) : null;
       await addCheckin(goal.id, { date: todayKey(), indicatorId: v === null ? null : (ind?.id ?? null), value: v, level, note });
@@ -278,7 +285,7 @@ function HowItGoes({ goal, data }: { goal: Goal; data: GoalsData }) {
     } catch (e) {
       toast.show(e instanceof GoalRuleError && e.code === 'future' ? t('goals.errors.future') : t('goals.errors.checkin'), 'error');
     }
-  };
+  });
   return (
     <Surface className="flex flex-col gap-3">
       <h2 className="text-lg font-semibold text-fg">{t('goals.checkinTitle')}</h2>
@@ -303,7 +310,7 @@ function HowItGoes({ goal, data }: { goal: Goal; data: GoalsData }) {
       )}
       <Textarea rows={2} maxLength={4000} aria-label={t('goals.checkinTitle')} placeholder={t('goals.reflectionPlaceholder')} value={note} onChange={(e) => setNote(e.target.value)} />
       {(note.trim() || value.trim() || level !== null) && (
-        <Button variant="primary" onClick={() => void save()} className="self-start">
+        <Button loading={busy} variant="primary" onClick={() => void save()} className="self-start">
           {t('common.save')}
         </Button>
       )}

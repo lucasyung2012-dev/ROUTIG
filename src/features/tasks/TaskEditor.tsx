@@ -328,7 +328,7 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
               </Select>
             )}
           </Field>
-        <RecurrenceEditor draft={draft} onChange={(recurrence) => change({ recurrence })} task={task} skipping={marking} onSkip={() => taskId && void once(`task:${taskId}`, () => skipOccurrence(taskId)).then((r) => {
+        <RecurrenceEditor draft={draft} onChange={(recurrence) => change({ recurrence })} task={task} skipping={marking} onSkip={() => taskId && void once(`task:${taskId}`, () => skipOccurrence(taskId, task?.dueDate)).then((r) => {
           const occ = r?.completedOccurrence;
           if (occ?.next) toast.show(t('tasks.occurrenceSkipped', { date: formatDateKey(occ.date, settings.locale), next: formatDateKey(occ.next, settings.locale) }));
         }, actions.reportError)} />

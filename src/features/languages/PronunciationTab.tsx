@@ -16,6 +16,7 @@ import { EmptyState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
+import { useLock } from '@/ui/inFlight';
 import { useVocab } from './VocabTab';
 import { canSpeak, speak, speakTextOf } from './vocabUtils';
 import { LibraryLinked } from '@/features/library/libraryUi';
@@ -23,6 +24,7 @@ import { LibraryLinked } from '@/features/library/libraryUi';
 /** Pronúncia (Parte 10.2): ouvir o modelo na voz do aparelho, gravar a própria voz e comparar. */
 export function PronunciationTab({ lang }: { lang: Language }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const { list } = useVocab(lang.id);
   const [text, setText] = useState('');
@@ -40,7 +42,7 @@ export function PronunciationTab({ lang }: { lang: Language }) {
   const start = () => void record().catch(() => toast.show(t('languages.pron.micDenied'), 'error'));
 
   /** Guarda a gravação como material do idioma (uma nota com o áudio). */
-  const save = async () => {
+  const save = lock(async () => {
     if (!clip) return;
     try {
       const ext = clip.blob.type.includes('webm') ? 'webm' : 'm4a';
@@ -60,7 +62,7 @@ export function PronunciationTab({ lang }: { lang: Language }) {
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
 
   return (
     <div className="flex flex-col gap-4">
@@ -113,7 +115,7 @@ export function PronunciationTab({ lang }: { lang: Language }) {
               <Button size="sm" variant="secondary" icon={<Volume2 className="h-4 w-4" />} disabled={!text.trim() || !canSpeak()} onClick={() => speak(text, lang.code)}>
                 {t('languages.pron.compare')}
               </Button>
-              <Button size="sm" variant="secondary" icon={<Save className="h-4 w-4" />} onClick={() => void save()}>
+              <Button loading={busy} size="sm" variant="secondary" icon={<Save className="h-4 w-4" />} onClick={() => void save()}>
                 {t('languages.pron.save')}
               </Button>
             </div>
@@ -129,6 +131,7 @@ export function PronunciationTab({ lang }: { lang: Language }) {
 
 export function MaterialsTab({ lang }: { lang: Language }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const navigate = useNavigate();
   const [linking, setLinking] = useState(false);
@@ -138,19 +141,19 @@ export function MaterialsTab({ lang }: { lang: Language }) {
     return (await db.notes.filter((n) => !n.deletedAt && (n.links.some((l) => l.type === 'language' && l.id === lang.id) || fromSessions.has(n.id))).toArray()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }, [lang.id]);
   const all = useLiveQuery(() => getDb().notes.filter((n) => !n.deletedAt).toArray(), []) ?? [];
-  const newNote = async () => {
+  const newNote = lock(async () => {
     try {
       const n = await createNote(emptyNoteInput({ title: lang.name, links: [{ type: 'language', id: lang.id }] }));
       navigate(`/notes/${n.id}`);
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
   const ids = new Set((notes ?? []).map((n) => n.id));
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" icon={<NotebookPen className="h-4 w-4" />} onClick={() => void newNote()}>
+        <Button loading={busy} variant="primary" icon={<NotebookPen className="h-4 w-4" />} onClick={() => void newNote()}>
           {t('languages.materials.newNote')}
         </Button>
         <Button variant="secondary" onClick={() => setLinking(true)}>

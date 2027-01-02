@@ -30,10 +30,10 @@ export function useTaskActions(data: TasksData): { toggle: (task: Task) => void;
   };
 
   const run = (task: Task) =>
-    once(`task:${task.id}`, () => toggleDone(task.id)).then((r) => {
+    once(`task:${task.id}`, () => toggleDone(task.id, task.dueDate)).then((r) => {
       if (!r) return;
       if (!isClosedKind(statusKind(data.config, task.statusId))) playSfx('done');
-      if (!r.completedOccurrence && !isClosedKind(statusKind(data.config, task.statusId))) toast.show(t('today.done', { title: task.title }), 'success', { label: t('today.undo'), run: () => void toggleDone(task.id).catch(reportError) });
+      if (!r.completedOccurrence && !isClosedKind(statusKind(data.config, task.statusId))) toast.show(t('today.done', { title: task.title }), 'success', { label: t('today.undo'), run: () => void toggleDone(task.id, task.dueDate).catch(reportError) });
       reportResult(r);
     }, reportError);
 

@@ -22,6 +22,7 @@ import { Surface } from '@/ui/Surface';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { DecimalInput, GradeBadge } from './academyUi';
 import { AssessmentDialog } from './dialogs';
 import { ContentPicker, DistributeDialog, useStudySessions } from './StudyPlanPage';
@@ -223,16 +224,17 @@ function ContentSelect({ contents, value, onChange, label }: { contents: Content
 
 function QuestionsTab({ prep, contents, contentById, onSave }: { prep: ExamPrep; contents: Content[]; contentById: Map<string, Content>; onSave: (p: ExamPrep) => Promise<unknown> }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const [text, setText] = useState('');
   const [answer, setAnswer] = useState('');
   const [contentId, setContentId] = useState<string | null>(null);
   const [showAnswers, setShowAnswers] = useState(false);
-  const add = async () => {
+  const add = lock(async () => {
     if (!text.trim()) return;
     await onSave({ ...prep, questions: [...prep.questions, { id: newId('q'), text: text.trim(), answer: answer.trim(), contentId, result: 'pending' }] });
     setText('');
     setAnswer('');
-  };
+  });
   const setResult = (id: string, result: 'right' | 'wrong' | 'pending') => void onSave({ ...prep, questions: prep.questions.map((q) => (q.id === id ? { ...q, result } : q)) });
   return (
     <div className="flex flex-col gap-4">
@@ -243,7 +245,7 @@ function QuestionsTab({ prep, contents, contentById, onSave }: { prep: ExamPrep;
           <div className="min-w-0 flex-1 basis-48">
             <ContentSelect contents={contents} value={contentId} onChange={setContentId} label={t('academy.doubts.content')} />
           </div>
-          <Button variant="primary" icon={<Plus className="h-4 w-4" />} disabled={!text.trim()} onClick={() => void add()}>
+          <Button loading={busy} variant="primary" icon={<Plus className="h-4 w-4" />} disabled={!text.trim()} onClick={() => void add()}>
             {t('academy.exam.addQuestion')}
           </Button>
         </div>
@@ -286,18 +288,19 @@ function QuestionsTab({ prep, contents, contentById, onSave }: { prep: ExamPrep;
 
 function MocksTab({ prep, onSave }: { prep: ExamPrep; onSave: (p: ExamPrep) => Promise<unknown> }) {
   const { t, settings } = useSettings();
+  const [busy, lock] = useLock();
   const [date, setDate] = useState(todayKey());
   const [score, setScore] = useState<number | null>(null);
   const [max, setMax] = useState<number | null>(10);
   const [notes, setNotes] = useState('');
   const trend = mockTrend(prep.mocks);
   const ok = score !== null && max !== null && max > 0 && score <= max;
-  const add = async () => {
+  const add = lock(async () => {
     if (!ok) return;
     await onSave({ ...prep, mocks: [...prep.mocks, { id: newId('mk'), date, score: score!, maxScore: max!, notes: notes.trim() }] });
     setScore(null);
     setNotes('');
-  };
+  });
   return (
     <div className="flex flex-col gap-4">
       <Surface className="flex flex-col gap-3">
@@ -307,7 +310,7 @@ function MocksTab({ prep, onSave }: { prep: ExamPrep; onSave: (p: ExamPrep) => P
           <Field label={t('academy.assessment.maxScore')}>{(id) => <DecimalInput id={id} value={max} onChange={setMax} />}</Field>
         </div>
         <Input aria-label={t('academy.assessment.notes')} placeholder={t('academy.exam.mockNotes')} value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
-        <Button variant="primary" className="w-fit" icon={<Plus className="h-4 w-4" />} disabled={!ok} onClick={() => void add()}>
+        <Button loading={busy} variant="primary" className="w-fit" icon={<Plus className="h-4 w-4" />} disabled={!ok} onClick={() => void add()}>
           {t('academy.exam.addMock')}
         </Button>
       </Surface>
@@ -349,13 +352,14 @@ function MocksTab({ prep, onSave }: { prep: ExamPrep; onSave: (p: ExamPrep) => P
 
 function ErrorsTab({ prep, contents, contentById, onSave }: { prep: ExamPrep; contents: Content[]; contentById: Map<string, Content>; onSave: (p: ExamPrep) => Promise<unknown> }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const [text, setText] = useState('');
   const [contentId, setContentId] = useState<string | null>(null);
-  const add = async () => {
+  const add = lock(async () => {
     if (!text.trim()) return;
     await onSave({ ...prep, errors: [...prep.errors, { id: newId('err'), description: text.trim(), contentId, fixed: false }] });
     setText('');
-  };
+  });
   return (
     <div className="flex flex-col gap-4">
       <Surface className="flex flex-col gap-3">
@@ -365,7 +369,7 @@ function ErrorsTab({ prep, contents, contentById, onSave }: { prep: ExamPrep; co
           <div className="min-w-0 flex-1 basis-48">
             <ContentSelect contents={contents} value={contentId} onChange={setContentId} label={t('academy.doubts.content')} />
           </div>
-          <Button variant="primary" icon={<Plus className="h-4 w-4" />} disabled={!text.trim()} onClick={() => void add()}>
+          <Button loading={busy} variant="primary" icon={<Plus className="h-4 w-4" />} disabled={!text.trim()} onClick={() => void add()}>
             {t('academy.exam.addError')}
           </Button>
         </div>

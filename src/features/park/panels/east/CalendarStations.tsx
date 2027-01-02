@@ -15,6 +15,7 @@ import { LoadingState } from '@/ui/States';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import type { CalendarSector } from '../../interiors/east';
 import { Chips, Empty, PeriodNav, SectionTitle, Stat, Station, rowClass, useStationMemory } from './station';
 
@@ -131,6 +132,7 @@ const DURATIONS = [15, 30, 45, 60, 90, 120, 180] as const;
 
 function QuickEvent({ cal, date, onDate }: { cal: CalendarData; date: DateKey; onDate: (d: DateKey) => void }) {
   const { t } = useSettings();
+  const [, lock] = useLock();
   const toast = useToast();
   const events = useEventEditor();
   const categoryName = useCategoryName();
@@ -138,7 +140,7 @@ function QuickEvent({ cal, date, onDate }: { cal: CalendarData; date: DateKey; o
   const set = (p: Partial<QuickDraft>) => setDraft((d) => ({ ...d, ...p }));
   const categories = cal.config.categories;
   const categoryId = categories.some((c) => c.id === draft.categoryId) ? draft.categoryId : (categories[0]?.id ?? 'other');
-  const create = async () => {
+  const create = lock(async () => {
     const title = draft.title.trim();
     if (!title || !date) return;
     // Conflito só é avisado (o compromisso é criado como você pediu).
@@ -157,7 +159,7 @@ function QuickEvent({ cal, date, onDate }: { cal: CalendarData; date: DateKey; o
     } catch (e) {
       toast.show(e instanceof EventRuleError ? t('calendar.editor.invalid') : t('errors.saveFailed'), 'error');
     }
-  };
+  });
   return (
     <form
       className="flex flex-col gap-2 rounded-xl bg-surface-2/60 p-3 ring-1 ring-inset ring-line/60"

@@ -61,8 +61,9 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const minute = Math.floor(now.getTime() / 60_000);
   const changeSeq = useLiveQuery(async () => (await getDb().changelog.orderBy('seq').last())?.seq ?? 0, []);
   const input = useLiveQuery(() => gatherAlertInput(settings.weekStartsOn, new Date()), [settings.weekStartsOn, changeSeq, todayKey(now), Math.floor(minute / 10)]);
-  const all = useMemo(() => (input ? computeAlerts(input, config) : []), [input, config]);
   const nowIso = localIso(now);
+  // O "falta X" segue o relógio, mesmo sem ler os dados de novo.
+  const all = useMemo(() => (input ? computeAlerts({ ...input, now: nowIso }, config) : []), [input, config, nowIso]);
   const active = useMemo(() => all.filter((a) => a.at <= nowIso).reverse(), [all, nowIso]);
   const unread = useMemo(() => active.filter((a) => !state.dismissed[a.key]), [active, state.dismissed]);
 

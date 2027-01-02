@@ -11,6 +11,7 @@ import { Input } from '@/ui/Field';
 import { Cube } from '@/features/study/LessonPlayer';
 import { cn } from '@/ui/cn';
 import { useToast } from '@/ui/toast';
+import { useLock } from '@/ui/inFlight';
 import { coverColor } from './Cover';
 
 const width = (i: LibraryItem) => Math.round(Math.min(74, Math.max(34, 24 + (i.pages ?? (i.unit === 'pages' ? (i.chapters ?? 0) : (i.chapters ?? 14) * 13)) / 11)));
@@ -88,6 +89,7 @@ export function FindBook({ item, onClose }: { /** Completar um livro que já est
   const toast = useToast();
   const [text, setText] = useState(item?.title ?? '');
   const [found, setFound] = useState<FoundBook[] | null>(null);
+  const [, lock] = useLock();
   const [busy, setBusy] = useState(false);
   const search = async () => {
     if (!text.trim() || busy) return;
@@ -95,7 +97,7 @@ export function FindBook({ item, onClose }: { /** Completar um livro que já est
     setFound(await findBooks(text.trim()));
     setBusy(false);
   };
-  const put = async (b: Pick<FoundBook, 'title' | 'author' | 'pages' | 'coverUrl'>) => {
+  const put = lock(async (b: Pick<FoundBook, 'title' | 'author' | 'pages' | 'coverUrl'>) => {
     try {
       const extra = { ...(b.coverUrl ? { coverUrl: b.coverUrl } : {}), ...(b.pages ? { pages: b.pages } : {}) };
       if (item) await patchBook(item.id, { ...extra, author: b.author || item.author });
@@ -108,7 +110,7 @@ export function FindBook({ item, onClose }: { /** Completar um livro que já est
     } catch {
       toast.show(t('today.failed'), 'error');
     }
-  };
+  });
   return (
     <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('shelf.find')} module="library">
       <form

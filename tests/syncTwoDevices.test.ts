@@ -5,8 +5,10 @@ import { createElement, type ReactNode } from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { SettingsProvider } from '@/app/SettingsProvider';
 import { DB_SCHEMA_VERSION, getDb, localMark, RoutigDB, setDbForTests } from '@/data/db';
-import { BackupDB, setBackupDbForTests } from '@/data/backupRepo';
-import { createList, createTask, deleteList, updateList } from '@/data/tasksRepo';
+import { BackupDB, buildBackupText, readBackup, restoreBackup, restoreEverywhere, setBackupDbForTests } from '@/data/backupRepo';
+import { changeMyYear, loadMyYear } from '@/data/myYearRepo';
+import { loadPlan, putPlan } from '@/data/planStore';
+import { createList, createTask, deleteList, softDeleteTask, updateList, updateTask } from '@/data/tasksRepo';
 import { createCollection, createNotebook, createNote, deleteCollection, deleteNotebook, deleteTemplate, emptyNoteInput, loadDaySheet, noteVersions, renameNotebook, saveDaySheet, softDeleteNote, saveAsTemplate, saveNote, updateNotebook } from '@/data/notesRepo';
 import { createTeacher, deleteTeacher } from '@/data/academyRepo';
 import { createHabit, setHabitLog } from '@/data/habitsRepo';
@@ -321,6 +323,110 @@ describe('dois aparelhos: desfazer, lixeira e listas apagadas', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('restaurar em todos antes de receber o que o outro escreveu sem internet: nada dele some', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-10T12:00:00Z') });
+    localStorage.setItem('routig.google.token', JSON.stringify({ value: 'acc', until: 4e12, clientId: CLIENT }));
+    let now = Date.now();
+    const on = (d: Device) => (vi.setSystemTime((now += 1000)), d.use());
+    const sync = async (d: Device) => (on(d), d.sync());
+    const decide = (title: string) => changeMyYear(2027, (y) => ({ ...y, decisions: [...y.decisions, { title, steps: [] }] }));
+    try {
+      on(A);
+      await decide('base');
+      await putPlan('2026-12-11', { at: { a: 60 }, treat: null });
+      await sync(A);
+      await sync(B);
+      on(A);
+      const copy = await readBackup((await buildBackupText()).text);
+      if (!copy.ok) throw new Error(copy.problem);
+      on(A);
+      await decide('do iPhone');
+      await putPlan('2026-12-11', { at: { a: 90 }, treat: null });
+      await sync(A);
+      await sync(B);
+      on(B);
+      await decide('do iPad');
+      await putPlan('2026-12-20', { at: { b: 60 }, treat: null });
+      on(A);
+      await restoreEverywhere(copy.backup);
+      for (const d of [A, B, A, B]) await sync(d);
+      for (const d of [A, B]) {
+        on(d);
+        expect((await loadMyYear(2027)).decisions.map((x) => x.title)).toEqual(['base', 'do iPhone', 'do iPad']);
+        expect([(await loadPlan('2026-12-11'))!.at, (await loadPlan('2026-12-20'))!.at]).toEqual([{ a: 60 }, { b: 60 }]);
+      }
+      const sent = JSON.stringify([...store]);
+      for (const d of [A, B, A, B]) await sync(d);
+      expect(JSON.stringify([...store])).toBe(sent);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('restaurar só neste aparelho: o que é mais novo no outro volta ao sincronizar, e o que ele apagou não', async () => {
+    B.use();
+    const [edited, trashed, purged] = [await task('antes'), await task('lixeira'), await task('de vez')];
+    await both(2);
+    B.use();
+    const copy = await readBackup((await buildBackupText()).text);
+    if (!copy.ok) throw new Error(copy.problem);
+    await tick();
+    A.use();
+    await updateTask(edited.id, { title: 'novo' });
+    await task('criada depois');
+    await softDeleteTask(trashed.id);
+    await softDeleteTask(purged.id);
+    await purgeForever([{ table: 'tasks', id: purged.id }]);
+    await addLine(DAY, line('l1', 'linha nova'));
+    await both(2);
+    B.use();
+    await task('só aqui, nunca enviada');
+    await restoreBackup(copy.backup);
+    expect(await titles(B)).toEqual(['antes', 'de vez', 'lixeira']);
+    B.s = loadSyncState();
+
+    // Sem ninguém escrever no outro, a primeira sincronização já traz tudo.
+    await B.sync();
+    const rows = async (d: Device) => (await d.db.tasks.toArray()).map((t) => [t.title, !!t.deletedAt]).sort();
+    const all = [['criada depois', false], ['lixeira', true], ['novo', false]];
+    expect(await rows(B)).toEqual(all);
+    B.use();
+    expect((await loadJournalDay(DAY))!.lines!.map((l) => l.id)).toEqual(['l1']);
+    await both(2);
+    expect(await rows(A)).toEqual(all);
+    expect(await rows(B)).toEqual(all);
+    // E param: ninguém envia nem baixa de novo.
+    const sent = JSON.stringify([...store]);
+    await both(2);
+    expect(JSON.stringify([...store])).toBe(sent);
+    expect(Object.keys(B.s.seen)).toEqual(['routig-device-iphone.json']);
+  });
+
+  it('restaurar só neste aparelho no meio de uma sincronização também lê tudo de novo', async () => {
+    B.use();
+    const t = await task('antes');
+    await both(2);
+    B.use();
+    const copy = await readBackup((await buildBackupText()).text);
+    if (!copy.ok) throw new Error(copy.problem);
+    await tick();
+    A.use();
+    await updateTask(t.id, { title: 'novo' });
+    await A.sync();
+    B.use();
+    await task('para enviar');
+    let once = true;
+    onUpload = async () => {
+      if (!once) return;
+      once = false;
+      await restoreBackup(copy.backup);
+    };
+    await B.sync();
+    expect(await titles(B)).toEqual(['antes']);
+    await B.sync();
+    expect(await titles(B)).toContain('novo');
   });
 
   it('tarefa e nota postas no que o outro apagou aparecem como "sem lista" e "sem caderno", sem regravar', async () => {

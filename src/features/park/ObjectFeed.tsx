@@ -15,6 +15,7 @@ import { useMusic } from '@/features/music/useMusic';
 import { cn } from '@/ui/cn';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
+import { useLock } from '@/ui/inFlight';
 import type { SignObj, VaultObj } from './interiors/objects3d';
 import { hourLabel, practiceInstrument, vaultLines } from './live';
 
@@ -130,6 +131,7 @@ export const popChip = (on: boolean) => cn('h-8 rounded-lg px-3 text-xs font-med
 
 export function TasksObjects({ onObj, objHandler, project }: ObjProps) {
   const { t } = useSettings();
+  const [, lock] = useLock();
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
@@ -146,7 +148,7 @@ export function TasksObjects({ onObj, objHandler, project }: ObjProps) {
   });
   if (!open) return null;
   const today = todayKey();
-  const create = async () => {
+  const create = lock(async () => {
     const name = title.trim();
     if (!name) return;
     try {
@@ -158,7 +160,7 @@ export function TasksObjects({ onObj, objHandler, project }: ObjProps) {
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
   return (
     <ObjectPop at="tnew:new" project={project} title={t('park.live.deskTitle')} onClose={() => setOpen(false)}>
       <form
@@ -202,6 +204,7 @@ const EVENT_MINUTES = [30, 60, 90, 120] as const;
 
 export function CalendarObjects({ objHandler, project }: ObjProps) {
   const { t } = useSettings();
+  const [, lock] = useLock();
   const toast = useToast();
   const [hour, setHour] = useState<number | null>(null);
   const [title, setTitle] = useState('');
@@ -218,7 +221,7 @@ export function CalendarObjects({ objHandler, project }: ObjProps) {
   });
   if (hour === null) return null;
   const time = hourLabel(hour);
-  const create = async () => {
+  const create = lock(async () => {
     const name = title.trim();
     if (!name) return;
     try {
@@ -232,7 +235,7 @@ export function CalendarObjects({ objHandler, project }: ObjProps) {
     } catch (e) {
       toast.show(e instanceof EventRuleError ? t('calendar.editor.invalid') : t('errors.saveFailed'), 'error');
     }
-  };
+  });
   return (
     <ObjectPop at={`hour:${hour}`} project={project} title={t('park.live.hourTitle', { time })} onClose={() => setHour(null)}>
       <form
@@ -318,6 +321,7 @@ function VaultBalances({ onObj, objHandler }: ObjProps) {
 
 export function PracticeOffer({ kind, minutes, onClose }: { kind: 'piano' | 'drums' | 'guitar'; minutes: number; onClose: () => void }) {
   const { t } = useSettings();
+  const [, lock] = useLock();
   const toast = useToast();
   const data = useMusic();
   const live = useMemo(() => data.instruments.filter((i) => !i.deletedAt), [data.instruments]);
@@ -325,7 +329,7 @@ export function PracticeOffer({ kind, minutes, onClose }: { kind: 'piano' | 'dru
   const chosen = pick ?? practiceInstrument(kind, live) ?? live[0]?.id ?? '';
   const [min, setMin] = useState(minutes);
   if (data.loading) return null;
-  const save = async () => {
+  const save = lock(async () => {
     if (!chosen) return;
     try {
       // O mesmo registro de prática do módulo Música (o dia de hoje e os minutos tocados).
@@ -335,7 +339,7 @@ export function PracticeOffer({ kind, minutes, onClose }: { kind: 'piano' | 'dru
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
   return (
     <div role="dialog" aria-label={t('park.live.practiceTitle')} className="absolute inset-x-0 bottom-3 z-20 mx-auto w-[calc(100%-1.5rem)] max-w-sm rounded-2xl bg-black/80 p-3 text-white shadow-lift ring-1 ring-white/20 backdrop-blur-md">
       <div className="mb-2 flex items-center gap-2">

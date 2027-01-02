@@ -21,6 +21,7 @@ import { Surface } from '@/ui/Surface';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 
 type Section = LearnKind | 'glossary' | 'materials';
 const SECTIONS: Section[] = ['course', 'lesson', 'summary', 'concept', 'glossary', 'learning', 'materials'];
@@ -122,10 +123,11 @@ function LearnList({ kind, items }: { kind: LearnKind; items: FinLearning[] }) {
 
 function LearnDialog({ kind, item, courses, onClose }: { kind: LearnKind; item?: FinLearning; courses: FinLearning[]; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [input, setInput] = useState<LearningInput>(() => (item ? { kind: item.kind, title: item.title, body: item.body, courseId: item.courseId, status: item.status, provider: item.provider, url: item.url, date: item.date } : { ...emptyLearningInput(kind), date: kind === 'learning' || kind === 'lesson' ? todayKey() : null }));
   const set = (p: Partial<LearningInput>) => setInput((i) => ({ ...i, ...p }));
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await saveLearning(item?.id ?? null, input);
       toast.show(t('finance.saved'));
@@ -133,7 +135,7 @@ function LearnDialog({ kind, item, courses, onClose }: { kind: LearnKind; item?:
     } catch {
       toast.show(input.url && !/^https?:\/\//i.test(input.url) ? t('finance.academy.errors.url') : t('finance.errors.invalid'), 'error');
     }
-  };
+  });
   const remove = async () => {
     if (!item) return;
     await softDeleteLearning(item.id);
@@ -157,7 +159,7 @@ function LearnDialog({ kind, item, courses, onClose }: { kind: LearnKind; item?:
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!input.title.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!input.title.trim()} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>
@@ -279,11 +281,12 @@ function Glossary({ terms }: { terms: FinTerm[] }) {
 
 function TermDialog({ term, onClose }: { term?: FinTerm; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [name, setName] = useState(term?.term ?? '');
   const [definition, setDefinition] = useState(term?.definition ?? '');
   const [example, setExample] = useState(term?.example ?? '');
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await saveTerm(term?.id ?? null, name, definition, example);
       toast.show(t('finance.saved'));
@@ -291,7 +294,7 @@ function TermDialog({ term, onClose }: { term?: FinTerm; onClose: () => void }) 
     } catch (e) {
       toast.show(e instanceof FinanceRuleError && e.code === 'duplicate' ? t('finance.academy.errors.duplicateTerm') : t('finance.errors.invalid'), 'error');
     }
-  };
+  });
   const remove = async () => {
     if (!term) return;
     await softDeleteTerm(term.id);
@@ -314,7 +317,7 @@ function TermDialog({ term, onClose }: { term?: FinTerm; onClose: () => void }) 
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!name.trim() || !definition.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!name.trim() || !definition.trim()} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>
@@ -337,19 +340,20 @@ const RATINGS: Rating[] = ['again', 'hard', 'good', 'easy'];
 
 function TermReview({ terms, onClose }: { terms: FinTerm[]; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const today = todayKey();
   const queue = useMemo(() => sessionQueue(terms, today, { newLimit: 20, reviewLimit: 100 }), [terms, today]);
   const [i, setI] = useState(0);
   const [shown, setShown] = useState(false);
   const [done, setDone] = useState(0);
   const cur = queue[i];
-  const answer = async (r: Rating) => {
+  const answer = lock(async (r: Rating) => {
     if (!cur) return;
     await answerTerm(cur.id, r, today);
     setDone((d) => d + 1);
     setShown(false);
     setI((x) => x + 1);
-  };
+  });
   return (
     <Dialog open onClose={onClose} closeLabel={t('common.close')} size="lg" title={t('finance.academy.reviewTitle')}>
       {!cur ? (
@@ -378,7 +382,7 @@ function TermReview({ terms, onClose }: { terms: FinTerm[]; onClose: () => void 
               {RATINGS.map((r) => {
                 const days = previewIntervals(cur.srs, today)[r];
                 return (
-                  <Button key={r} variant="secondary" onClick={() => void answer(r)} className="flex-col">
+                  <Button loading={busy} key={r} variant="secondary" onClick={() => void answer(r)} className="flex-col">
                     <span>{t(`academy.review.ratings.${r}`)}</span>
                     <span className="text-xs text-muted">{t('finance.academy.inDays', { count: days })}</span>
                   </Button>
@@ -400,6 +404,7 @@ function TermReview({ terms, onClose }: { terms: FinTerm[]; onClose: () => void 
 
 function Materials() {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const navigate = useNavigate();
   const [linking, setLinking] = useState(false);
@@ -407,18 +412,18 @@ function Materials() {
   const all = useLiveQuery(() => getDb().notes.filter((n) => !n.deletedAt).toArray(), []) ?? [];
   const ids = new Set((notes ?? []).map((n) => n.id));
   const others = all.filter((n) => !ids.has(n.id));
-  const newNote = async () => {
+  const newNote = lock(async () => {
     try {
       const n = await createNote(emptyNoteInput({ title: t('finance.academy.noteTitle'), links: [{ type: 'finance', id: 'academy' }] }));
       navigate(`/notes/${n.id}`);
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" size="sm" icon={<NotebookPen className="h-4 w-4" />} onClick={() => void newNote()}>
+        <Button loading={busy} variant="primary" size="sm" icon={<NotebookPen className="h-4 w-4" />} onClick={() => void newNote()}>
           {t('finance.academy.newNote')}
         </Button>
         <Button variant="secondary" size="sm" onClick={() => setLinking(true)}>

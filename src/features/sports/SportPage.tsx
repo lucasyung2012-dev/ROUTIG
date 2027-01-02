@@ -25,6 +25,7 @@ import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { forWhite } from '@/features/today/routeLook';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { Weeks } from './Weeks';
 import { isGym } from '@/domain/gym';
 import { GymPanel } from './gym/GymPanel';
@@ -371,22 +372,23 @@ function Evolution({ sport, data }: { sport: Sport; data: SportsData }) {
 
 function Observations({ sport }: { sport: Sport }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [text, setText] = useState(sport.notes);
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await updateSport(sport.id, { name: sport.name, kind: sport.kind, color: sport.color, notes: text });
       toast.show(t('sports.saved'));
     } catch {
       toast.show(t('sports.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Surface className="flex flex-col gap-3">
       <Field label={t('sports.tabs.notes')} hint={t('sports.observationsHint')}>
         {(id, d) => <Textarea id={id} aria-describedby={d} rows={10} maxLength={20000} value={text} onChange={(e) => setText(e.target.value)} />}
       </Field>
-      <Button variant="primary" className="w-fit" disabled={text === sport.notes} onClick={() => void save()}>
+      <Button loading={busy} variant="primary" className="w-fit" disabled={text === sport.notes} onClick={() => void save()}>
         {t('common.save')}
       </Button>
     </Surface>
@@ -397,6 +399,7 @@ function Observations({ sport }: { sport: Sport }) {
 
 function Materials({ sport }: { sport: Sport }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const navigate = useNavigate();
   const [linking, setLinking] = useState(false);
@@ -404,18 +407,18 @@ function Materials({ sport }: { sport: Sport }) {
   const all = useLiveQuery(() => getDb().notes.filter((n) => !n.deletedAt).toArray(), []) ?? [];
   const ids = new Set((notes ?? []).map((n) => n.id));
   const others = all.filter((n) => !ids.has(n.id));
-  const newNote = async () => {
+  const newNote = lock(async () => {
     try {
       const n = await createNote(emptyNoteInput({ title: sport.name, links: [{ type: 'sport', id: sport.id }] }));
       navigate(`/notes/${n.id}`);
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" icon={<NotebookPen className="h-4 w-4" />} onClick={() => void newNote()}>
+        <Button loading={busy} variant="primary" icon={<NotebookPen className="h-4 w-4" />} onClick={() => void newNote()}>
           {t('sports.newNote')}
         </Button>
         <Button variant="secondary" onClick={() => setLinking(true)}>
@@ -494,10 +497,11 @@ function History({ sport, data }: { sport: Sport; data: SportsData }) {
 
 function EditSportDialog({ sport, onClose }: { sport: Sport; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [name, setName] = useState(sport.name);
   const [color, setColor] = useState(sport.color);
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await updateSport(sport.id, { name, kind: sport.kind, color, notes: sport.notes });
       toast.show(t('sports.saved'));
@@ -505,7 +509,7 @@ function EditSportDialog({ sport, onClose }: { sport: Sport; onClose: () => void
     } catch {
       toast.show(t('sports.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -517,7 +521,7 @@ function EditSportDialog({ sport, onClose }: { sport: Sport; onClose: () => void
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!name.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!name.trim()} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>

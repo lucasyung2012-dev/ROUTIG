@@ -15,6 +15,7 @@ import { Segmented } from '@/ui/Segmented';
 import { LoadingState } from '@/ui/States';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { ControlRoomLink, Empty, Pane, Station, useStationState } from './station';
 
 /** Estações da Biblioteca Digital: catálogo, coleções, consulta e pesquisa sobre os materiais da Library. */
@@ -96,6 +97,7 @@ const QUICK_ICON = { link: <Link2 className="h-4 w-4" aria-hidden />, book: <Boo
 
 function Atrium({ lib, onOpen }: { lib: Lib; onOpen: (i: LibraryItem) => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [kind, setKind] = useStationState<QuickKind>('library.quickKind', 'link');
   const [title, setTitle] = useState('');
@@ -103,7 +105,7 @@ function Atrium({ lib, onOpen }: { lib: Lib; onOpen: (i: LibraryItem) => void })
   const [importing, setImporting] = useState(false);
   const recent = [...lib.live].sort(newest).slice(0, 6);
   const favs = lib.live.filter((i) => i.favorite).sort(newest).slice(0, 6);
-  const add = async () => {
+  const add = lock(async () => {
     const meta: ItemMeta = {
       kind,
       title,
@@ -126,7 +128,7 @@ function Atrium({ lib, onOpen }: { lib: Lib; onOpen: (i: LibraryItem) => void })
       const code = e instanceof LibraryRuleError ? e.code : 'invalid';
       toast.show(code === 'duplicate' ? t('library.errors.duplicateLink') : kind === 'link' && extra && !/^https?:\/\//i.test(extra.trim()) ? t('library.errors.url') : t('library.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <>
       <Pane title={t('park.native.north.library.quickAdd')}>
@@ -141,7 +143,7 @@ function Atrium({ lib, onOpen }: { lib: Lib; onOpen: (i: LibraryItem) => void })
           onChange={(e) => setExtra(e.target.value)}
         />
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} disabled={!title.trim() || (kind === 'link' && !extra.trim())} onClick={() => void add()}>
+          <Button loading={busy} variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} disabled={!title.trim() || (kind === 'link' && !extra.trim())} onClick={() => void add()}>
             {t('park.native.north.library.addToCatalog')}
           </Button>
           <Button variant="secondary" size="sm" icon={<FileUp className="h-4 w-4" />} onClick={() => setImporting(true)}>
@@ -166,6 +168,7 @@ function Atrium({ lib, onOpen }: { lib: Lib; onOpen: (i: LibraryItem) => void })
 
 function Collections({ lib, onOpen }: { lib: Lib; onOpen: (i: LibraryItem) => void }) {
   const { t } = useSettings();
+  const [, lock] = useLock();
   const toast = useToast();
   const [selected, setSelected] = useStationState<string | null>('library.collection', null);
   const [name, setName] = useState('');
@@ -180,7 +183,7 @@ function Collections({ lib, onOpen }: { lib: Lib; onOpen: (i: LibraryItem) => vo
       toast.show(t('library.errors.invalid'), 'error');
     }
   };
-  const create = async () => {
+  const create = lock(async () => {
     try {
       const c = await saveCollection(null, name, PALETTE[(lib.collections.length + 10) % PALETTE.length]!);
       setName('');
@@ -189,7 +192,7 @@ function Collections({ lib, onOpen }: { lib: Lib; onOpen: (i: LibraryItem) => vo
     } catch {
       toast.show(t('library.errors.collection'), 'error');
     }
-  };
+  });
   return (
     <>
       <Pane title={t('library.collections')}>

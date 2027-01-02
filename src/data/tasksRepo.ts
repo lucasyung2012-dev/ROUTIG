@@ -218,9 +218,9 @@ function once(key: string, run: () => Promise<UpdateResult>): Promise<UpdateResu
   busy.set(key, mine);
   return mine;
 }
-/** A vez pedida já passou: nada muda, e a resposta é a de quando ela foi feita ou pulada. */
+/** A vez pedida já foi feita ou pulada: nada muda, e a resposta é a daquela hora. Só adiada, ela é a vez de agora. */
 const passed = (t: Task, turn: string | null | undefined): UpdateResult | null =>
-  turn === undefined || turn === null || !t.recurrence || t.dueDate === turn ? null : { task: t, completedOccurrence: { date: turn, next: t.dueDate } };
+  turn === undefined || turn === null || !t.recurrence || t.dueDate === turn || !t.occurrences?.some((o) => o.date === turn) ? null : { task: t, completedOccurrence: { date: turn, next: t.dueDate } };
 
 /**
  * Altera uma tarefa. Se ela for recorrente e for marcada como concluída,
@@ -229,7 +229,7 @@ const passed = (t: Task, turn: string | null | undefined): UpdateResult | null =
 export function updateTask(id: string, patch: Partial<TaskInput>): Promise<UpdateResult> {
   return patch.statusId === undefined ? change(id, patch) : once(`${id}:${JSON.stringify(patch)}`, () => change(id, patch));
 }
-/** `turn`: o dia da vez que a pessoa viu. Se a série já andou, não conclui a próxima. */
+/** `turn`: o dia da vez que a pessoa viu. Se ela já foi feita ou pulada, não conclui a próxima. */
 async function change(id: string, patch: Partial<TaskInput>, turn?: string | null): Promise<UpdateResult> {
   const db = getDb();
   const config = await loadTasksConfig();

@@ -21,6 +21,7 @@ import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 
 const NEW_PER_SESSION = 20;
 const REVIEWS_PER_SESSION = 200;
@@ -243,6 +244,7 @@ export function DeckPage() {
 
 function DeckDialog({ deck, subjectId, color, onClose }: { deck: Deck | null; subjectId: string | null; color?: string; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const navigate = useNavigate();
   const subjects =
@@ -258,7 +260,7 @@ function DeckDialog({ deck, subjectId, color, onClose }: { deck: Deck | null; su
     }, []) ?? [];
   const [input, setInput] = useState<DeckInput>(deck ? { name: deck.name, subjectId: deck.subjectId, color: deck.color, category: deck.category, tags: deck.tags } : { name: '', subjectId, color: color ?? PALETTE[10], category: '', tags: [] });
   const [tags, setTags] = useState(input.tags.join(', '));
-  const save = async () => {
+  const save = lock(async () => {
     try {
       const data = { ...input, tags: tags.split(',').map((x) => x.trim()).filter(Boolean) };
       if (deck) await updateDeck(deck.id, data);
@@ -270,7 +272,7 @@ function DeckDialog({ deck, subjectId, color, onClose }: { deck: Deck | null; su
     } catch (e) {
       toast.show(e instanceof AcademyRuleError && e.code === 'duplicate' ? t('academy.errors.duplicate') : t('academy.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -282,7 +284,7 @@ function DeckDialog({ deck, subjectId, color, onClose }: { deck: Deck | null; su
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!input.name.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!input.name.trim()} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>
@@ -316,6 +318,7 @@ function DeckDialog({ deck, subjectId, color, onClose }: { deck: Deck | null; su
 
 function CardDialog({ deck, card, onClose }: { deck: Deck; card: Card | null; onClose: () => void }) {
   const { t, settings } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [input, setInput] = useState<CardInput>(card ? { deckId: card.deckId, front: card.front, back: card.back, category: card.category, tags: card.tags, contentId: card.contentId } : { deckId: deck.id, front: '', back: '', category: '', tags: [], contentId: null });
   const [tags, setTags] = useState(input.tags.join(', '));
@@ -323,7 +326,7 @@ function CardDialog({ deck, card, onClose }: { deck: Deck; card: Card | null; on
   const contents = useLiveQuery(async (): Promise<Content[]> => (deck.subjectId ? getDb().contents.where('subjectId').equals(deck.subjectId).filter((c) => !c.deletedAt).toArray() : []), [deck.subjectId]) ?? [];
   const history = useLiveQuery(async (): Promise<CardReview[]> => (card ? cardHistory(card.id) : []), [card?.id]) ?? [];
   const nodes = flattenTree(contentTree(contents));
-  const save = async () => {
+  const save = lock(async () => {
     try {
       const data = { ...input, tags: tags.split(',').map((x) => x.trim()).filter(Boolean) };
       if (card) await updateCard(card.id, data);
@@ -335,7 +338,7 @@ function CardDialog({ deck, card, onClose }: { deck: Deck; card: Card | null; on
     } catch (e) {
       toast.show(e instanceof AcademyRuleError && e.code === 'duplicate' ? t('academy.review.duplicateCard') : t('academy.errors.invalid'), 'error');
     }
-  };
+  });
   const fmt = new Intl.DateTimeFormat(settings.locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   return (
     <Dialog
@@ -364,7 +367,7 @@ function CardDialog({ deck, card, onClose }: { deck: Deck; card: Card | null; on
           <Button variant="ghost" onClick={onClose}>
             {t('common.close')}
           </Button>
-          <Button variant="primary" disabled={!input.front.trim() || !input.back.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!input.front.trim() || !input.back.trim()} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>
@@ -435,6 +438,7 @@ const RATING_STYLE: Record<Rating, string> = {
  */
 export function ReviewSession({ deckIds, manual, onClose }: { deckIds: string[]; manual: boolean; onClose: () => void }) {
   const { t } = useSettings();
+  const [, lock] = useLock();
   const today = todayKey();
   const cards = useLiveQuery(() => getDb().cards.where('deckId').anyOf(deckIds).filter((c) => !c.deletedAt).toArray(), [deckIds.join(',')]);
   const [order, setOrder] = useState<string[] | null>(null);
@@ -454,7 +458,7 @@ export function ReviewSession({ deckIds, manual, onClose }: { deckIds: string[];
   const card = cards?.find((c) => c.id === currentId);
   const done = order !== null && index >= fullQueue.length;
 
-  const answer = async (r: Rating) => {
+  const answer = lock(async (r: Rating) => {
     if (!card) return;
     await answerCard(card.id, r, manual);
     setAnswers((a) => [...a, r]);
@@ -462,7 +466,7 @@ export function ReviewSession({ deckIds, manual, onClose }: { deckIds: string[];
     if (r === 'again' && !requeued.includes(card.id)) setRequeued((q) => [...q, card.id]);
     setFlipped(false);
     setIndex((i) => i + 1);
-  };
+  });
 
   const preview = card ? previewIntervals(card.srs, today) : null;
   const counts = RATINGS.map((r) => [r, answers.filter((a) => a === r).length] as const);

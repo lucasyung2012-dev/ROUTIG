@@ -27,6 +27,7 @@ import { Field, Input, Select, Textarea } from '@/ui/Field';
 import { Segmented } from '@/ui/Segmented';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { useHidden } from './useFinance';
 
 /** Valor em dinheiro que respeita "ocultar valores". */
@@ -54,10 +55,11 @@ const num = (v: string) => (v.trim() === '' ? 0 : Number(v.replace(',', '.')));
 
 export function AssetDialog({ asset, onClose, onSaved }: { asset?: FinAsset; onClose: () => void; onSaved?: (a: FinAsset) => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [input, setInput] = useState<AssetInput>(() => (asset ? { name: asset.name, ticker: asset.ticker, category: asset.category, market: asset.market, currency: asset.currency, custody: asset.custody, notes: asset.notes } : emptyAssetInput()));
   const set = (p: Partial<AssetInput>) => setInput((i) => ({ ...i, ...p }));
-  const save = async () => {
+  const save = lock(async () => {
     try {
       const a = asset ? await updateAsset(asset.id, input) : await createAsset(input);
       toast.show(t('finance.saved'));
@@ -66,7 +68,7 @@ export function AssetDialog({ asset, onClose, onSaved }: { asset?: FinAsset; onC
     } catch (e) {
       toast.show(e instanceof FinanceRuleError && e.code === 'duplicate' ? t('finance.errors.duplicateAsset') : t('finance.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -78,7 +80,7 @@ export function AssetDialog({ asset, onClose, onSaved }: { asset?: FinAsset; onC
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!input.name.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!input.name.trim()} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>
@@ -131,6 +133,7 @@ export function AssetDialog({ asset, onClose, onSaved }: { asset?: FinAsset; onC
 
 export function TxDialog({ asset, tx, onClose }: { asset: FinAsset; tx?: FinTransaction; onClose: () => void }) {
   const { t, settings } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const today = todayKey();
   const [type, setType] = useState<TxType>(tx?.type ?? 'buy');
@@ -141,7 +144,7 @@ export function TxDialog({ asset, tx, onClose }: { asset: FinAsset; tx?: FinTran
   const [amount, setAmount] = useState(tx?.amount ? typedText(tx.amount, settings.locale) : '');
   const [note, setNote] = useState(tx?.note ?? '');
   const trade = type === 'buy' || type === 'sell';
-  const save = async () => {
+  const save = lock(async () => {
     const num = (v: string) => typedNumber(v, settings.locale);
     const input: TxInput = { assetId: asset.id, date, type, quantity: num(quantity), price: num(price), fees: num(fees), amount: num(amount), source: tx?.source ?? 'manual', note };
     try {
@@ -152,7 +155,7 @@ export function TxDialog({ asset, tx, onClose }: { asset: FinAsset; tx?: FinTran
       const code = e instanceof FinanceRuleError ? e.code : 'invalid';
       toast.show(code === 'oversell' ? t('finance.errors.oversell') : code === 'future' ? t('finance.errors.future') : t('finance.errors.tx'), 'error');
     }
-  };
+  });
   const remove = async () => {
     if (!tx) return;
     await softDeleteTransaction(tx.id);
@@ -176,7 +179,7 @@ export function TxDialog({ asset, tx, onClose }: { asset: FinAsset; tx?: FinTran
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" onClick={() => void save()}>
+          <Button loading={busy} variant="primary" onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>
@@ -212,12 +215,13 @@ export function TxDialog({ asset, tx, onClose }: { asset: FinAsset; tx?: FinTran
 
 export function QuoteDialog({ asset, onClose }: { asset: FinAsset; onClose: () => void }) {
   const { t, settings } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const today = todayKey();
   const [date, setDate] = useState(today);
   const [price, setPrice] = useState('');
   const [source, setSource] = useState('');
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await saveQuote(asset.id, date, typedNumber(price, settings.locale), source, today);
       toast.show(t('finance.saved'));
@@ -225,7 +229,7 @@ export function QuoteDialog({ asset, onClose }: { asset: FinAsset; onClose: () =
     } catch {
       toast.show(t('finance.errors.quote'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -238,7 +242,7 @@ export function QuoteDialog({ asset, onClose }: { asset: FinAsset; onClose: () =
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!price.trim() || !source.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!price.trim() || !source.trim()} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>

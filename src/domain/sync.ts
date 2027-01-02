@@ -8,6 +8,7 @@
 import type { BackupTables } from './backup';
 import type { JournalDay } from './journal';
 import { mergeDays } from './journalMerge';
+import { keepAdded } from './restoreJoin';
 import { isPurged, readPurged } from './trash';
 
 /** Tabelas que não viajam: o log local, os arquivos binários (grandes) e o que é do aparelho. */
@@ -30,6 +31,21 @@ function newer(a: Row, b: Row): boolean {
   const ub = typeof b.updatedAt === 'string' ? b.updatedAt : '';
   return ua > ub;
 }
+
+/**
+ * Chave restaurada em todos os aparelhos (`restored`: a hora da versão que o backup trocou). A outra versão,
+ * escrita depois dessa hora, ganharia se ninguém tivesse restaurado: o que ela criou se junta ao restaurado.
+ * Os dois lados chegam ao mesmo resultado, e a hora só anda quando entra algo novo. null: vale a regra comum.
+ */
+function joinRestored(a: Row, b: Row): Row | null {
+  const aWins = newer(a, b) || (!newer(b, a) && JSON.stringify(a) >= JSON.stringify(b));
+  const [won, late] = aWins ? [a, b] : [b, a];
+  if (typeof won.restored !== 'string' || String(late.updatedAt ?? '') <= won.restored) return null;
+  const value = keepAdded(String(won.key), won.value, late.value);
+  if (sorted(value) === sorted(won.value)) return won;
+  return { ...won, value, updatedAt: new Date(Date.parse(String(won.updatedAt)) + 1).toISOString() };
+}
+const sorted = (v: unknown) => JSON.stringify(v, (_, x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : 1))) : x));
 
 /** Só o que deve viajar (sem tabelas e chaves locais). */
 export function syncable(tables: BackupTables): BackupTables {
@@ -115,6 +131,11 @@ export function mergeRemote(local: BackupTables, remotes: BackupTables[], known?
         const cur = held && !isPurged(dead, name, held) ? held : undefined;
         if (cur && name === 'journalDays') {
           m.set(k, mergeDays(cur as unknown as JournalDay, r as unknown as JournalDay) as unknown as Row);
+          continue;
+        }
+        const joined = cur && name === 'kv' ? joinRestored(cur, r) : null;
+        if (joined) {
+          m.set(k, joined);
           continue;
         }
         const wins = !cur || newer(r, cur);

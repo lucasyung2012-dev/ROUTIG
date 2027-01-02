@@ -19,6 +19,7 @@ import { Field, Input } from '@/ui/Field';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { once } from '@/ui/inFlight';
+import { useLock } from '@/ui/inFlight';
 import { Label } from './pages';
 
 /** A rotina do dia, em ordem de hora. O que a pessoa contou se corrige com um toque. */
@@ -171,7 +172,8 @@ function RowDialog({ date, row, after, outers, hasInner, onOpen, onClose, onEras
   // Só o que estava acontecendo nessa hora, ou logo antes: poucos botões.
   const before = at === null ? [] : outers.filter((x) => x.time && toMinutes(x.time) <= at);
   const around = [...new Set([...outers.filter((x) => x.line!.id === row.line?.of), ...before.filter((x) => toMinutes(x.time!) + x.minutes >= at!).slice(-2), ...before.slice(-1)])];
-  const save = () => void fixThing(date, row, { of, text: text.trim(), at, minutes, approx: at !== null && !exact }).then(onClose, (e: unknown) => toast.show(t(failKey(e)), 'error'));
+  const [busy, lock] = useLock();
+  const save = lock(() => fixThing(date, row, { of, text: text.trim(), at, minutes, approx: at !== null && !exact }).then(onClose, (e: unknown) => toast.show(t(failKey(e)), 'error')));
   return (
     <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('dayTalk.fix')} size="sm">
       <div className="flex flex-col gap-4 pb-4">
@@ -219,7 +221,7 @@ function RowDialog({ date, row, after, outers, hasInner, onOpen, onClose, onEras
             </ul>
           </div>
         )}
-        <Button variant="primary" size="lg" disabled={!text.trim()} onClick={save}>
+        <Button variant="primary" size="lg" loading={busy} disabled={!text.trim()} onClick={() => void save()}>
           {t('common.save')}
         </Button>
         <Button variant="ghost" icon={<Trash2 className="h-4 w-4" />} onClick={onErase}>

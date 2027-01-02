@@ -43,6 +43,7 @@ import { Surface } from '@/ui/Surface';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { INTEREST_ICON, INTEREST_STATUS_TONE, InterestBadgeIcon, InterestCover, useInterestCategories } from './interestUi';
 
 const TABS = ['interests', 'evolution', 'history'] as const;
@@ -169,10 +170,11 @@ function Life() {
 /** O que você já faz e ainda não virou interesse: um toque cria. */
 function Suggested({ active }: { active: Interest[] }) {
   const { t } = useSettings();
+  const [, lock] = useLock();
   const toast = useToast();
   const list = useLiveQuery(async () => suggestInterests(await loadHistory(), active), [active]);
   if (!list?.length) return null;
-  const add = async (i: (typeof list)[number]) => {
+  const add = lock(async (i: (typeof list)[number]) => {
     try {
       const made = await createInterest(i);
       playSfx('added');
@@ -180,7 +182,7 @@ function Suggested({ active }: { active: Interest[] }) {
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
   return (
     <div>
       <h2 className="text-xl font-bold text-fg">{t('life.like')}</h2>
@@ -282,11 +284,12 @@ export function InterestsTab() {
 /** Lista de categorias com a opção "Nova categoria…" no fim. */
 export function CategorySelect({ id, value, onChange }: { id: string; value: string; onChange: (id: string) => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const cats = useInterestCategories();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
-  const add = async () => {
+  const add = lock(async () => {
     try {
       const c = await createCategory(name);
       onChange(c.id);
@@ -295,12 +298,12 @@ export function CategorySelect({ id, value, onChange }: { id: string; value: str
     } catch {
       toast.show(t('profile.interests.invalid'), 'error');
     }
-  };
+  });
   if (adding)
     return (
       <div className="flex gap-2">
         <Input id={id} autoFocus value={name} maxLength={40} placeholder={t('profile.fields.newCategoryName')} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && void add()} />
-        <Button variant="secondary" disabled={!name.trim()} onClick={() => void add()}>
+        <Button loading={busy} variant="secondary" disabled={!name.trim()} onClick={() => void add()}>
           {t('common.save')}
         </Button>
         <IconButton label={t('common.cancel')} icon={<X className="h-4 w-4" />} onClick={() => setAdding(false)} />
@@ -320,11 +323,12 @@ export function CategorySelect({ id, value, onChange }: { id: string; value: str
 
 function NewInterestDialog({ onClose }: { onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const navigate = useNavigate();
   const [input, setInput] = useState(emptyInterestInput());
   const [error, setError] = useState<string | null>(null);
-  const create = async () => {
+  const create = lock(async () => {
     if (!input.name.trim()) return;
     try {
       const i = await createInterest(input);
@@ -334,7 +338,7 @@ function NewInterestDialog({ onClose }: { onClose: () => void }) {
     } catch (e) {
       setError(e instanceof InterestRuleError && e.code === 'duplicate' ? t('profile.interests.duplicate') : t('profile.interests.invalid'));
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -346,7 +350,7 @@ function NewInterestDialog({ onClose }: { onClose: () => void }) {
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!input.name.trim()} onClick={() => void create()}>
+          <Button loading={busy} variant="primary" disabled={!input.name.trim()} onClick={() => void create()}>
             {t('profile.interests.create')}
           </Button>
         </>
@@ -540,6 +544,7 @@ function WeekBars({ title, weeks, color, locale }: { title: string; weeks: WeekB
 
 export function HistoryTab() {
   const { t, settings } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const items = useLiveQuery(() => loadTimeline(settings.weekStartsOn), [settings.weekStartsOn]);
   const [showHidden, setShowHidden] = useState(false);
@@ -548,7 +553,7 @@ export function HistoryTab() {
   const [editing, setEditing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<TimelineItem | null>(null);
 
-  const add = async () => {
+  const add = lock(async () => {
     if (!title.trim()) return;
     const text = title;
     setTitle('');
@@ -559,7 +564,7 @@ export function HistoryTab() {
       setTitle(text);
       toast.show(t('errors.saveFailed'), 'error');
     }
-  };
+  });
 
   if (!items) return <LoadingState label={t('common.loading')} lines={4} />;
   const hiddenCount = items.filter((i) => i.hidden).length;
@@ -577,7 +582,7 @@ export function HistoryTab() {
             {(id) => <Input id={id} value={title} maxLength={140} placeholder={t('profile.history.titlePlaceholder')} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} />}
           </Field>
         </div>
-        <Button variant="primary" icon={<Plus className="h-4 w-4" />} disabled={!title.trim()} onClick={() => void add()}>
+        <Button loading={busy} variant="primary" icon={<Plus className="h-4 w-4" />} disabled={!title.trim()} onClick={() => void add()}>
           {t('profile.history.add')}
         </Button>
       </Surface>
@@ -640,13 +645,14 @@ const KIND_DOT: Record<TimelineItem['kind'], string> = {
 
 function TimelineRow({ item, locale, editing, onEdit, onDone, onDelete }: { item: TimelineItem; locale: string; editing: boolean; onEdit: () => void; onDone: () => void; onDelete: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const name = item.edited || !item.n ? item.title : item.kind === 'run' ? t('life.run', { count: item.n }) : t('life.times', { name: item.title, count: item.n });
   const [title, setTitle] = useState(name);
   const [date, setDate] = useState(item.date);
   const manual = item.kind === 'manual';
 
-  const save = async () => {
+  const save = lock(async () => {
     try {
       if (manual) await updateHistoryEntry(item.key.slice('manual:'.length), date, title);
       else await setOverride(item.key, { title });
@@ -654,7 +660,7 @@ function TimelineRow({ item, locale, editing, onEdit, onDone, onDelete }: { item
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
 
   return (
     <li className={cn('relative rounded-xl px-2 py-2', item.hidden && 'opacity-50')}>
@@ -664,7 +670,7 @@ function TimelineRow({ item, locale, editing, onEdit, onDone, onDelete }: { item
           {manual && <Input type="date" aria-label={t('profile.history.date')} value={date} onChange={(e) => setDate(e.target.value || item.date)} className="sm:w-44" />}
           <Input autoFocus aria-label={t('profile.history.what')} value={title} maxLength={140} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void save()} />
           <div className="flex gap-1">
-            <Button size="sm" variant="primary" icon={<CheckCircle2 className="h-4 w-4" />} onClick={() => void save()}>
+            <Button loading={busy} size="sm" variant="primary" icon={<CheckCircle2 className="h-4 w-4" />} onClick={() => void save()}>
               {t('common.save')}
             </Button>
             <Button size="sm" variant="ghost" onClick={onDone}>

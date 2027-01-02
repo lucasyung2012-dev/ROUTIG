@@ -18,6 +18,7 @@ import { EmptyState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 
 export function useGrammar(languageId: string) {
   const all = useLiveQuery(() => getDb().grammarRules.where('languageId').equals(languageId).toArray(), [languageId]);
@@ -98,13 +99,14 @@ export function GrammarTab({ lang }: { lang: Language }) {
 
 function GrammarDialog({ lang, rule, onClose }: { lang: Language; rule: GrammarRule | null; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [input, setInput] = useState<GrammarInput>(() => (rule ? grammarInputOf(rule) : emptyGrammarInput(lang.id)));
   const [example, setExample] = useState('');
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
   const set = (p: Partial<GrammarInput>) => setInput((i) => ({ ...i, ...p }));
-  const save = async () => {
+  const save = lock(async () => {
     try {
       if (rule) await updateGrammar(rule.id, input);
       else await createGrammar(input);
@@ -113,7 +115,7 @@ function GrammarDialog({ lang, rule, onClose }: { lang: Language; rule: GrammarR
     } catch (e) {
       toast.show(e instanceof LanguageRuleError && e.code === 'duplicate' ? t('languages.grammar.duplicate') : t('academy.errors.invalid'), 'error');
     }
-  };
+  });
   const addExample = () => {
     if (!example.trim()) return;
     set({ examples: [...input.examples, example.trim()] });
@@ -153,7 +155,7 @@ function GrammarDialog({ lang, rule, onClose }: { lang: Language; rule: GrammarR
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!input.title.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!input.title.trim()} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>

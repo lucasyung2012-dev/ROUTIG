@@ -181,6 +181,81 @@ describe('restaurar com a sincronização ligada', () => {
     });
   });
 
+  describe('o outro aparelho escreveu sem internet, antes de saber da restauração', () => {
+    type Kv = { key: string; value: unknown; updatedAt: string; restored?: string };
+    type Side = Record<string, Kv>;
+    const KEY = 'year.2027';
+    const at = (min: number) => new Date(Date.UTC(2026, 11, 10, 12, min)).toISOString();
+    const dec = (...t: string[]) => ({ win: '', mission: '', decisions: t.map((title) => ({ title, steps: [] })), build: { title: '', items: [] }, bosses: {} });
+    const kv = (value: unknown, min: number, key = KEY): Side => ({ [key]: { key, value, updatedAt: at(min) } });
+    const take = (me: Side, ...them: Side[]): boolean => {
+      const got = (mergeRemote({ kv: Object.values(me) }, them.map((x) => ({ kv: Object.values(structuredClone(x)) }))).incoming.kv ?? []) as Kv[];
+      for (const r of got) me[r.key] = r;
+      return got.length > 0;
+    };
+    const names = (s: Side) => (s[KEY]!.value as { decisions: Array<{ title: string }> }).decisions.map((d) => d.title);
+    /** Restaura de verdade neste aparelho e devolve como ele ficou. */
+    const restored = async (back: Side, cur: Side): Promise<Side> => {
+      const put = async (s: Side) => (await getDb().kv.clear(), await getDb().kv.bulkPut(Object.values(s)));
+      await put(back);
+      const b = await backup();
+      await put(cur);
+      await restoreEverywhere(b);
+      return Object.fromEntries((await getDb().kv.toArray()).filter((r) => r.key in back).map((r) => [r.key, r])) as Side;
+    };
+
+    it('o que ele criou se junta, nos dois, e depois ninguém envia mais nada', async () => {
+      const plan = (at: number) => ({ at: { a: at }, treat: null });
+      const A = await restored(
+        { ...kv(dec('base'), 1), ...kv({ '2026-12-11': plan(1) }, 1, 'dayPlans') },
+        { ...kv(dec('mudou', 'daqui'), 5), ...kv({ '2026-12-11': plan(9) }, 5, 'dayPlans') },
+      );
+      const B = { ...kv(dec('mudou', 'daqui', 'do iPad'), 7), ...kv({ '2026-12-11': plan(9), '2026-12-20': plan(3) }, 7, 'dayPlans') };
+      const [a, b] = [structuredClone(A), structuredClone(B)];
+      expect(take(A, b)).toBe(true);
+      expect(take(B, a)).toBe(true);
+      expect(A).toEqual(B);
+      expect(names(A)).toEqual(['base', 'mudou', 'daqui', 'do iPad']);
+      expect(A.dayPlans!.value).toEqual({ '2026-12-11': plan(1), '2026-12-20': plan(3) });
+      expect([take(A, B), take(B, A), take(A, a, b), take(B, b, a)]).toEqual([false, false, false, false]);
+    });
+
+    it('cópia só atrasada não traz de volta o que já tinha sido apagado aqui', async () => {
+      // "apagada" foi criada depois do backup, chegou nos dois e saiu deste aparelho antes de restaurar.
+      const A = await restored(kv(dec('base'), 1), kv(dec('base', 'fica'), 6));
+      take(A, kv(dec('base', 'fica', 'apagada'), 4));
+      expect(names(A)).toEqual(['base', 'fica']);
+    });
+
+    it('restaurar duas vezes antes de o outro aparelho aparecer também não perde o que ele criou', async () => {
+      const first = await restored(kv(dec('base'), 1), kv(dec('base', 'daqui'), 5));
+      const A = await restored(kv(dec('outra'), 2), first);
+      take(A, kv(dec('base', 'do iPad'), 7));
+      expect(names(A)).toEqual(['outra', 'base', 'daqui', 'do iPad']);
+    });
+
+    it('três aparelhos, em qualquer ordem: ficam iguais, com tudo, e param', async () => {
+      const A = await restored(kv(dec('base'), 1), kv(dec('base', 'daqui'), 5));
+      const start = [A, kv(dec('base', 'daqui', 'do iPad'), 7), kv(dec('base', 'daqui', 'do Mac'), 8)];
+      let seed = 7;
+      const rnd = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+      for (let k = 0; k < 60; k++) {
+        const all = structuredClone(start);
+        for (let i = 0; i < 6; i++) {
+          const me = rnd(3);
+          const them = [0, 1, 2].filter((x) => x !== me && rnd(4) > 0);
+          if (them.length) take(all[me]!, ...(rnd(2) ? them : them.reverse()).map((x) => all[x]!));
+        }
+        for (let i = 0; i < 4; i++) for (const me of [0, 1, 2]) take(all[me]!, ...[0, 1, 2].filter((x) => x !== me).map((x) => all[x]!));
+        expect(all[1]).toEqual(all[0]);
+        expect(all[2]).toEqual(all[0]);
+        // O do iPad pode perder para o do Mac: os dois mexeram no mesmo ano sem se ver, como sem restaurar.
+        expect(names(all[0]!)).toEqual(expect.arrayContaining(['base', 'daqui', 'do Mac']));
+        for (const me of [0, 1, 2]) expect(take(all[me]!, ...[0, 1, 2].filter((x) => x !== me).map((x) => all[x]!))).toBe(false);
+      }
+    });
+  });
+
   it('os PINs e as preferências de cópia ficam como estão agora, nos dois jeitos de restaurar', async () => {
     await task('x');
     await setAppPin('1234');

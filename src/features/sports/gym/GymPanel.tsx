@@ -14,6 +14,7 @@ import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Textarea } from '@/ui/Field';
 import { useToast } from '@/ui/toast';
+import { useLock } from '@/ui/inFlight';
 import { Weeks } from '../Weeks';
 import { setLines, setsText } from './gymUi';
 
@@ -23,6 +24,8 @@ export function GymPanel({ sport, acts, onOpen }: { sport: Sport; acts: SportAct
   const navigate = useNavigate();
   const d = useLiveQuery(async () => ({ plans: await loadPlans(), live: await loadLive() }), []);
   const [editing, setEditing] = useState<GymPlan | 'new' | null>(null);
+  const [, lock] = useLock();
+  const takeTemplate = lock(() => savePlans(templatePlans(() => newId('gym'))));
   const [stat, setStat] = useState<ExerciseStat | null>(null);
   if (!d) return null;
   const { plans, live } = d;
@@ -71,7 +74,7 @@ export function GymPanel({ sport, acts, onOpen }: { sport: Sport; acts: SportAct
           <Dumbbell className="h-8 w-8" aria-hidden />
           <h2 className="text-2xl font-bold">{t('gym.setupTitle')}</h2>
           <p>{t('gym.setup')}</p>
-          <button type="button" onClick={() => (playSfx('added'), void savePlans(templatePlans(() => newId('gym'))))} className="h-14 rounded-2xl bg-white text-lg font-bold text-[#0D6B4B] active:scale-95">
+          <button type="button" onClick={() => (playSfx('added'), void takeTemplate())} className="h-14 rounded-2xl bg-white text-lg font-bold text-[#0D6B4B] active:scale-95">
             {t('gym.template')}
           </button>
           <button type="button" onClick={() => setEditing('new')} className="h-14 rounded-2xl bg-black/25 text-lg font-bold active:scale-95">
@@ -207,24 +210,25 @@ function Bars({ stat, color, big }: { stat: ExerciseStat; color: string; big?: b
 /** A ficha se escreve como no papel: um exercício por linha. */
 function PlanDialog({ plan, onClose }: { plan: GymPlan | null; onClose: () => void }) {
   const { t, settings } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [name, setName] = useState(plan?.name ?? '');
   const [text, setText] = useState(() => plan?.exercises.map((e) => exerciseLine(e, settings.locale)).join('\n') ?? '');
   const list = parsePlan(text);
   const missed = planMissed(text);
-  const save = async () => {
+  const save = lock(async () => {
     const letter = String.fromCharCode(65 + (await loadPlans()).length);
     const p = newPlan(name.trim() || plan?.name || letter, list);
     await savePlan(plan ? { ...p, id: plan.id } : p);
     playSfx('added');
     onClose();
-  };
-  const remove = async () => {
+  });
+  const remove = lock(async () => {
     const all = await loadPlans();
     await savePlans(all.filter((p) => p.id !== plan!.id));
     toast.show(t('gym.removed'), 'success', { label: t('notes.undo'), run: () => void savePlans(all) });
     onClose();
-  };
+  });
   return (
     <Dialog
       open
@@ -233,7 +237,7 @@ function PlanDialog({ plan, onClose }: { plan: GymPlan | null; onClose: () => vo
       closeLabel={t('common.close')}
       title={t(plan ? 'gym.editPlan' : 'gym.newPlan')}
       footer={
-        <Button variant="primary" disabled={!list.length} onClick={() => void save()}>
+        <Button loading={busy} variant="primary" disabled={!list.length} onClick={() => void save()}>
           {t('gym.save')}
         </Button>
       }
@@ -261,7 +265,7 @@ function PlanDialog({ plan, onClose }: { plan: GymPlan | null; onClose: () => vo
           </div>
         )}
         {plan && (
-          <Button variant="ghost" className="w-fit text-danger" icon={<Trash2 className="h-4 w-4" />} onClick={() => void remove()}>
+          <Button loading={busy} variant="ghost" className="w-fit text-danger" icon={<Trash2 className="h-4 w-4" />} onClick={() => void remove()}>
             {t('gym.remove')}
           </Button>
         )}

@@ -24,6 +24,7 @@ import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { WeekBars } from '@/ui/WeekBars';
+import { useLock } from '@/ui/inFlight';
 import { ExitLine, Hyperspace } from './Exits';
 import { MODULE_COLORS } from '@/app/moduleColors';
 import { bestPart, minutesByThing } from '@/domain/focusFacts';
@@ -466,6 +467,7 @@ function Immersive({ onClose, onFinish }: { onClose: () => void; onFinish: () =>
 
 function ManualDialog({ onClose }: { onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const today = todayKey();
   const [date, setDate] = useState(today);
@@ -474,7 +476,7 @@ function ManualDialog({ onClose }: { onClose: () => void }) {
   const [taskId, setTaskId] = useState<string | null>(null);
   const [ref, setRef] = useState<EntityRef | null>(null);
   const [notes, setNotes] = useState('');
-  const save = async () => {
+  const save = lock(async () => {
     try {
       const at = new Date(`${date}T12:00`).toISOString();
       await saveFocusSession({ date, startedAt: at, endedAt: at, kind, mode: 'custom', plannedMin: min, actualMin: min, breakMin: 0, cycles: 0, completed: true, taskId, ref, environment: 'minimal', notes, manual: true }, true);
@@ -483,7 +485,7 @@ function ManualDialog({ onClose }: { onClose: () => void }) {
     } catch {
       toast.show(t('focus.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -496,7 +498,7 @@ function ManualDialog({ onClose }: { onClose: () => void }) {
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" onClick={() => void save()}>
+          <Button loading={busy} variant="primary" onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>
@@ -530,13 +532,14 @@ function ManualDialog({ onClose }: { onClose: () => void }) {
 
 function SettingsDialog({ onClose }: { onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const focus = useFocus();
   const [cfg, setCfg] = useState<FocusConfig>(focus.config);
   const num = (k: keyof FocusConfig, label: string, max: number) => (
     <Field label={label}>{(id) => <Input id={id} type="number" inputMode="numeric" min={1} max={max} value={cfg[k] as number} onChange={(e) => setCfg({ ...cfg, [k]: Math.max(1, Math.min(max, Math.round(Number(e.target.value) || 1))) })} />}</Field>
   );
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await focus.setConfig(cfg);
       toast.show(t('focus.settingsSaved'));
@@ -544,7 +547,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
     } catch {
       toast.show(t('focus.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -556,7 +559,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" onClick={() => void save()}>
+          <Button loading={busy} variant="primary" onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>
@@ -681,13 +684,14 @@ function History() {
 
 function EditSessionDialog({ session, onClose }: { session: FocusSession; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [kind, setKind] = useState<FocusKind>(session.kind);
   const [notes, setNotes] = useState(session.notes);
   const [taskId, setTaskId] = useState<string | null>(session.taskId);
   const [ref, setRef] = useState<EntityRef | null>(session.ref);
   const [min, setMin] = useState(session.actualMin);
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await updateFocusSession(session.id, { kind, notes: notes.trim(), taskId, ref, actualMin: min });
       toast.show(t('focus.sessionSaved'));
@@ -695,7 +699,7 @@ function EditSessionDialog({ session, onClose }: { session: FocusSession; onClos
     } catch {
       toast.show(t('focus.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -708,7 +712,7 @@ function EditSessionDialog({ session, onClose }: { session: FocusSession; onClos
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" onClick={() => void save()}>
+          <Button loading={busy} variant="primary" onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>

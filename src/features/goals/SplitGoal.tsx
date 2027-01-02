@@ -15,10 +15,12 @@ import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input } from '@/ui/Field';
 import { useToast } from '@/ui/toast';
+import { useLock } from '@/ui/inFlight';
 
 /** Um objetivo grande vira passos com dia. No dia de cada um, ele entra no Hoje. */
 export function SplitGoal({ onClose }: { onClose: () => void }) {
   const { t, settings } = useSettings();
+  const [locked, lock] = useLock();
   const toast = useToast();
   const today = todayKey();
   const [name, setName] = useState('');
@@ -44,7 +46,7 @@ export function SplitGoal({ onClose }: { onClose: () => void }) {
     if (l.length) setText(l.join('\n'));
     else toast.show(t('splitGoal.failed'), 'error');
   };
-  const save = async () => {
+  const save = lock(async () => {
     try {
       const g = await createGoal(emptyGoalInput({ name: name.trim(), type: 'stages', status: 'active', deadline: until, milestones: steps.map((s) => ({ ...s, title: capitalizeFirst(s.title) })) }));
       const perWeek = Math.min(7, Math.max(1, Math.ceil((steps.length * 7) / Math.max(1, diffDays(until, today)))));
@@ -55,7 +57,7 @@ export function SplitGoal({ onClose }: { onClose: () => void }) {
     } catch {
       toast.show(t('today.failed'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -64,7 +66,7 @@ export function SplitGoal({ onClose }: { onClose: () => void }) {
       title={t('splitGoal.title')}
       module="goals"
       footer={
-        <Button variant="primary" size="lg" className="w-full" disabled={!ok} onClick={() => void save()}>
+        <Button loading={locked} variant="primary" size="lg" className="w-full" disabled={!ok} onClick={() => void save()}>
           {t('splitGoal.save')}
         </Button>
       }

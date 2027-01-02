@@ -680,7 +680,7 @@ export default function ParkPage() {
       const closed = isClosedKind(statusKind(cal.tasks.config, task.statusId));
       const quick = !closed && !task.recurrence && blockers(task, cal.tasks.byId, cal.tasks.config).length === 0;
       taskActions.toggle(task);
-      if (quick) toast.show(t('park.live.taskDone', { title: task.title }), 'success', { label: t('notes.undo'), run: () => void toggleDone(task.id).catch(taskActions.reportError) });
+      if (quick) toast.show(t('park.live.taskDone', { title: task.title }), 'success', { label: t('notes.undo'), run: () => void toggleDone(task.id, task.dueDate).catch(taskActions.reportError) });
       return;
     }
     if (building === 'calendar' && kind === 'ev') {

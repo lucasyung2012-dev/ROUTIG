@@ -23,6 +23,7 @@ import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
 import { forWhite } from '@/features/today/routeLook';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { useLanguages, type LanguagesData } from './useLanguages';
 import { GrammarTab } from './GrammarTab';
 import { MaterialsTab, PronunciationTab } from './PronunciationTab';
@@ -373,6 +374,7 @@ function SessionsTab({ lang, data }: { lang: Language; data: LanguagesData }) {
 
 function SessionDialog({ lang, session, onClose, onDeleted }: { lang: Language; session: LanguageSession | null; onClose: () => void; onDeleted: (id: string) => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [input, setInput] = useState<LanguageSessionInput>(() =>
     session
@@ -381,7 +383,7 @@ function SessionDialog({ lang, session, onClose, onDeleted }: { lang: Language; 
   );
   const set = (p: Partial<LanguageSessionInput>) => setInput((i) => ({ ...i, ...p }));
   const notes = useLiveQuery(() => getDb().notes.filter((n) => !n.deletedAt).toArray(), []) ?? [];
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await saveLanguageSession(session?.id ?? null, input);
       toast.show(t('common.saved'));
@@ -389,7 +391,7 @@ function SessionDialog({ lang, session, onClose, onDeleted }: { lang: Language; 
     } catch {
       toast.show(t('academy.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -407,7 +409,7 @@ function SessionDialog({ lang, session, onClose, onDeleted }: { lang: Language; 
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" onClick={() => void save()}>
+          <Button loading={busy} variant="primary" onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>

@@ -25,6 +25,7 @@ import { useToast } from '@/ui/toast';
 import { unitWords } from './units';
 import { cn } from '@/ui/cn';
 import { useKept } from '@/ui/useKept';
+import { useLock } from '@/ui/inFlight';
 import { Cover, coverColor } from './Cover';
 import { Shelf } from './Shelf';
 import { ImportDialog, ItemDialog } from './libraryUi';
@@ -281,10 +282,11 @@ function Trash({ items }: { items: LibraryItem[] }) {
 
 function CollectionDialog({ collection, used, onClose, onDeleted }: { collection?: LibraryCollection; used: number; onClose: () => void; onDeleted: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [name, setName] = useState(collection?.name ?? '');
   const [color, setColor] = useState<string>(collection?.color ?? PALETTE[(used + 10) % PALETTE.length]!);
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await saveCollection(collection?.id ?? null, name, color);
       toast.show(t('library.saved'));
@@ -292,7 +294,7 @@ function CollectionDialog({ collection, used, onClose, onDeleted }: { collection
     } catch {
       toast.show(t('library.errors.collection'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -319,7 +321,7 @@ function CollectionDialog({ collection, used, onClose, onDeleted }: { collection
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!name.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!name.trim()} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>

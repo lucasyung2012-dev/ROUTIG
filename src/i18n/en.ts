@@ -3568,6 +3568,8 @@ export const en: Messages = {
     syncAsk: 'Sync is on. Should this backup count on every device?',
     syncAll: 'On every device: what changed goes back to how it was in the backup, here and on the others. What was created after the backup stays. What was added inside a note, a task or a goal that already existed is removed.',
     syncHere: 'Only on this device: everything here is replaced by the backup, but anything newer on the other device comes back when it syncs.',
+    syncFailed: 'Could not sync before restoring. What you wrote on another device and has not arrived here yet may be lost.',
+    restoreAnyway: 'Restore anyway',
     restoreAll: 'On every device',
     restoreHere: 'Only on this device',
     groups: {
@@ -5717,6 +5719,8 @@ export const en: Messages = {
       missing: 'Missing',
       reservePercent: '{pct}% of the target, from the numbers you entered',
       reserveFill: 'Enter the cost per month to see the target.',
+      badValue: 'Not saved. Write a number, without the minus sign.',
+      keptValue: 'Not saved. {value} still counts.',
       budget: 'Use a budget',
       budgetHint: 'Optional: planned vs actual per month, in income and expense categories.',
       newCategory: 'New category',

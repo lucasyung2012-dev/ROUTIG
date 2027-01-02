@@ -196,3 +196,7 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 - O ônibus anda com cada parada e cada dia vivido, nunca volta, e para no fim da Vila do Começo até a pessoa decidir a regra da serra. A posição é calculada do que foi feito: nada novo é gravado.
 - Referências do gosto da pessoa, sempre desenhadas por nós: trem de prata, blocos, guarda-chuva amarelo, trompa azul, dois sóis, holograma, salto das estrelas, trilhas de fogo. Frases da série em inglês.
 - Desenho em baixa resolução, 12 quadros por segundo parado e 24 andando; para fora da tela, com a tela apagada ou com "reduzir movimento". Sem 3D no aparelho, volta a paisagem de antes.
+
+## Dias fora de casa (02/01/2027, ainda não publicado)
+- Dizer no "+" que vai estar fora ("nos dias 2, 3 e 4 vou passar no hotel", "do dia 5 ao dia 9 vou viajar", "vou passar o fim de semana na praia") vira um período só no calendário, como viagem, e a rota desses dias fica como "dia fora".
+- O que se faz por causa da viagem continua tarefa: reservar, pagar, ligar, arrumar a mala.

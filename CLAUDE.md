@@ -38,6 +38,7 @@ Site: https://lucasyung2012-dev.github.io/ROUTIG/ (PWA, GitHub Pages). O reposit
 - O caderno é uma folha quadriculada de verdade. Sem visitantes no parque. O mundo 3D antigo (`features/park`) fica guardado até o novo ser aprovado.
 - O mundo novo é a viagem de ônibus (`features/ride`): uma câmera só entre Hoje, mapa e foco, em blocos e pixel. O centro é produtividade, disciplina e responsabilidade.
 - Banho, dente, refeição e dormir são de todo dia, anotados ou não (o banho faz parte de "me preparar pra dormir"): nunca viram descoberta (`everyday.ts`).
+- Estar fora de casa (viagem, hotel, praia) é um período só no calendário e deixa os dias como "dia fora". O que se faz por causa da viagem (reservar, pagar, arrumar a mala) continua tarefa.
 - O app não muda nada sozinho: ele avisa ou pergunta, com um botão.
 - Relatório do dia só fecha quando a pessoa vai dormir. A semana vai de segunda a domingo e fecha no domingo, ao dormir.
 

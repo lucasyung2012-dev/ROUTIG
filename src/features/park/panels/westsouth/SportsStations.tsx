@@ -12,6 +12,7 @@ import { Field, Input, Select } from '@/ui/Field';
 import { Segmented } from '@/ui/Segmented';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { PeriodSwitch, Readout, Row, Screen, SectionTitle, Station, usePeriodRange, type Period } from './station';
 
 /*
@@ -82,6 +83,7 @@ function ActivityLine({ a, sport }: { a: SportActivity; sport: Sport | undefined
 
 export function SportsAtriumStation() {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const data = useSports();
   const [sport, setPicked] = useSportPick(data);
@@ -96,7 +98,7 @@ export function SportsAtriumStation() {
   const competitive = type === 'match' || type === 'tournament';
   const recent = data.sports.flatMap((s) => data.activitiesOf(s.id)).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
 
-  const save = async () => {
+  const save = lock(async () => {
     if (!sport) return;
     const input: ActivityInput = { ...emptyActivityInput(sport.id, type, today), durationMin: duration, title: title.trim(), outcome: competitive ? outcome : null, score: competitive ? score.trim() : '', opponent: competitive ? opponent.trim() : '' };
     try {
@@ -109,7 +111,7 @@ export function SportsAtriumStation() {
     } catch (e) {
       toast.show(e instanceof SportRuleError && e.code === 'future' ? t('sports.errors.future') : t('sports.errors.invalid'), 'error');
     }
-  };
+  });
 
   return (
     <Station building="sports" name={t('park.native.westsouth.sports.station')} hint={t('sports.healthNote')}>
@@ -162,7 +164,7 @@ export function SportsAtriumStation() {
               <Button size="sm" variant="ghost" icon={<ListPlus className="h-4 w-4" />} onClick={() => setDialog({ sport, type })}>
                 {t('sports.moreDetails')}
               </Button>
-              <Button size="sm" variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => void save()}>
+              <Button loading={busy} size="sm" variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => void save()}>
                 {t(`sports.new.${type}`)}
               </Button>
             </div>

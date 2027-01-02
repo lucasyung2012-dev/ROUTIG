@@ -3566,6 +3566,8 @@ export const pt = {
     syncAsk: 'A sincronização está ligada. Este backup deve valer em todos os aparelhos?',
     syncAll: 'Em todos os aparelhos: o que mudou volta a ser como no backup, aqui e nos outros. O que foi criado depois do backup continua. O que foi acrescentado dentro de uma nota, uma tarefa ou um objetivo que já existia sai.',
     syncHere: 'Só neste aparelho: tudo aqui é trocado pelo backup, mas o que for mais novo no outro aparelho volta quando sincronizar.',
+    syncFailed: 'Não deu para sincronizar antes de restaurar. O que você escreveu em outro aparelho e ainda não chegou aqui pode se perder.',
+    restoreAnyway: 'Restaurar mesmo assim',
     restoreAll: 'Em todos os aparelhos',
     restoreHere: 'Só neste aparelho',
     groups: {
@@ -5715,6 +5717,8 @@ export const pt = {
       missing: 'Falta',
       reservePercent: '{pct}% do alvo, pelos números que você informou',
       reserveFill: 'Informe o custo por mês para ver o alvo.',
+      badValue: 'Não foi guardado. Escreva um número, sem o sinal de menos.',
+      keptValue: 'Não foi guardado. Continua valendo {value}.',
       budget: 'Usar orçamento',
       budgetHint: 'Opcional: planejado × realizado por mês, em categorias de entrada e saída.',
       newCategory: 'Nova categoria',

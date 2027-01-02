@@ -20,6 +20,7 @@ import { LoadingState } from '@/ui/States';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import type { FinanceSector } from '../../interiors/east';
 import { Chips, Empty, SectionTitle, Station, rowClass, useStationMemory } from './station';
 
@@ -160,6 +161,7 @@ interface DecisionDraft {
 
 function Journal() {
   const { t, settings } = useSettings();
+  const [, lock] = useLock();
   const toast = useToast();
   const data = useFinance();
   const all = useLiveQuery(() => getDb().finJournal.toArray(), []);
@@ -178,7 +180,7 @@ function Journal() {
   const live = all.filter((j) => !j.deletedAt).sort((a, b) => b.date.localeCompare(a.date));
   const toReview = live.filter((j) => !j.reviewedAt && j.reviewOn && j.reviewOn <= today);
   const name = (id: string | null) => (id ? assets.find((a) => a.id === id)?.name : undefined);
-  const create = async () => {
+  const create = lock(async () => {
     const decision = draft.decision.trim();
     if (!decision) return;
     try {
@@ -188,7 +190,7 @@ function Journal() {
     } catch {
       toast.show(t('finance.errors.invalid'), 'error');
     }
-  };
+  });
   const compare = (j: JournalEntry, comparison: JournalEntry['comparison']) =>
     void saveJournal(j.id, { ...journalInputOf(j), comparison }, today).then(
       () => toast.show(t('finance.saved')),
@@ -308,6 +310,7 @@ interface CategoryDraft {
 
 function Planning() {
   const { t, settings } = useSettings();
+  const [, lock] = useLock();
   const toast = useToast();
   const [prefs, setPrefs] = useState<PlanPrefs | null>(null);
   const cats = useLiveQuery(() => getDb().budgetCategories.toArray(), []);
@@ -332,7 +335,7 @@ function Planning() {
       (e: unknown) => toast.show(t(failKey(e)), 'error'),
     );
   };
-  const addEntry = async () => {
+  const addEntry = lock(async () => {
     try {
       await saveBudgetEntry(null, today, categoryId, num(entry.amount), entry.description, today);
       setEntry((d) => ({ ...d, amount: '', description: '' }));
@@ -340,8 +343,8 @@ function Planning() {
     } catch {
       toast.show(t('finance.errors.invalid'), 'error');
     }
-  };
-  const addCategory = async () => {
+  });
+  const addCategory = lock(async () => {
     try {
       await saveBudgetCategory(null, cat.name, cat.kind, cat.planned.trim() === '' ? 0 : num(cat.planned));
       setCat({ name: '', kind: cat.kind, planned: '' });
@@ -349,7 +352,7 @@ function Planning() {
     } catch (e) {
       toast.show(e instanceof FinanceRuleError && e.code === 'duplicate' ? t('finance.plan.errors.duplicateCategory') : t('finance.errors.invalid'), 'error');
     }
-  };
+  });
   const monthName = new Intl.DateTimeFormat(settings.locale, { month: 'long', year: 'numeric' }).format(new Date(`${month}-15T12:00`));
   return (
     <>
@@ -467,6 +470,7 @@ function learningInputOf(i: FinLearning) {
 
 function Academy() {
   const { t } = useSettings();
+  const [, lock] = useLock();
   const toast = useToast();
   const items = useLiveQuery(() => getDb().finLearning.toArray(), []);
   const terms = useLiveQuery(() => getDb().finTerms.toArray(), []);
@@ -493,7 +497,7 @@ function Academy() {
       (e: unknown) => toast.show(t(failKey(e)), 'error'),
     );
   };
-  const addLearning = async () => {
+  const addLearning = lock(async () => {
     const title = note.trim();
     if (!title) return;
     try {
@@ -503,7 +507,7 @@ function Academy() {
     } catch {
       toast.show(t('finance.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <>
       <SectionTitle>{`${t('finance.academy.reviewTitle')} · ${due}`}</SectionTitle>
@@ -588,6 +592,7 @@ interface MarketDraft {
 
 function Market() {
   const { t, settings } = useSettings();
+  const [, lock] = useLock();
   const toast = useToast();
   const all = useLiveQuery(() => getDb().marketEntries.toArray(), []);
   const [draft, setDraft] = useStationMemory<MarketDraft>('finance.market', () => ({ kind: 'indicator', title: '', value: '', source: '', nature: 'fact' }));
@@ -597,7 +602,7 @@ function Market() {
   const live = all.filter((e) => !e.deletedAt).sort((a, b) => b.date.localeCompare(a.date));
   const upcoming = live.filter((e) => e.kind === 'calendar' && e.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
   const recent = live.filter((e) => !(e.kind === 'calendar' && e.date >= today)).slice(0, 8);
-  const create = async () => {
+  const create = lock(async () => {
     try {
       await saveMarket(null, { kind: draft.kind, title: draft.title, value: draft.value, date: today, source: draft.source, url: '', nature: draft.nature, notes: '' });
       setDraft((d) => ({ ...d, title: '', value: '' }));
@@ -605,7 +610,7 @@ function Market() {
     } catch {
       toast.show(t('finance.market.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <>
       {upcoming.length > 0 && (

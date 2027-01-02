@@ -18,6 +18,7 @@ import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { LanguageReviewSession } from './ReviewsTab';
 import { canSpeak, displayTerm, speak, speakTextOf } from './vocabUtils';
 
@@ -133,6 +134,7 @@ export function VocabTab({ lang }: { lang: Language }) {
 
 function VocabDialog({ lang, entry, onClose }: { lang: Language; entry: VocabEntry | null; onClose: () => void }) {
   const { t, settings } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [input, setInput] = useState<VocabInput>(() => (entry ? vocabInputOf(entry) : emptyVocabInput(lang.id, lang.profile)));
   const [tags, setTags] = useState(input.tags.join(', '));
@@ -144,7 +146,7 @@ function VocabDialog({ lang, entry, onClose }: { lang: Language; entry: VocabEnt
   const mandarin = input.mandarin ?? (lang.profile === 'mandarin' ? { characters: '', pinyin: '', tones: '' } : null);
   const ok = input.term.trim() && (input.translation.trim() || input.meaning.trim());
 
-  const save = async () => {
+  const save = lock(async () => {
     try {
       const data = { ...input, tags: tags.split(',').map((x) => x.trim()).filter(Boolean), german, mandarin };
       if (entry) await updateVocab(entry.id, data);
@@ -157,7 +159,7 @@ function VocabDialog({ lang, entry, onClose }: { lang: Language; entry: VocabEnt
     } catch (e) {
       toast.show(e instanceof LanguageRuleError && e.code === 'duplicate' ? t('languages.vocab.duplicate') : t('languages.vocab.invalid'), 'error');
     }
-  };
+  });
 
   const fmt = new Intl.DateTimeFormat(settings.locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -188,7 +190,7 @@ function VocabDialog({ lang, entry, onClose }: { lang: Language; entry: VocabEnt
           <Button variant="ghost" onClick={onClose}>
             {t('common.close')}
           </Button>
-          <Button variant="primary" disabled={!ok} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!ok} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>

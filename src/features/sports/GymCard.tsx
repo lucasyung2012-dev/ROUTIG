@@ -10,6 +10,7 @@ import { short } from '@/features/today/LengthPills';
 import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
 import { useToast } from '@/ui/toast';
+import { useLock } from '@/ui/inFlight';
 
 const ICON: Record<string, LucideIcon> = { Esteira: Footprints, Escada: TrendingUp, Bicicleta: Bike, Perna: PersonStanding, Braço: BicepsFlexed };
 const FIRST = ['Esteira', 'Escada', 'Perna', 'Braço'];
@@ -18,6 +19,7 @@ const FIRST = ['Esteira', 'Escada', 'Perna', 'Braço'];
 export function GymCard() {
   const { t } = useSettings();
   const toast = useToast();
+  const [, lock] = useLock();
   const today = todayKey();
   const acts = useLiveQuery(gymActs, []);
   if (!acts) return null;
@@ -30,7 +32,7 @@ export function GymCard() {
     const a = acts.filter((x) => x.date < today && movesOf([x]).some((m) => m.name === name)).sort((x, y) => y.date.localeCompare(x.date))[0];
     return a ? { minutes: movesOf([a]).find((m) => m.name === name)!.minutes, date: a.date } : null;
   };
-  const mark = async (moves: GymMove[]) => {
+  const mark = lock(async (moves: GymMove[]) => {
     try {
       const undo = await saveArea({ k: 'gym', moves, at: null, date: today }, today, { stuckLine: () => '', learnedLine: () => '', gymLine: t('area.gymLine'), matchLine: () => '', hardTitle: '' });
       playSfx('done');
@@ -38,7 +40,7 @@ export function GymCard() {
     } catch {
       toast.show(t('today.failed'), 'error');
     }
-  };
+  });
   const tier = c.weeks >= 8 ? ['#FFE9A6', '#D9A93F', '#3A2A08'] : c.weeks >= 3 ? ['#F2F4F7', '#A9B2BF', '#20262F'] : ['#F0C39B', '#B9753F', '#321A08'];
   return (
     <section aria-label={t('gymCard.title')} className="mb-6 overflow-hidden rounded-[2rem] bg-surface-2">

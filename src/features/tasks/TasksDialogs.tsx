@@ -12,6 +12,7 @@ import { IconButton } from '@/ui/IconButton';
 import { EmptyState } from '@/ui/States';
 import { useToast } from '@/ui/toast';
 import { ColorPicker } from '@/ui/ColorPicker';
+import { useLock } from '@/ui/inFlight';
 import { LIST_COLORS, useStatusName, type TasksData } from './useTasksData';
 
 /* ---------- Lixeira ---------- */
@@ -84,6 +85,8 @@ export function TasksConfigDialog({ open, onClose, data }: { open: boolean; onCl
 
   const fail = (e: unknown) =>
     toast.show(e instanceof TaskRuleError && e.code === 'status_in_use' ? t('tasks.config.statusInUse') : t('errors.saveFailed'), 'error');
+  const [busy, lock] = useLock();
+  const add = lock((run: () => Promise<unknown>, clear: () => void) => run().then(clear, fail));
 
   return (
     <>
@@ -127,9 +130,10 @@ export function TasksConfigDialog({ open, onClose, data }: { open: boolean; onCl
               </Select>
               <Button
                 icon={<Plus className="h-4 w-4" aria-hidden />}
+                loading={busy}
                 disabled={!newStatus.trim()}
                 onClick={() =>
-                  void addStatus(newStatus, newKind).then(() => setNewStatus(''), fail)
+                  void add(() => addStatus(newStatus, newKind), () => setNewStatus(''))
                 }
               >
                 {t('tasks.config.addStatus')}
@@ -171,8 +175,9 @@ export function TasksConfigDialog({ open, onClose, data }: { open: boolean; onCl
               />
               <Button
                 icon={<Plus className="h-4 w-4" aria-hidden />}
+                loading={busy}
                 disabled={!newList.trim()}
-                onClick={() => void createList(newList, LIST_COLORS[data.lists.length % LIST_COLORS.length]!).then(() => setNewList(''), fail)}
+                onClick={() => void add(() => createList(newList, LIST_COLORS[data.lists.length % LIST_COLORS.length]!), () => setNewList(''))}
               >
                 {t('tasks.config.addList')}
               </Button>
@@ -205,7 +210,7 @@ export function TasksConfigDialog({ open, onClose, data }: { open: boolean; onCl
                 onChange={(e) => setNewCategory(e.target.value)}
                 className="min-w-0 flex-1"
               />
-              <Button icon={<Plus className="h-4 w-4" aria-hidden />} disabled={!newCategory.trim()} onClick={() => void addCategory(newCategory).then(() => setNewCategory(''), fail)}>
+              <Button icon={<Plus className="h-4 w-4" aria-hidden />} loading={busy} disabled={!newCategory.trim()} onClick={() => void add(() => addCategory(newCategory), () => setNewCategory(''))}>
                 {t('tasks.config.addCategory')}
               </Button>
             </div>

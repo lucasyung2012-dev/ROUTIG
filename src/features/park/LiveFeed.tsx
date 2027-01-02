@@ -33,6 +33,7 @@ import { useSports } from '@/features/sports/useSports';
 import { cn } from '@/ui/cn';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
+import { useLock } from '@/ui/inFlight';
 import { useInsightMetrics } from './FloorFeed';
 import { canCompare } from './interiors/boards';
 import type { WallLive, WallRowView } from './interiors/live3d';
@@ -714,6 +715,7 @@ function AcademyWall({ onWall, handler }: WallProps) {
 /* ---------- Notes: as notas mexidas por último; tocar abre a nota na mesa ---------- */
 
 function NotesWall({ onWall, handler, openRoom, onObj, objHandler, project }: WallProps) {
+  const [, lock] = useLock();
   const c = useWallCtx();
   const { t } = c;
   const toast = useToast();
@@ -767,7 +769,7 @@ function NotesWall({ onWall, handler, openRoom, onObj, objHandler, project }: Wa
     title: (k) => (k === 'nb' ? t('park.live.hintNotebook') : null),
   });
   if (!writing) return null;
-  const save = async () => {
+  const save = lock(async () => {
     if (!noteTitle.trim() && !noteText.trim()) return;
     try {
       // A mesma captura rápida da estação (título e o texto em blocos).
@@ -779,7 +781,7 @@ function NotesWall({ onWall, handler, openRoom, onObj, objHandler, project }: Wa
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
   return (
     <ObjectPop at="nb:new" project={project} title={t('park.live.nbTitle')} onClose={() => setWriting(false)}>
       <form
@@ -1004,6 +1006,7 @@ function MusicWall({ onWall, handler }: WallProps) {
 }
 
 function SportsWall({ onWall, handler, onObj, objHandler, project }: WallProps) {
+  const [, lock] = useLock();
   const c = useWallCtx();
   const { t } = c;
   const toast = useToast();
@@ -1057,7 +1060,7 @@ function SportsWall({ onWall, handler, onObj, objHandler, project }: WallProps) 
   });
   const sport = logFor ? data.sports.find((s) => s.id === logFor) : undefined;
   if (!sport) return null;
-  const save = async () => {
+  const save = lock(async () => {
     const n = minutes.trim() === '' ? null : Math.round(Number(minutes));
     if (n !== null && (!Number.isFinite(n) || n < 1 || n > 1440)) {
       toast.show(t('park.live.durationInvalid'), 'error');
@@ -1071,7 +1074,7 @@ function SportsWall({ onWall, handler, onObj, objHandler, project }: WallProps) 
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }
-  };
+  });
   return (
     <ObjectPop at={`court:${sport.id}`} project={project} title={t('park.live.courtTitle', { name: sport.name })} onClose={() => setLogFor(null)}>
       <form

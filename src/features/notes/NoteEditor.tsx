@@ -18,6 +18,7 @@ import { Segmented } from '@/ui/Segmented';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { AutoTextarea, BlockEditor } from './BlockEditor';
 import type { NotesData } from './useNotesData';
 
@@ -476,6 +477,12 @@ function TemplateDialog({ title, blocks, onClose }: { title: string; blocks: Blo
   const { t } = useSettings();
   const toast = useToast();
   const [name, setName] = useState(title);
+  const [busy, lock] = useLock();
+  const save = lock(async () => {
+    await saveAsTemplate(name, title, blocks);
+    toast.show(t('notes.templateSaved'));
+    onClose();
+  });
   return (
     <Dialog
       open
@@ -490,13 +497,9 @@ function TemplateDialog({ title, blocks, onClose }: { title: string; blocks: Blo
           </Button>
           <Button
             variant="primary"
+            loading={busy}
             disabled={!name.trim()}
-            onClick={() =>
-              void saveAsTemplate(name, title, blocks).then(() => {
-                toast.show(t('notes.templateSaved'));
-                onClose();
-              })
-            }
+            onClick={() => void save()}
           >
             {t('common.save')}
           </Button>

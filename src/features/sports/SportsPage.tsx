@@ -19,21 +19,23 @@ import { dye, lookFor, paint } from '@/features/today/routeLook';
 import { WeekStrip } from '@/ui/WeekStrip';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
+import { useLock } from '@/ui/inFlight';
 import { useSports } from './useSports';
 
 /** Esportes (Parte 12): habilidade, experiência e evolução técnica; nada de controle do corpo (Parte 12.4). */
 export function SportsPage() {
   const { t, settings } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const data = useSports();
   const [adding, setAdding] = useState(false);
   useModuleAdd(t('sports.addSport'), () => setAdding(true));
   if (data.loading) return <LoadingState label={t('common.loading')} lines={4} />;
   const missing = SPORT_PRESETS.filter((p) => !data.sports.some((s) => s.name.toLowerCase() === p.name.toLowerCase()));
-  const addPresets = async () => {
+  const addPresets = lock(async () => {
     const n = await createSports(missing.map((p) => ({ ...p, notes: '' })));
     toast.show(t('sports.presetsAdded', { count: n }));
-  };
+  });
   const monthAgo = addDays(todayKey(), -29);
 
   return (
@@ -52,7 +54,7 @@ export function SportsPage() {
             body={t('sports.empty')}
             action={
               <div className="flex flex-wrap justify-center gap-2">
-                <Button variant="primary" icon={<Sparkles className="h-4 w-4" />} onClick={() => void addPresets()}>
+                <Button loading={busy} variant="primary" icon={<Sparkles className="h-4 w-4" />} onClick={() => void addPresets()}>
                   {t('sports.addPresets')}
                 </Button>
                 <Button variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
@@ -102,7 +104,7 @@ export function SportsPage() {
         </ul>
       )}
       {data.sports.length > 0 && missing.length > 0 && (
-        <Button variant="ghost" size="sm" className="w-fit" icon={<Sparkles className="h-4 w-4" />} onClick={() => void addPresets()}>
+        <Button loading={busy} variant="ghost" size="sm" className="w-fit" icon={<Sparkles className="h-4 w-4" />} onClick={() => void addPresets()}>
           {t('sports.addMissing', { names: missing.map((m) => m.name).join(', ') })}
         </Button>
       )}
@@ -136,10 +138,11 @@ export function SportIcon({ name, color }: { name: string; color: string }) {
 
 function AddSportDialog({ used, onClose }: { used: number; onClose: () => void }) {
   const { t } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [name, setName] = useState('');
   const [color, setColor] = useState<string>(PALETTE[(used + 7) % PALETTE.length]!);
-  const save = async () => {
+  const save = lock(async () => {
     try {
       const preset = SPORT_PRESETS.find((p) => p.name.toLowerCase() === name.trim().toLowerCase());
       await createSport({ name, kind: preset?.kind ?? 'other', color, notes: '' });
@@ -148,7 +151,7 @@ function AddSportDialog({ used, onClose }: { used: number; onClose: () => void }
     } catch (e) {
       toast.show(e instanceof SportRuleError && e.code === 'duplicate' ? t('sports.errors.duplicateSport') : t('sports.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -160,7 +163,7 @@ function AddSportDialog({ used, onClose }: { used: number; onClose: () => void }
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!name.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!name.trim()} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>

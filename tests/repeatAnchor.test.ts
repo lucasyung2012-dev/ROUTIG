@@ -298,6 +298,35 @@ describe('a mesma vez pedida duas vezes', () => {
     }
   });
 
+  it('o outro aparelho adiou: com o dia da tela velha, faz ou pula a vez de agora, e a resposta diz a verdade', async () => {
+    for (const [act, kind] of [[toggleDone, 'done'], [skipOccurrence, 'skipped']] as const) {
+      const t = await make('Conta', '2027-01-20', rec('monthly'));
+      await updateTask(t.id, { dueDate: '2027-01-22' });
+      const r = await act(t.id, '2027-01-20');
+      const now = (await getDb().tasks.get(t.id))!;
+      expect(r.completedOccurrence).toEqual({ date: '2027-01-22', next: '2027-02-20' });
+      expect([now.dueDate, now.occurrences.map((o) => [o.date, o.kind])]).toEqual(['2027-02-20', [['2027-01-22', kind]]]);
+    }
+  });
+
+  it('marcar e desmarcar com o banco ocupado: vale o último pedido', async () => {
+    const t = await createTask({ ...emptyTaskInput(), title: 'x' });
+    const db = getDb();
+    const status = async () => (await db.tasks.get(t.id))!.statusId;
+    const long = () =>
+      db.transaction('rw', db.tables, async () => {
+        for (let i = 0; i < 60; i++) await db.tasks.count();
+      });
+    const open = await status();
+    await Promise.all([long(), updateTask(t.id, { statusId: 'done' }), updateTask(t.id, { statusId: open })]);
+    expect(await status()).toBe(open);
+    // Sem dizer qual estado, a tela ainda mostra "por fazer": o segundo toque repete o primeiro. Gravado, o próximo desmarca.
+    await Promise.all([long(), toggleDone(t.id), toggleDone(t.id)]);
+    expect(await status()).toBe('done');
+    await Promise.all([long(), toggleDone(t.id)]);
+    expect(await status()).toBe(open);
+  });
+
   it('a tarefa comum: dois toques ao mesmo tempo concluem, e o toque seguinte reabre', async () => {
     const t = await createTask({ ...emptyTaskInput(), title: 'x' });
     await Promise.all([toggleDone(t.id), toggleDone(t.id)]);

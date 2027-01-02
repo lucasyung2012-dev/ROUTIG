@@ -10,7 +10,7 @@ import { getDb } from '@/data/db';
 import { financeHistory, loadPlanPrefs, restoreBudgetCategory, restoreBudgetEntry, saveBudgetCategory, saveBudgetEntry, savePlanPrefs, softDeleteBudgetCategory, softDeleteBudgetEntry, type PlanPrefs } from '@/data/financePlanRepo';
 import { FinanceRuleError } from '@/data/financeRepo';
 import { capitalizeFirst, formatDateKey, toDateKey, todayKey } from '@/domain/dates';
-import { budgetMonth, reserveTarget, typedNumber, typedText, type BudgetCategory, type BudgetEntry, type Currency } from '@/domain/finance';
+import { budgetMonth, formatMoney, reserveTarget, typedNumber, typedText, type BudgetCategory, type BudgetEntry, type Currency } from '@/domain/finance';
 import { GoalDialog, GoalProgressView, StatusBadge } from '@/features/goals/goalsUi';
 import { useGoals } from '@/features/goals/useGoals';
 import { Button } from '@/ui/Button';
@@ -21,6 +21,7 @@ import { SquareTabs } from '@/ui/SquareTabs';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { useLock } from '@/ui/inFlight';
 import { Money } from './financeUi';
 import { useHidden } from './useFinance';
 import { DayBudgetCard, MonthRaceCard } from './MonthPace';
@@ -137,8 +138,9 @@ function Reserve({ prefs, onChange }: { prefs: PlanPrefs; onChange: (p: PlanPref
   // Texto que não é número não apaga o que estava guardado.
   const num = (v: string, old: number) => {
     const n = typedNumber(v, settings.locale);
-    return Number.isFinite(n) ? n : old;
+    return n >= 0 ? n : old;
   };
+  const wrong = (v: string, old: number) => (typedNumber(v, settings.locale) >= 0 ? undefined : old ? t('finance.plan.keptValue', { value: formatMoney(old, prefs.currency, settings.locale) }) : t('finance.plan.badValue'));
   const calc = reserveTarget(num(cost, r.monthlyCost), r.months, num(saved, r.saved));
   const covered = num(cost, r.monthlyCost) > 0 ? num(saved, r.saved) / num(cost, r.monthlyCost) : 0;
   const commit = (p: Partial<PlanPrefs['reserve']>) => onChange({ ...prefs, reserve: { ...r, monthlyCost: num(cost, r.monthlyCost), saved: num(saved, r.saved), ...p } });
@@ -164,8 +166,8 @@ function Reserve({ prefs, onChange }: { prefs: PlanPrefs; onChange: (p: PlanPref
         <p className="mt-4 font-medium leading-snug">{t('finance.plan.reserveWhat')}</p>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Field label={t('finance.plan.monthlyCost', { currency: prefs.currency })}>
-          {(id) => <Input id={id} inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} onBlur={() => commit({})} />}
+        <Field label={t('finance.plan.monthlyCost', { currency: prefs.currency })} error={wrong(cost, r.monthlyCost)}>
+          {(id, describedBy) => <Input id={id} aria-describedby={describedBy} inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} onBlur={() => commit({})} />}
         </Field>
         <Field label={t('finance.plan.months')}>
           {(id) => (
@@ -178,7 +180,7 @@ function Reserve({ prefs, onChange }: { prefs: PlanPrefs; onChange: (p: PlanPref
             </Select>
           )}
         </Field>
-        <Field label={t('finance.plan.saved', { currency: prefs.currency })}>{(id) => <Input id={id} inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value)} onBlur={() => commit({})} />}</Field>
+        <Field label={t('finance.plan.saved', { currency: prefs.currency })} error={wrong(saved, r.saved)}>{(id, describedBy) => <Input id={id} aria-describedby={describedBy} inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value)} onBlur={() => commit({})} />}</Field>
       </div>
       {calc.target > 0 ? (
         <div className="flex flex-col gap-1.5">
@@ -411,11 +413,12 @@ export function SetupArea() {
 
 function CategoryDialog({ cat, onClose }: { cat?: BudgetCategory; onClose: () => void }) {
   const { t, settings } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const [name, setName] = useState(cat?.name ?? '');
   const [kind, setKind] = useState<'income' | 'expense'>(cat?.kind ?? 'expense');
   const [planned, setPlanned] = useState(cat ? typedText(cat.planned, settings.locale) : '');
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await saveBudgetCategory(cat?.id ?? null, name, kind, typedNumber(planned, settings.locale));
       toast.show(t('finance.saved'));
@@ -423,7 +426,7 @@ function CategoryDialog({ cat, onClose }: { cat?: BudgetCategory; onClose: () =>
     } catch (e) {
       toast.show(e instanceof FinanceRuleError && e.code === 'duplicate' ? t('finance.plan.errors.duplicateCategory') : t('finance.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -450,7 +453,7 @@ function CategoryDialog({ cat, onClose }: { cat?: BudgetCategory; onClose: () =>
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!name.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!name.trim()} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>
@@ -474,13 +477,14 @@ function CategoryDialog({ cat, onClose }: { cat?: BudgetCategory; onClose: () =>
 
 function EntryDialog({ cats, entry, onClose }: { cats: BudgetCategory[]; entry: BudgetEntry | null; onClose: () => void }) {
   const { t, settings } = useSettings();
+  const [busy, lock] = useLock();
   const toast = useToast();
   const today = todayKey();
   const [date, setDate] = useState(entry?.date ?? today);
   const [categoryId, setCategoryId] = useState(entry?.categoryId ?? cats[0]?.id ?? '');
   const [amount, setAmount] = useState(entry ? typedText(entry.amount, settings.locale) : '');
   const [description, setDescription] = useState(entry?.description ?? '');
-  const save = async () => {
+  const save = lock(async () => {
     try {
       await saveBudgetEntry(entry?.id ?? null, date, categoryId, typedNumber(amount, settings.locale), description, today);
       toast.show(t('finance.saved'));
@@ -488,7 +492,7 @@ function EntryDialog({ cats, entry, onClose }: { cats: BudgetCategory[]; entry: 
     } catch {
       toast.show(t('finance.errors.invalid'), 'error');
     }
-  };
+  });
   return (
     <Dialog
       open
@@ -500,7 +504,7 @@ function EntryDialog({ cats, entry, onClose }: { cats: BudgetCategory[]; entry: 
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={!amount.trim()} onClick={() => void save()}>
+          <Button loading={busy} variant="primary" disabled={!amount.trim()} onClick={() => void save()}>
             {t('common.save')}
           </Button>
         </>

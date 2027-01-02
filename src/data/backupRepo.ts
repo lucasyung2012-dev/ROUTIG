@@ -2,7 +2,8 @@ import Dexie, { type EntityTable } from 'dexie';
 import { isPurged, readPurged } from '@/domain/trash';
 import { APP_VERSION } from '@/app/version';
 import { DB_SCHEMA_VERSION, getDb, later, type KvRecord } from './db';
-import { keepAdded } from './restoreJoin';
+import { forgetReceived, loadSyncState, syncReady } from './syncRepo';
+import { joinsLate, keepAdded } from '@/domain/restoreJoin';
 import { LOCAL_ONLY_KV } from '@/domain/sync';
 import type { JournalDay } from '@/domain/journal';
 import { keepLater, stampParts } from '@/domain/journalMerge';
@@ -241,7 +242,10 @@ const isLocalKv = (r: unknown) => LOCAL_ONLY_KV.has(String((r as { key?: unknown
 export async function restoreBackup(backup: BackupFile): Promise<SnapshotInfo> {
   const safety = await saveSnapshot('beforeRestore');
   const db = getDb();
-  const revive = await reviver();
+  // Ligado aos outros aparelhos, o que foi apagado de vez depois do backup também é mais novo: sai de novo ao sincronizar.
+  const revive = syncReady(loadSyncState()) ? (_: string, rows: readonly unknown[]) => rows : await reviver();
+  // Antes e depois: nem fechar o app no meio, nem uma sincronização que comece agora, deixa algo por ler.
+  forgetReceived();
   await db.transaction('rw', db.tables, async () => {
     const own = (await db.kv.toArray()).filter(isLocalKv);
     for (const table of db.tables) {
@@ -253,6 +257,7 @@ export async function restoreBackup(backup: BackupFile): Promise<SnapshotInfo> {
     }
     await db.kv.bulkPut(own);
   });
+  forgetReceived();
   return safety;
 }
 
@@ -286,7 +291,7 @@ export async function restoreEverywhere(backup: BackupFile): Promise<SnapshotInf
         const kept = !cur ? r : isKv ? { ...r, value: keepAdded(String(r.key), r.value, cur.value) } : table.name === 'journalDays' ? (keepLater(cur as unknown as JournalDay, r as unknown as JournalDay) as unknown as typeof r) : r;
         if (cur && sameRow(cur, kept)) continue;
         const rev = Math.max(Number(cur?.rev) || 0, Number(r.rev) || 0) + 1;
-        const row = { ...kept, updatedAt: later(at, cur?.updatedAt), ...(isKv ? {} : { rev }) };
+        const row = { ...kept, updatedAt: later(at, cur?.updatedAt), ...(isKv ? {} : { rev }), ...(isKv && joinsLate(String(r.key)) ? { restored: String(cur?.restored ?? cur?.updatedAt ?? '') } : {}) };
         back.push(table.name === 'journalDays' ? stampParts((cur ?? null) as unknown as JournalDay | null, row as unknown as JournalDay, at) : row);
       }
       if (back.length) await table.bulkPut(back);
@@ -297,7 +302,7 @@ export async function restoreEverywhere(backup: BackupFile): Promise<SnapshotInf
 
 /** O mesmo conteúdo, sem contar a versão nem a ordem dos campos. */
 function sameRow(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
-  const text = ({ rev: _r, updatedAt: _u, ...x }: Record<string, unknown>) => JSON.stringify(x, (_, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([p], [q]) => (p < q ? -1 : 1))) : v));
+  const text = ({ rev: _r, updatedAt: _u, restored: _b, ...x }: Record<string, unknown>) => JSON.stringify(x, (_, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([p], [q]) => (p < q ? -1 : 1))) : v));
   return text(a) === text(b);
 }
 

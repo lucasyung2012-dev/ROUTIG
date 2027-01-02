@@ -27,12 +27,12 @@ export function guessWay(name: string): GoalWay {
 
 /** Número e unidade escritos no nome: "ler 12 livros" → 12 livros. */
 export function readTarget(name: string): { target: number; unit: string } | null {
-  const m = /(R\$|US\$|\$|€)?\s*(\d[\d.,]*)\s*([\p{L}%]+)?/u.exec(name);
+  const m = /(R\$|US\$|\$|€)?\s*(\d[\d.,]*)(?:\s*(mil|milhão|milhões|milhao|milhoes)(?!\p{L})(?:\s+de(?!\p{L}))?)?\s*([\p{L}%]+)?/iu.exec(name);
   if (!m) return null;
   // Vírgula com até duas casas no fim é decimal; o resto separa milhares.
-  const n = Number(m[2]!.replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.').replace(/\.$/, ''));
+  const n = (m[3] ? (/^mil$/i.test(m[3]) ? 1000 : 1_000_000) : 1) * Number(m[2]!.replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.').replace(/\.$/, ''));
   if (!Number.isFinite(n) || n === 0) return null;
-  return { target: n, unit: (m[1] ?? (/^(ate|em|por|de|no|na|to|by|in|for)$/.test(plain(m[3] ?? '')) ? '' : (m[3] ?? ''))).slice(0, 30) };
+  return { target: n, unit: (m[1] ?? (/^(ate|em|por|de|no|na|to|by|in|for)$/.test(plain(m[4] ?? '')) ? '' : (m[4] ?? ''))).slice(0, 30) };
 }
 
 export const bookTitle = (name: string) => shortName(name).replace(/^((terminar|acabar|come[cç]ar|continuar)( de| a)? )?(ler|read|finish reading)\s+(o livro\s+|the book\s+)?/i, '').trim() || name;

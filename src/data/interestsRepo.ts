@@ -1,4 +1,4 @@
-import { getDb } from './db';
+import { getDb, later } from './db';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
 import { toDateKey, todayKey, type DateKey } from '@/domain/dates';
@@ -165,7 +165,7 @@ export async function deleteHistoryEntry(id: string): Promise<void> {
   await db.transaction('rw', db.historyEntries, db.changelog, async () => {
     const e = await db.historyEntries.get(id);
     if (!e) return;
-    await db.historyEntries.put({ ...e, deletedAt: nowIso(), updatedAt: nowIso(), rev: e.rev + 1 });
+    await db.historyEntries.put({ ...e, deletedAt: nowIso(), updatedAt: later(nowIso(), e.updatedAt), rev: e.rev + 1 });
     await log({ entityType: 'history', entityId: id, action: 'delete' });
   });
 }

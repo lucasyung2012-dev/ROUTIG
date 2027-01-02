@@ -215,10 +215,13 @@ export const focusSessionSchema = z.object({
   manual: z.boolean(),
 });
 
+/** O que cabe num registro. Esquecido ligado de um dia para o outro, guarda um dia. */
+const dayMin = (n: number) => Math.min(1440, n);
+
 /** Transforma o timer numa sessão para salvar. Planejado alcançado = concluída. */
 export function sessionFromTimer(t: FocusTimer, now: number, notes: string): FocusSessionInput {
   const focus = totalFocusMs(t, now);
-  const actualMin = Math.round(focus / 60_000);
+  const actualMin = dayMin(Math.round(focus / 60_000));
   const completed = t.mode === 'continuous' ? true : t.mode === 'pomodoro' ? t.cycles >= 1 : t.plannedMin !== null && focus >= t.plannedMin * 60_000 - 1000;
   return {
     date: t.date,
@@ -226,9 +229,9 @@ export function sessionFromTimer(t: FocusTimer, now: number, notes: string): Foc
     endedAt: new Date(now).toISOString(),
     kind: t.kind,
     mode: t.mode,
-    plannedMin: t.mode === 'pomodoro' ? (t.plannedMin ?? 0) * Math.max(1, t.cycles) : t.plannedMin,
+    plannedMin: t.mode === 'pomodoro' ? dayMin((t.plannedMin ?? 0) * Math.max(1, t.cycles)) : t.plannedMin,
     actualMin,
-    breakMin: Math.round(totalBreakMs(t, now) / 60_000),
+    breakMin: dayMin(Math.round(totalBreakMs(t, now) / 60_000)),
     cycles: t.cycles,
     completed,
     taskId: t.taskId,

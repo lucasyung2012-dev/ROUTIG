@@ -1,4 +1,5 @@
-import { getDb, touchById } from './db';
+import { getDb, later, touchById } from './db';
+import { afterPurged } from './purged';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
 import { addDays, todayKey, type DateKey } from '@/domain/dates';
@@ -153,21 +154,26 @@ export async function moveHabit(id: string, dir: -1 | 1): Promise<void> {
 /** Registra (ou corrige) o dia: um registro por hábito por dia, nunca duplicado. */
 export async function setHabitLog(habitId: string, date: DateKey, value: number, note: string, today = todayKey()): Promise<HabitLog> {
   const db = getDb();
-  return db.transaction('rw', db.habits, db.habitLogs, async () => {
+  return db.transaction('rw', db.habits, db.habitLogs, db.kv, async () => {
     const h = await db.habits.get(habitId);
     if (!h || h.deletedAt) throw new HabitRuleError('not_found');
     if (date > today) throw new HabitRuleError('future');
     const v = normalizeLogValue(h.method, h.scaleMax, value);
     if (v === null || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HabitRuleError('invalid');
     const at = nowIso();
-    const existing = await db.habitLogs.where('[habitId+date]').equals([habitId, date]).first();
+    const id = `hlg-${habitId}-${date}`;
+    const all = await db.habitLogs.where('[habitId+date]').equals([habitId, date]).toArray();
+    const existing = all.find((l) => !l.deletedAt) ?? all.find((l) => l.id === id) ?? all[0];
+    // Marcado nos dois aparelhos antes de o id ser fixo: fica um só.
+    for (const l of all) if (!l.deletedAt && l !== existing) await touchById(db.habitLogs, l.id, { deletedAt: at }, at);
     const text = note.trim().slice(0, 2000);
     if (existing) {
-      const next: HabitLog = { ...existing, value: v, note: text, deletedAt: null, updatedAt: at, rev: existing.rev + 1 };
+      const next: HabitLog = { ...existing, value: v, note: text, deletedAt: null, updatedAt: later(at, existing.updatedAt), rev: existing.rev + 1 };
       await db.habitLogs.put(next);
       return next;
     }
-    const l: HabitLog = { id: newId('hlg'), habitId, date, value: v, note: text, createdAt: at, updatedAt: at, deletedAt: null, rev: 1 };
+    // O id é o hábito e o dia: os dois aparelhos marcam o mesmo registro.
+    const l: HabitLog = { id, habitId, date, value: v, note: text, createdAt: at, updatedAt: await afterPurged('habitLogs', id), deletedAt: null, rev: 1 };
     await db.habitLogs.add(l);
     return l;
   });
@@ -175,6 +181,13 @@ export async function setHabitLog(habitId: string, date: DateKey, value: number,
 
 export async function softDeleteHabitLog(id: string): Promise<void> {
   await touchById(getDb().habitLogs, id, { deletedAt: nowIso() });
+}
+/** Desmarca o dia: sai tudo o que houver nele. */
+export async function clearHabitDay(habitId: string, date: DateKey): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', db.habitLogs, async () => {
+    for (const l of await db.habitLogs.where('[habitId+date]').equals([habitId, date]).filter((x) => !x.deletedAt).toArray()) await softDeleteHabitLog(l.id);
+  });
 }
 export async function restoreHabitLog(id: string): Promise<void> {
   await touchById(getDb().habitLogs, id, { deletedAt: null });

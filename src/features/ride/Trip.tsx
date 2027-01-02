@@ -8,7 +8,7 @@ import { fromMinutes } from '@/domain/events';
 import { formatClock, phaseElapsed, phaseRemaining } from '@/domain/focus';
 import { holdEnd } from '@/features/focus/activeStop';
 import { endFocus } from '@/features/focus/FocusEnd';
-import { useFocus } from '@/features/focus/FocusProvider';
+import { useFocus, useFocusNow } from '@/features/focus/FocusProvider';
 import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
 import type { Cine, CinePlan } from './cine';
@@ -45,6 +45,8 @@ export function Trip({ b, title, time, where, now, calm, onStamp, onClose, onPar
 }) {
   const { t, settings } = useSettings();
   const focus = useFocus();
+  // O relógio da tela anda com o do foco.
+  useFocusNow();
   const aboard = b.kind === 'aboard';
   const [phase, setPhase] = useState<Phase>(() => (aboard && focus.timer && focus.timer.runningSince === null && !focus.ended ? 'stopped' : 'road'));
   const [ready, setReady] = useState(false);

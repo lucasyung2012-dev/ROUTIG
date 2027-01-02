@@ -6,6 +6,7 @@
 
 import type { DateKey } from './dates';
 import type { AssessmentType, ContentKind } from './academy';
+import { icsMoment } from './transfer';
 
 export type ImportKind = 'assessment' | 'content' | 'lesson' | 'ignore';
 
@@ -49,7 +50,7 @@ function validDate(y: number, m: number, d: number): DateKey | null {
 }
 
 /**
- * Acha uma data no texto: 2026-11-12, 12/11/2026, 12/11/26, 12/11, 12-11,
+ * Acha uma data no texto: 2026-11-12, 12/11/2026, 12/11/26, 12/11, 12-11, 12.11.2026,
  * "12 de novembro (de 2026)" ou "12 nov". Sem ano, usa `year`.
  */
 export function findDate(text: string, year: number): { date: DateKey; match: string } | null {
@@ -60,7 +61,8 @@ export function findDate(text: string, year: number): { date: DateKey; match: st
     if (d) return { date: d, match: m[0] };
   }
   // Sem número, vírgula ou ponto logo antes: "8,5/10" é nota, não 5 de outubro.
-  m = /(?<![\d.,/])(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?\b/.exec(t);
+  // Com ponto, só com o ano: "8.5 de 10" também é nota.
+  m = /(?<![\d.,/])(\d{1,2})(?!\.\d{1,2}(?![.\d]|[/-]\d))[/.-](\d{1,2})(?:[/.-](\d{2,4}))?\b/.exec(t);
   if (m) {
     const y = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : year;
     const d = validDate(y, Number(m[2]), Number(m[1]));
@@ -210,12 +212,12 @@ export function parseIcs(text: string, opts: { subjects: { id: string; name: str
   const rows: ImportRow[] = [];
   for (const block of unfolded.split('BEGIN:VEVENT').slice(1)) {
     const body = block.split('END:VEVENT')[0] ?? '';
-    const get = (key: string) => new RegExp(`^${key}(?:;[^:\\n]*)?:(.*)$`, 'm').exec(body)?.[1]?.trim() ?? '';
-    const summary = get('SUMMARY').replace(/\\,/g, ',').replace(/\\n/gi, ' ').replace(/\\;/g, ';');
-    const start = get('DTSTART');
-    const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/.exec(start);
-    if (!summary || !m) continue;
-    const date = `${m[1]}-${m[2]}-${m[3]}`;
+    const prop = (key: string) => new RegExp(`^${key}((?:;[^:\\n]*)?):(.*)$`, 'm').exec(body);
+    const summary = (prop('SUMMARY')?.[2]?.trim() ?? '').replace(/\\,/g, ',').replace(/\\n/gi, ' ').replace(/\\;/g, ';');
+    const ds = prop('DTSTART');
+    const start = ds && icsMoment(ds[2]!, ds[1]!);
+    if (!summary || !start) continue;
+    const { date, time } = start;
     const type = detectAssessmentType(summary);
     rows.push({
       id: rowId(),
@@ -224,7 +226,7 @@ export function parseIcs(text: string, opts: { subjects: { id: string; name: str
       title: summary,
       subjectId: matchSubject(summary, opts.subjects) ?? opts.defaultSubjectId,
       date,
-      time: m[4] ? `${m[4]}:${m[5]}` : null,
+      time,
       assessmentType: type ?? 'test',
       contentKind: 'topic',
       depth: 0,

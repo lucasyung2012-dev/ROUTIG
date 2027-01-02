@@ -26,6 +26,9 @@ export interface TaskList {
   color: string;
   order: number;
   createdAt: string;
+  /** Só depois da primeira mudança: é o que leva o nome novo ao outro aparelho. */
+  updatedAt?: string;
+  rev?: number;
 }
 
 export interface ChecklistItem {
@@ -51,12 +54,29 @@ export interface Recurrence {
   exceptions: DateKey[];
   /** Fim da série (inclusive). null = sem fim. */
   until: DateKey | null;
+  /**
+   * Dia escolhido para a série, quando a tarefa repete por semana, mês ou ano. O prazo pode mudar só
+   * desta vez (fechar o dia) ou cair num mês curto; as próximas vezes saem daqui. Sem ele, saem do prazo.
+   */
+  anchor?: DateKey;
+  /**
+   * A vez que foi mudada de dia só desta vez: `from` é o dia dela na série, `to` o prazo posto no lugar.
+   * Feita antes do dia, a próxima conta a partir de `from`. Só vale enquanto o prazo for `to`.
+   */
+  turn?: { from: DateKey; to: DateKey };
+  /**
+   * "A cada N semanas" conta a semana de segunda a domingo. Só nas séries criadas depois da versão 27:
+   * as de antes contam de domingo a sábado, senão as datas e o que foi anotado em cada uma se soltam.
+   */
+  monday?: true;
 }
 
 export interface Occurrence {
   date: DateKey;
   completedAt: string;
   kind: 'done' | 'skipped';
+  /** O dia dela na série, quando foi feita em outro. */
+  turn?: DateKey;
 }
 
 export interface Task extends BaseEntity {
@@ -122,6 +142,9 @@ export const recurrenceSchema = z.object({
   pauses: z.array(z.object({ from: dateKey, to: dateKey, label: z.string().max(80) })).refine((ps) => ps.every((p) => p.from <= p.to), 'pause_range'),
   exceptions: z.array(dateKey),
   until: dateKey.nullable(),
+  anchor: dateKey.optional(),
+  turn: z.object({ from: dateKey, to: dateKey }).optional(),
+  monday: z.literal(true).optional(),
 });
 
 export const taskInputSchema = z.object({
@@ -235,26 +258,67 @@ export function nextOccurrence(from: DateKey, r: Recurrence, anchor: DateKey = f
   }
   return null;
 
+  function firstAfter(d: DateKey, gap: number, at: (n: number) => DateKey): DateKey {
+    let n = Math.floor(gap / interval) * interval;
+    while (at(n) <= d) n += interval;
+    return at(n);
+  }
+
   function step(d: DateKey): DateKey {
     switch (r.freq) {
       case 'daily':
         return addDays(d, interval);
       case 'weekly': {
         const days = r.weekdays.length ? [...r.weekdays].sort((a, b) => a - b) : [weekday(anchor)];
+        const first = r.monday ? 1 : 0;
         let next = addDays(d, 1);
         for (let i = 0; i < 7 * interval + 7; i++) {
-          const weeks = Math.floor(diffDays(startOfWeek(next, 0), startOfWeek(anchor, 0)) / 7);
+          const weeks = Math.floor(diffDays(startOfWeek(next, first), startOfWeek(anchor, first)) / 7);
           if (days.includes(weekday(next)) && weeks % interval === 0) return next;
           next = addDays(next, 1);
         }
         return next;
       }
+      // Conta a partir da âncora: `d` pode ser um prazo adiado, fora da série.
       case 'monthly':
-        return addMonths(d, interval, anchorDate.getDate());
+        return firstAfter(d, 12 * (+d.slice(0, 4) - +anchor.slice(0, 4)) + (+d.slice(5, 7) - +anchor.slice(5, 7)), (n) => addMonths(anchor, n, anchorDate.getDate()));
       case 'yearly':
-        return addYears(d, interval, { month: anchorDate.getMonth(), day: anchorDate.getDate() });
+        return firstAfter(d, +d.slice(0, 4) - +anchor.slice(0, 4), (n) => addYears(anchor, n, { month: anchorDate.getMonth(), day: anchorDate.getDate() }));
     }
   }
+}
+
+/** Repetição nova, com a semana de segunda a domingo. */
+export const newRecurrence = (freq: Recurrence['freq']): Recurrence => ({ freq, interval: 1, weekdays: [], pauses: [], exceptions: [], until: null, monday: true });
+
+/** `day` é um dia da série? Não olha exceções, pausas nem o fim. */
+export function inSeries(day: DateKey, r: Recurrence, start: DateKey): boolean {
+  if (day < start) return false;
+  if (r.freq === 'daily') return diffDays(day, start) % Math.max(1, r.interval) === 0;
+  return day === start || nextOccurrence(addDays(day, -1), { ...r, pauses: [], exceptions: [], until: null }, start) === day;
+}
+
+/** O dia desta vez na série, se o prazo foi mudado só desta vez; senão, o próprio prazo. */
+const turnOf = (dueDate: DateKey, r: Recurrence): DateKey => (r.freq !== 'daily' && r.turn?.to === dueDate ? r.turn.from : dueDate);
+
+/** A próxima vez depois desta. Feita antes do dia, não volta para a mesma vez. */
+export function nextTurn(dueDate: DateKey, r: Recurrence): DateKey | null {
+  const from = turnOf(dueDate, r);
+  return nextOccurrence(from > dueDate ? from : dueDate, r, anchorFor(dueDate, r));
+}
+
+/** A repetição depois de mudar só o prazo: lembra de que dia era esta vez. */
+export function movedTurn(r: Recurrence, was: DateKey, dueDate: DateKey): Recurrence {
+  const { turn: _, ...rest } = r;
+  const from = turnOf(was, r);
+  return r.freq === 'daily' || from === dueDate ? rest : { ...rest, turn: { from, to: dueDate } };
+}
+
+/** A âncora que vale com este prazo: a guardada, se o prazo ainda é um dia da série; senão, o próprio prazo. */
+export function anchorFor(dueDate: DateKey | null, r: Recurrence): DateKey | undefined {
+  if (!dueDate || r.freq === 'daily') return undefined;
+  if (r.turn?.to === dueDate) return r.anchor ?? r.turn.from;
+  return r.anchor && nextOccurrence(addDays(dueDate, -1), { ...r, pauses: [], exceptions: [], until: null }, r.anchor) === dueDate ? r.anchor : dueDate;
 }
 
 /** As próximas `count` datas da série a partir do prazo atual (inclusive). */
@@ -263,7 +327,7 @@ export function upcomingOccurrences(task: Pick<Task, 'dueDate' | 'recurrence'>, 
   const out: DateKey[] = [task.dueDate];
   let cur: DateKey | null = task.dueDate;
   while (out.length < count && cur) {
-    cur = nextOccurrence(cur, task.recurrence, task.dueDate);
+    cur = cur === task.dueDate ? nextTurn(cur, task.recurrence) : nextOccurrence(cur, task.recurrence, anchorFor(task.dueDate, task.recurrence));
     if (cur) out.push(cur);
   }
   return out;

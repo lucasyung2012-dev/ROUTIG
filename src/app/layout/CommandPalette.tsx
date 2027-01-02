@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { CalendarDays, FolderKanban, GraduationCap, Guitar, Inbox, Languages, Library, ListTodo, NotebookPen, Repeat, Search, Target, Timer, Trophy, Wallet } from 'lucide-react';
+import { CalendarDays, FolderKanban, GraduationCap, Guitar, Inbox, Languages, Library, ListTodo, NotebookPen, Repeat, Search, Target, Timer, Trophy, Wallet, X } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getDb } from '@/data/db';
 import { matchesNote, notePreview } from '@/domain/notes';
@@ -18,6 +18,7 @@ import { MODULES, NAV_MODULE_IDS, SYSTEM_MODULE_IDS, type ModuleId, type NavModu
 import { useSettings } from '@/app/SettingsProvider';
 import { SETTINGS_SECTIONS } from '@/features/settings/sections';
 import { cn } from '@/ui/cn';
+import { IconButton } from '@/ui/IconButton';
 import { loadPrivacy } from '@/data/privacyRepo';
 import { searchModules } from '@/data/searchRepo';
 import { DEFAULT_SEARCH_HIDDEN, SEARCH_GROUPS, searchHiddenNow, type SearchGroup, type SearchHit } from '@/domain/search';
@@ -42,6 +43,11 @@ export function normalizeText(s: string): string {
 
 /** Busca global: todos os módulos (títulos, textos, tags, categorias e metadados), com origem, tipo e data (Parte 4.3). */
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+  // Fechada, não lê nada: as notas com desenho pesam em toda tela.
+  return open ? <Palette open onClose={onClose} /> : null;
+}
+
+function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t, settings } = useSettings();
   const navigate = useNavigate();
   const tasks = useTasksData();
@@ -231,7 +237,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             aria-activedescendant={activeKey ? `palette-${activeKey}` : undefined}
             className="h-14 flex-1 bg-transparent text-base text-fg placeholder:text-subtle focus:outline-none"
           />
-          <kbd className="hidden rounded-md bg-surface-2 px-1.5 py-0.5 text-[0.7rem] text-subtle ring-1 ring-line sm:block">Esc</kbd>
+          <kbd className="hidden rounded-md bg-surface-2 px-1.5 py-0.5 text-[0.7rem] text-subtle ring-1 ring-line sm:block [@media(pointer:coarse)]:!hidden">Esc</kbd>
+          <IconButton label={t('common.close')} icon={<X className="h-5 w-5" />} onClick={onClose} className="-mr-3" />
         </div>
         <ul id="palette-results" role="listbox" className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain p-2">
           {results.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted">{t('search.empty', { query })}</li>}

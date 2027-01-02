@@ -7,7 +7,7 @@ import { Button } from '@/ui/Button';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input } from '@/ui/Field';
-import { LoadingState } from '@/ui/States';
+import { ErrorState, LoadingState } from '@/ui/States';
 import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 
@@ -32,15 +32,26 @@ export function useFinanceLocked(): boolean | undefined {
 /** Controle de acesso de Finanças (Parte 16.8): um PIN opcional, só deste aparelho. */
 export function FinanceLock({ children }: { children: ReactNode }) {
   const { t } = useSettings();
-  const [state, setState] = useState<'checking' | 'locked' | 'open'>(unlocked ? 'open' : 'checking');
+  const [state, setState] = useState<'checking' | 'locked' | 'open' | 'failed'>(unlocked ? 'open' : 'checking');
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
   const [forgot, setForgot] = useState(false);
   const [waitSec, setWaitSec] = useState(0);
   useEffect(() => {
     if (unlocked) return;
-    void hasFinancePin().then((has) => setState(has ? 'locked' : 'open'));
+    hasFinancePin().then(
+      (has) => setState(has ? 'locked' : 'open'),
+      () => setState('failed'),
+    );
   }, []);
+  const waiting = waitSec > 0;
+  useEffect(() => {
+    if (!waiting) return;
+    const id = window.setInterval(() => setWaitSec((s) => Math.max(0, s - 1)), 1000);
+    return () => window.clearInterval(id);
+  }, [waiting]);
+  // Sem saber se há PIN, não abre.
+  if (state === 'failed') return <ErrorState title={t('security.lock.loadFailedTitle')} body={t('security.lock.loadFailed')} />;
   if (state === 'checking') return <LoadingState label={t('common.loading')} lines={3} />;
   if (state === 'open') return <>{children}</>;
   const tryPin = async () => {
@@ -49,7 +60,7 @@ export function FinanceLock({ children }: { children: ReactNode }) {
       unlocked = true;
       setState('open');
     } else {
-      setError(true);
+      setError(r.waitSec <= 0);
       setWaitSec(r.waitSec);
       setPin('');
     }
@@ -68,10 +79,10 @@ export function FinanceLock({ children }: { children: ReactNode }) {
             void tryPin();
           }}
         >
-          <Field label={t('finance.lock.pin')} error={error ? (waitSec > 0 ? t('security.lock.wait', { count: waitSec }) : t('finance.lock.wrong')) : undefined}>
+          <Field label={t('finance.lock.pin')} error={waiting ? t('security.lock.wait', { count: waitSec }) : error ? t('finance.lock.wrong') : undefined}>
             {(id, d) => <Input id={id} aria-describedby={d} autoFocus type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={pin} onChange={(e) => (setPin(e.target.value.replace(/\D/g, '')), setError(false))} className="text-center text-2xl tracking-[0.5em]" />}
           </Field>
-          <Button type="submit" variant="primary" disabled={pin.length < 4}>
+          <Button type="submit" variant="primary" disabled={pin.length < 4 || waiting}>
             {t('finance.lock.unlock')}
           </Button>
         </form>

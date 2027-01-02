@@ -1,4 +1,5 @@
 import { getDb, touch } from './db';
+import { leavePurged } from './purged';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
 import {
@@ -139,8 +140,9 @@ export async function updateTeacher(id: string, patch: Partial<Pick<Teacher, 'na
 /** Exclui o professor; as disciplinas dele ficam sem professor (com confirmação na tela). */
 export async function deleteTeacher(id: string): Promise<void> {
   const db = getDb();
-  await db.transaction('rw', db.teachers, db.subjects, db.changelog, async () => {
+  await db.transaction('rw', db.teachers, db.subjects, db.kv, db.changelog, async () => {
     const at = nowIso();
+    await leavePurged([['teachers', id]]);
     await db.subjects.filter((s) => s.teacherId === id).modify((s) => {
       s.teacherId = null;
       touch(s, at);

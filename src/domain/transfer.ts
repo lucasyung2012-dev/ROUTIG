@@ -3,7 +3,7 @@
  * Parte 27: "importação de arquivos compatíveis"). Tudo aqui é puro: recebe
  * os registros e devolve texto, ou recebe texto e devolve linhas para prévia.
  */
-import { addDays, type DateKey } from './dates';
+import { addDays, diffDays, isDateKey, type DateKey } from './dates';
 import { fromMinutes, toMinutes, type CalendarEvent } from './events';
 import { blocksToText, textToBlocks, type Block } from './notes';
 import type { Recurrence } from './tasks';
@@ -56,14 +56,12 @@ export function parseCsv(text: string): string[][] {
 export function parseDateCell(s: string): DateKey | null {
   const t = s.trim();
   let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  if (m) return isDateKey(m[0]) ? m[0] : null;
   m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(t);
   if (!m) return null;
   const y = m[3]!.length === 2 ? `20${m[3]}` : m[3]!;
-  const mo = Number(m[2]);
-  const d = Number(m[1]);
-  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
-  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const key = `${y}-${m[2]!.padStart(2, '0')}-${m[1]!.padStart(2, '0')}`;
+  return isDateKey(key) ? key : null;
 }
 
 export const fold = (s: string) =>
@@ -146,7 +144,7 @@ export function eventsToIcs(events: CalendarEvent[], now: Date): string {
             location: o.location ?? e.location,
             allDay: e.allDay,
             start: day,
-            endDate: day,
+            endDate: addDays(day, diffDays(e.endDate, e.start)),
             startTime: o.startTime === undefined ? e.startTime : o.startTime,
             durationMin: o.durationMin ?? e.durationMin,
           },
@@ -178,7 +176,7 @@ export interface IcsEventRow {
 const unescape = (s: string) => s.replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1');
 
 /** Data e hora de DTSTART/DTEND. Em UTC ("Z") vira hora local; com TZID, fica a hora escrita. */
-function icsMoment(value: string, params: string): { date: DateKey; time: string | null } | null {
+export function icsMoment(value: string, params: string): { date: DateKey; time: string | null } | null {
   const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(value.trim());
   if (!m) return null;
   if (!m[4] || /VALUE=DATE(?!-)/.test(params)) return { date: `${m[1]}-${m[2]}-${m[3]}`, time: null };
@@ -208,7 +206,8 @@ export function parseIcsEvents(text: string): IcsEventRow[] {
   const rows: IcsEventRow[] = [];
   let n = 0;
   for (const block of unfolded.split('BEGIN:VEVENT').slice(1)) {
-    const body = block.split('END:VEVENT')[0] ?? '';
+    // O alarme tem descrição própria, que não é a do compromisso.
+    const body = (block.split('END:VEVENT')[0] ?? '').replace(/^BEGIN:VALARM[\s\S]*?^END:VALARM/gm, '');
     const prop = (key: string) => {
       const m = new RegExp(`^${key}((?:;[^:\\r\\n]*)?):(.*)$`, 'm').exec(body);
       return m ? { params: m[1] ?? '', value: (m[2] ?? '').trim() } : null;
@@ -234,6 +233,10 @@ export function parseIcsEvents(text: string): IcsEventRow[] {
     }
     const rr = prop('RRULE');
     const parsed = rr ? parseRrule(rr.value) : { recurrence: null, note: false };
+    if (parsed.recurrence) {
+      const out = [...body.matchAll(/^EXDATE((?:;[^:\r\n]*)?):(.*)$/gm)].flatMap((m) => m[2]!.split(',').map((v) => icsMoment(v, m[1]!)?.date));
+      parsed.recurrence.exceptions = [...new Set(out.filter((d): d is DateKey => !!d))].sort();
+    }
     rows.push({
       key: `ics${n++}`,
       title: summary.slice(0, 300),

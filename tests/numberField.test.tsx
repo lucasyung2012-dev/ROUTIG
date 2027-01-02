@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { beforeEach, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from '@/App';
 import { getDb, RoutigDB, setDbForTests } from '@/data/db';
 import { loadSettings, saveSettings } from '@/data/settingsRepo';
@@ -43,7 +43,5 @@ it('hábito por semana: escolhe de 1 a 7 com um toque e guarda', async () => {
   fireEvent.click(four);
   expect(four.getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(screen.getByRole('button', { name: 'Criar hábito' }));
-  await screen.findByText('Hábito criado.').catch(() => undefined);
-  const [h] = await getDb().habits.toArray();
-  expect(JSON.stringify(h)).toMatch(/"period":"week","times":4/);
+  await waitFor(async () => expect(JSON.stringify((await getDb().habits.toArray())[0])).toMatch(/"period":"week","times":4/));
 }, 20000);

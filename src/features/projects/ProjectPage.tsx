@@ -370,7 +370,7 @@ function Work({ project, draft, change, data }: { project: Project; draft: Proje
                 {(['start', 'end'] as const).map((k) => (
                   <label key={k} className="flex min-w-0 flex-col gap-1 text-sm font-medium text-muted">
                     {t(k === 'start' ? 'projects.phaseStart' : 'projects.phaseEnd')}
-                    <Input type="date" className="px-2.5 text-sm" value={ph[k] ?? ''} onChange={(e) => change({ phases: draft.phases.map((x, j) => (j === i ? { ...x, [k]: e.target.value || null } : x)) })} />
+                    <Input type="date" className="px-2.5" value={ph[k] ?? ''} onChange={(e) => change({ phases: draft.phases.map((x, j) => (j === i ? { ...x, [k]: e.target.value || null } : x)) })} />
                   </label>
                 ))}
               </div>

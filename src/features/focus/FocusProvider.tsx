@@ -28,8 +28,6 @@ type StartOptions = Parameters<typeof startTimer>[0];
 export interface FocusApi {
   ready: boolean;
   timer: FocusTimer | null;
-  /** Relógio atual (atualiza 4× por segundo enquanto corre). */
-  now: number;
   config: FocusConfig;
   /** Sessão de tempo definido ou contínua que terminou e espera ser salva. */
   ended: boolean;
@@ -43,12 +41,16 @@ export interface FocusApi {
   resize: (minutes: number) => void;
   finish: (notes: string, countGoal?: boolean) => Promise<FocusSession>;
   discard: () => void;
+  /** Devolve um foco descartado (Desfazer). */
+  restore: (t: FocusTimer) => void;
   setSound: (s: FocusSound) => void;
   setEnvironment: (e: FocusEnvironment) => void;
   setConfig: (c: FocusConfig) => Promise<void>;
 }
 
 const Ctx = createContext<FocusApi | null>(null);
+/** O relógio fica separado: só quem mostra o tempo se redesenha enquanto ele corre. */
+const ClockCtx = createContext(0);
 
 /** Mantém o timer vivo no app inteiro: dá para trocar de tela sem perder a sessão (Parte 13.2). */
 export function FocusProvider({ children }: { children: ReactNode }) {
@@ -130,6 +132,18 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     if (timer && timer.runningSince !== null && timer.phase === 'focus' && !timer.waiting) sound.play(timer.sound, config.volume);
     else sound.stop();
   }, [timer, config.volume]);
+  // Ligação, Siri ou app reaberto: o som volta quando a pessoa volta (ou no primeiro toque, se o iPhone exigir).
+  const sounding = focusing && timer?.sound !== 'none';
+  useEffect(() => {
+    if (!sounding) return;
+    const back = () => !document.hidden && sound.unlock();
+    document.addEventListener('visibilitychange', back);
+    document.addEventListener('pointerup', back);
+    return () => {
+      document.removeEventListener('visibilitychange', back);
+      document.removeEventListener('pointerup', back);
+    };
+  }, [sounding]);
   useEffect(() => () => sound.stop(), []);
 
   // Tela acesa durante a sessão (quando o aparelho permite).
@@ -137,15 +151,22 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     if (!running || !('wakeLock' in navigator)) return;
     let lock: { release: () => Promise<void> } | null = null;
     let cancelled = false;
-    void (navigator as unknown as { wakeLock: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock
-      .request('screen')
-      .then((l) => {
-        if (cancelled) void l.release();
-        else lock = l;
-      })
-      .catch(() => undefined);
+    // Trocar de app solta a tela: na volta, pede de novo.
+    const hold = () => {
+      if (document.hidden) return;
+      void (navigator as unknown as { wakeLock: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock
+        .request('screen')
+        .then((l) => {
+          if (cancelled) void l.release();
+          else lock = l;
+        })
+        .catch(() => undefined);
+    };
+    hold();
+    document.addEventListener('visibilitychange', hold);
     return () => {
       cancelled = true;
+      document.removeEventListener('visibilitychange', hold);
       void lock?.release().catch(() => undefined);
     };
   }, [running]);
@@ -155,7 +176,6 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     return {
       ready,
       timer,
-      now,
       config,
       ended,
       start: (opts) => {
@@ -186,6 +206,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
         return saved;
       },
       discard: () => setTimer(null),
+      restore: (t) => !timerRef.current && setTimer(t),
       setSound: (s) => {
         sound.unlock();
         if (timerRef.current) setTimer({ ...timerRef.current, sound: s });
@@ -196,10 +217,18 @@ export function FocusProvider({ children }: { children: ReactNode }) {
         setConfigState(c);
       },
     };
-  }, [ready, timer, now, config, setTimer]);
+  }, [ready, timer, config, setTimer]);
 
-  return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={api}>
+      <ClockCtx.Provider value={now}>{children}</ClockCtx.Provider>
+    </Ctx.Provider>
+  );
 }
+
+/** Relógio atual (atualiza 4× por segundo enquanto o foco corre). Só para quem mostra o tempo. */
+export const useFocusNow = () => useContext(ClockCtx);
+
 
 export function useFocus(): FocusApi {
   const v = useContext(Ctx);

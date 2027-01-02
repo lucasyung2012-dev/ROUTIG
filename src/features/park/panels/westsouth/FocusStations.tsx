@@ -9,7 +9,7 @@ import type { EntityRef } from '@/domain/entity';
 import { FOCUS_KINDS, FOCUS_MODES, FOCUS_SOUNDS, formatClock, phaseElapsed, phaseRemaining, totalFocusMs, type FocusConfig, type FocusKind, type FocusMode, type FocusSound } from '@/domain/focus';
 import { isClosedKind, statusKind } from '@/domain/tasks';
 import type { MessageKey } from '@/i18n';
-import { useFocus } from '@/features/focus/FocusProvider';
+import { useFocus, useFocusNow } from '@/features/focus/FocusProvider';
 import { useTasksData } from '@/features/tasks/useTasksData';
 import { Button } from '@/ui/Button';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
@@ -120,23 +120,24 @@ function Running() {
   const toast = useToast();
   const focus = useFocus();
   const tasks = useTasksData();
+  const now = useFocusNow();
   const [finishing, setFinishing] = useState(false);
   const [notes, setNotes] = useState('');
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const timer = focus.timer;
   if (!timer) return null;
 
-  const elapsed = phaseElapsed(timer, focus.now);
-  const remaining = phaseRemaining(timer, focus.now);
+  const elapsed = phaseElapsed(timer, now);
+  const remaining = phaseRemaining(timer, now);
   const clock = formatClock(timer.waiting ? (timer.phaseMs ?? 0) : (remaining ?? elapsed));
   const progress = timer.phaseMs ? Math.min(1, elapsed / timer.phaseMs) : null;
-  const focusMin = Math.floor(totalFocusMs(timer, focus.now) / 60_000);
+  const focusMin = Math.floor(totalFocusMs(timer, now) / 60_000);
   const phase = timer.waiting ? (timer.phase === 'focus' ? t('focus.nextFocus') : t('focus.nextBreak')) : timer.runningSince === null ? t('focus.paused') : t(`focus.phases.${timer.phase}`);
   const task = timer.taskId ? tasks.byId.get(timer.taskId) : undefined;
   const showFinish = finishing || focus.ended;
 
   const save = async () => {
-    const min = Math.round(totalFocusMs(timer, focus.now) / 60_000);
+    const min = Math.round(totalFocusMs(timer, now) / 60_000);
     try {
       await focus.finish(notes);
       toast.show(t('focus.saved', { min }));
@@ -195,7 +196,7 @@ function Running() {
       {showFinish && (
         <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 ring-1 ring-inset ring-line/60">
           <p className="text-sm font-medium text-fg">{t('focus.finishTitle')}</p>
-          <p className="text-xs text-muted">{t('focus.finishSummary', { min: Math.round(totalFocusMs(timer, focus.now) / 60_000), done: t('focus.cycles', { count: timer.cycles }) })}</p>
+          <p className="text-xs text-muted">{t('focus.finishSummary', { min: Math.round(totalFocusMs(timer, now) / 60_000), done: t('focus.cycles', { count: timer.cycles }) })}</p>
           <Textarea aria-label={t('focus.fields.notes')} rows={3} maxLength={4000} value={notes} placeholder={t('focus.notesPlaceholder')} onChange={(e) => setNotes(e.target.value)} />
           <div className="flex flex-wrap justify-end gap-2">
             {!focus.ended && (

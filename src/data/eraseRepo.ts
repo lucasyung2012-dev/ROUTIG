@@ -1,6 +1,6 @@
 import type { Table } from 'dexie';
 import { softDeleteFocusSession } from './focusRepo';
-import { getDb } from './db';
+import { getDb, later } from './db';
 import { loadJournalDay, removeLine } from './journalRepo';
 import { loadHistory } from './historyRepo';
 import { softDeleteHabitLog } from './habitsRepo';
@@ -13,12 +13,24 @@ import type { DateKey } from '@/domain/dates';
 import { toDateKey } from '@/domain/dates';
 import type { DoneFrom } from '@/domain/history';
 import { nowIso } from '@/domain/ids';
-import type { JournalThing } from '@/domain/journal';
+import type { JournalDay, JournalThing } from '@/domain/journal';
+import { stampParts, undoDay } from '@/domain/journalMerge';
 import type { Stop } from '@/domain/route';
 import { toggleDone } from './tasksRepo';
 
 type Undo = () => Promise<void>;
 type Row = { id: string; rev: number; updatedAt: string; deletedAt: string | null };
+
+/** Volta em `cur` os campos que mudaram de `old` para `then`. */
+function undoFields(old: Row, then: Row, cur: Row): Row {
+  const [a, b, out] = [old, then, { ...cur }] as unknown as Array<Record<string, unknown>>;
+  for (const k of new Set([...Object.keys(a!), ...Object.keys(b!)])) {
+    if (JSON.stringify(a![k]) === JSON.stringify(b![k])) continue;
+    if (k in a!) out![k] = a![k];
+    else delete out![k];
+  }
+  return out as unknown as Row;
+}
 
 /** Roda uma mudança e devolve como voltar tudo ao que era, em qualquer módulo que ela tenha tocado. */
 async function undoable(run: () => Promise<void>): Promise<Undo> {
@@ -29,14 +41,20 @@ async function undoable(run: () => Promise<void>): Promise<Undo> {
   const after = await Promise.all(tables.map((t) => t.toArray()));
   const back = tables.map((_, i) => {
     const old = new Map(before[i]!.map((r) => [r.id, r]));
-    return after[i]!.flatMap((r) => (r.rev !== old.get(r.id)?.rev || r.updatedAt !== old.get(r.id)?.updatedAt ? [old.get(r.id) ?? { ...r, deletedAt: nowIso() }] : []));
+    return after[i]!.flatMap((r) => (r.rev !== old.get(r.id)?.rev || r.updatedAt !== old.get(r.id)?.updatedAt ? [{ was: old.get(r.id), then: r }] : []));
   });
   return async () => {
     await db.transaction('rw', tables, async () => {
       for (const [i, rows] of back.entries())
-        for (const r of rows) {
-          const cur = await tables[i]!.get(r.id);
-          await tables[i]!.put({ ...r, rev: (cur?.rev ?? r.rev) + 1, updatedAt: nowIso() });
+        for (const { was: old, then } of rows) {
+          const cur = (await tables[i]!.get(then.id)) ?? then;
+          const at = later(nowIso(), cur.updatedAt);
+          const day = tables[i]!.name === 'journalDays';
+          // Só volta o que foi mudado aqui: o que chegou de outro aparelho depois continua.
+          const back = !old ? { ...cur, deletedAt: at } : day ? (undoDay(old as unknown as JournalDay, then as unknown as JournalDay, cur as unknown as JournalDay) as unknown as Row) : undoFields(old, then, cur);
+          const was = { ...back, rev: cur.rev + 1, updatedAt: at };
+          // No caderno, o que volta precisa contar como mexido agora, senão o outro aparelho apaga de novo.
+          await tables[i]!.put(day ? (stampParts(cur as unknown as JournalDay, was as unknown as JournalDay, at) as unknown as Row) : was);
         }
     });
   };

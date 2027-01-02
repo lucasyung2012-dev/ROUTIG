@@ -32,6 +32,7 @@ import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { ColorPicker } from '@/ui/ColorPicker';
 import { cn } from '@/ui/cn';
+import { useKept } from '@/ui/useKept';
 import { NoteEditor } from './NoteEditor';
 import { useNotesData, type NotesData } from './useNotesData';
 
@@ -42,9 +43,9 @@ export function NotesPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const data = useNotesData();
-  const [filter, setFilter] = useState<Filter>({ kind: 'all' });
-  const [query, setQuery] = useState('');
-  const [tag, setTag] = useState<string | null>(null);
+  const [filter, setFilter] = useKept<Filter>('notes.filter', '/notes', () => ({ kind: 'all' }));
+  const [query, setQuery] = useKept('notes.query', '/notes', () => '');
+  const [tag, setTag] = useKept<string | null>('notes.tag', '/notes', () => null);
   const tags = useMemo(() => tagCounts(data.notes), [data.notes]);
   const onTag = tag && tags.some((x) => x.tag === tag) ? tag : null;
   const [trashOpen, setTrashOpen] = useState(false);

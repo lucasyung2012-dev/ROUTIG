@@ -5,7 +5,7 @@ import { formatClock, phaseRemaining } from '@/domain/focus';
 import type { Act } from '@/domain/talkAct';
 import { readActive, writeActive } from '@/features/focus/activeStop';
 import { endFocus } from '@/features/focus/FocusEnd';
-import { useFocus } from '@/features/focus/FocusProvider';
+import { useFocus, useFocusNow } from '@/features/focus/FocusProvider';
 import { short } from '@/features/today/LengthPills';
 import { playSfx } from '@/services/sfx';
 import { Button } from '@/ui/Button';
@@ -14,6 +14,8 @@ import { Button } from '@/ui/Button';
 export function TimerCard({ act, before, onClose }: { act: Extract<Act, { type: 'timer' }>; before: () => Promise<boolean>; onClose: () => void }) {
   const { t } = useSettings();
   const focus = useFocus();
+  // Mantém o "faltam" andando.
+  useFocusNow();
   const { timer } = focus;
   if (!timer) return <li className="rounded-3xl bg-surface-2 p-4 font-semibold text-fg">{t('acts.timerNone')}</li>;
   const order = act.order;

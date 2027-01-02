@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { readParkContext } from '@/features/park/parkContext';
 import { AutoSync } from '@/app/AutoSync';
@@ -11,6 +11,7 @@ import { Logo } from '@/brand/Logo';
 import { IconButton } from '@/ui/IconButton';
 import { cn } from '@/ui/cn';
 import { useToast } from '@/ui/toast';
+import { forgetKept } from '@/ui/useKept';
 import { Sidebar } from './Sidebar';
 import { CommandPalette } from './CommandPalette';
 import { TaskEditorProvider } from '@/features/tasks/TaskEditor';
@@ -22,7 +23,7 @@ import { QuickAddProvider, useQuickAdd } from '@/features/quick/QuickAdd';
 import { runAutoBackupIfDue } from '@/data/backupRepo';
 import { useActiveStop } from '@/features/focus/activeStop';
 import { FocusEnd } from '@/features/focus/FocusEnd';
-import { FocusProvider, useFocus } from '@/features/focus/FocusProvider';
+import { FocusProvider, useFocus, useFocusNow } from '@/features/focus/FocusProvider';
 import { NotificationsProvider } from '@/features/notifications/NotificationsProvider';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
 import { usePhone } from '@/ui/useMedia';
@@ -87,10 +88,8 @@ function Shell() {
   const view = new URLSearchParams(location.search).get('view');
   const inner = view !== null;
   const nav = useNavigationType();
-  // Tela nova começa do topo; voltar mantém o lugar.
-  useEffect(() => {
-    if (nav === 'PUSH') document.getElementById('main')?.scrollTo?.({ top: 0 });
-  }, [location.pathname, view, nav]);
+  useKeepPlace(`${location.pathname}?${view ?? ''}`, nav === 'PUSH' && !(location.state as { back?: boolean } | null)?.back, nav !== 'REPLACE');
+  useEffect(() => forgetKept(location.pathname), [location.pathname]);
 
   // O Home e o seletor continuam o Control Room de onde a pessoa estava.
   useEffect(() => rememberControlPath(location.pathname), [location.pathname]);
@@ -152,21 +151,21 @@ function Shell() {
             <QuickPrivacyButton />
 
             {!online && (
-              <span className="mr-1 hidden items-center gap-1.5 rounded-full bg-warning/15 px-3 py-1 text-xs font-medium text-warning sm:inline-flex" role="status">
-                <WifiOff className="h-3.5 w-3.5" aria-hidden />
-                {t('pwa.offline')}
+              <span className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-full bg-warning/15 text-xs font-medium text-warning sm:mr-1 sm:h-auto sm:w-auto sm:px-3 sm:py-1" role="status">
+                <WifiOff className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden />
+                <span className="sr-only sm:not-sr-only">{t('pwa.offline')}</span>
               </span>
             )}
             <IconButton
               label={`${t('settings.appearance.theme')}: ${t(`theme.${settings.theme}`)}`}
               icon={themeIcon}
-              onClick={() => update((s) => ({ ...s, theme: NEXT_THEME[s.theme] }))}
+              onClick={() => void update((s) => ({ ...s, theme: NEXT_THEME[s.theme] }))}
               className="hidden sm:inline-flex"
             />
             <Link
               to="/profile"
               aria-label={t('modules.profile')}
-              className="ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-brand text-sm font-semibold text-white shadow-glow"
+              className="relative ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-brand after:absolute after:-inset-1 text-sm font-semibold text-white shadow-glow"
             >
               {initial}
             </Link>
@@ -190,6 +189,48 @@ function Shell() {
   );
 }
 
+/** Tela nova começa do topo; voltar mantém o lugar. Quem rola é o #main, e não a página. */
+function useKeepPlace(place: string, fresh: boolean, restore: boolean) {
+  const places = useRef(new Map<string, number>());
+  const here = useRef(place);
+  useLayoutEffect(() => {
+    here.current = place;
+    const main = document.getElementById('main');
+    if (!main) return;
+    if (fresh) {
+      places.current.delete(place);
+      main.scrollTo?.({ top: 0 });
+      return;
+    }
+    if (!restore) return;
+    const top = places.current.get(place) ?? 0;
+    // A lista chega do banco aos poucos: tenta até caber, e larga assim que a pessoa mexe.
+    let frame = 0;
+    const until = performance.now() + 1500;
+    const go = () => {
+      main.scrollTop = top;
+      if (Math.abs(main.scrollTop - top) > 2 && performance.now() < until) frame = requestAnimationFrame(go);
+      else places.current.set(place, main.scrollTop);
+    };
+    const stop = () => cancelAnimationFrame(frame);
+    go();
+    main.addEventListener('pointerdown', stop);
+    main.addEventListener('wheel', stop, { passive: true });
+    return () => {
+      stop();
+      main.removeEventListener('pointerdown', stop);
+      main.removeEventListener('wheel', stop);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [place]);
+  useEffect(() => {
+    const main = document.getElementById('main');
+    const see = () => places.current.set(here.current, main!.scrollTop);
+    main?.addEventListener('scroll', see, { passive: true });
+    return () => main?.removeEventListener('scroll', see);
+  }, []);
+}
+
 /** "+" do computador e do tablet (no celular ele fica na barra de baixo). */
 function AddButton() {
   const { t } = useSettings();
@@ -205,7 +246,8 @@ function AddButton() {
 /** Timer do Focus visível em qualquer tela, enquanto há uma sessão (leva de volta ao Focus). */
 function FocusPill() {
   const { t } = useSettings();
-  const { timer, now } = useFocus();
+  const { timer } = useFocus();
+  const now = useFocusNow();
   const active = useActiveStop();
   const location = useLocation();
   if (!timer || location.pathname === '/focus' || (location.pathname === '/' && active)) return null;

@@ -5,7 +5,7 @@ import { loadJournalDay, saveJournalDay } from './journalRepo';
 import { addLifts } from './gymRepo';
 import { createNote, emptyNoteInput, softDeleteNote } from './notesRepo';
 import { setSeriesTime, setTaskTime } from './repeatTimeRepo';
-import { createTask, softDeleteTask, restoreTask, skipOccurrence, updateTask } from './tasksRepo';
+import { createTask, softDeleteTask, restoreTask, skipOccurrence, undoSkip, updateTask } from './tasksRepo';
 import { addDays, diffDays, todayKey, type DateKey } from '@/domain/dates';
 import { fromMinutes, occurrencesInRange, toMinutes } from '@/domain/events';
 import { emptyHabitInput, defaultFrequency } from '@/domain/habits';
@@ -60,7 +60,7 @@ export async function removeThing(x: Thing): Promise<Undo> {
   const before = (await db.tasks.get(x.id))!;
   if (before.recurrence) {
     await skipOccurrence(x.id);
-    return () => updateTask(x.id, { recurrence: before.recurrence, dueDate: before.dueDate });
+    return () => undoSkip(before);
   }
   await softDeleteTask(x.id);
   return () => restoreTask(x.id);

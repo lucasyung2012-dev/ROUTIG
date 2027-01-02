@@ -22,7 +22,8 @@ const variants: Record<Variant, string> = {
 
 // Alturas mínimas de 40–48px: confortáveis para toque no iPad e no iPhone.
 const sizes: Record<Size, string> = {
-  sm: 'h-9 gap-1.5 px-3 text-sm rounded-xl',
+  // O botão pequeno aceita o toque um pouco além da borda (44px).
+  sm: 'h-9 gap-1.5 px-3 text-sm rounded-xl after:absolute after:-inset-1',
   md: 'h-11 gap-2 px-4 text-[0.9375rem] rounded-2xl',
   lg: 'h-[3.25rem] gap-2.5 px-6 text-base rounded-2xl',
 };
@@ -42,6 +43,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         'disabled:cursor-not-allowed disabled:opacity-50',
         variants[variant],
         sizes[size],
+        size === 'sm' && !/\b(absolute|fixed)\b/.test(className ?? '') && 'relative',
         className,
       )}
       {...rest}

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { DateKey } from './dates';
+import { isDateKey, type DateKey } from './dates';
 import type { BaseEntity } from './entity';
 import type { SrsState } from './srs';
 
@@ -238,10 +238,11 @@ const HEADER_ALIASES: Record<string, keyof Pick<ImportRow, 'date' | 'ticker' | '
   amount: 'amount',
 };
 
-/** Número brasileiro ou internacional: "1.234,56", "1,234.56", "R$ 10,00". */
+/** Número brasileiro ou internacional: "1.234,56", "1,234.56", "R$ 10,00". Ponto e três números é milhar: "1.500". */
 export function parseNumber(raw: string): number | null {
   let s = raw.replace(/[^\d,.-]/g, '');
   if (!s || s === '-') return null;
+  if (/^-?[1-9]\d{0,2}(?:\.\d{3})+$/.test(s)) return Number(s.replace(/\./g, ''));
   const lastComma = s.lastIndexOf(',');
   const lastDot = s.lastIndexOf('.');
   if (lastComma > lastDot) s = s.replace(/\./g, '').replace(',', '.');
@@ -250,15 +251,35 @@ export function parseNumber(raw: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * O que a pessoa digita num campo de valor: vazio é zero, e o que não é número vira NaN (o formulário recusa).
+ * Em português "1.500" é mil e quinhentos; em inglês, o milhar é "1,500".
+ */
+export function typedNumber(raw: string, locale = 'pt-BR'): number {
+  const s = raw.replace(/^\s*(?:R\$|US\$|\$|€)/, '').trim();
+  if (s === '') return raw.trim() === '' ? 0 : NaN;
+  if (!/^-?[\d.,]*\d[\d.,]*$/.test(s)) return NaN;
+  if (!locale.startsWith('pt')) return /^-?\d{1,3}(?:,\d{3})+(?:\.\d*)?$/.test(s) ? Number(s.replace(/,/g, '')) : Number(s.replace(',', '.'));
+  if (!/^-?(?:\d+(?:[.,]\d*)?|[.,]\d+|\d{1,3}(?:\.\d{3})+(?:,\d*)?|\d{1,3}(?:,\d{3})+\.\d*)$/.test(s)) return NaN;
+  return parseNumber(s) ?? NaN;
+}
+
+/** O número guardado, escrito no campo. Use sempre com `typedNumber`: um "1.234" cru seria lido como mil. */
+export const typedText = (n: number, locale = 'pt-BR'): string => {
+  const s = n.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 10 });
+  return locale.startsWith('pt') ? s.replace('.', ',') : s;
+};
+
 /** "31/12/2025", "2025-12-31" ou "31-12-2025". */
 export function parseDate(raw: string): DateKey | null {
   const s = raw.trim();
   let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  if (m) return isDateKey(m[0]) ? m[0] : null;
   m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/.exec(s);
   if (!m) return null;
   const y = m[3]!.length === 2 ? `20${m[3]}` : m[3]!;
-  return `${y}-${m[2]!.padStart(2, '0')}-${m[1]!.padStart(2, '0')}`;
+  const key = `${y}-${m[2]!.padStart(2, '0')}-${m[1]!.padStart(2, '0')}`;
+  return isDateKey(key) ? key : null;
 }
 
 function parseType(raw: string): TxType | null {
@@ -270,7 +291,7 @@ function parseType(raw: string): TxType | null {
   if (/^(c|compra|buy|credito)$/.test(s) || s.includes('compra')) return 'buy';
   if (/^(v|venda|sell|debito)$/.test(s) || s.includes('venda')) return 'sell';
   if (/(dividend|rendimento|juros|jcp|provento|income)/.test(s)) return 'income';
-  if (/(taxa|tarifa|custodia|fee|imposto|ir)/.test(s)) return 'fee';
+  if (/(taxa|tarifa|custodia|fee|imposto|\bir(?:rf)?\b)/.test(s)) return 'fee';
   return null;
 }
 
@@ -347,7 +368,7 @@ export function formatMoney(value: number, currency: Currency, locale: string): 
 
 /** O que impede importar uma linha da prévia (refeito a cada correção). */
 export function rowError(r: Pick<ImportRow, 'date' | 'ticker' | 'type' | 'quantity' | 'price' | 'amount'>): ImportRow['error'] {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return 'date';
+  if (!isDateKey(r.date)) return 'date';
   if (!r.ticker.trim()) return 'ticker';
   if ((r.type === 'buy' || r.type === 'sell') && (r.quantity <= 0 || r.price <= 0)) return 'quantity';
   if ((r.type === 'income' || r.type === 'fee') && r.amount <= 0) return 'amount';
@@ -493,8 +514,8 @@ export interface BudgetEntry extends BaseEntity {
 /** Planejado × realizado de um mês (só com o que você registrou). */
 export function budgetMonth(categories: BudgetCategory[], entries: Array<Pick<BudgetEntry, 'date' | 'categoryId' | 'amount'>>, month: string) {
   const inMonth = entries.filter((e) => e.date.startsWith(month));
-  const rows = categories.map((c) => ({ category: c, planned: c.planned, actual: inMonth.filter((e) => e.categoryId === c.id).reduce((a, e) => a + e.amount, 0) }));
-  const sum = (kind: 'income' | 'expense', k: 'planned' | 'actual') => rows.filter((r) => r.category.kind === kind).reduce((a, r) => a + r[k], 0);
+  const rows = categories.map((c) => ({ category: c, planned: c.planned, actual: round(inMonth.filter((e) => e.categoryId === c.id).reduce((a, e) => a + e.amount, 0)) }));
+  const sum = (kind: 'income' | 'expense', k: 'planned' | 'actual') => rows.filter((r) => r.category.kind === kind).reduce((a, r) => round(a + r[k]), 0);
   return { rows, income: { planned: sum('income', 'planned'), actual: sum('income', 'actual') }, expense: { planned: sum('expense', 'planned'), actual: sum('expense', 'actual') } };
 }
 

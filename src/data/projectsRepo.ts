@@ -1,4 +1,4 @@
-import { getDb, touch } from './db';
+import { getDb, later, touch } from './db';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
 import { normalizeTags } from '@/domain/tasks';
@@ -80,7 +80,7 @@ export async function softDeleteProject(id: string): Promise<void> {
   await db.transaction('rw', db.projects, db.changelog, async () => {
     const p = await db.projects.get(id);
     if (!p) return;
-    await db.projects.put({ ...p, deletedAt: nowIso(), updatedAt: nowIso(), rev: p.rev + 1 });
+    await db.projects.put({ ...p, deletedAt: nowIso(), updatedAt: later(nowIso(), p.updatedAt), rev: p.rev + 1 });
     await log({ entityType: ENTITY, entityId: id, action: 'delete' });
   });
 }

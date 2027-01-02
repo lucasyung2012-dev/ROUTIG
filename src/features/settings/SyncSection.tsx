@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Cloud, ExternalLink, LogIn, LogOut, MonitorSmartphone, RefreshCw, Trash2 } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Cloud, ExternalLink, LogIn, LogOut, MonitorSmartphone, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
@@ -8,7 +9,7 @@ import { Input } from '@/ui/Field';
 import { Surface } from '@/ui/Surface';
 import { Switch } from '@/ui/Switch';
 import { useToast } from '@/ui/toast';
-import { autoJoin, connectGoogle, disconnect, joinWithCode, listDevices, loadSyncState, removeDevice, saveSyncState, syncNow, type SyncDevice, type SyncState } from '@/data/syncRepo';
+import { autoJoin, connectGoogle, disconnect, joinWithCode, listDevices, loadSyncProblem, loadSyncState, removeDevice, saveSyncState, syncErrorCode, syncNow, type SyncDevice, type SyncState } from '@/data/syncRepo';
 import { EraseForm } from '@/features/security/securityUi';
 import { Dialog } from '@/ui/Dialog';
 import { googleNeedsLogin, googleRedirectUri, startGoogleLogin, takeGoogleReturn } from '@/services/google';
@@ -34,12 +35,13 @@ export function SyncSection() {
   const [erasing, setErasing] = useState(false);
   const loadDevices = () => run(async () => setDevices(await listDevices(s)));
 
+  // Só fala de internet quando o pedido nem saiu do aparelho.
+  const errorText = (code: string) => t(`settings.sync.errors.${code === 'generic' || KNOWN_ERRORS.includes(code) ? code : 'other'}` as 'settings.sync.errors.other', { code });
   const fail = (e: unknown) => {
     const m = e instanceof Error ? e.message : '';
-    // Só fala de internet quando o pedido nem saiu do aparelho.
-    const key = KNOWN_ERRORS.includes(m) ? m : e instanceof TypeError || !navigator.onLine ? 'generic' : 'other';
-    toast.show(t(`settings.sync.errors.${key}` as 'settings.sync.errors.other', { code: m.slice(0, 40) || '?' }), 'error');
+    toast.show(errorText(KNOWN_ERRORS.includes(m) ? m : syncErrorCode(e)), 'error');
   };
+  const problem = useLiveQuery(() => loadSyncProblem(), []);
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     try {
@@ -182,6 +184,12 @@ export function SyncSection() {
         <Surface className="flex flex-col gap-4">
           <h2 className="break-words text-base font-semibold text-fg">{t('settings.sync.signedAs', { email: s.email })}</h2>
           <p className="text-sm text-muted">{t('settings.sync.last', { when: fmt(s.lastSync), count: s.lastChanged })}</p>
+          {problem && (
+            <p role="status" className="flex items-start gap-2 rounded-xl bg-warning/10 p-3 text-sm text-fg">
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
+              <span>{problem.code ? `${t('settings.sync.failed', { when: fmt(problem.at) })} ${errorText(problem.code)}` : t('settings.sync.filesMissing', { count: problem.files, when: fmt(problem.at) })}</span>
+            </p>
+          )}
           <label className="flex flex-col gap-1 text-sm text-fg">
             {t('settings.sync.deviceName')}
             <Input value={s.deviceName} onChange={(e) => update({ ...s, deviceName: e.target.value.slice(0, 40) })} />

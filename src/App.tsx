@@ -13,6 +13,7 @@ import { Button } from '@/ui/Button';
 import { ErrorState, LoadingState } from '@/ui/States';
 import { MyLetterFont } from '@/features/journal/MyLetter';
 import { ToastProvider } from '@/ui/toast';
+import { SaveErrors } from '@/app/SaveErrors';
 import { AppLock } from '@/features/security/AppLock';
 
 /* Telas 2D sob demanda: cada módulo vira um pedaço próprio do build (o parque já era). */
@@ -77,6 +78,7 @@ export function App({ extra }: { extra?: ReactNode }) {
       <Toasts>
         {extra}
         <MyLetterFont />
+        <SaveErrors />
         <HashRouter>
           <Gate />
         </HashRouter>

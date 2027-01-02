@@ -24,6 +24,7 @@ import { Surface } from '@/ui/Surface';
 import { useToast } from '@/ui/toast';
 import { unitWords } from './units';
 import { cn } from '@/ui/cn';
+import { useKept } from '@/ui/useKept';
 import { Cover, coverColor } from './Cover';
 import { Shelf } from './Shelf';
 import { ImportDialog, ItemDialog } from './libraryUi';
@@ -35,8 +36,10 @@ export function LibraryPage() {
   const all = useLiveQuery(() => getDb().libraryItems.toArray(), []);
   const collections = (useLiveQuery(() => getDb().libraryCollections.toArray(), []) ?? []).filter((c) => !c.deletedAt).sort((a, b) => a.name.localeCompare(b.name));
   const [params] = useSearchParams();
-  const [filter, setFilter] = useState<LibraryFilter>(() => ({ ...EMPTY_LIBRARY_FILTER, text: params.get('q') ?? '' }));
-  const [group, setGroup] = useState<(typeof GROUPS)[number]['id'] | null>(null);
+  // Veio com uma busca pronta: ela tem a chave dela e não mistura com a que estava aqui.
+  const asked = params.get('q') ?? '';
+  const [filter, setFilter] = useKept<LibraryFilter>(`library.filter.${asked}`, '/library', () => ({ ...EMPTY_LIBRARY_FILTER, text: asked }));
+  const [group, setGroup] = useKept<(typeof GROUPS)[number]['id'] | null>('library.group', '/library', () => null);
   const goals = useLiveQuery(() => getDb().goals.filter((g) => !g.deletedAt).toArray(), []) ?? [];
   const [editing, setEditing] = useState<{ item?: LibraryItem } | null>(null);
   useModuleAdd(t('library.add'), () => setEditing({}));

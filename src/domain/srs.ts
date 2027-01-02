@@ -41,7 +41,7 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
  * Próximo estado depois de uma resposta.
  * - again: errou → volta amanhã, facilidade −0,2, conta como lapso;
  * - hard: lembrou com esforço → intervalo cresce pouco (×1,2), facilidade −0,15;
- * - good: lembrou → 1 dia, depois 3, depois intervalo × facilidade;
+ * - good: lembrou → 1 dia, depois 3 (ou um a mais que o último), depois intervalo × facilidade;
  * - easy: fácil → 3 dias, depois 5, depois intervalo × facilidade × 1,3; facilidade +0,15.
  */
 export function review(state: SrsState, rating: Rating, today: DateKey, at: string): SrsState {
@@ -59,7 +59,7 @@ export function review(state: SrsState, rating: Rating, today: DateKey, at: stri
       streak += 1;
       break;
     case 'good':
-      interval = streak === 0 ? 1 : streak === 1 ? 3 : Math.max(interval + 1, Math.round(interval * ease));
+      interval = streak === 0 ? 1 : streak === 1 ? Math.max(3, interval + 1) : Math.max(interval + 1, Math.round(interval * ease));
       streak += 1;
       break;
     case 'easy':

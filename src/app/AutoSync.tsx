@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { liveQuery } from 'dexie';
-import { getDb } from '@/data/db';
+import { onLocalChange } from '@/data/db';
 import { mendJournal } from '@/data/journalRepo';
 import { mendGoalNames } from '@/data/quickKindsRepo';
 import { mendProjectColors } from '@/data/projectsRepo';
@@ -8,6 +7,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { googleNeedsLogin, startGoogleLogin } from '@/services/google';
 import { useToast } from '@/ui/toast';
 import { loadSyncState, syncNow, syncReady } from '@/data/syncRepo';
+import { keepData } from '@/services/storage';
 
 /** Espera depois de uma alteração antes de enviar (junta várias mudanças seguidas numa ida só). */
 const AFTER_CHANGE_MS = 8000;
@@ -20,7 +20,8 @@ const VISIBLE_EVERY_MS = 60_000;
  * - ao abrir o app, ao voltar para ele, ao voltar a internet e ao sair dele;
  * - a cada minuto enquanto o app está na tela, para receber o que mudou nos outros aparelhos.
  * Nunca abre janela de login sozinha. No Google, quando o acesso vence (~1 hora), oferece
- * "Reconectar" uma vez por abertura do app; um toque renova. Erros não interrompem nada.
+ * "Reconectar" uma vez por abertura do app; um toque renova. Erros não interrompem nada: ficam
+ * anotados e aparecem em Configurações → Sincronizar com a nuvem.
  */
 export function AutoSync() {
   const { t } = useSettings();
@@ -74,6 +75,7 @@ export function AutoSync() {
     void mendJournal()
       .then((n) => n && ui.current.toast.show(ui.current.t('dayTalk.mended', { count: n }), 'success'))
       .catch(() => undefined);
+    void keepData();
     soon(4000);
     const id = window.setInterval(() => document.visibilityState === 'visible' && go(), VISIBLE_EVERY_MS);
     const vis = () => (document.visibilityState === 'hidden' ? go() : soon(1000));
@@ -81,22 +83,15 @@ export function AutoSync() {
     document.addEventListener('visibilitychange', vis);
     window.addEventListener('online', online);
 
-    // Alteração local (o changelog só recebe o que foi feito neste aparelho, não o que chega da nuvem).
-    let lastSeq: number | null = null;
-    const sub = liveQuery(async () => (await getDb().changelog.orderBy('seq').last())?.seq ?? 0).subscribe({
-      next: (seq) => {
-        if (lastSeq !== null && seq !== lastSeq) soon(AFTER_CHANGE_MS);
-        lastSeq = seq;
-      },
-      error: () => undefined,
-    });
+    // Qualquer gravação feita neste aparelho (o que chega da nuvem não conta).
+    const stop = onLocalChange(() => soon(AFTER_CHANGE_MS));
 
     return () => {
       window.clearTimeout(timer);
       window.clearInterval(id);
       document.removeEventListener('visibilitychange', vis);
       window.removeEventListener('online', online);
-      sub.unsubscribe();
+      stop();
     };
   }, []);
   return null;

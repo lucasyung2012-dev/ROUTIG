@@ -7,8 +7,8 @@
  * ele se renova sozinho; sem o robô, um toque em Reconectar renova. A chave fica na própria pasta: entrar
  * na conta basta (escolha do dono). A chave antiga, de outra versão, ainda abre com o código.
  */
-import { getDb, DB_SCHEMA_VERSION } from './db';
-import { LOCAL_ONLY_TABLES, RESET_PREFIX, latestReset, mergeRemote, mustReset, resetFileName, syncable, normalizeRecoveryCode } from '@/domain/sync';
+import { getDb, DB_SCHEMA_VERSION, fromCloud, localMark } from './db';
+import { type Known, LOCAL_ONLY_TABLES, RESET_PREFIX, latestReset, mergeRemote, mustReset, resetFileName, syncable, normalizeRecoveryCode } from '@/domain/sync';
 import { clearLocalData } from './securityRepo';
 import type { BackupTables } from '@/domain/backup';
 import type { StoredFile } from '@/domain/inbox';
@@ -31,8 +31,12 @@ export interface SyncState {
   auto: boolean;
   /** Versão de cada arquivo dos outros aparelhos já juntada aqui (não baixa de novo o que não mudou). */
   seen: Record<string, string>;
-  /** Última alteração local (changelog) já enviada (não envia de novo sem mudança). */
+  /** Hora (do outro aparelho) da cópia dele já juntada aqui: o que ele mexeu depois, mexeu sem este saber. */
+  seenAt?: Record<string, string>;
+  /** Marca da última gravação local já enviada (db.ts, localMark); não envia de novo sem mudança. */
   sentSeq: number;
+  /** Hora deste aparelho na última cópia enviada. */
+  sentAt?: string;
   /** Última marca de "apagar em todos os aparelhos" já cumprida aqui (ms; 0 = nenhuma). */
   resetSeen: number;
 }
@@ -42,6 +46,7 @@ const KEY_FILE = 'routig-key.json';
 /** A chave na pasta oculta, que apenas este app lê, para o login já ligar o aparelho. */
 const OPEN_KEY_FILE = 'routig-open-key.json';
 const deviceFile = (id: string) => `routig-device-${id}.json`;
+const deviceOf = (file: string) => file.slice('routig-device-'.length, -'.json'.length);
 const FILE_PREFIX = 'routig-file-';
 const blobFile = (id: string) => `${FILE_PREFIX}${id}.bin`;
 
@@ -76,7 +81,9 @@ export function loadSyncState(): SyncState {
     lastChanged: s.lastChanged ?? 0,
     auto: s.auto ?? true,
     seen: s.seen ?? {},
+    seenAt: s.seenAt ?? {},
     sentSeq: s.sentSeq ?? 0,
+    sentAt: s.sentAt ?? '',
     resetSeen: s.resetSeen ?? 0,
   };
 }
@@ -209,11 +216,6 @@ export async function joinWithCode(s: SyncState, input: string): Promise<SyncSta
   return state;
 }
 
-/** Número da última alteração local registrada (o changelog só recebe o que foi feito neste aparelho). */
-export async function lastLocalSeq(): Promise<number> {
-  return (await getDb().changelog.orderBy('seq').last())?.seq ?? 0;
-}
-
 /** Só o que viaja, sem ler os arquivos binários (que vão separados, em syncFiles). */
 async function collectSyncTables(): Promise<BackupTables> {
   const db = getDb();
@@ -243,9 +245,10 @@ interface FilePayload extends Omit<StoredFile, 'blob'> {
  * Arquivos binários viajam separados dos dados, um arquivo criptografado por anexo, com o mesmo id
  * em todos os aparelhos (os registros apontam para ele). Envia o que a nuvem ainda não tem; baixa
  * só o que algum registro deste aparelho usa e ainda falta aqui. Um arquivo com problema não
- * interrompe os outros nem a sincronização dos dados.
+ * interrompe os outros nem a sincronização dos dados. Devolve quantos não foram ou não vieram.
  */
-async function syncFiles(r: Remote, key: CryptoKey, remoteFiles: RemoteFile[]): Promise<void> {
+async function syncFiles(r: Remote, key: CryptoKey, remoteFiles: RemoteFile[]): Promise<number> {
+  let failed = 0;
   const db = getDb();
   const inCloud = new Map(remoteFiles.filter((f) => f.name.startsWith(FILE_PREFIX)).map((f) => [f.name, f]));
   const localIds = new Set((await db.files.toCollection().primaryKeys()) as string[]);
@@ -259,12 +262,13 @@ async function syncFiles(r: Remote, key: CryptoKey, remoteFiles: RemoteFile[]): 
       const data = toBase64(new Uint8Array(await new Response(blob).arrayBuffer()));
       await r.write(blobFile(id), await encryptText(JSON.stringify({ ...meta, data } satisfies FilePayload), key));
     } catch {
-      /* tenta de novo na próxima sincronização */
+      // Tenta de novo na próxima sincronização.
+      failed++;
     }
   }
 
   const missing = [...inCloud.keys()].map((n) => n.slice(FILE_PREFIX.length, -'.bin'.length)).filter((id) => id && !localIds.has(id));
-  if (!missing.length) return;
+  if (!missing.length) return failed;
   // Ids são longos e aleatórios: aparecer no texto dos dados é estar em uso.
   const used = JSON.stringify(await collectSyncTables());
   for (const id of missing) {
@@ -274,22 +278,48 @@ async function syncFiles(r: Remote, key: CryptoKey, remoteFiles: RemoteFile[]): 
       const { data, ...meta } = p;
       await db.files.put({ ...meta, id, blob: new Blob([fromBase64(data)], { type: meta.mime }) });
     } catch {
-      /* tenta de novo na próxima sincronização */
+      failed++;
     }
   }
+  return failed;
 }
 
-async function applyIncoming(incoming: Record<string, Array<Record<string, unknown>>>, purged: Record<string, string[]>) {
+/** Lê, junta e grava numa transação só: nada escrito no meio é atropelado por uma versão mais velha. */
+async function mergeHere(remotes: BackupTables[], known: Known): Promise<number> {
+  if (!remotes.length) return 0;
   const db = getDb();
-  const names = [...new Set([...Object.keys(incoming), ...Object.keys(purged)])].filter((n) => db.tables.some((t) => t.name === n));
-  if (!names.length) return;
-  await db.transaction('rw', names.map((n) => db.table(n)), async () => {
-    for (const n of names) {
-      if (incoming[n]) await db.table(n).bulkPut(incoming[n]!);
-      if (purged[n]) await db.table(n).bulkDelete(purged[n]!);
+  return db.transaction('rw', db.tables.filter((t) => !LOCAL_ONLY_TABLES.has(t.name)), async (tx) => {
+    fromCloud(tx);
+    const { incoming, purged, changed } = mergeRemote(await collectSyncTables(), remotes, known);
+    for (const t of db.tables) {
+      if (incoming[t.name]) await t.bulkPut(incoming[t.name]!);
+      if (purged[t.name]) await t.bulkDelete(purged[t.name]!);
     }
+    return changed;
   });
 }
+
+/* ---------- O que deu errado na última vez ---------- */
+
+const PROBLEM_KEY = 'sync.local';
+/** A última sincronização não terminou, ou terminou sem algum arquivo. Some na próxima que der certo. */
+export interface SyncProblem {
+  at: string;
+  /** Código do erro; vazio quando só faltaram arquivos. */
+  code: string;
+  files: number;
+}
+export async function loadSyncProblem(): Promise<SyncProblem | null> {
+  const v = (await getDb().kv.get(PROBLEM_KEY))?.value as Partial<SyncProblem> | undefined;
+  return v && typeof v.at === 'string' ? { at: v.at, code: typeof v.code === 'string' ? v.code : '', files: Number(v.files) || 0 } : null;
+}
+async function saveSyncProblem(p: Omit<SyncProblem, 'at'> | null): Promise<void> {
+  const { kv } = getDb();
+  if (p) await kv.put({ key: PROBLEM_KEY, value: { at: nowIso(), ...p } satisfies SyncProblem, updatedAt: nowIso() });
+  else if (await kv.get(PROBLEM_KEY)) await kv.delete(PROBLEM_KEY);
+}
+/** Sem internet, o pedido nem sai do aparelho: o código fica "generic". */
+export const syncErrorCode = (e: unknown): string => (e instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine) ? 'generic' : e instanceof Error && e.message ? e.message.slice(0, 40) : '?');
 
 export interface SyncResult {
   changed: number;
@@ -302,6 +332,17 @@ export interface SyncResult {
 /** Sincroniza agora: junta os outros aparelhos aqui e envia a cópia deste. */
 export async function syncNow(s: SyncState, interactive = false): Promise<SyncResult> {
   if (!syncReady(s)) throw new Error('not-ready');
+  try {
+    const { files, ...result } = await runSync(s, interactive);
+    await saveSyncProblem(files ? { code: '', files } : null).catch(() => undefined);
+    return result;
+  } catch (e) {
+    await saveSyncProblem({ code: syncErrorCode(e), files: 0 }).catch(() => undefined);
+    throw e;
+  }
+}
+
+async function runSync(s: SyncState, interactive: boolean): Promise<SyncResult & { files: number }> {
   const r = await remote(s, interactive);
   const key = await importKey(s.key);
   const files = await r.list();
@@ -312,13 +353,17 @@ export async function syncNow(s: SyncState, interactive = false): Promise<SyncRe
   const reset = mustReset(cloudReset, s.resetSeen);
   if (reset) {
     await clearLocalData();
-    s = { ...s, resetSeen: cloudReset, seen: {}, sentSeq: 0 };
+    s = { ...s, resetSeen: cloudReset, seen: {}, seenAt: {}, sentSeq: 0, sentAt: '' };
     saveSyncState(s);
   }
   const mine = files.find((f) => f.name === deviceFile(s.deviceId));
   const others = files.filter((f) => f.name.startsWith('routig-device-') && f !== mine);
   const remotes: BackupTables[] = [];
   const seen: Record<string, string> = {};
+  const seenAt: Record<string, string> = { ...s.seenAt };
+  // Cópias juntadas por uma versão antiga do app não têm a hora: vale a do arquivo.
+  const before = Object.fromEntries(Object.entries(s.seen).map(([name, ver]) => [deviceOf(name), ver]));
+  const known: Known = { me: s.deviceId, sentAt: s.sentAt || s.lastSync, seenAt: { ...before, ...s.seenAt }, devices: [] };
   for (const f of others) {
     // Arquivo que não mudou desde a última junção: os dados dele já estão aqui.
     if (f.ver && s.seen[f.name] === f.ver) {
@@ -326,30 +371,34 @@ export async function syncNow(s: SyncState, interactive = false): Promise<SyncRe
       continue;
     }
     try {
-      const payload = JSON.parse(await decryptText(await r.read(f), key)) as { schema: number; tables: BackupTables };
+      const payload = JSON.parse(await decryptText(await r.read(f), key)) as { at?: string; schema: number; tables: BackupTables };
       // Cópia de uma versão mais nova do app: espera este aparelho atualizar antes de juntar.
       if (payload.schema > DB_SCHEMA_VERSION) continue;
       remotes.push(payload.tables);
+      known.devices.push(deviceOf(f.name));
+      if (payload.at) seenAt[deviceOf(f.name)] = payload.at;
       if (f.ver) seen[f.name] = f.ver;
     } catch {
       /* cópia ilegível (chave antiga ou arquivo corrompido): ignora esta */
     }
   }
-  const local = await collectSyncTables();
-  const { incoming, purged, changed } = mergeRemote(local, remotes);
-  await applyIncoming(incoming, purged);
+  const changed = await mergeHere(remotes, known);
+  // Se o envio falhar agora, o que foi juntado aqui ainda precisa ir.
+  if (changed) saveSyncState((s = { ...s, sentSeq: 0 }));
   // Arquivos (PDFs, imagens, anexos) antes da cópia dos dados: quem ler a cópia já encontra os arquivos.
-  await syncFiles(r, key, files);
+  const failed = await syncFiles(r, key, files);
   // Envia a cópia deste aparelho só se algo mudou aqui (alteração local ou dados recebidos agora).
-  const seq = await lastLocalSeq();
-  if (interactive || !mine || changed || seq !== s.sentSeq) {
-    const tables = changed ? await collectSyncTables() : local;
-    const text = JSON.stringify({ deviceId: s.deviceId, deviceName: s.deviceName, at: nowIso(), schema: DB_SCHEMA_VERSION, tables });
+  // A marca e a hora são lidas antes dos dados: o que for escrito durante o envio fica para o próximo.
+  const mark = localMark();
+  const at = nowIso();
+  const send = interactive || !mine || changed > 0 || mark !== s.sentSeq;
+  if (send) {
+    const text = JSON.stringify({ deviceId: s.deviceId, deviceName: s.deviceName, at, schema: DB_SCHEMA_VERSION, tables: await collectSyncTables() });
     await r.write(deviceFile(s.deviceId), await encryptText(text, key), mine);
   }
-  const state = { ...s, lastSync: nowIso(), lastChanged: changed, seen, sentSeq: seq };
+  const state = { ...s, lastSync: nowIso(), lastChanged: changed, seen, seenAt, sentSeq: mark, ...(send ? { sentAt: at } : {}) };
   saveSyncState(state);
-  return { changed, devices: others.length + 1, state, reset };
+  return { changed, devices: others.length + 1, state, reset, files: failed };
 }
 
 /**
@@ -360,10 +409,12 @@ export async function syncNow(s: SyncState, interactive = false): Promise<SyncRe
 export async function eraseEverywhere(s: SyncState): Promise<SyncState> {
   if (!syncReady(s)) throw new Error('not-ready');
   const r = await remote(s, true);
-  const at = Date.now();
-  for (const f of await r.list()) if (f.name.startsWith('routig-device-') || f.name.startsWith(FILE_PREFIX) || f.name.startsWith(RESET_PREFIX)) await r.remove(f);
+  const files = await r.list();
+  // Maior que qualquer marca já cumprida: com o relógio atrasado, os outros aparelhos ignorariam esta.
+  const at = Math.max(Date.now(), latestReset(files.map((f) => f.name)) + 1, s.resetSeen + 1);
+  for (const f of files) if (f.name.startsWith('routig-device-') || f.name.startsWith(FILE_PREFIX) || f.name.startsWith(RESET_PREFIX)) await r.remove(f);
   await r.write(resetFileName(at), '{}');
-  const state = { ...s, resetSeen: at, seen: {}, sentSeq: 0, lastSync: '', lastChanged: 0 };
+  const state = { ...s, resetSeen: at, seen: {}, seenAt: {}, sentSeq: 0, sentAt: '', lastSync: '', lastChanged: 0 };
   saveSyncState(state);
   await clearLocalData();
   return state;

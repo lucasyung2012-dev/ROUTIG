@@ -2,6 +2,7 @@ import { wordsToNumber } from './heard';
 import { keepDay } from './daySaid';
 import { everyday } from './dictateDay';
 import { flat, swap } from './swap';
+import { sayWhen } from './sayWhen';
 import { tidySpeech } from './tidySpeech';
 
 /**
@@ -167,7 +168,7 @@ function line(input: string, now: Date): string {
   // "Estudar alemão duas horas e meia": é quanto tempo, e não às 14:30.
   s = swap(s, new RegExp(`\\b((?:estud|treinei|treinar|trein|toqu|toc|jogu|jog|program|pratic|trabalh|corr|caminh|desenh|escrev|limp)[a-z]*(?: (?!as |das |ate |por |de |a |la |ha |faz )[a-z]+){0,2}|ler|li) (${HOUR}|\\d{1,2}) horas?(?: e (meia))?(?=$|[,.]| (?:hoje|amanha|ontem|todo|toda|e|depois|de (?:manha|tarde|noite))\\b)`), (m, own) => `${own.slice(0, m[1]!.length)} por ${(H[m[2]!] ?? Number(m[2])) * 60 + (m[3] ? 30 : 0)} minutos`);
   // "Reunião hoje dez pras oito": 7:50. "Das dez pras oito" é mudar de uma hora para a outra.
-  s = swap(s, new RegExp(`(^|[a-z,] )(?<!\\b(?:das|de|do|da|dia|e) )(?:as )?(cinco|dez|quinze|vinte e cinco|vinte|5|10|15|20|25) (?:pras|para as|pra as|pra) (${HOUR}|\\d{1,2})(?=$|[,.]| (?:hoje|amanha|da|e|depois|com|n[oa])\\b)`), (m, own) => `${own.slice(0, m[1]!.length)}às ${((H[m[3]!] ?? Number(m[3])) + 23) % 24 || 12}:${two(60 - (wordsToNumber(m[2]!) ?? Number(m[2])))}`);
+  s = swap(s, new RegExp(`(^|[a-z,] )(?<!\\b(?:das|de|do|da|dia|e) )(?:as )?(cinco|dez|quinze|vinte e cinco|vinte|5|10|15|20|25) (?:pras|para as|pra as|pra) (${HOUR}|\\d{1,2})(?=$|[,.]| (?:hoje|amanha|da|e|depois|com|n[oa]|eu|tenho|tem|vou)\\b)`), (m, own) => `${own.slice(0, m[1]!.length)}às ${((H[m[3]!] ?? Number(m[3])) + 23) % 24 || 12}:${two(60 - val(m[2]!))}`);
   // "Treino hoje seis e meia até sete e meia": começo e fim, sem o "das".
   s = swap(s, new RegExp(`(^|[a-z,] )(?<!\\b(?:as|das|umas|pelas|a|la|por|durante|entre|e|de|dia|capitulo|capitulos|pagina|paginas|nivel|fase|do|da|o) )(${HOUR})(?: e (meia))? ate (?:as )?(${HOUR})(?: e (meia))?(?=$|[,.]| (?:hoje|amanha|da|e|depois|com|n[oa])\\b)`), (m, own) => `${own.slice(0, m[1]!.length)}das ${H[m[2]!]}:${m[3] ? '30' : '00'} às ${H[m[4]!]}:${m[5] ? '30' : '00'}`);
   // "Filme hoje nove": depois do dia, um número sozinho no fim é a hora.
@@ -200,4 +201,4 @@ function line(input: string, now: Date): string {
 }
 
 const oneLine = (l: string, now: Date): string => (AS_SAID.test(flat(l)) ? [l] : tidySpeech(l, now).split('\n')).map((x) => line(x, now)).join('\n');
-export const dictate = (input: string, now = new Date()): string => input.split('\n').map((l) => keepDay(l, (x) => oneLine(x, now))).join('\n');
+export const dictate = (input: string, now = new Date()): string => input.split('\n').flatMap((l) => sayWhen(l, now).split('\n')).map((l) => keepDay(l, (x) => oneLine(x, now))).join('\n');

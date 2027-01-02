@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { X } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
 import { formatDateKey, type DateKey } from '@/domain/dates';
-import { upcomingOccurrences, type Recurrence } from '@/domain/tasks';
+import { newRecurrence, upcomingOccurrences, type Recurrence } from '@/domain/tasks';
 import { Button } from '@/ui/Button';
 import { Field, Input, Select } from '@/ui/Field';
 import { IconButton } from '@/ui/IconButton';
@@ -27,7 +27,7 @@ export function RecurrenceFields({ value, start, onChange }: { value: Recurrence
               id={id}
               value={r?.freq ?? ''}
               onChange={(e) =>
-                onChange(e.target.value ? { ...(r ?? { interval: 1, weekdays: [], pauses: [], exceptions: [], until: null, freq: 'daily' }), freq: e.target.value as Recurrence['freq'] } : null)
+                onChange(e.target.value ? { ...(r ?? newRecurrence('daily')), freq: e.target.value as Recurrence['freq'] } : null)
               }
             >
               <option value="">{t('tasks.editor.noRepeat')}</option>

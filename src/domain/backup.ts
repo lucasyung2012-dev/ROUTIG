@@ -127,6 +127,12 @@ export const RECOVER_GROUPS = {
   library: ['libraryItems', 'libraryCollections'],
 } as const satisfies Record<string, readonly string[]>;
 export type RecoverGroup = keyof typeof RECOVER_GROUPS;
+/** O que cada módulo guarda em `kv`, por chave inteira ou pelo começo dela. Ajustes e estado de tela não entram. */
+const RECOVER_KEYS: Partial<Record<RecoverGroup, readonly string[]>> = {
+  academy: ['topic:', 'miss:'],
+  goals: ['journalMotto:', 'year.', 'my.letter'],
+  sports: ['gym.plans'],
+};
 export const RECOVER_GROUP_IDS = Object.keys(RECOVER_GROUPS) as RecoverGroup[];
 
 export interface RecoveryPlan {
@@ -159,6 +165,18 @@ export function planRecovery(backup: BackupTables, currentIds: Record<string, Re
         add[table] = rows;
         perGroup[g] += rows.length;
       }
+    }
+  }
+  for (const g of groups) {
+    const have = currentIds.kv ?? new Set<string>();
+    const rows = (backup.kv ?? []).filter((r) => {
+      const { key, value } = (r ?? {}) as { key?: unknown; value?: { deletedAt?: unknown } | null };
+      // O que já estava apagado no backup não volta nem conta.
+      return typeof key === 'string' && !have.has(key) && !value?.deletedAt && !!RECOVER_KEYS[g]?.some((k) => key.startsWith(k));
+    });
+    if (rows.length) {
+      add.kv = [...(add.kv ?? []), ...rows];
+      perGroup[g] += rows.length;
     }
   }
   const haveFiles = currentIds.files ?? new Set<string>();

@@ -21,6 +21,8 @@ import { lookFor, paint } from './routeLook';
 const TREATS = [0, 30, 60] as const;
 const timeBox = 'h-11 w-[4.5rem] shrink-0 rounded-xl px-2 text-center text-base font-bold tabular text-fg';
 
+const unsaved = new Map<DateKey, { drafts: Draft[]; text: string }>();
+
 /** O dia pronto para conferir: mudar uma hora ou tirar uma coisa refaz o resto na hora. Só vale quando a pessoa confirma. */
 export function PlanSheet({ date, today, titleOf, onClose }: { date: DateKey; today: DateKey; titleOf: (s: Stop) => string; onClose: () => void }) {
   const { t, settings } = useSettings();
@@ -37,8 +39,9 @@ export function PlanSheet({ date, today, titleOf, onClose }: { date: DateKey; to
   const [asking, setAsking] = useState<boolean | null>(null);
   // Quem já montou este dia vai direto ao plano.
   const made = useLiveQuery(async () => !!(await loadPlan(date)), [date]);
-  const [drafts, setDrafts] = useState<Draft[]>([]);
-  const [text, setText] = useState('');
+  const [drafts, setDrafts] = useState<Draft[]>(() => unsaved.get(date)?.drafts ?? []);
+  const [text, setText] = useState(() => unsaved.get(date)?.text ?? '');
+  useEffect(() => void unsaved.delete(date), [date]);
   useEffect(() => {
     if (!prefs) return;
     setUntil((x) => x ?? prefs.until);
@@ -71,7 +74,15 @@ export function PlanSheet({ date, today, titleOf, onClose }: { date: DateKey; to
       }
     };
     return (
-      <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('knownDay.title')} description={t('knownDay.lead')} brand>
+      <Dialog
+        open
+        onClose={() => {
+          // Fechou sem guardar: o que foi dito volta quando a folha abrir de novo.
+          if (told) unsaved.set(date, { drafts, text });
+          onClose();
+        }}
+        closeLabel={t('common.close')}
+        title={t('knownDay.title')} description={t('knownDay.lead')} brand>
         <div className="flex flex-col gap-5 pb-4">
           <KnownAsk dates={[date]} drafts={drafts} onDrafts={setDrafts} text={text} onText={setText} />
           <Button variant="primary" size="lg" className="w-full" disabled={busy} icon={<CalendarCheck className="h-5 w-5" aria-hidden />} onClick={() => void next()}>

@@ -1,5 +1,5 @@
 import type { BaseEntity, EntityRef } from './entity';
-import { addDays, isDateKey, todayKey, weekday, type DateKey } from './dates';
+import { addDays, addMonths, isDateKey, todayKey, weekday, type DateKey } from './dates';
 import { normalizeSearch, normalizeTags } from './tasks';
 
 /* ---------- Tipos ---------- */
@@ -96,12 +96,10 @@ export function parseDate(text: string, today: DateKey = todayKey()): DateKey | 
     const m = Number(num[2]);
     let y = num[3] ? Number(num[3]) : Number(today.slice(0, 4));
     if (y < 100) y += 2000;
-    let key = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    if (isDateKey(key)) {
-      // Sem ano e já passou: é do ano que vem.
-      if (!num[3] && key < today) key = `${y + 1}${key.slice(4)}`;
-      return isDateKey(key) ? key : null;
-    }
+    const md = `-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    if (num[3] && isDateKey(`${y}${md}`)) return `${y}${md}`;
+    // Sem ano e já passou: é do ano que vem. 29/2 espera o próximo ano que tem.
+    for (let n = 0; !num[3] && n <= 8; n++) if (isDateKey(`${y + n}${md}`) && `${y + n}${md}` >= today) return `${y + n}${md}`;
   }
 
   // "15 de janeiro", "dia 1º de março".
@@ -117,17 +115,11 @@ export function parseDate(text: string, today: DateKey = todayKey()): DateKey | 
   const day = text.match(DAY_RE);
   if (day) {
     const d = Number(day[1]);
-    let y = Number(today.slice(0, 4));
-    let m = Number(today.slice(5, 7));
-    if (d < Number(today.slice(8, 10))) {
-      m += 1;
-      if (m > 12) {
-        m = 1;
-        y += 1;
-      }
+    // "Dia 31" num mês de 30 é o próximo mês que tem 31.
+    for (let n = 0; n <= 3; n++) {
+      const key = `${addMonths(`${today.slice(0, 7)}-01`, n).slice(0, 7)}-${String(d).padStart(2, '0')}`;
+      if (isDateKey(key) && key >= today) return key;
     }
-    const key = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    if (isDateKey(key)) return key;
   }
 
   for (const [re, wd] of WEEKDAYS) {

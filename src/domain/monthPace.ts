@@ -11,6 +11,9 @@ export const monthBefore = (month: string): string => {
 };
 
 /** Quanto já tinha saído até cada dia do mês. */
+/** Tira a poeira da conta com centavos: 0,1 + 0,2 − 0,3 é zero. */
+const clean = (n: number) => Math.round(n * 1e8) / 1e8 + 0;
+
 function soFar(entries: readonly E[], spend: ReadonlySet<string>, month: string): number[] {
   const out = Array<number>(daysIn(month)).fill(0);
   for (const e of entries) if (e.date.startsWith(month) && spend.has(e.categoryId)) out[Number(e.date.slice(8, 10)) - 1]! += e.amount;
@@ -36,7 +39,7 @@ export function dayBudget(cats: readonly C[], entries: readonly E[], today: Date
   const planned = cats.filter((c) => c.kind === 'expense').reduce((n, c) => n + c.planned, 0);
   const [from, base] = limit > 0 ? (['limit', limit] as const) : planned > 0 ? (['categories', planned] as const) : (['income', income] as const);
   if (base <= 0) return null;
-  const left = base - soFar(entries, of('expense'), month).at(-1)!;
+  const left = clean(base - soFar(entries, of('expense'), month).at(-1)!);
   const days = daysIn(month) - Number(today.slice(8, 10)) + 1;
   return { from, base, left, days, perDay: Math.max(0, left) / days };
 }
@@ -59,5 +62,5 @@ export function monthRace(cats: readonly C[], entries: readonly E[], month: stri
   const all = soFar(entries, spend, month);
   const day = month === today.slice(0, 7) ? Number(today.slice(8, 10)) : all.length;
   const now = all.slice(0, day);
-  return { now, before, day, diff: now.at(-1)! - before[Math.min(day, before.length) - 1]! };
+  return { now, before, day, diff: clean(now.at(-1)! - before[Math.min(day, before.length) - 1]!) };
 }

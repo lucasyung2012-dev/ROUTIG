@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { BaseEntity } from './entity';
 import { addDays, diffDays, isBetween, todayKey, type DateKey } from './dates';
-import { isPaused, nextOccurrence, recurrenceSchema, type Recurrence } from './tasks';
+import { inSeries, isPaused, nextOccurrence, recurrenceSchema, type Recurrence } from './tasks';
 
 /* ---------- Tipos ---------- */
 
@@ -228,6 +228,14 @@ export function occurrencesInRange(event: CalendarEvent, from: DateKey, to: Date
     if (date < scanFrom) continue;
     const occ = materialize(event, date);
     if (touches(occ)) out.push(occ);
+  }
+  // Mudada para longe do dia dela: a busca acima só olha um mês em volta.
+  const seen = new Set(out.map((o) => o.seriesDate));
+  for (const [day, o] of Object.entries(event.overrides ?? {})) {
+    if (!o.date || seen.has(day) || day < first) continue;
+    const occ = materialize(event, day);
+    if (!touches(occ) || r.exceptions.includes(day) || isPaused(day, r)) continue;
+    if (inSeries(day, r, first) && (!r.until || day <= r.until || day === first)) out.push(occ);
   }
   return out;
 }

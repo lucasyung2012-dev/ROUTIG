@@ -77,6 +77,8 @@ export function NoteEditor({ note, data, onDeleted }: { note: Note; data: NotesD
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const gone = useRef(0);
+  // Nasceu vazia nesta visita. A nota antiga que foi esvaziada fica: quem apaga é a pessoa.
+  const born = useRef(note.createdAt === note.updatedAt && empty(latest.current));
 
   // Salva ao sair da nota ou fechar o app. Nota sem nada escrito não fica na lista.
   useEffect(() => {
@@ -87,7 +89,7 @@ export function NoteEditor({ note, data, onDeleted }: { note: Note; data: NotesD
     return () => {
       window.removeEventListener('pagehide', onHide);
       document.removeEventListener('visibilitychange', onHide);
-      if (empty(latest.current)) gone.current = window.setTimeout(() => void softDeleteNote(note.id).catch(() => undefined), 50);
+      if (born.current && empty(latest.current)) gone.current = window.setTimeout(() => void softDeleteNote(note.id).catch(() => undefined), 50);
       else void flush();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

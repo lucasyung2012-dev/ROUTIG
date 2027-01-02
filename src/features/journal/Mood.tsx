@@ -116,7 +116,7 @@ export function Mood({ date, feels, shown }: { date: DateKey; feels: Feel[]; sho
           </button>
         )}
       </form>
-      <p aria-live="polite" className={cn('px-4 pt-2 text-base leading-snug', ask ? 'animate-pop text-[#c22a50] dark:text-[#ff8fa8]' : 'text-[var(--jsoft)]')}>
+      <p aria-live="polite" className={cn('px-4 pt-2 text-base leading-snug', ask ? 'animate-pop text-[var(--jask)]' : 'text-[var(--jsoft)]')}>
         {ask ? t('journal.feelTeach', { words: ask }) : t('journal.feelTap')}
       </p>
       <div role="group" aria-label={t('journal.faces')} className="grid grid-cols-5 gap-y-1 px-2 pt-1">

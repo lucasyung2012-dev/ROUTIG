@@ -83,6 +83,8 @@ export interface Note extends BaseEntity {
   favorite: boolean;
   /** Ligações com registros de outros módulos (a nota continua sendo um registro só). */
   links: EntityRef[];
+  /** Aparelho que escreveu este conteúdo, com a sincronização ligada (domain/sync.ts usa para saber quem perdeu o quê). */
+  by?: string;
 }
 
 export interface Notebook {
@@ -91,6 +93,9 @@ export interface Notebook {
   color: string;
   order: number;
   createdAt: string;
+  /** Só depois da primeira mudança: é o que leva o nome novo ao outro aparelho. */
+  updatedAt?: string;
+  rev?: number;
 }
 
 export interface NoteCollection {
@@ -528,13 +533,15 @@ export function moveStrokes(strokes: Stroke[], indices: number[], dx: number, dy
 
 /** Caixa que envolve traços (para desenhar a seleção). */
 export function strokesBounds(strokes: Stroke[]): { x: number; y: number; w: number; h: number } | null {
-  const pts = strokes.flatMap((s) => s.points);
-  if (pts.length === 0) return null;
-  const xs = pts.map((p) => p[0]);
-  const ys = pts.map((p) => p[1]);
-  const x = Math.min(...xs);
-  const y = Math.min(...ys);
-  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  let [x, y, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const s of strokes)
+    for (const [px, py] of s.points) {
+      x = Math.min(x, px);
+      y = Math.min(y, py);
+      right = Math.max(right, px);
+      bottom = Math.max(bottom, py);
+    }
+  return x === Infinity ? null : { x, y, w: right - x, h: bottom - y };
 }
 
 /** Arquivos que os blocos usam (imagem, arquivo e imagem de fundo do desenho). */

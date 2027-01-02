@@ -13,6 +13,8 @@ import { playSfx } from '@/services/sfx';
 import { gradeOpen, tutorReady, type Graded } from '@/services/tutor';
 import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
+import { failKey } from '@/ui/failKey';
+import { useToast } from '@/ui/toast';
 
 export interface LessonResult {
   right: number;
@@ -41,6 +43,7 @@ interface Props {
 /** A lição na tela inteira: uma coisa por vez, com a correção na hora. O que errou volta no fim, até acertar. */
 export function LessonPlayer({ title, color, explain = [], example = '', asks, after, onDone, onClose, onBad, once }: Props) {
   const { t, settings } = useSettings();
+  const toast = useToast();
   const pages = useMemo(() => [...explain.map((x) => ({ head: '', x })), ...(example ? [{ head: t('study.example'), x: example }] : [])], [explain, example, t]);
   const [page, setPage] = useState(0);
   const [queue, setQueue] = useState<TheoryAsk[]>(() => [...asks]);
@@ -97,7 +100,14 @@ export function LessonPlayer({ title, color, explain = [], example = '', asks, a
     ended.current = true;
     const list = Object.entries(firsts);
     const r: LessonResult = { right: list.filter(([, v]) => v).length, total: list.length, wrong: list.filter(([, v]) => !v).map(([id]) => id), mine, minutes: Math.max(1, Math.min(120, Math.round((Date.now() - began.current) / 60_000))) };
-    await onDone(r);
+    try {
+      await onDone(r);
+    } catch (e) {
+      // Não guardou: a lição continua aberta e o mesmo botão tenta de novo.
+      ended.current = false;
+      toast.show(t(failKey(e)), 'error');
+      return;
+    }
     playSfx('streak');
     setResult(r);
   };

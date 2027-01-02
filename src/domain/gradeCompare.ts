@@ -78,7 +78,7 @@ export function compareYears(b: Books, year: AcademicYear): Comparison | null {
       const row = rows.get(key) ?? { key, id: null, name: s.name, color: s.color, cells: years.map(() => null) };
       const model = s.model ?? y.model;
       const value = r1(ok.reduce((n, c) => n + c.value, 0) / ok.length);
-      row.cells[i] = { value, passing: value / scale >= model.passing / model.scale, partial: ok.length < got.length };
+      row.cells[i] = { value, passing: value >= r1((model.passing / model.scale) * scale), partial: ok.length < got.length };
       if (y.id === year.id) Object.assign(row, { id: s.id, name: s.name, color: s.color });
       rows.set(key, row);
     }

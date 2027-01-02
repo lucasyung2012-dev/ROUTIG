@@ -33,6 +33,21 @@ export async function requestPersistence(): Promise<boolean | null> {
   }
 }
 
+/**
+ * Ao abrir o app, pede uma vez para o aparelho não apagar os dados sozinho, se ainda não foi concedido.
+ * No Safari e no Chrome não aparece nada na tela; no Firefox abriria uma pergunta, então lá só pelo
+ * botão das Configurações.
+ */
+export async function keepData(): Promise<void> {
+  try {
+    const sm = typeof navigator !== 'undefined' ? navigator.storage : undefined;
+    if (!sm?.persist || !sm.persisted || /\bFirefox\//.test(navigator.userAgent)) return;
+    if (!(await sm.persisted())) await sm.persist();
+  } catch {
+    /* o navegador não deixou: os dados continuam como estavam */
+  }
+}
+
 export function formatBytes(bytes: number | null, locale: string): string {
   if (bytes === null) return '—';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];

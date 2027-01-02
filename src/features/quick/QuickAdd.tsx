@@ -192,6 +192,9 @@ function SavedRoute({ saved, describe, onRemove, onAnother, onClose, onDismiss }
 
 const withNight = <F extends { bed: number | null; wake: number | null; hours: number | null }>(f: F, d: { bed: number | null; wake: number | null } | undefined): F => (d && f.hours === null ? { ...f, bed: f.bed ?? d.bed, wake: f.wake ?? d.wake } : f);
 
+/** O que foi escrito e ainda não entrou, enquanto o app está aberto. */
+const unsaved = new Map<string, string>();
+
 function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: DateKey | null; onClose: () => void; onForm: (f: FormDialog) => void }) {
   const { t, settings } = useSettings();
   const focus = useFocus();
@@ -199,7 +202,14 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
   const navigate = useNavigate();
   const tasks = useTaskEditor();
   const events = useEventEditor();
-  const [text, setText] = useState('');
+  // Fechou sem guardar: o que foi ditado volta quando o "+" abrir de novo no mesmo lugar.
+  const draftKey = `${asGoal}:${day ?? ''}`;
+  const [text, setText] = useState(() => unsaved.get(draftKey) ?? '');
+  useEffect(() => void unsaved.delete(draftKey), [draftKey]);
+  const dismiss = () => {
+    if (text.trim()) unsaved.set(draftKey, text);
+    onClose();
+  };
   const [chapters, setChapters] = useState<Record<string, number>>({});
   const [gone, setGone] = useState<string[]>([]);
   const [sleeps, setSleeps] = useState<Record<string, [number, number]>>({});
@@ -369,6 +379,13 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
       return false;
     }
     setSaving(true);
+    try {
+      return await saveAll(run);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const saveAll = async (run?: QuickItem) => {
     const done: Saved['items'] = [];
     const left: string[] = [];
     let study: { name: string; count: number } | undefined;
@@ -417,9 +434,9 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
         toast.show(t(e instanceof HabitRuleError && e.code === 'duplicate' ? 'habits.errors.duplicate' : e instanceof GoalRuleError && e.code === 'duplicate' ? 'quickAdd.duplicate' : 'quickAdd.failed', { title: i.title }), 'error');
       }
     }
-    await learnKinds(taught);
-    if (order.length > 1) await saveOrder(today, order);
-    setSaving(false);
+    // O que foi dito já entrou: se só o aprendizado ou a ordem falhar, não pede para guardar tudo outra vez.
+    await learnKinds(taught).catch(() => undefined);
+    if (order.length > 1) await saveOrder(today, order).catch(() => undefined);
     // O que não entrou continua escrito, para corrigir.
     setText(left.join('\n'));
     if (run && !left.length) await startLive(run);
@@ -485,7 +502,7 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     );
 
   return (
-    <Dialog open brand onClose={onClose} closeLabel={t('common.close')} title={t(day && day <= today ? 'quickAdd.titleDid' : 'quickAdd.title')} description={day ? capitalizeFirst(formatDateKey(day, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' })) : t('quickAdd.hint')}>
+    <Dialog open brand onClose={dismiss} closeLabel={t('common.close')} title={t(day && day <= today ? 'quickAdd.titleDid' : 'quickAdd.title')} description={day ? capitalizeFirst(formatDateKey(day, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' })) : t('quickAdd.hint')}>
       <div className="flex flex-col gap-4 pb-4">
         <textarea
           ref={area}

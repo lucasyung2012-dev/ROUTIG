@@ -145,7 +145,12 @@ function hours(s: string): string {
   s = swap(s, /\bao (?=meio[- ]dia\b)/, () => 'às ');
   // "às oito" com crase é sempre hora; "oito e vinte" fica para quem lê os minutos.
   for (const [w, n] of Object.entries(HOURS)) s = s.replace(new RegExp(`([Àà]s )${w === 'tres' ? 'tr[êe]s' : w}(?![a-zà-ú]| e (?:cinco|dez|quinze|vinte|trinta|quarenta|cinquenta))`, 'gi'), `$1${n}`);
-  // Acordar é de manhã, dormir é de noite.
+  // Acordar é de manhã, dormir é de noite. Com a hora na frente também: "amanhã às 6 tenho que acordar".
+  s = swap(s, /\b((?:as|pelas|umas) (\d{1,2})(?::\d\d|\s?h(?:\d\d)?(?![a-z])| horas?)?(?: e meia)?)(?= (?:(?:eu|vou|quero|preciso|tenho que|ja) )*(acordar|levantar|despertar|dormir|deitar)\b)/, (m, all) => {
+    const h = Number(m[2]);
+    const said = all.slice(m.index, m.index + m[1]!.length);
+    return /^[dal]/.test(m[3]!) && !/^(?:dormir|deitar)$/.test(m[3]!) ? (h >= 3 && h <= 11 ? `${said} da manhã` : null) : h >= 7 && h <= 11 ? `${said} da noite` : null;
+  });
   s = swap(s, /\b(acordar|levantar|despertar|me acorda|despertador|alarme)\b((?:(?!\b(?:e|depois|dormir)\b|\bas \d)[^,.;]){0,40}?) ((?:as|pelas|la pelas|umas) )(\d{1,2})((?::\d\d|\s?h(?:oras?)?(?:\d\d)?(?![a-z]))?)( e meia)?(?![\d:]|\s?h\b| e meia| da )/, (m, all) => {
     const h = Number(m[4]);
     return h >= 3 && h <= 11 ? `${all.slice(m.index, m.index + m[0].length)} da manhã` : null;
@@ -224,7 +229,7 @@ function clean(line: string, today: DateKey): string {
   s = swap(s, /\btoda (manha|tarde|noite)\b/, (m, all) => `todo dia de ${all.slice(m.index + 5, m.index + m[0].length)}`);
   // "Cochilei uma hora" é quanto tempo; "3 a 1" num jogo é placar.
   s = swap(s, /\b([a-z]{3,}ei|dormi|li|corri) uma hora(?! da)\b/, (m, all) => `${all.slice(m.index, m.index + m[1]!.length)} por 1 hora`);
-  if (/\b(?:jogo|jogos|partida|ganh\w+|perd\w+|empat\w+|venc\w+|placar)\b/.test(flat(s))) s = swap(s, /(?<!\b(?:as|das|dia|ate) )\b(?:de |por )?(\d{1,2}) (?:a|x) (\d{1,2})(?![\d:h/]| da )/, (m) => `${m[1]}×${m[2]}`);
+  if (/\b(?:jogo|jogos|partida|ganh\w+|perd\w+|empat\w+|venc\w+|placar)\b/.test(flat(s))) s = swap(s, /(?<!\b(?:as|das|dia|ate) )\b(?:de |por )?(\d{1,2}) (?:a|x) (\d{1,2})(?![\d:h/]| da | de (?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b)/, (m) => `${m[1]}×${m[2]}`);
   // Jeitos de perguntar e de pedir que são o mesmo pedido.
   s = swap(s, /\b(todo dia \d{1,2}) e (?=[a-z]{4,} )/, (m) => `${m[1]}\n`);
   s = swap(s, /^a que (?=horas?\b)/, () => 'que ');
@@ -235,7 +240,7 @@ function clean(line: string, today: DateKey): string {
   s = swap(s, new RegExp(`^((?:n[ao] )?(?:${DAY}|hoje|amanha)) nao (?:vai ter|vou ter|tem|tenho|teremos) (.+)$`), (m, all) => `não tem ${all.slice(all.length - m[2]!.length)} ${all.slice(m.index, m.index + m[1]!.length)}`);
   s = swap(s, new RegExp(`\\b(?:toda? )?(${DAY}) sim,? (?:e )?(?:outra |outro |\\1 )?(?:\\1 )?nao\\b`), (m) => `toda ${m[1]} a cada 2 semanas`);
   s = swap(s, new RegExp(`\\bna outra (${DAY})\\b`), (m) => `semana que vem ${m[1]}`);
-  s = swap(s, /\b(acordar|levantar|despertar|despertador|alarme) (?:pr?as? |para )?(\d{1,2})(?=(?: e (?:meia|\d\d))?(?: amanha| hoje| da |$)|:\d\d|h)/, (m) => `${m[1]} às ${m[2]}`);
+  s = swap(s, /\b(acordar|levantar|despertar|despertador|alarme) (?:pr?as? |para )?(\d{1,2})(?: horas?(?=$|,| amanha| hoje))?(?=(?: e (?:meia|\d\d))?(?: amanha| hoje| da |$)|:\d\d|h)/, (m) => `${m[1]} às ${m[2]}`);
   s = swap(s, /\b(as) (\d{1,2}) e ([0-5]\d)(?=$| (?:amanha|hoje))/, (m) => `às ${m[2]}:${m[3]}`);
   s = swap(s, new RegExp(`^me (?:avis|lembr)[a-z]* ((?:(?:amanha|hoje|${DAY}) )?as \\d{1,2}(?::\\d\\d|h\\d{0,2})?(?: e meia)?(?: da (?:manha|tarde|noite))?) (?:pra|para|de|que) (.+)$`), (m, all) => `${all.slice(all.length - m[2]!.length)} ${all.slice(all.length - m[2]!.length - m[0].slice(0, -m[2]!.length).length + m[0].indexOf(m[1]!), all.length - m[2]!.length - m[0].slice(0, -m[2]!.length).length + m[0].indexOf(m[1]!) + m[1]!.length)}`);
   // "Amanhã de manhã tenho X às 9 e de tarde Y às 3": a parte do dia vai para junto da hora.

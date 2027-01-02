@@ -42,6 +42,15 @@ export const isBlank = (y: MyYear) => !y.win && !y.mission && !y.decisions.lengt
 export const yearFor = (today: DateKey) => +today.slice(0, 4) + (today.slice(5) >= '12-26' ? 1 : 0);
 /** O mês do chefão da vez dentro daquele ano. */
 export const bossMonth = (year: number, today: DateKey) => (+today.slice(0, 4) < year ? '01' : +today.slice(0, 4) > year ? '12' : today.slice(5, 7));
+/**
+ * O chefão da vez. O plano já vira o ano no dia 26, mas o chefão de dezembro vale até o dia 31,
+ * se o plano deste ano (`now`) tiver um. Sem ele, já é o de janeiro.
+ */
+export function bossTurn(today: DateKey, now: Pick<MyYear, 'bosses'> | null): { year: number; month: string } {
+  const plan = yearFor(today);
+  const year = +today.slice(0, 4);
+  return year < plan && now?.bosses[today.slice(5, 7)] ? { year, month: today.slice(5, 7) } : { year: plan, month: bossMonth(plan, today) };
+}
 
 export interface Fight {
   left: number;
@@ -62,8 +71,10 @@ export function monthEnd(month: string): DateKey {
 
 /** Cada dia tira 1, no máximo uma vez, e só dentro do mês do chefão. */
 export function fightOf(boss: Boss, month: string, today: DateKey, done: ReadonlyArray<{ date: DateKey; title: string }>): Fight {
-  const word = plain(boss.auto ?? '').trim();
-  const auto = new Set(word ? done.filter((d) => plain(d.title).includes(word)).map((d) => d.date) : []);
+  // Do começo da palavra: "arte" não vale para "a parte do trabalho".
+  const words = (s: string) => ` ${plain(s).replace(/[^a-z0-9]+/g, ' ').trim()}`;
+  const word = words(boss.auto ?? '');
+  const auto = new Set(word.trim() ? done.filter((d) => words(d.title).includes(word)).map((d) => d.date) : []);
   const days = new Set([...boss.hits, ...auto].filter((d) => d.slice(0, 7) === month && d <= today));
   const left = Math.max(0, boss.life - days.size);
   return { left, life: boss.life, hitToday: days.has(today), autoToday: auto.has(today), won: left === 0, startsIn: Math.max(0, diffDays(`${month}-01`, today)), lastDay: monthEnd(month) };

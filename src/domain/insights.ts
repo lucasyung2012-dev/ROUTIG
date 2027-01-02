@@ -38,8 +38,12 @@ export function rangeFor(kind: Exclude<PeriodKind, 'custom'>, anchor: DateKey, w
   return { from: `${anchor.slice(0, 4)}-01-01`, to: `${anchor.slice(0, 4)}-12-31` };
 }
 
-/** O período imediatamente anterior, do mesmo tamanho (para comparar). */
+/** O período imediatamente anterior (para comparar): o mês ou o ano do calendário; fora isso, do mesmo tamanho. */
 export function previousRange(r: Range): Range {
+  for (const kind of ['month', 'year'] as const) {
+    const own = rangeFor(kind, r.from, 1);
+    if (own.from === r.from && own.to === r.to) return rangeFor(kind, addDays(r.from, -1), 1);
+  }
   const len = diffDays(r.to, r.from) + 1;
   return { from: addDays(r.from, -len), to: addDays(r.from, -1) };
 }
@@ -75,7 +79,8 @@ export function habitsInsights(habits: Habit[], logs: HabitLog[], r: Range, toda
   const live = habits.filter((h) => !h.deletedAt);
   // Registros de hábito na Lixeira não contam (o hábito some, então os registros também).
   const liveIds = new Set(live.map((h) => h.id));
-  const liveLogs = logs.filter((l) => !l.deletedAt && liveIds.has(l.habitId));
+  // Dois registros do mesmo dia (marcado em dois aparelhos antes de juntar) contam uma vez.
+  const liveLogs = [...new Map(logs.filter((l) => !l.deletedAt && liveIds.has(l.habitId)).map((l) => [`${l.habitId}:${l.date}`, l])).values()];
   const end = r.to < today ? r.to : today;
   const rows = live.map((h) => {
     const mine = liveLogs.filter((l) => l.habitId === h.id);

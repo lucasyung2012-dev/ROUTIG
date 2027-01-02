@@ -267,7 +267,7 @@ export function CalendarView({ tasks, data, onOpen, onNew }: ViewProps) {
                     type="button"
                     aria-label={t('tasks.calendar.addOn', { date: formatDateKey(d, settings.locale, { dateStyle: 'long' }) })}
                     onClick={() => onNew({ dueDate: d })}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg text-subtle opacity-0 transition hover:bg-surface-2 hover:text-fg focus:opacity-100 group-hover:opacity-100"
+                    className="flex h-7 w-7 items-center justify-center rounded-lg text-subtle opacity-0 transition hover:bg-surface-2 hover:text-fg focus:opacity-100 group-hover:opacity-100 [@media(pointer:coarse)]:opacity-100"
                   >
                     <Plus className="h-4 w-4" aria-hidden />
                   </button>

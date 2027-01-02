@@ -7,10 +7,14 @@ export function useAudioRecorder(onDone: (blob: Blob, name: string) => Promise<v
   const [seconds, setSeconds] = useState(0);
   const rec = useRef<MediaRecorder | null>(null);
   const timer = useRef<number>();
+  const alive = useRef(true);
+  const asking = useRef(false);
 
   // Fechou a tela gravando: o microfone desliga e o áudio pela metade não vai a lugar nenhum.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
       window.clearInterval(timer.current);
       const r = rec.current;
       if (r && r.state !== 'inactive') {
@@ -18,12 +22,15 @@ export function useAudioRecorder(onDone: (blob: Blob, name: string) => Promise<v
         r.stop();
         r.stream.getTracks().forEach((tr) => tr.stop());
       }
-    },
-    [],
-  );
+    };
+  }, []);
 
   const start = async () => {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (asking.current || rec.current?.state === 'recording') return;
+    asking.current = true;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).finally(() => (asking.current = false));
+    // Fechou a tela enquanto o aparelho pedia a permissão: o microfone não fica ligado.
+    if (!alive.current) return stream.getTracks().forEach((tr) => tr.stop());
     const chunks: Blob[] = [];
     const r = new MediaRecorder(stream, o.bits ? { audioBitsPerSecond: o.bits } : undefined);
     r.ondataavailable = (e) => e.data.size && chunks.push(e.data);

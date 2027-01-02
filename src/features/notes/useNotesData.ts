@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useSettings } from '@/app/SettingsProvider';
 import { getDb } from '@/data/db';
+import { withHome } from '@/domain/home';
 import { builtinTemplates, type Note, type NoteCollection, type Notebook, type NoteTemplate } from '@/domain/notes';
 
 export interface NotesData {
@@ -25,7 +26,7 @@ export function useNotesData(): NotesData {
   const userTemplates = useLiveQuery(() => getDb().noteTemplates.toArray(), []);
 
   return useMemo(() => {
-    const notes = (all ?? []).filter((n) => !n.deletedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const notes = (all ?? []).filter((n) => !n.deletedAt).map((n) => (notebooks ? withHome(n, 'notebookId', notebooks) : n)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const labels = Object.fromEntries(TPL_KEYS.map((k) => [k, t(`notes.tpl.${k}`)]));
     return {
       loading: all === undefined || notebooks === undefined || collections === undefined || userTemplates === undefined,

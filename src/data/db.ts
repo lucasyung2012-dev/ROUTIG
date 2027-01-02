@@ -1,5 +1,6 @@
-import Dexie, { type EntityTable, type IndexableType, type Table } from 'dexie';
+import Dexie, { type DBCoreMutateRequest, type EntityTable, type IndexableType, type Table, type Transaction } from 'dexie';
 import { nowIso } from '@/domain/ids';
+import { LOCAL_ONLY_KV, LOCAL_ONLY_TABLES } from '@/domain/sync';
 import type { ChangeEntry, Link } from '@/domain/entity';
 import type { Task, TaskList } from '@/domain/tasks';
 import type { CalendarEvent } from '@/domain/events';
@@ -226,10 +227,81 @@ export class RoutigDB extends Dexie {
     this.version(25).stores({ routeLogs: 'id, date' });
     // V3: caderno (o que a pessoa escreve em cada dia).
     this.version(26).stores({ journalDays: 'id, date' });
+    // Só o formato dos registros mudou: hora por parte no caderno (`when`), dia da série e semana de segunda
+    // na repetição (`anchor`, `turn`, `monday`), id fixo no hábito do dia e mais bilhetes de "apagado de vez".
+    // Nada é regravado. O número novo faz o aparelho com o app antigo esperar atualizar antes de juntar
+    // (data/syncRepo.ts): juntando sem entender estes campos, ele perdia edições e trazia apagados de volta.
+    this.version(27).stores({});
+    // Toda gravação em tabela que viaja marca "há o que enviar", venha de que tela vier (ver localMark).
+    this.use({
+      stack: 'dbcore',
+      name: 'routig-local-mark',
+      create: (down) => ({
+        ...down,
+        table: (table) => {
+          const core = down.table(table);
+          if (LOCAL_ONLY_TABLES.has(table)) return core;
+          return {
+            ...core,
+            mutate: (req) => {
+              if (!cloudWrites.has(req.trans) && (table !== 'kv' || travels(req))) markLocal(this.name);
+              return core.mutate(req);
+            },
+          };
+        },
+      }),
+    });
   }
 }
 
-export const DB_SCHEMA_VERSION = 26;
+/* ---------- Há o que enviar? ----------
+ * Um número que muda a cada gravação feita neste aparelho, guardado fora do banco para valer em
+ * qualquer transação. A sincronização compara com o último enviado. O que chega da nuvem não conta
+ * (senão dois aparelhos ficariam enviando um para o outro) nem as chaves que são só deste aparelho.
+ * Marcar sem precisar (gravação desfeita) só custa um envio a mais; por isso a marca vem antes. */
+
+const cloudWrites = new WeakSet<object>();
+/** As gravações desta transação vieram de outro aparelho: não são para enviar de volta. */
+export const fromCloud = (tx: Transaction): void => void cloudWrites.add(tx.idbtrans);
+
+const isLocalKey = (k: unknown) => typeof k === 'string' && LOCAL_ONLY_KV.has(k);
+function travels(req: DBCoreMutateRequest): boolean {
+  if (req.type === 'deleteRange') return !(req.range.lower === req.range.upper && isLocalKey(req.range.lower));
+  return req.type === 'delete' ? req.keys.some((k) => !isLocalKey(k)) : req.values.some((v: KvRecord) => !isLocalKey(v.key));
+}
+
+const markKey = (name: string) => `routig.mark.${name}`;
+const marks = new Map<string, number>();
+const markListeners = new Set<() => void>();
+/** Nunca zero: zero, em `sentSeq`, é "nada enviado ainda". */
+function readMark(name: string): number {
+  let saved = 0;
+  try {
+    saved = Number(localStorage.getItem(markKey(name))) || 0;
+  } catch {
+    /* sem armazenamento: vale o que está na memória */
+  }
+  return Math.max(1, saved, marks.get(name) ?? 0);
+}
+function markLocal(name: string): void {
+  const next = Math.max(Date.now(), readMark(name) + 1);
+  marks.set(name, next);
+  try {
+    localStorage.setItem(markKey(name), String(next));
+  } catch {
+    /* sem armazenamento: vale o que está na memória */
+  }
+  for (const f of markListeners) f();
+}
+/** A marca da última gravação feita neste aparelho. */
+export const localMark = (): number => readMark(getDb().name);
+/** Chama `f` a cada gravação feita neste aparelho. Devolve como parar. */
+export function onLocalChange(f: () => void): () => void {
+  markListeners.add(f);
+  return () => void markListeners.delete(f);
+}
+
+export const DB_SCHEMA_VERSION = 27;
 
 let instance: RoutigDB | null = null;
 
@@ -270,8 +342,14 @@ export async function touchById<T extends Revisioned, K extends IndexableType, I
     });
 }
 
+/** A hora `at`, ou logo depois de `was` se ela já passou de `at` (relógio que voltou, ou bilhete adiantado). */
+export function later(at: string, was: unknown): string {
+  const t = typeof was === 'string' && was >= at ? Date.parse(was) : NaN;
+  return Number.isFinite(t) ? new Date(t + 1).toISOString() : at;
+}
+
 /** Marca a alteração de um registro dentro de `Collection.modify` (rev + 1 e updatedAt). */
-export function touch(row: Revisioned, at: string = nowIso()): void {
-  row.updatedAt = at;
+export function touch(row: Partial<Revisioned>, at: string = nowIso()): void {
+  row.updatedAt = later(at, row.updatedAt);
   row.rev = (typeof row.rev === 'number' ? row.rev : 0) + 1;
 }

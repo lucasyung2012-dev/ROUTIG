@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { useSettings } from '@/app/SettingsProvider';
+import { checkOnReturn } from '@/services/updates';
 import { useToast } from '@/ui/toast';
 
 /**
@@ -10,11 +11,19 @@ import { useToast } from '@/ui/toast';
 export function PwaPrompt() {
   const { t } = useSettings();
   const toast = useToast();
+  const stopCheck = useRef<(() => void) | null>(null);
   const {
     needRefresh: [needRefresh],
     offlineReady: [offlineReady],
     updateServiceWorker,
-  } = useRegisterSW();
+  } = useRegisterSW({
+    onRegisteredSW: (_url, r) => {
+      if (!r) return;
+      stopCheck.current?.();
+      stopCheck.current = checkOnReturn(r);
+    },
+  });
+  useEffect(() => () => stopCheck.current?.(), []);
 
   // Os textos mudam a cada configuração salva; o aviso deve sair uma vez só.
   const latest = useRef({ t, toast, updateServiceWorker });

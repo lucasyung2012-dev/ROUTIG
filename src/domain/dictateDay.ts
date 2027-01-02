@@ -8,7 +8,7 @@ const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'jul
 const DAY = '(?:hoje|amanha|depois de amanha|domingo|segunda|terca|quarta|quinta|sexta|sabado|dia \\d{1,2})(?:-feira)?(?: que vem)?';
 const WISH = '(?:vou|quero|preciso|irei|tenho que)';
 const LONG = '(?:\\d{1,3}|uma?|duas|dez|quinze|vinte|trinta|quarenta|cinquenta|meia) (?:horas?|minutos?|min)(?: e meia)?|meia hora';
-const DOING = '(?:estudar|jogar|treinar|ler|ver|assistir|trabalhar|programar|tocar|desenhar|aula|ficar)';
+const DOING = '(?:estudar|jogar|treinar|ler|ver|assistir|trabalhar|programar|tocar|desenhar|aula|ficar|trabalho|curso|ensaio|treino)';
 const two = (n: number) => String(n).padStart(2, '0');
 const infinitive = (w: string) => w.replace(/(a|e|i)ndo$/i, '$1r');
 
@@ -132,12 +132,14 @@ export function everyday(input: string, now: Date): string {
   s = swap(s, new RegExp(`((?:^| )as ${HOUR}(?::\\d\\d|h)?(?: e meia)?) eu (?=${WISH} )`), (m, own) => `${own.slice(0, m[1]!.length)} `);
   s = swap(s, /\bficar ([a-z]+(?:ando|endo|indo))\b/, (_, own) => infinitive(own.slice(own.indexOf(' ') + 1)));
   // "Jogar até as 6", "aula até as 5": é a hora que acaba, e não a que começa.
-  s = swap(s, new RegExp(`^((?:(${DAY}) )?(?:agora )?(?:eu )?(?:(?:vou|quero|preciso|tenho|tem) )?${DOING}\\b(?:(?!\\b(?:das?|as|depois|e)\\b)[^,\\n])*?) ate (?:as )?(${HOUR})(?:h| horas?)?(?: e (meia))?(?: da (manha|tarde|noite))?$`), (m, own) => {
+  s = swap(s, new RegExp(`^((?:(${DAY}) )?(?:agora )?(?:eu )?(?:(?:vou|quero|preciso|tenho|tem) )?${DOING}\\b(?:(?!\\b(?:d[ao]s? (?=\\d|uma|duas|mei[oa])|as\\b|depois\\b|e\\b))[^,\\n])*?) ate (?:as )?(${HOUR})(?:h| horas?)?(?: e (meia))?(?: da (manha|tarde|noite))?$`), (m, own) => {
     // "Ler capítulo três até cinco" conta capítulos, não horas.
     if (!/ ate as /.test(m[0]) && /\b(?:capitulo|pagina|fase|nivel|episodio|edicao|volume|licao|exercicio|questao)s? \S+$/.test(m[1]!)) return null;
     const h = HOURS[m[3]!] ?? Number(m[3]);
     const min = m[4] ? 30 : 0;
-    const here = !m[2] || m[2] === 'hoje';
+    // O dia pode vir depois do nome: "estudar história amanhã até as 6".
+    const day = m[2] ?? new RegExp(`\\b${DAY}`).exec(m[1]!)?.[0];
+    const here = !day || day === 'hoje';
     const clock = now.getHours() * 60 + now.getMinutes();
     let end = h * 60 + min;
     if (h < 12 && m[5] !== 'manha' && (m[5] ? true : here ? end <= clock : h < 8)) end += 720;

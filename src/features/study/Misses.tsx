@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Camera, RotateCw, Trash2 } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -143,7 +143,13 @@ function Big({ fileId }: { fileId: string }) {
 }
 function Add({ photo, subjects, first, onClose, onSave }: { photo: File; subjects: readonly string[]; first: string; onClose: () => void; onSave: (x: { subject: string; answer: string; note: string }) => Promise<void> }) {
   const { t } = useSettings();
-  const [url] = useState(() => (typeof URL.createObjectURL === 'function' ? URL.createObjectURL(photo) : ''));
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (typeof URL.createObjectURL !== 'function') return;
+    const made = URL.createObjectURL(photo);
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [photo]);
   const [subject, setSubject] = useState(first || subjects[0] || '');
   const [answer, setAnswer] = useState('');
   const [note, setNote] = useState('');

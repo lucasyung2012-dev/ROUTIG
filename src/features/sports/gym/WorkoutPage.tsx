@@ -35,6 +35,18 @@ export function WorkoutPage() {
     const i = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(i);
   }, []);
+  // O descanso acabou sozinho: toca e treme. Pular ou sair não toca.
+  const resting = useRef<number | null>(null);
+  const until = live?.restUntil ?? null;
+  useEffect(() => {
+    if (!until) resting.current = null;
+    else if (until > now) resting.current = until;
+    else if (resting.current === until) {
+      resting.current = null;
+      playSfx('finish');
+      navigator.vibrate?.([200, 100, 200]);
+    }
+  }, [until, now]);
   const back = async () => navigate(`/sports/${(await ensureGym()).id}`, { replace: true });
 
   if (live === undefined || !acts) return <LoadingState label={t('common.loading')} lines={5} />;

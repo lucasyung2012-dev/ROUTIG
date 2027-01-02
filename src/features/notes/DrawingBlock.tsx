@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, useEffect, useId, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
+import { markPenSeen, penWasSeen } from '@/ui/penSeen';
 import { createPortal } from 'react-dom';
 import {
   Check,
@@ -117,13 +118,16 @@ interface DrawingProps {
  */
 export function DrawingBlock(props: DrawingProps) {
   const [fullscreen, setFullscreen] = useState(false);
+  // A folha da nota e a da tela cheia são a mesma: o desfazer também é um só.
+  const past = useRef<Stroke[][]>([]);
+  const future = useRef<Stroke[][]>([]);
   return (
     <>
-      <DrawingSurface {...props} fullscreen={false} onToggleFullscreen={() => setFullscreen(true)} />
+      <DrawingSurface {...props} past={past} future={future} fullscreen={false} onToggleFullscreen={() => setFullscreen(true)} />
       {fullscreen &&
         createPortal(
           <div className="fixed inset-0 z-[80] flex flex-col bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:pt-[max(1rem,env(safe-area-inset-top))]" style={{ overscrollBehavior: 'none' }}>
-            <DrawingSurface {...props} fullscreen onToggleFullscreen={() => setFullscreen(false)} />
+            <DrawingSurface {...props} past={past} future={future} fullscreen onToggleFullscreen={() => setFullscreen(false)} />
           </div>,
           document.body,
         )}
@@ -131,7 +135,24 @@ export function DrawingBlock(props: DrawingProps) {
   );
 }
 
-function DrawingSurface({ strokes, height, background, imageFileId, onPatch, fullscreen, onToggleFullscreen }: DrawingProps & { fullscreen: boolean; onToggleFullscreen: () => void }) {
+/** Um traço pronto não muda: só o que está sendo feito se redesenha. */
+const StrokeLine = memo(function StrokeLine({ s, dim }: { s: Stroke; dim: boolean }) {
+  return (
+    <path
+      d={s.shape ? polylinePath(s.points) : strokePath(s.points)}
+      stroke={s.color}
+      strokeWidth={strokeWidth(s)}
+      strokeOpacity={s.highlight ? 0.4 : dim ? 0.6 : 1}
+      style={s.highlight ? { mixBlendMode: 'multiply' } : undefined}
+      fill="none"
+      strokeLinecap={s.highlight ? 'square' : 'round'}
+      strokeLinejoin="round"
+    />
+  );
+});
+
+type History = MutableRefObject<Stroke[][]>;
+function DrawingSurface({ strokes, height, background, imageFileId, onPatch, past, future, fullscreen, onToggleFullscreen }: DrawingProps & { past: History; future: History; fullscreen: boolean; onToggleFullscreen: () => void }) {
   const { t } = useSettings();
   const toast = useToast();
   const uid = useId().replace(/:/g, '');
@@ -146,7 +167,7 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
   const [hlColor, setHlColor] = useState<string>(HIGHLIGHT_COLORS[0]);
   const [size, setSize] = useState<number>(SIZES[1]);
   const [hlSize, setHlSize] = useState<number>(HIGHLIGHT_SIZES[1]);
-  const [penOnly, setPenOnly] = useState(() => readFlag(PEN_ONLY_KEY, false));
+  const [penOnly, setPenOnly] = useState(() => readFlag(PEN_ONLY_KEY, penWasSeen()));
   const [autoShapes, setAutoShapes] = useState(() => readFlag(SHAPES_KEY, true));
   const [current, setCurrent] = useState<Stroke | null>(null);
   const [lasso, setLasso] = useState<Pt[] | null>(null);
@@ -155,12 +176,11 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
   const [pan, setPan] = useState<Pt>([0, 0]);
   const [confirmClear, setConfirmClear] = useState(false);
   // Histórico em refs: toques rápidos em Desfazer/Refazer sempre veem a pilha mais recente.
-  const past = useRef<Stroke[][]>([]);
-  const future = useRef<Stroke[][]>([]);
   const [, setHistoryTick] = useState(0);
   const bump = () => setHistoryTick((n) => n + 1);
 
   const activePointer = useRef<number | null>(null);
+  const activeTouch = useRef(false);
   const currentRef = useRef<Stroke | null>(null);
   const holdTimer = useRef<number>();
   const lastMove = useRef<Pt>([0, 0]);
@@ -316,6 +336,23 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
   const selBox = strokesBounds(selected);
   const inSelection = (x: number, y: number) => !!selBox && x >= selBox.x - 12 && x <= selBox.x + selBox.w + 12 && y >= selBox.y - 12 && y <= selBox.y + selBox.h + 12;
 
+  /** A caneta encostou com a mão já apoiada: o que a mão começou é desfeito e a caneta assume. */
+  const dropGesture = () => {
+    window.clearTimeout(holdTimer.current);
+    activePointer.current = null;
+    const g = gesture.current;
+    gesture.current = null;
+    setStroke(null);
+    setLasso(null);
+    if (g && (g.kind === 'erase' || g.kind === 'move') && latest.current !== g.base) liveChange(g.base);
+  };
+  const penDown = () => {
+    markPenSeen();
+    // Quem já escolheu no botão "Só a caneta" continua com a escolha.
+    if (!penOnly && readFlag(PEN_ONLY_KEY, true)) setPenOnly(true);
+    if (activePointer.current !== null && activeTouch.current) dropGesture();
+  };
+
   const finishGesture = () => {
     window.clearTimeout(holdTimer.current);
     activePointer.current = null;
@@ -409,20 +446,7 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
   };
   const zoomIndex = ZOOMS.indexOf(zoom as (typeof ZOOMS)[number]);
 
-  const pathOf = (s: Stroke) => (s.shape ? polylinePath(s.points) : strokePath(s.points));
-  const renderStroke = (s: Stroke, key: string | number, dim = false) => (
-    <path
-      key={key}
-      d={pathOf(s)}
-      stroke={s.color}
-      strokeWidth={strokeWidth(s)}
-      strokeOpacity={s.highlight ? 0.4 : dim ? 0.6 : 1}
-      style={s.highlight ? { mixBlendMode: 'multiply' } : undefined}
-      fill="none"
-      strokeLinecap={s.highlight ? 'square' : 'round'}
-      strokeLinejoin="round"
-    />
-  );
+  const renderStroke = (s: Stroke, key: string | number, dim = false) => <StrokeLine key={key} s={s} dim={dim} />;
 
   const highlighting = tool === 'highlighter';
   const palette: readonly string[] = highlighting ? HIGHLIGHT_COLORS : phone ? PHONE_COLORS : COLORS;
@@ -688,10 +712,12 @@ function DrawingSurface({ strokes, height, background, imageFileId, onPatch, ful
           )}
           style={{ touchAction: 'none', aspectRatio: fullscreen ? undefined : `${BOARD_W} / ${height}`, WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } as CSSProperties}
           onPointerDown={(e) => {
+            if (e.pointerType === 'pen') penDown();
             if (!allowed(e) || activePointer.current !== null) return;
             e.preventDefault();
-            e.currentTarget.setPointerCapture(e.pointerId);
+            e.currentTarget.setPointerCapture?.(e.pointerId);
             activePointer.current = e.pointerId;
+            activeTouch.current = e.pointerType === 'touch';
             const p = toBoard(e);
             const pt: Pt = [p[0], p[1]];
             const base = latest.current;

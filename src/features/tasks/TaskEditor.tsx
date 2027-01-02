@@ -19,6 +19,7 @@ import {
   normalizeTags,
   PRIORITIES,
   statusKind,
+  newRecurrence,
   upcomingOccurrences,
   wouldCreateCycle,
   type Recurrence,
@@ -33,6 +34,7 @@ import { SquareTabs } from '@/ui/SquareTabs';
 import { IconButton } from '@/ui/IconButton';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { failKey } from '@/ui/failKey';
 import { useStatusName, useTasksData, type TasksData } from './useTasksData';
 import { useTaskActions } from './useTaskActions';
 
@@ -114,6 +116,8 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
   const dirty = useRef(false);
   const timer = useRef<number>();
   const lastRev = useRef(task?.rev ?? 0);
+  const name = useRef('');
+  if (task) name.current = task.title;
 
   // Quando a tarefa muda no banco (ex.: ocorrência avançou), atualiza o rascunho se não houver edição pendente.
   useEffect(() => {
@@ -126,13 +130,10 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
   const save = useCallback(
     async (next: TaskInput) => {
       if (!taskId) return;
-      if (!next.title.trim()) {
-        setTitleError(true);
-        return;
-      }
-      setTitleError(false);
+      // Sem nome, o resto é guardado com o nome de antes.
+      setTitleError(!next.title.trim());
       try {
-        const result = await updateTask(taskId, next);
+        const result = await updateTask(taskId, next.title.trim() ? next : { ...next, title: name.current });
         lastRev.current = result.task.rev;
         dirty.current = false;
         setSaved(true);
@@ -257,7 +258,7 @@ function TaskEditorDialog({ taskId, defaults, onCreated, onClose, onOpenOther }:
               type="button"
               onClick={() => task && actions.toggle(task)}
               aria-label={closed ? t('tasks.reopen', { title: draft.title }) : t('tasks.markDone', { title: draft.title })}
-              className={cn('mt-2.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-2 transition', closed ? 'bg-success text-white ring-success' : 'ring-line hover:ring-accent')}
+              className={cn('relative mt-2.5 flex h-7 w-7 shrink-0 before:absolute before:-inset-2.5 before:content-[""] items-center justify-center rounded-full ring-2 transition', closed ? 'bg-success text-white ring-success' : 'ring-line hover:ring-accent')}
             >
               {closed && <Check className="h-4 w-4" aria-hidden />}
             </button>
@@ -598,6 +599,7 @@ function ChecklistEditor({ items, onChange }: { items: TaskInput['checklist']; o
 
 function SubtasksEditor({ parent, data, onOpen, onToggle }: { parent: Task; data: TasksData; onOpen: (id: string) => void; onToggle: (t: Task) => void }) {
   const { t } = useSettings();
+  const toast = useToast();
   const [text, setText] = useState('');
   const children = data.active.filter((c) => c.parentId === parent.id);
   return (
@@ -606,16 +608,16 @@ function SubtasksEditor({ parent, data, onOpen, onToggle }: { parent: Task; data
         {children.map((c) => {
           const closed = isClosedKind(statusKind(data.config, c.statusId));
           return (
-            <li key={c.id} className="flex items-center gap-2.5 rounded-lg px-1 py-1 hover:bg-surface-2">
+            <li key={c.id} className="flex min-h-11 items-center gap-2.5 rounded-lg px-1 hover:bg-surface-2">
               <button
                 type="button"
                 onClick={() => onToggle(c)}
                 aria-label={closed ? t('tasks.reopen', { title: c.title }) : t('tasks.markDone', { title: c.title })}
-                className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full ring-2', closed ? 'bg-success text-white ring-success' : 'ring-line')}
+                className={cn('relative flex h-5 w-5 shrink-0 before:absolute before:-inset-3 before:content-[""] items-center justify-center rounded-full ring-2', closed ? 'bg-success text-white ring-success' : 'ring-line')}
               >
                 {closed && <Check className="h-3 w-3" aria-hidden />}
               </button>
-              <button type="button" onClick={() => onOpen(c.id)} className={cn('min-w-0 flex-1 truncate text-left text-sm', closed ? 'text-subtle line-through' : 'text-fg')}>
+              <button type="button" onClick={() => onOpen(c.id)} className={cn('min-h-11 min-w-0 flex-1 truncate text-left text-sm', closed ? 'text-subtle line-through' : 'text-fg')}>
                 {c.title}
               </button>
             </li>
@@ -630,8 +632,13 @@ function SubtasksEditor({ parent, data, onOpen, onToggle }: { parent: Task; data
         onKeyDown={(e) => {
           if (e.key === 'Enter' && text.trim()) {
             e.preventDefault();
-            void createTask(emptyTaskInput({ title: text.trim(), parentId: parent.id, listId: parent.listId, projectId: parent.projectId, originModule: parent.originModule }));
+            const title = text.trim();
             setText('');
+            createTask(emptyTaskInput({ title, parentId: parent.id, listId: parent.listId, projectId: parent.projectId, originModule: parent.originModule })).catch((err: unknown) => {
+              // Não guardou: o texto volta para a caixa.
+              setText((now) => now || title);
+              toast.show(t(failKey(err)), 'error');
+            });
           }
         }}
       />
@@ -687,10 +694,6 @@ function DependenciesEditor({ taskId, value, data, onChange }: { taskId: string 
 
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
-function emptyRecurrence(freq: Recurrence['freq']): Recurrence {
-  return { freq, interval: 1, weekdays: [], pauses: [], exceptions: [], until: null };
-}
-
 /** Dias em que a repetição não vale. Raro: fica na parte "Mais". */
 function PausesEditor({ recurrence: r, onChange }: { recurrence: Recurrence; onChange: (r: Recurrence) => void }) {
   const { t, settings } = useSettings();
@@ -742,7 +745,7 @@ function RecurrenceEditor({ draft, onChange, task, onSkip }: { draft: TaskInput;
       <div className="flex flex-wrap items-end gap-3">
         <Field label={t('tasks.editor.recurrence')}>
           {(id) => (
-            <Select id={id} value={r?.freq ?? ''} onChange={(e) => onChange(e.target.value ? { ...(r ?? emptyRecurrence('daily')), freq: e.target.value as Recurrence['freq'] } : null)}>
+            <Select id={id} value={r?.freq ?? ''} onChange={(e) => onChange(e.target.value ? { ...(r ?? newRecurrence('daily')), freq: e.target.value as Recurrence['freq'] } : null)}>
               <option value="">{t('tasks.editor.noRepeat')}</option>
               {(['daily', 'weekly', 'monthly', 'yearly'] as const).map((f) => (
                 <option key={f} value={f}>

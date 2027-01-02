@@ -124,7 +124,7 @@ export const restoreItem = (id: string) => patch(id, { deletedAt: null }, { acti
 /** Exclusão definitiva. O arquivo só é apagado se nenhum outro item usar. */
 export async function purgeItem(id: string): Promise<void> {
   const db = getDb();
-  await db.transaction('rw', [db.inbox, db.files, db.notes, db.projects, db.interests, db.songs, db.libraryItems, db.kv, db.changelog], async () => {
+  await db.transaction('rw', [db.inbox, db.files, db.notes, db.projects, db.interests, db.songs, db.libraryItems, db.journalDays, db.kv, db.changelog], async () => {
     const item = await db.inbox.get(id);
     if (!item) return;
     await db.inbox.delete(id);

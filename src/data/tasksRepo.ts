@@ -1,17 +1,21 @@
 import { getDb, touch, touchById } from './db';
-import { todayKey } from '@/domain/dates';
+import { leavePurged } from './purged';
+import { toDateKey, todayKey } from '@/domain/dates';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
 import {
+  anchorFor,
   defaultTasksConfig,
   firstStatusOfKind,
   isClosedKind,
-  nextOccurrence,
+  movedTurn,
+  nextTurn,
   normalizeTags,
   STATUS_KINDS,
   statusKind,
   taskInputSchema,
   wouldCreateCycle,
+  type Recurrence,
   type Task,
   type TaskInput,
   type TaskList,
@@ -110,7 +114,10 @@ export async function createList(name: string, color: string): Promise<TaskList>
 export async function updateList(id: string, patch: Partial<Pick<TaskList, 'name' | 'color'>>): Promise<void> {
   const db = getDb();
   await db.transaction('rw', db.taskLists, db.changelog, async () => {
-    await db.taskLists.update(id, { ...patch, ...(patch.name !== undefined ? { name: patch.name.trim().slice(0, 60) } : {}) });
+    await db.taskLists.where('id').equals(id).modify((l) => {
+      Object.assign(l, patch, patch.name !== undefined ? { name: patch.name.trim().slice(0, 60) } : {});
+      touch(l);
+    });
     await log({ entityType: 'taskList', entityId: id, action: 'update', fields: Object.keys(patch) });
   });
 }
@@ -118,8 +125,9 @@ export async function updateList(id: string, patch: Partial<Pick<TaskList, 'name
 /** Remove a lista; as tarefas dela continuam existindo, sem lista. */
 export async function deleteList(id: string): Promise<number> {
   const db = getDb();
-  return db.transaction('rw', db.taskLists, db.tasks, db.changelog, async () => {
+  return db.transaction('rw', db.taskLists, db.tasks, db.kv, db.changelog, async () => {
     const at = nowIso();
+    await leavePurged([['taskLists', id]]);
     const affected = await db.tasks
       .where('listId')
       .equals(id)
@@ -145,6 +153,14 @@ function clean(input: TaskInput): TaskInput {
   return parsed.data;
 }
 
+/** Série por semana, mês ou ano guarda o dia escolhido: adiar uma vez não muda as próximas. */
+function anchored(r: Recurrence | null, anchor: string | undefined): Recurrence | null {
+  if (!r) return null;
+  const { anchor: _, turn: _t, ...rest } = r;
+  return anchor && r.freq !== 'daily' ? { ...rest, anchor } : rest;
+}
+const sameRule = (a: Recurrence, b: Recurrence) => a.freq === b.freq && a.interval === b.interval && [...a.weekdays].sort().join() === [...b.weekdays].sort().join();
+
 async function checkDependencies(taskId: string, dependsOn: string[]): Promise<void> {
   if (dependsOn.length === 0) return;
   const all = await getDb().tasks.toArray();
@@ -164,6 +180,7 @@ export async function createTask(input: TaskInput): Promise<Task> {
   const config = await loadTasksConfig();
   const task: Task = {
     ...data,
+    recurrence: anchored(data.recurrence && { ...data.recurrence, monday: true }, data.recurrence ? anchorFor(data.dueDate, data.recurrence) : undefined),
     id,
     createdAt: at,
     updatedAt: at,
@@ -204,6 +221,19 @@ export async function updateTask(id: string, patch: Partial<TaskInput>): Promise
     // Hora nova escolhida no formulário vale sempre: deixa de ser "só desta vez".
     if (data.once && patch.once === undefined && (data.dueTime !== current.dueTime || !data.recurrence)) data.once = null;
 
+    if (data.recurrence && data.dueDate) {
+      const old = current.recurrence;
+      const keep = old?.anchor ?? (old && old.freq !== 'daily' ? (current.dueDate ?? undefined) : undefined);
+      const moved = data.dueDate !== current.dueDate;
+      // Só o dia mudou (fechar o dia, outro horário): a série fica onde estava. Pelo formulário, a repetição
+      // vem junto: dia ou regra novos recomeçam a série, a não ser que o dia já fosse dela.
+      const anchor = !patch.recurrence && current.dueDate ? keep : !old || !sameRule(old, data.recurrence) ? data.dueDate : moved ? anchorFor(data.dueDate, { ...data.recurrence, anchor: keep }) : keep;
+      const now = anchored(data.recurrence, anchor)!;
+      // Pelo formulário, dia ou regra novos já são a vez certa. Senão, lembra de que dia era esta vez.
+      const same = current.dueDate && old && (!patch.recurrence || (!moved && sameRule(old, data.recurrence)));
+      data.recurrence = same ? movedTurn({ ...now, ...(old.turn ? { turn: old.turn } : {}) }, current.dueDate!, data.dueDate) : now;
+    }
+
     const wasClosed = isClosedKind(statusKind(config, current.statusId));
     const nowKind = statusKind(config, data.statusId);
     const at = nowIso();
@@ -218,10 +248,11 @@ export async function updateTask(id: string, patch: Partial<TaskInput>): Promise
 
     if (nowKind === 'done' && !wasClosed && next.recurrence && next.dueDate) {
       const date = next.dueDate;
-      const following = nextOccurrence(date, next.recurrence, date);
-      next.occurrences = [...current.occurrences, { date, completedAt: at, kind: 'done' as const }].slice(-200);
+      const following = nextTurn(date, next.recurrence);
+      const { turn, ...rule } = next.recurrence;
+      next.occurrences = [...current.occurrences, { date, completedAt: at, kind: 'done' as const, ...(turn ? { turn: turn.from } : {}) }].slice(-200);
       if (following) {
-        next = { ...next, dueDate: following, ...usualTime(next), statusId: firstStatusOfKind(config, 'open'), completedAt: null };
+        next = { ...next, recurrence: rule, dueDate: following, ...usualTime(next), statusId: firstStatusOfKind(config, 'open'), completedAt: null };
       } else {
         next.completedAt = at;
       }
@@ -250,6 +281,31 @@ export async function toggleDone(id: string): Promise<UpdateResult> {
   return updateTask(id, { statusId: firstStatusOfKind(config, closed ? 'open' : 'done') });
 }
 
+/**
+ * Desmarca a vez de uma tarefa que se repete feita em `day`: ela sai do histórico e, se foi a última,
+ * a tarefa volta para aquele dia. A hora trocada "só desta vez" já se perdeu: vale a de sempre.
+ */
+export async function undoOccurrence(id: string, day: string): Promise<void> {
+  const db = getDb();
+  const config = await loadTasksConfig();
+  await db.transaction('rw', db.tasks, db.changelog, async () => {
+    const t = await db.tasks.get(id);
+    const all = t?.occurrences ?? [];
+    const i = all.map((o) => o.kind === 'done' && toDateKey(new Date(o.completedAt)) === day).lastIndexOf(true);
+    if (!t || i < 0) return;
+    const last = i === all.length - 1;
+    await db.tasks.put({
+      ...t,
+      occurrences: all.filter((_, k) => k !== i),
+      ...(last && t.recurrence && all[i]!.turn ? { recurrence: { ...t.recurrence, turn: { from: all[i]!.turn!, to: all[i]!.date } } } : {}),
+      ...(last ? { dueDate: all[i]!.date, completedAt: null, ...(isClosedKind(statusKind(config, t.statusId)) ? { statusId: firstStatusOfKind(config, 'open') } : {}) } : {}),
+      updatedAt: nowIso(),
+      rev: t.rev + 1,
+    });
+    await log({ entityType: ENTITY, entityId: id, action: 'update', fields: ['occurrences'], note: all[i]!.date });
+  });
+}
+
 /** Pula a ocorrência atual de uma tarefa recorrente (vira exceção da série). */
 export async function skipOccurrence(id: string): Promise<UpdateResult> {
   const db = getDb();
@@ -257,8 +313,9 @@ export async function skipOccurrence(id: string): Promise<UpdateResult> {
     const task = await db.tasks.get(id);
     if (!task?.recurrence || !task.dueDate) throw new TaskRuleError('invalid');
     const date = task.dueDate;
-    const recurrence = { ...task.recurrence, exceptions: [...new Set([...task.recurrence.exceptions, date])] };
-    const following = nextOccurrence(date, recurrence, date);
+    // Tarefa de antes da âncora: o dia pulado passa a ser o dia da série (senão o 31 vira 28 para sempre).
+    const recurrence = anchored({ ...task.recurrence, exceptions: [...new Set([...task.recurrence.exceptions, date])] }, task.recurrence.anchor ?? date)!;
+    const following = nextTurn(date, { ...recurrence, ...(task.recurrence.turn ? { turn: task.recurrence.turn } : {}) });
     const at = nowIso();
     const next: Task = {
       ...task,
@@ -272,6 +329,19 @@ export async function skipOccurrence(id: string): Promise<UpdateResult> {
     await db.tasks.put(next);
     await log({ entityType: ENTITY, entityId: id, action: 'skip', note: date });
     return { task: next, completedOccurrence: { date, next: following } };
+  });
+}
+
+/** Desfaz o "pular": a tarefa volta ao dia, à hora e à repetição que tinha, sem mexer no resto. */
+export async function undoSkip(before: Task): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', db.tasks, db.changelog, async () => {
+    const cur = await db.tasks.get(before.id);
+    if (!cur) return;
+    const i = cur.occurrences.map((o) => o.kind === 'skipped' && o.date === before.dueDate).lastIndexOf(true);
+    const { recurrence, dueDate, dueTime, once } = before;
+    await db.tasks.put({ ...cur, recurrence, dueDate, dueTime, ...(once !== undefined || cur.once ? { once: once ?? null } : {}), occurrences: cur.occurrences.filter((_, k) => k !== i), updatedAt: nowIso(), rev: cur.rev + 1 });
+    await log({ entityType: ENTITY, entityId: before.id, action: 'update', fields: ['recurrence', 'dueDate'] });
   });
 }
 

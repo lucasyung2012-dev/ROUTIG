@@ -1,4 +1,5 @@
-import { getDb, touch } from './db';
+import { getDb, later, touch } from './db';
+import { afterPurged, leavePurged } from './purged';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry, EntityRef } from '@/domain/entity';
 import { MAX_FILE_BYTES, sha256Hex, type StoredFile } from '@/domain/inbox';
@@ -17,6 +18,16 @@ export class NoteRuleError extends Error {
 
 async function log(entry: Omit<ChangeEntry, 'at' | 'seq'>): Promise<void> {
   await getDb().changelog.add({ at: nowIso(), ...entry });
+}
+
+/** Quem está escrevendo: só existe com a sincronização ligada (mesmo registro de data/syncRepo.ts). */
+function writer(): Pick<Note, 'by'> {
+  try {
+    const { deviceId } = JSON.parse(localStorage.getItem('routig.sync') ?? '{}') as { deviceId?: unknown };
+    return typeof deviceId === 'string' && deviceId ? { by: deviceId } : {};
+  } catch {
+    return {};
+  }
 }
 
 export type NoteInput = Pick<Note, 'title' | 'mode' | 'blocks' | 'notebookId' | 'collectionIds' | 'category' | 'tags' | 'favorite' | 'links'>;
@@ -38,7 +49,7 @@ function clean(input: NoteInput): NoteInput {
 
 export async function createNote(input: NoteInput): Promise<Note> {
   const at = nowIso();
-  const note: Note = { ...clean(input), id: newId('note'), createdAt: at, updatedAt: at, deletedAt: null, rev: 1 };
+  const note: Note = { ...clean(input), ...writer(), id: newId('note'), createdAt: at, updatedAt: at, deletedAt: null, rev: 1 };
   const db = getDb();
   await db.transaction('rw', db.notes, db.changelog, async () => {
     await db.notes.add(note);
@@ -68,7 +79,7 @@ export async function saveNote(id: string, input: NoteInput, now = Date.now()): 
         if (prune.length) await db.noteVersions.bulkDelete(prune);
       }
     }
-    const next: Note = { ...current, ...data, updatedAt: nowIso(), rev: current.rev + 1 };
+    const next: Note = { ...current, ...data, ...(contentChanged ? writer() : {}), updatedAt: later(nowIso(), current.updatedAt), rev: current.rev + 1 };
     await db.notes.put(next);
     const fields = (Object.keys(data) as (keyof NoteInput)[]).filter((k) => JSON.stringify(current[k]) !== JSON.stringify(data[k]));
     if (fields.length) await log({ entityType: ENTITY, entityId: id, action: 'update', fields });
@@ -89,7 +100,7 @@ export async function restoreVersion(noteId: string, versionId: string): Promise
     if (!note || !version) throw new NoteRuleError('not_found');
     const at = nowIso();
     await db.noteVersions.add({ id: newId('ver'), noteId, at, title: note.title, blocks: note.blocks });
-    const next: Note = { ...note, title: version.title, blocks: version.blocks, updatedAt: at, rev: note.rev + 1 };
+    const next: Note = { ...note, title: version.title, blocks: version.blocks, ...writer(), updatedAt: later(at, note.updatedAt), rev: note.rev + 1 };
     await db.notes.put(next);
     await log({ entityType: ENTITY, entityId: noteId, action: 'restore', note: version.at });
     return next;
@@ -101,7 +112,7 @@ export async function softDeleteNote(id: string): Promise<void> {
   await db.transaction('rw', db.notes, db.changelog, async () => {
     const n = await db.notes.get(id);
     if (!n) return;
-    await db.notes.put({ ...n, deletedAt: nowIso(), updatedAt: nowIso(), rev: n.rev + 1 });
+    await db.notes.put({ ...n, deletedAt: nowIso(), updatedAt: later(nowIso(), n.updatedAt), rev: n.rev + 1 });
     await log({ entityType: ENTITY, entityId: id, action: 'delete' });
   });
 }
@@ -111,7 +122,7 @@ export async function restoreNote(id: string): Promise<void> {
   await db.transaction('rw', db.notes, db.changelog, async () => {
     const n = await db.notes.get(id);
     if (!n) return;
-    await db.notes.put({ ...n, deletedAt: null, updatedAt: nowIso(), rev: n.rev + 1 });
+    await db.notes.put({ ...n, deletedAt: null, updatedAt: later(nowIso(), n.updatedAt), rev: n.rev + 1 });
     await log({ entityType: ENTITY, entityId: id, action: 'restore' });
   });
 }
@@ -170,11 +181,21 @@ export async function createNotebook(name: string, color: string): Promise<Noteb
   return nb;
 }
 
+async function changeNotebook(id: string, change: { name?: string; color?: string }): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', db.notebooks, db.changelog, async () => {
+    await db.notebooks.where('id').equals(id).modify((nb) => {
+      Object.assign(nb, change);
+      touch(nb);
+    });
+    await log({ entityType: 'notebook', entityId: id, action: 'update', fields: Object.keys(change) });
+  });
+}
+
 export async function renameNotebook(id: string, name: string): Promise<void> {
   const clean = name.trim().slice(0, 60);
   if (!clean) return;
-  await getDb().notebooks.update(id, { name: clean });
-  await log({ entityType: 'notebook', entityId: id, action: 'update', fields: ['name'] });
+  await changeNotebook(id, { name: clean });
 }
 
 /** Muda nome e/ou cor do caderno. */
@@ -183,15 +204,15 @@ export async function updateNotebook(id: string, patch: { name?: string; color?:
   if (patch.name !== undefined && patch.name.trim()) change.name = patch.name.trim().slice(0, 60);
   if (patch.color !== undefined && /^#[0-9a-fA-F]{6}$/.test(patch.color)) change.color = patch.color;
   if (!Object.keys(change).length) return;
-  await getDb().notebooks.update(id, change);
-  await log({ entityType: 'notebook', entityId: id, action: 'update', fields: Object.keys(change) });
+  await changeNotebook(id, change);
 }
 
 /** Exclui o caderno; as notas continuam existindo, sem caderno. */
 export async function deleteNotebook(id: string): Promise<number> {
   const db = getDb();
-  return db.transaction('rw', db.notebooks, db.notes, db.changelog, async () => {
+  return db.transaction('rw', db.notebooks, db.notes, db.kv, db.changelog, async () => {
     const at = nowIso();
+    await leavePurged([['notebooks', id]]);
     const moved = await db.notes
       .where('notebookId')
       .equals(id)
@@ -217,7 +238,8 @@ export async function createCollection(name: string): Promise<NoteCollection> {
 /** Exclui a coleção; as notas só deixam de fazer parte dela. */
 export async function deleteCollection(id: string): Promise<void> {
   const db = getDb();
-  await db.transaction('rw', db.noteCollections, db.notes, db.changelog, async () => {
+  await db.transaction('rw', db.noteCollections, db.notes, db.kv, db.changelog, async () => {
+    await leavePurged([['noteCollections', id]]);
     await db.notes.where('collectionIds').equals(id).modify((n) => {
       n.collectionIds = n.collectionIds.filter((c) => c !== id);
       touch(n);
@@ -237,7 +259,11 @@ export async function saveAsTemplate(name: string, title: string, blocks: Block[
 }
 
 export async function deleteTemplate(id: string): Promise<void> {
-  await getDb().noteTemplates.delete(id);
+  const db = getDb();
+  await db.transaction('rw', db.noteTemplates, db.kv, async () => {
+    await leavePurged([['noteTemplates', id]]);
+    await db.noteTemplates.delete(id);
+  });
 }
 
 /** Liga a nota a um registro de outro módulo (sem copiar nada). */
@@ -277,9 +303,9 @@ export async function saveDaySheet(date: string, title: string, strokes: Stroke[
     return;
   }
   if (!strokes.length) return;
-  const at = nowIso();
+  const at = cur ? later(nowIso(), cur.updatedAt) : await afterPurged('notes', id);
   const blocks: Block[] = [{ id: newId('blk'), type: 'drawing', strokes, height: 1300, background: 'dots' }];
-  const note: Note = { ...emptyNoteInput({ title, mode: 'blocks', blocks }), id, createdAt: at, updatedAt: at, deletedAt: null, rev: (cur?.rev ?? 0) + 1 };
+  const note: Note = { ...emptyNoteInput({ title, mode: 'blocks', blocks }), ...writer(), id, createdAt: at, updatedAt: at, deletedAt: null, rev: (cur?.rev ?? 0) + 1 };
   await db.transaction('rw', db.notes, db.changelog, async () => {
     await db.notes.put(note);
     await log({ entityType: ENTITY, entityId: id, action: 'create' });

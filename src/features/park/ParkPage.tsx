@@ -24,7 +24,7 @@ import { IconButton } from '@/ui/IconButton';
 import { Select } from '@/ui/Field';
 import { Segmented } from '@/ui/Segmented';
 import { Switch } from '@/ui/Switch';
-import { useFocus } from '@/features/focus/FocusProvider';
+import { useFocus, useFocusNow } from '@/features/focus/FocusProvider';
 import { formatClock, phaseElapsed, phaseRemaining } from '@/domain/focus';
 import { sound } from '@/features/focus/sound';
 import { Minimap } from './Minimap';
@@ -1595,7 +1595,8 @@ function NoWebgl() {
  */
 function FocusParkPill({ onOpen }: { onOpen: () => void }) {
   const { t } = useSettings();
-  const { timer, now, pause, resume, setSound } = useFocus();
+  const { timer, pause, resume, setSound } = useFocus();
+  const now = useFocusNow();
   if (!timer) return null;
   const remaining = phaseRemaining(timer, now);
   const clock = formatClock(timer.waiting ? (timer.phaseMs ?? 0) : (remaining ?? phaseElapsed(timer, now)));

@@ -42,6 +42,7 @@ import { Button } from '@/ui/Button';
 import { chapterName, unitWords } from '@/features/library/units';
 import { readMark } from '@/domain/route';
 import { cn } from '@/ui/cn';
+import { useKept } from '@/ui/useKept';
 import { Dialog } from '@/ui/Dialog';
 import { LoadingState } from '@/ui/States';
 import { useToast } from '@/ui/toast';
@@ -148,13 +149,19 @@ export function TodayPage() {
   const [gap, setGap] = useState<{ stop: Stop; by: number } | null>(null);
   const [sheet, setSheet] = useState<'mode' | 'streak' | 'add' | null>(null);
   /** O dia e a semana são duas vistas: cada uma cabe sem rolar tanto. */
-  const [view, setView] = useState<'day' | 'week'>('day');
+  const [view, setView] = useKept<'day' | 'week'>(`today.view.${today}`, '/', () => 'day');
   /** A tarefa parada que já está no cartão não se repete na rota. */
   const [stuckKey, setStuckKey] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [burst, setBurst] = useState<string | null>(null);
   const [party, setParty] = useState<Streak | null>(null);
   const busy = useRef(false);
+  // A hora da rota anda sozinha, sem depender do relógio do foco.
+  const [, beat] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => beat((n) => n + 1), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
   // Veio de um aviso: a parada dele já aparece aberta, com o Começar.
   const [query, setQuery] = useSearchParams();
   const go = query.get('go');
@@ -573,7 +580,7 @@ export function TodayPage() {
           onPick={(m) => {
             setSheet(null);
             playSfx('added');
-            void setDayMode(today, m);
+            void setDayMode(today, m).catch(() => toast.show(t('today.failed'), 'error'));
           }}
         />
       )}
@@ -625,9 +632,20 @@ export function TodayPage() {
           }}
           onMinimize={() => setJourney(false)}
           onLeave={() => {
+            const { timer } = focus;
+            const was = active;
             setJourney(false);
             writeActive(null);
             focus.discard();
+            if (timer && was)
+              toast.show(t('today.focus.left'), 'success', {
+                label: t('today.undo'),
+                run: () => {
+                  focus.restore(timer);
+                  writeActive(was);
+                  setJourney(true);
+                },
+              });
           }}
         />
       )}

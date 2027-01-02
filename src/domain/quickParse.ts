@@ -165,7 +165,7 @@ const word = (w: string) => new RegExp(`${B}(?:${w})${E}`);
 
 /** Coisas que se praticam sempre, sem fim marcado: sem dia nem hora, viram objetivo e não tarefa. */
 const dm = (d: DateKey) => `${+d.slice(8)}/${+d.slice(5, 7)}`;
-const PRACTICE = /^\s*(?:(?:tocar|praticar|treinar) |(?:estudar|aprender|falar) (?:alemao|chines|mandarim|ingles|espanhol|frances|japones|coreano|italiano)|(?:ir (?:na|a|pra|para a) |fazer )?(?:academia|kumon|musculacao|yoga|natacao|esportes?|exercicios?)\b|correr\b|meditar\b|(?:practice|play the|play guitar|work out|study german|study chinese)\b)/;
+export const PRACTICE = /^\s*(?:(?:tocar|praticar|treinar) |(?:estudar|aprender|falar) (?:alemao|chines|mandarim|ingles|espanhol|frances|japones|coreano|italiano)|(?:ir (?:na|a|pra|para a) |fazer )?(?:academia|kumon|musculacao|yoga|natacao|esportes?|exercicios?)\b|correr\b|meditar\b|(?:practice|play the|play guitar|work out|study german|study chinese)\b)/;
 
 const WD = 'domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado';
 /** "Viagem para a praia sexta a domingo", "vou viajar de sexta até domingo": os dois dias viram datas. */
@@ -213,12 +213,15 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   x.swap(/ (?:no |o )?(?:mes que vem|proximo mes|next month)(?![a-z])/, () => ` dia ${dm(`${addMonths(`${today.slice(0, 7)}-01`, 1)}`)} `);
   x.swap(/ (?:n?[oe]ss?t?e |no |este |esse )?(?:fim de semana|final de semana|weekend)(?![a-z])/, () => ` dia ${dm(addDays(today, (6 - weekday(today) + 7) % 7))} `);
   x.swap(/ (?:ate|antes d[oe]) (?:o )?natal(?![a-z])/, () => ' ate dia 24/12 ');
-  if (/^\s*(?!r\$)[a-z]/.test(x.p)) x.swap(/ (?:por|ao) dia(?![a-z])/, () => ' todo dia ');
-  const yearly = !!x.take(word('tod[oa]s? (?:os )?anos?|every year')) || /\b(?:aniversario|niver|birthday)\b/.test(x.p);
+  if (/^\s*(?!r\$)[a-z]/.test(x.p)) x.swap(/ (?:por|ao) dia(?![a-z]| \d)/, () => ' todo dia ');
+  // Comprar o presente ou o bolo "do aniversário" é uma vez só: todo ano volta o aniversário, e não o que se faz por causa dele.
+  const errand = /(?<![a-z])(?!(?:ir|ser|ter) )[a-z]{2,}[aei]r (?!(?:de )?(?:[oa] )?(?:aniversario|niver)\b)[^,;]*\b(?:aniversario|niver)\b/.test(x.p);
+  const yearly = !!x.take(word('tod[oa]s? (?:os )?anos?|every year')) || (!errand && /\b(?:aniversario|niver|birthday)\b/.test(x.p));
   const all = plain(x.s);
   const evening = /\b(jantar|noite|dinner|tonight)/.test(all);
   // "Filme amanhã 9" é de noite.
-  const late = evening || /\b(?:filme|cinema|balada)\b/.test(all);
+  // Festa, show, teatro e pizza também. "Festa da escola" e "aula de teatro" não.
+  const late = evening || /\b(?:filme|cinema|balada)\b/.test(all) || (/(?<!\b(?:d[eoa]s?|comprar|arrumar|fazer|ensaiar) )\b(?:festa|show|teatro|pizza|pizzaria|barzinho|boate)\b/.test(all) && !/\b(?:escola|colegio|infantil|junina|cafe)\b/.test(all));
 
   // Números falados antes de "vezes", "horas", "minutos" e "capítulos".
   x.swap(new RegExp(`${B}(${Object.keys(NUMBERS).join('|')}) (?=vez|hora|min|capitulo|dias por)`), (m) => ` ${NUMBERS[m[1]!]} `);
@@ -289,7 +292,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   // "As férias vão até dia 28/1": o período começa hoje.
   const until = /\b(ferias|viagem|vacation|holidays|trip)\b/.test(all) && !/\d.*\b(?:ate|until)\b/.test(all) ? x.take(/(?:vao |vai |go |last )?(?:ate|until)(?: o| a)?(?: dia)? (\d{1,2})(?:\/(\d{1,2}))?(?!\d|\s?h|:)/) : null;
   // "Passar com 9 até 20 de março": o 9 é a nota.
-  const range = x.take(/(?<!\b(?:com|nota|tirar|tirando|media|de) )(?<!\d)(?:de |do |dia )*(?<!\b(?:com|nota|tirar|tirando|media) )(\d{1,2})(?:\/(\d{1,2}))? (?:a|ate|to)(?: o)?(?: dia)? (\d{1,2})(?:\/(\d{1,2}))(?!\d)/) ?? x.take(/(?:de |do )?dia (\d{1,2})(?:\/(\d{1,2}))? (?:a|ate)(?: o)?(?: dia)? (\d{1,2})(?:\/(\d{1,2}))?(?!\d|\s?h|:)/);
+  const range = x.take(/(?<!\b(?:com|nota|tirar|tirando|media|de) )(?<!\d)(?:de |do |dia )*(?<!\b(?:com|nota|tirar|tirando|media) )(\d{1,2})(?:\/(\d{1,2}))? (?:ao?|ate|to)(?: o)?(?: dia)? (\d{1,2})(?:\/(\d{1,2}))(?!\d)/) ?? x.take(/(?:de |do )?dia (\d{1,2})(?:\/(\d{1,2}))? (?:ao?|ate)(?: o)?(?: dia)? (\d{1,2})(?:\/(\d{1,2}))?(?!\d|\s?h|:)/);
   if (until) {
     endDate = dayOf(Number(until[1]), Number(until[2] ?? 0), today);
     date = endDate && today;
@@ -302,9 +305,13 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
     if (!date) endDate = null;
   } else {
     due = takeDue(x, today);
-    const d = due ? null : x.take(new RegExp(`${B}(?:n?[oa] )?(?:dia )?(\\d{1,2})/(\\d{1,2})(?:/\\d{2,4})?${E}`)) ?? x.take(new RegExp(`${B}(?:n?[oa] )?dia (\\d{1,2})${E}`));
+    const d = due ? null : x.take(new RegExp(`${B}(?:n?[oa] )?(?:dia )?(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?${E}`)) ?? x.take(new RegExp(`${B}(?:n?[oa] )?dia (\\d{1,2})${E}`));
     if (due) date = null;
-    else if (d) date = dayOf(Number(d[1]), Number(d[2] ?? 0), today);
+    else if (d) {
+      // "20/3/2028": o ano dito vale, se ainda não passou.
+      const full = d[3]?.length === 4 ? `${d[3]}-${d[2]!.padStart(2, '0')}-${d[1]!.padStart(2, '0')}` : '';
+      date = isDateKey(full) && full >= today ? full : dayOf(Number(d[1]), Number(d[2] ?? 0), today);
+    }
     else if (x.take(word('depois de amanha|day after tomorrow'))) date = addDays(today, 2);
     else if (x.take(word('amanha|tomorrow'))) date = addDays(today, 1);
     else if (x.take(word('hoje|today|tonight'))) date = today;
@@ -379,7 +386,7 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
       .replace(/(?:[\s,.;:-]+(?:e|de|do|da|no|na|às|as|em|até|ao|aos|a|o|das|dos|por|para|pra|pro|at|on))$|[\s,.;:-]+$/i, '')
       .trim();
   // "Comemoração à noite dia 24": sem hora dita, vale uma aproximada.
-  if (date && !endDate && start === null && !wantsGoal) {
+  if ((date || (repeat.length && repeat.length < 7)) && !endDate && start === null && !wantsGoal) {
     const part = /,?\s+(?:de|pela|à|a|in the|at)\s+(manh[ãa]|tarde|noite|morning|afternoon|evening|night)$/i.exec(title);
     if (part && !/^(?:natal|ano[- ]novo|v[ée]spera)/i.test(title)) {
       title = title.slice(0, part.index).trim();

@@ -1,4 +1,4 @@
-import { getDb, touch } from './db';
+import { getDb, later, touch } from './db';
 import { newId, nowIso } from '@/domain/ids';
 import type { ChangeEntry } from '@/domain/entity';
 import { addDays, diffDays, type DateKey } from '@/domain/dates';
@@ -103,6 +103,8 @@ function clean(input: EventInput): EventInput {
 
 export async function createEvent(input: EventInput): Promise<CalendarEvent> {
   const data = clean(input);
+  // Só a série que nasce agora conta a semana de segunda a domingo (ver Recurrence.monday).
+  if (data.recurrence) data.recurrence = { ...data.recurrence, monday: true };
   const at = nowIso();
   const event: CalendarEvent = { ...data, id: newId('evt'), createdAt: at, updatedAt: at, deletedAt: null, rev: 1 };
   const db = getDb();
@@ -234,7 +236,7 @@ export async function deleteFollowing(id: string, seriesDate: DateKey): Promise<
 
 async function softDelete(e: CalendarEvent): Promise<void> {
   const at = nowIso();
-  await getDb().events.put({ ...e, deletedAt: at, updatedAt: at, rev: e.rev + 1 });
+  await getDb().events.put({ ...e, deletedAt: at, updatedAt: later(at, e.updatedAt), rev: e.rev + 1 });
   await log({ entityType: ENTITY, entityId: e.id, action: 'delete' });
 }
 

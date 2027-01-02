@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { memo, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Eraser, Highlighter, PenLine, Undo2, X } from 'lucide-react';
@@ -11,6 +11,7 @@ import { LoadingState } from '@/ui/States';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { markPenSeen, penWasSeen } from '@/ui/penSeen';
 
 /** Medidas da folha (unidades do desenho). */
 const W = 1000;
@@ -41,6 +42,11 @@ export function PaperScreen({ date, onClose }: { date: DateKey; onClose: () => v
   );
 }
 
+/** Um traço pronto não muda: só o que está sendo feito se redesenha. */
+const Line = memo(function Line({ s }: { s: Stroke }) {
+  return <path d={strokePath(s.points)} stroke={s.color} strokeWidth={strokeWidth(s)} strokeOpacity={s.highlight ? 0.5 : 1} fill="none" strokeLinecap="round" strokeLinejoin="round" />;
+});
+
 type Tool = 'pen' | 'mark' | 'erase';
 
 function Sheet({ date, onClose }: { date: DateKey; onClose?: () => void }) {
@@ -59,29 +65,41 @@ function Ink({ date, initial, onClose }: { date: DateKey; initial: Stroke[]; onC
   const [past, setPast] = useState<Stroke[][]>([]);
   const [tool, setTool] = useState<Tool>('pen');
   const [ink, setInk] = useState<string>(INKS[0]);
-  const cur = useRef<{ id: number; stroke: Stroke | null; before: Stroke[] } | null>(null);
+  const cur = useRef<{ id: number; touch: boolean; stroke: Stroke | null; before: Stroke[] } | null>(null);
   const list = useRef(strokes);
-  /** Depois que a caneta encosta uma vez, a mão apoiada na tela não risca. */
-  const penSeen = useRef(false);
   const dirty = useRef(false);
   const timer = useRef(0);
   const title = capitalizeFirst(formatDateKey(date, settings.locale, { weekday: 'long', day: 'numeric', month: 'long' }));
 
-  const flush = () => {
+  const flush = async (): Promise<boolean> => {
     window.clearTimeout(timer.current);
-    if (!dirty.current) return;
+    if (!dirty.current) return true;
     dirty.current = false;
-    void saveDaySheet(date, t('paper.noteTitle', { date: title }), list.current).catch((e: unknown) => toast.show(t(failKey(e)), 'error'));
+    try {
+      await saveDaySheet(date, t('paper.noteTitle', { date: title }), list.current);
+      return true;
+    } catch (e) {
+      // Não guardou: continua por guardar, e a próxima chance tenta de novo.
+      dirty.current = true;
+      toast.show(t(failKey(e)), 'error');
+      return false;
+    }
+  };
+  const warned = useRef(false);
+  /** Fechar espera guardar. Se não der, avisa e fica; no segundo toque, fecha assim mesmo. */
+  const leave = async () => {
+    if ((await flush()) || warned.current) onClose?.();
+    else warned.current = true;
   };
   const flushRef = useRef(flush);
   flushRef.current = flush;
   useEffect(() => {
     // Trocar de app no iPad pode encerrar a página: guarda antes.
-    const hide = () => document.hidden && flushRef.current();
+    const hide = () => void (document.hidden && flushRef.current());
     document.addEventListener('visibilitychange', hide);
     return () => {
       document.removeEventListener('visibilitychange', hide);
-      flushRef.current();
+      void flushRef.current();
     };
   }, []);
   // Folha mudou em outro aparelho: mostra, se aqui não há nada por guardar.
@@ -96,7 +114,7 @@ function Ink({ date, initial, onClose }: { date: DateKey; initial: Stroke[]; onC
     setStrokes(next);
     dirty.current = true;
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => flushRef.current(), 900);
+    timer.current = window.setTimeout(() => void flushRef.current(), 900);
   };
   const at = (e: { clientX: number; clientY: number; pressure: number; pointerType: string }): [number, number, number] => {
     const r = svg.current!.getBoundingClientRect();
@@ -110,12 +128,21 @@ function Ink({ date, initial, onClose }: { date: DateKey; initial: Stroke[]; onC
     if (keep.length !== list.current.length) change(keep);
   };
   const down = (e: RPointerEvent<SVGSVGElement>) => {
-    if (e.pointerType === 'pen') penSeen.current = true;
-    if (cur.current || (e.pointerType === 'touch' && penSeen.current)) return;
+    if (e.pointerType === 'pen') {
+      markPenSeen();
+      // A mão já estava apoiada: o risco dela some e a caneta assume.
+      if (cur.current?.touch) {
+        if (list.current !== cur.current.before) change(cur.current.before);
+        cur.current = null;
+        setLive(null);
+      }
+    }
+    // Depois que a caneta encosta uma vez, a mão apoiada na tela não risca.
+    if (cur.current || (e.pointerType === 'touch' && penWasSeen())) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const p = at(e);
-    cur.current = { id: e.pointerId, before: list.current, stroke: tool === 'erase' ? null : { color: tool === 'mark' ? '#FFD84A' : ink, width: tool === 'mark' ? 26 : 4, points: [p], ...(tool === 'mark' ? { highlight: true } : {}) } };
+    cur.current = { id: e.pointerId, touch: e.pointerType === 'touch', before: list.current, stroke: tool === 'erase' ? null : { color: tool === 'mark' ? '#FFD84A' : ink, width: tool === 'mark' ? 26 : 4, points: [p], ...(tool === 'mark' ? { highlight: true } : {}) } };
     if (tool === 'erase') erase(p);
     else setLive(cur.current.stroke);
   };
@@ -143,7 +170,6 @@ function Ink({ date, initial, onClose }: { date: DateKey; initial: Stroke[]; onC
       {icon}
     </button>
   );
-  const draw = (s: Stroke, i: number | string) => <path key={i} d={strokePath(s.points)} stroke={s.color} strokeWidth={strokeWidth(s)} strokeOpacity={s.highlight ? 0.5 : 1} fill="none" strokeLinecap="round" strokeLinejoin="round" />;
 
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-[2rem] bg-surface ring-1 ring-line/60">
@@ -177,7 +203,7 @@ function Ink({ date, initial, onClose }: { date: DateKey; initial: Stroke[]; onC
             setPast((h) => h.slice(0, -1));
           }}
         />
-        {onClose && <IconButton label={t('common.close')} icon={<X className="h-5 w-5" />} onClick={onClose} />}
+        {onClose && <IconButton label={t('common.close')} icon={<X className="h-5 w-5" />} onClick={() => void leave()} />}
       </div>
       {/* O papel é claro também no tema escuro: a tinta é sempre a mesma. */}
       <div className="relative min-h-0 flex-1 bg-[#FFFDF8]">
@@ -192,8 +218,10 @@ function Ink({ date, initial, onClose }: { date: DateKey; initial: Stroke[]; onC
           <text x="40" y="74" fontSize="40" fontWeight="700" fill="#1B1840">
             {title}
           </text>
-          {strokes.map(draw)}
-          {live && draw(live, 'live')}
+          {strokes.map((s, i) => (
+            <Line key={i} s={s} />
+          ))}
+          {live && <Line s={live} />}
         </svg>
       </div>
     </div>

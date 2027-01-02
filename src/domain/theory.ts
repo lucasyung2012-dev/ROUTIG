@@ -105,7 +105,9 @@ export function theoryRound(skill: TheorySkill, level: number, tx: TheoryText, r
       const i = 1 + Math.floor(rnd() * 6);
       sign = root + i;
       const near = f.filter((_, k) => k !== i);
-      a = { id: sign, kind: 'choice', q: tx.field(show(root), DEGREE[i]!), ...mix(show(f[i]!), [...near, f[i]!.endsWith('m') ? f[i]!.slice(0, -1) : `${f[i]}m`].map(show)), why: tx.fieldWhy(show(root), f.map(show).join(' · ')) };
+      // O maior no lugar do menor, e o contrário. Diminuto e com sétima não têm essa troca.
+      const swap = /^[A-G][#b]?m?$/.test(f[i]!) ? [f[i]!.endsWith('m') ? f[i]!.slice(0, -1) : `${f[i]}m`] : [];
+      a = { id: sign, kind: 'choice', q: tx.field(show(root), DEGREE[i]!), ...mix(show(f[i]!), [...near, ...swap].map(show)), why: tx.fieldWhy(show(root), f.map(show).join(' · ')) };
     } else if (skill === 'triads' || skill === 'sevenths') {
       const kind = pick<ChordKind>(skill === 'triads' ? (level < 2 ? ['', 'm'] : ['', 'm', 'dim']) : ['7M', 'm7', '7', ...(level > 2 ? (['m7(b5)'] as const) : [])]);
       const notes = chordNotes(root, kind);

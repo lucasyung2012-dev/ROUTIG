@@ -7,6 +7,7 @@ import { ALL, BASE, buildFont, PER_PAGE, ready, SMALL, TALL, thin, type Ink } fr
 import { playSfx } from '@/services/sfx';
 import { BackLink } from '@/ui/BackLink';
 import { Button } from '@/ui/Button';
+import { markPenSeen, penWasSeen } from '@/ui/penSeen';
 import { PageHeader } from '@/ui/PageHeader';
 import { LoadingState } from '@/ui/States';
 import { Switch } from '@/ui/Switch';
@@ -36,8 +37,8 @@ function Cell({ ch, ink, onInk }: { ch: string; ink: Ink[]; onInk: (l: Ink[]) =>
         aria-label={t(ink.length ? 'myLetter.cellDone' : 'myLetter.cell', { letter: ch })}
         className="block aspect-square w-full touch-none select-none"
         onPointerDown={(e) => {
-          if (e.pointerType === 'pen') penSeen = true;
-          else if (penSeen && e.pointerType === 'touch') return;
+          if (e.pointerType === 'pen') markPenSeen();
+          else if (penWasSeen() && e.pointerType === 'touch') return;
           e.preventDefault();
           e.currentTarget.setPointerCapture?.(e.pointerId);
           line.current = at(e, e.currentTarget);
@@ -76,7 +77,6 @@ function Cell({ ch, ink, onInk }: { ch: string; ink: Ink[]; onInk: (l: Ink[]) =>
     </div>
   );
 }
-let penSeen = false;
 
 /** "Minha letra": a pessoa escreve o alfabeto uma vez e o app passa a usar a letra dela. */
 export function MyLetterPage() {

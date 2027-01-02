@@ -185,14 +185,17 @@ export function parseChordList(text: string): string[] {
   // A barra solta separa; colada ao acorde é o baixo ("D/F#").
   for (const raw of text.split(/[\s,;|]+/)) {
     const c = raw.trim();
-    if (!c || c === '/' || seen.has(c.toLowerCase())) continue;
-    seen.add(c.toLowerCase());
+    // "CM7" (maior) e "Cm7" (menor) são dois acordes.
+    const key = c.replace(/[^M]/g, (x) => x.toLowerCase());
+    if (!c || c === '/' || seen.has(key)) continue;
+    seen.add(key);
     out.push(c);
   }
   return out;
 }
 
-const CHORD_TOKEN = /^[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add)?\d{0,2}(?:[#b]\d{1,2})*(?:\/[A-G](?:#|b)?)?$/;
+/** "C7M", "D7sus4", "G7(9)", "Bm7(b5)", "A°", "D/F#". */
+const CHORD_TOKEN = /^[A-G][#b]?(?:maj|min|dim|aug|m|M|°|º|ø|\+)?\d{0,2}M?(?:sus\d?|add\d{1,2})?(?:[#b]\d{1,2})*(?:\((?:[#b]?\d{1,2}[,/]?)+\))*(?:\/[A-G][#b]?)?$/;
 
 /** Acordes que aparecem numa cifra (linhas só de acordes). Ajuda a preencher a lista. */
 export function chordsInSheet(sheet: string): string[] {

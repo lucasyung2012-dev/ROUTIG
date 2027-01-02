@@ -26,7 +26,7 @@ import { isDue } from '@/domain/srs';
 import { isGoalOverdue, isOpenGoal } from '@/domain/goals';
 import { GoalProgressView } from '@/features/goals/goalsUi';
 import { useGoals } from '@/features/goals/useGoals';
-import { useFocus } from '@/features/focus/FocusProvider';
+import { useFocus, useFocusNow } from '@/features/focus/FocusProvider';
 import { useMusic } from '@/features/music/useMusic';
 import { useSports } from '@/features/sports/useSports';
 import { useInsightsData } from '@/features/insights/useInsightsData';
@@ -638,7 +638,8 @@ export function GoalsCard() {
 /** Focus (Parte 13): minutos de hoje e a sessão em andamento, se houver. */
 export function FocusCard() {
   const { t } = useSettings();
-  const { timer, now } = useFocus();
+  const { timer } = useFocus();
+  const now = useFocusNow();
   const today = todayKey();
   const minutes = useLiveQuery(async () => (await getDb().focusSessions.where('date').equals(today).toArray()).filter((s) => !s.deletedAt).reduce((a, s) => a + s.actualMin, 0), [today]);
   return (

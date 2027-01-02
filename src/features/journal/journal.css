@@ -13,6 +13,7 @@
   --jsoft: #5d5d78;
   --jpen: #2450c4;
   --scr: #e8587a;
+  --jask: #c22a50;
   --mark: #ffd24a;
   --hole: #4a3aa8;
   color: var(--jink);
@@ -35,6 +36,7 @@
     --jsoft: #b5b2c8;
     --jpen: #9ab6ff;
       --scr: #ff8fa8;
+  --jask: #ff8fa8;
     --mark: #7a6016;
     --hole: #0b0918;
   }
@@ -51,6 +53,7 @@
   --jsoft: #b5b2c8;
   --jpen: #9ab6ff;
   --scr: #ff8fa8;
+  --jask: #ff8fa8;
   --mark: #7a6016;
   --hole: #0b0918;
 }

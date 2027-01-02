@@ -121,11 +121,14 @@ export function indicatorCurrent(ind: GoalIndicator, checkins: Array<Pick<GoalCh
   return best?.value ?? ind.start;
 }
 
+/** 100% só quando chegou: 995 de 1000 é 99%. */
+const roundPercent = (p: number, done: boolean) => (done ? 100 : Math.max(0, Math.min(99, Math.round(p))));
+
 /** 0 a 100. Funciona para subir (ler 12 livros) e para descer (de 90 para 70 segundos). */
 export function indicatorPercent(ind: Pick<GoalIndicator, 'start' | 'target'>, current: number): number {
   if (ind.target === ind.start) return current === ind.target ? 100 : 0;
   const p = ((current - ind.start) / (ind.target - ind.start)) * 100;
-  return Math.max(0, Math.min(100, Math.round(p)));
+  return roundPercent(p, p >= 100);
 }
 
 /** Nível atual da habilidade: o último registrado, ou null. */
@@ -155,12 +158,12 @@ export function goalProgress(goal: Pick<Goal, 'type' | 'indicators' | 'milestone
         const current = indicatorCurrent(indicator, checkins);
         return { indicator, current, percent: indicatorPercent(indicator, current) };
       });
-      return { kind: 'percent', parts, percent: parts.length ? Math.round(parts.reduce((a, p) => a + p.percent, 0) / parts.length) : 0 };
+      return { kind: 'percent', parts, percent: parts.length ? roundPercent(parts.reduce((a, p) => a + p.percent, 0) / parts.length, parts.every((p) => p.percent === 100)) : 0 };
     }
     case 'stages': {
       const total = goal.milestones.length;
       const done = goal.milestones.filter((m) => m.done).length;
-      return { kind: 'stages', done, total, percent: total ? Math.round((done / total) * 100) : null };
+      return { kind: 'stages', done, total, percent: total ? roundPercent((done / total) * 100, done === total) : null };
     }
     case 'skill':
       return { kind: 'level', current: currentLevel(checkins), target: goal.levelTarget, max: goal.levelMax };

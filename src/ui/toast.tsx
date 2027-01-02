@@ -10,6 +10,7 @@ interface ToastItem {
   kind: ToastKind;
   message: string;
   action?: { label: string; run: () => void };
+  persistent?: boolean;
 }
 
 interface ToastApi {
@@ -29,7 +30,10 @@ export function ToastProvider({ children, closeLabel }: { children: ReactNode; c
     (message, kind = 'success', action, options) => {
       if (kind === 'success') playSuccess();
       const id = ++seq.current;
-      setItems((list) => [...list.filter((x) => x.kind === 'error' && x.message !== message).slice(-1), { id, kind, message, action }]);
+      setItems((list) => {
+        const other = list.filter((x) => x.message !== message);
+        return [...other.filter((x) => x.persistent), ...other.filter((x) => x.kind === 'error' && !x.persistent).slice(-1), { id, kind, message, action, persistent: options?.persistent }];
+      });
       // Simples: 3,5 s. Com "Desfazer": 5 s. Erros: 8 s. Decisões (persistent): até o toque.
       if (!options?.persistent) window.setTimeout(() => dismiss(id), kind === 'error' ? 8000 : action ? 5000 : 3500);
     },

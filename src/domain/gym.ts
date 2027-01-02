@@ -164,13 +164,13 @@ export function nextPlan(plans: readonly GymPlan[], acts: readonly WithSets[]): 
   return plans[(plans.findIndex((p) => p.id === last?.planId) + 1) % plans.length]!;
 }
 /** Os exercícios já com a carga e as repetições da última vez. */
-export function prepare(exercises: readonly GymExercise[], acts: readonly WithSets[]): LiveExercise[] {
+export function prepare(exercises: readonly GymExercise[], acts: readonly WithSets[], locale?: string): LiveExercise[] {
   const stats = new Map(exerciseStats(acts).map((e) => [e.key, e]));
   return exercises.map((e) => {
     const last = stats.get(exKey(e.name))?.days.at(-1)?.sets;
     // Mudou de repetições para tempo: o número antigo não serve mais.
     const same = last?.[0]?.unit === e.unit ? last : undefined;
-    return { name: e.name, ...(e.unit ? { unit: e.unit } : {}), ...(e.max || e.fail ? { aim: repsText(e) } : {}), sets: Array.from({ length: e.sets }, (_, i) => ({ reps: same?.[i]?.reps ?? same?.at(-1)?.reps ?? e.reps, kg: last?.[i]?.kg ?? last?.at(-1)?.kg ?? e.kg, done: false })) };
+    return { name: e.name, ...(e.unit ? { unit: e.unit } : {}), ...(e.max || e.fail ? { aim: repsText(e, locale) } : {}), sets: Array.from({ length: e.sets }, (_, i) => ({ reps: same?.[i]?.reps ?? same?.at(-1)?.reps ?? e.reps, kg: last?.[i]?.kg ?? last?.at(-1)?.kg ?? e.kg, done: false })) };
   });
 }
 export const doneSets = (w: Pick<LiveWorkout, 'items'>): GymSet[] => w.items.flatMap((e) => e.sets.filter((s) => s.done).map((s) => ({ ex: e.name, reps: s.reps, kg: s.kg, ...(e.unit ? { unit: e.unit } : {}) })));

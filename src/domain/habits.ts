@@ -260,7 +260,9 @@ export function habitPeriods(
       const log = logs.get(x);
       if (log && logMeets(h.method, s, log.value)) achieved++;
     }
-    out.push({ start, end, expected: s.times, achieved, met: achieved >= s.times, paused, current: start <= today && today <= end });
+    // Começou no meio do período: só pede o que cabia nos dias que existiram.
+    const expected = Math.min(s.times, diffDays(end, start < h.startDate ? h.startDate : start) + 1);
+    out.push({ start, end, expected, achieved, met: achieved >= expected, paused, current: start <= today && today <= end });
     d = addDays(end, 1);
   }
   return out;

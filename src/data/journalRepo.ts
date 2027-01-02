@@ -13,6 +13,7 @@ import type { ChangeEntry } from '@/domain/entity';
 import type { DateKey } from '@/domain/dates';
 import { fromMinutes, occurrencesInRange } from '@/domain/events';
 import { cleanPatch, monthDays, placeLine, type JournalDay, type JournalLine, type JournalPatch, type JournalSheet, type JournalThing } from '@/domain/journal';
+import { stampParts } from '@/domain/journalMerge';
 import { editFeel, learnKey, putMood, sayFeel, type Feel, type MoodId } from '@/domain/moods';
 import { iconFor, type RouteIcon } from '@/domain/routeIcons';
 import { goalsOf } from '@/domain/habitLink';
@@ -121,7 +122,7 @@ export async function saveJournalDay(date: DateKey, patch: JournalPatch): Promis
     const at = nowIso();
     const cur = await db.journalDays.get(idOf(date));
     const old: JournalDay = cur && !cur.deletedAt ? cur : { id: idOf(date), date, mood: null, bed: null, wake: null, screen: null, phrase: '', photoId: null, createdAt: at, updatedAt: at, deletedAt: null, rev: cur?.rev ?? 0 };
-    await db.journalDays.put({ ...old, ...cleanPatch(patch), updatedAt: at, rev: old.rev + 1 });
+    await db.journalDays.put(stampParts(old, { ...old, ...cleanPatch(patch), updatedAt: at, rev: old.rev + 1 }, at));
     await log({ entityType: 'journal', entityId: idOf(date), action: cur ? 'update' : 'create' });
   });
 }
@@ -131,7 +132,7 @@ async function setLines(date: DateKey, change: (l: JournalLine[]) => JournalLine
   await db.transaction('rw', db.journalDays, db.changelog, async () => {
     await saveJournalDay(date, {});
     const d = (await db.journalDays.get(idOf(date)))!;
-    await db.journalDays.put({ ...d, lines: change(d.lines ?? []) });
+    await db.journalDays.put(stampParts(d, { ...d, lines: change(d.lines ?? []) }, d.updatedAt));
   });
 }
 const MEND_DAY: DateKey = '2026-12-22';

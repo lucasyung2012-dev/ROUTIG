@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Mic, NotebookPen, Save, Square, Volume2 } from 'lucide-react';
@@ -8,6 +8,7 @@ import { createNote, emptyNoteInput, linkNote, storeNoteFile } from '@/data/note
 import { newId } from '@/domain/ids';
 import type { Language } from '@/domain/languages';
 import { notePreview } from '@/domain/notes';
+import { useAudioRecorder } from '@/features/inbox/useAudioRecorder';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, Input, Select } from '@/ui/Field';
@@ -25,11 +26,9 @@ export function PronunciationTab({ lang }: { lang: Language }) {
   const toast = useToast();
   const { list } = useVocab(lang.id);
   const [text, setText] = useState('');
-  const [recording, setRecording] = useState(false);
   const [clip, setClip] = useState<{ blob: Blob; url: string } | null>(null);
-  const recorder = useRef<MediaRecorder | null>(null);
-  const chunks = useRef<Blob[]>([]);
-  const supported = typeof window !== 'undefined' && typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+  // O gravador de todo o app: desliga o microfone ao sair da tela.
+  const { supported, recording, start: record, stop } = useAudioRecorder(async (blob) => setClip({ blob, url: URL.createObjectURL(blob) }));
 
   useEffect(
     () => () => {
@@ -38,37 +37,14 @@ export function PronunciationTab({ lang }: { lang: Language }) {
     [clip],
   );
 
-  const start = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const rec = new MediaRecorder(stream);
-      chunks.current = [];
-      rec.ondataavailable = (e) => {
-        if (e.data.size) chunks.current.push(e.data);
-      };
-      rec.onstop = () => {
-        stream.getTracks().forEach((tr) => tr.stop());
-        const blob = new Blob(chunks.current, { type: rec.mimeType || 'audio/mp4' });
-        setClip({ blob, url: URL.createObjectURL(blob) });
-      };
-      rec.start();
-      recorder.current = rec;
-      setRecording(true);
-    } catch {
-      toast.show(t('languages.pron.micDenied'), 'error');
-    }
-  };
-  const stop = () => {
-    recorder.current?.stop();
-    setRecording(false);
-  };
+  const start = () => void record().catch(() => toast.show(t('languages.pron.micDenied'), 'error'));
 
   /** Guarda a gravação como material do idioma (uma nota com o áudio). */
   const save = async () => {
     if (!clip) return;
     try {
       const ext = clip.blob.type.includes('webm') ? 'webm' : 'm4a';
-      const file = await storeNoteFile(clip.blob, `${lang.name} - ${text || 'gravação'}.${ext}`);
+      const file = await storeNoteFile(clip.blob, `${lang.name} - ${text || t('languages.pron.free')}.${ext}`);
       await createNote(
         emptyNoteInput({
           title: t('languages.pron.noteTitle', { lang: lang.name, text: text || t('languages.pron.free') }),
@@ -120,7 +96,7 @@ export function PronunciationTab({ lang }: { lang: Language }) {
                 {t('languages.pron.stop')}
               </Button>
             ) : (
-              <Button variant="primary" icon={<Mic className="h-4 w-4" />} onClick={() => void start()}>
+              <Button variant="primary" icon={<Mic className="h-4 w-4" />} onClick={start}>
                 {clip ? t('languages.pron.recordAgain') : t('languages.pron.record')}
               </Button>
             )

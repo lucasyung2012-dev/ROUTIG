@@ -306,9 +306,13 @@ export function Phrase({ initial, onSave, motto }: { initial: string; onSave: (v
   }, [initial]);
   useEffect(() => {
     const f = () => ref.current();
+    // No iPhone, trocar de app só avisa por aqui.
+    const hide = () => void (document.hidden && f());
     window.addEventListener('pagehide', f);
+    document.addEventListener('visibilitychange', hide);
     return () => {
       window.removeEventListener('pagehide', f);
+      document.removeEventListener('visibilitychange', hide);
       f();
     };
   }, []);

@@ -136,7 +136,7 @@ export function ContentsTab({ subject, data, extras }: { subject: Subject; data:
                   aria-label={t('academy.contents.title')}
                   defaultValue={c.title}
                   maxLength={200}
-                  className="min-w-0 flex-1 rounded-lg bg-transparent px-1 py-0.5 text-sm font-medium text-fg focus:bg-surface-2 focus:outline-none"
+                  className="min-w-0 flex-1 rounded-lg bg-transparent px-1 py-0.5 text-base font-medium text-fg focus:bg-surface-2 focus:outline-none sm:text-sm"
                   onBlur={(e) => e.target.value.trim() && e.target.value !== c.title && void updateContent(c.id, { title: e.target.value }).catch(fail)}
                 />
               </div>

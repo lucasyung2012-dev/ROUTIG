@@ -326,9 +326,20 @@ export function PainelPage() {
             setTrip(null);
           }}
           onLeave={() => {
+            const { timer } = focus;
+            const was = active;
             setTrip(null);
             writeActive(null);
             focus.discard();
+            if (timer && was)
+              toast.show(t('today.focus.left'), 'success', {
+                label: t('today.undo'),
+                run: () => {
+                  focus.restore(timer);
+                  writeActive(was);
+                  setTrip(trip);
+                },
+              });
           }}
         />
       )}

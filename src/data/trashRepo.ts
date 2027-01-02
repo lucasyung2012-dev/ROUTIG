@@ -12,8 +12,9 @@ import { restoreNote } from './notesRepo';
 import { restoreEvent } from './eventsRepo';
 import { restoreProject } from './projectsRepo';
 import type { ModuleId } from '@/app/modules';
-import { newId, nowIso } from '@/domain/ids';
-import { FAMILY, PURGED_PREFIX, TRASH_HOME, trashLabel, type PurgedNote } from '@/domain/trash';
+import { nowIso } from '@/domain/ids';
+import { FAMILY, TRASH_HOME, trashLabel } from '@/domain/trash';
+import { leavePurged } from './purged';
 
 export interface TrashEntry {
   table: string;
@@ -84,8 +85,7 @@ export async function purgeForever(items: ReadonlyArray<{ table: string; id: str
     const all = await family(table, id);
     const songs = (await db.songs.bulkGet(all.filter(([t]) => t === 'songs').map(([, x]) => x))).flatMap((s) => s?.files.map((f) => f.fileId) ?? []);
     // O bilhete vem antes: se o app fechar no meio, o que sobrou continua na lixeira e nada volta do outro aparelho.
-    const at = nowIso();
-    await db.kv.put({ key: `${PURGED_PREFIX}${newId('del')}`, value: { at, ids: all.map(([t, x]) => `${t}:${x}`) } satisfies PurgedNote, updatedAt: at });
+    await leavePurged(all);
     await OWN[table]?.(id);
     await db.transaction('rw', [...new Set(all.map(([t]) => t))].map((t) => db.table(t)), async () => {
       for (const [t, x] of all) await db.table(t).delete(x);

@@ -21,6 +21,8 @@ export interface JournalDay extends BaseEntity {
   photoId: string | null;
   /** O que a pessoa contou do dia, na ordem. */
   lines?: JournalLine[];
+  /** Quando cada parte mudou por último ("phrase", "lines:<id>"), para juntar dois aparelhos (journalMerge.ts). */
+  when?: Record<string, string>;
 }
 export interface JournalLine {
   id: string;

@@ -11,7 +11,7 @@ import { isOpenGoal, emptyGoalInput, type Goal, type GoalArea } from '@/domain/g
 import { familyLogs, parentOf, waiting } from '@/domain/goalFamily';
 import { goalsOf, habitsFedBy, sameThing, chaptersOf, goalFor } from '@/domain/habitLink';
 import { defaultFrequency, emptyHabitInput, habitInputOf, scheduleAt, todayStatus, type Habit } from '@/domain/habits';
-import { completionTimes, isClosedKind, statusKind, emptyTaskInput, type Recurrence } from '@/domain/tasks';
+import { completionTimes, isClosedKind, statusKind, emptyTaskInput, type Recurrence, type Task } from '@/domain/tasks';
 import { emptyEventInput } from '@/domain/events';
 import { usualMinutes, buildDay, computeStreak, currentBook, chapterMark, dayMode, dayPart, isRouteOver, readMark, routeOf, shortName, usualPart, type DayMode, type DayPart, type GoalRoute, type RouteLog, type Stop, type Streak, stepIsDue } from '@/domain/route';
 import { lightest, seasonLoad, SEASON_LOAD, type SeasonKind } from '@/domain/seasons';
@@ -27,8 +27,8 @@ import { createEvent, restoreEvent, softDeleteEvent, updateEvent, updateOccurren
 import { createGoal, linkGoal, refuseHabit, restoreGoal, setGoalParent, softDeleteGoal, toggleMilestone } from './goalsRepo';
 import { bookTitleOf, linkBook, patchBook, trackChapters } from './libraryRepo';
 import { shelfBook, shelfPatch, shelfStep } from '@/domain/shelf';
-import { createHabit, restoreHabit, setHabitLog, softDeleteHabit, softDeleteHabitLog, updateHabit } from './habitsRepo';
-import { createTask, loadTasksConfig, restoreTask, softDeleteTask, toggleDone, updateTask } from './tasksRepo';
+import { clearHabitDay, createHabit, restoreHabit, setHabitLog, softDeleteHabit, softDeleteHabitLog, updateHabit } from './habitsRepo';
+import { createTask, loadTasksConfig, restoreTask, softDeleteTask, toggleDone, undoOccurrence, updateTask } from './tasksRepo';
 
 async function log(entry: Omit<ChangeEntry, 'at' | 'seq'>): Promise<void> {
   await getDb().changelog.add({ at: nowIso(), ...entry });
@@ -499,7 +499,7 @@ async function unfeed(fed: Array<{ id: string; value: number }>, date: DateKey, 
     const other = except && (await db.habits.get(f.id))?.method === 'check' ? await db.routeLogs.where('date').equals(date).filter((r) => r.id !== except && !r.deletedAt && !!r.fed?.some((x) => x.id === f.id)).count() : 0;
     if (other) continue;
     if (l.value - f.value > 0) await setHabitLog(f.id, date, l.value - f.value, l.note);
-    else await softDeleteHabitLog(l.id);
+    else await clearHabitDay(f.id, date);
   }
 }
 
@@ -670,6 +670,12 @@ export async function removeStop(stop: Stop): Promise<() => Promise<unknown>> {
   return await softDeleteTask(id), () => restoreTask(id);
 }
 
+/** A tarefa volta a ficar por fazer. A que se repete já tinha ido para a próxima vez: volta para a deste dia. */
+async function reopenTask(t: Task, date: DateKey): Promise<void> {
+  if (t.occurrences?.some((o) => o.kind === 'done' && toDateKey(new Date(o.completedAt)) === date)) return undoOccurrence(t.id, date);
+  if (isClosedKind(statusKind(await loadTasksConfig(), t.statusId))) await toggleDone(t.id);
+}
+
 /** Desmarca uma parada concluída por engano e volta atrás no módulo dela. */
 export async function uncheckStop(stop: Stop, date: DateKey): Promise<void> {
   const db = getDb();
@@ -678,13 +684,12 @@ export async function uncheckStop(stop: Stop, date: DateKey): Promise<void> {
     // Feito por um compromisso ou tarefa: volta o que ele avançou, e ele volta para a rota.
     if (made.read) await moveBook(made.refId!, made.read.title, -made.read.count, date);
     const t = made.of.startsWith('task:') ? await db.tasks.get(made.of.slice(5)) : undefined;
-    if (t && isClosedKind(statusKind(await loadTasksConfig(), t.statusId))) await toggleDone(t.id);
+    if (t) await reopenTask(t, date);
   } else if (stop.source === 'task') {
     const t = await db.tasks.get(stop.refId);
-    if (t && isClosedKind(statusKind(await loadTasksConfig(), t.statusId))) await toggleDone(t.id);
+    if (t) await reopenTask(t, date);
   } else if (stop.source === 'habit') {
-    const l = await db.habitLogs.where('date').equals(date).filter((x) => x.habitId === stop.refId && !x.deletedAt).first();
-    if (l) await softDeleteHabitLog(l.id);
+    await clearHabitDay(stop.refId, date);
   } else if (stop.source === 'goal') {
     const g = await db.goals.get(stop.refId);
     const r = g && routeOf(g);

@@ -17,7 +17,8 @@ class SoundEngine {
       const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Ctx) return;
       if (!this.ctx) this.ctx = new Ctx();
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      // O iPhone usa 'interrupted' depois de uma ligação ou da Siri.
+      if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') void Promise.resolve(this.ctx.resume()).catch(() => undefined);
     } catch {
       this.ctx = null;
     }

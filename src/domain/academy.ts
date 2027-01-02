@@ -84,7 +84,12 @@ export const gradingModelSchema = z.object({
 export function rescale(m: GradingModel, scale: number): GradingModel {
   if (!(m.scale > 0) || !(scale > 0) || scale === m.scale) return m;
   const k = (n: number) => Math.round(((n * scale) / m.scale) * 100) / 100;
-  return { ...m, scale, passing: k(m.passing), components: m.components.map((c) => ({ ...c, max: k(c.max) })), recovery: { ...m.recovery, cap: k(m.recovery.cap) }, bonus: { ...m.bonus, max: k(m.bonus.max), above: k(m.bonus.above) } };
+  const components = m.components.map((c) => ({ ...c, max: k(c.max) }));
+  // O que sobra do arredondamento fica na última parte: a soma continua fechando.
+  const sum = (l: readonly { max: number }[]) => l.reduce((n, c) => n + c.max, 0);
+  const last = components.at(-1);
+  if (last) last.max = Math.max(0, round2(last.max + k(sum(m.components)) - sum(components)));
+  return { ...m, scale, passing: k(m.passing), components, recovery: { ...m.recovery, cap: k(m.recovery.cap) }, bonus: { ...m.bonus, max: k(m.bonus.max), above: k(m.bonus.above) } };
 }
 
 /**
@@ -325,7 +330,7 @@ export function yearGrade(model: GradingModel, periods: GradeResult[]): { status
     values.push(p.value);
   }
   const value = round2(model.yearAggregation === 'sum' ? values.reduce((a, v) => a + v, 0) : values.reduce((a, v) => a + v, 0) / values.length);
-  const passing = model.yearAggregation === 'sum' ? value >= model.passing * values.length : value >= model.passing;
+  const passing = model.yearAggregation === 'sum' ? value >= round2(model.passing * values.length) : value >= model.passing;
   return { status: 'ok', value, passing };
 }
 

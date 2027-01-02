@@ -19,6 +19,7 @@ import { LoadingState } from '@/ui/States';
 import { TabGrid } from '@/ui/TabGrid';
 import { Surface } from '@/ui/Surface';
 import { cn } from '@/ui/cn';
+import { useKept } from '@/ui/useKept';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { AssessmentRow, openPeriodId } from './AcademyPage';
@@ -62,7 +63,7 @@ function SubjectDetail({ subject, data }: { subject: Subject; data: AcademyData 
   const { t, settings } = useSettings();
   const toast = useToast();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<Tab>('grades');
+  const [tab, setTab] = useKept<Tab>(`academy.tab.${subject.id}`, '/academy', () => 'grades');
   const [editing, setEditing] = useState(false);
   const [assessment, setAssessment] = useState<Assessment | 'new' | null>(null);
   const [newPeriod, setNewPeriod] = useState<string | null>(null);

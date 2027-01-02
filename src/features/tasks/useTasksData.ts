@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { getDb } from '@/data/db';
 import { loadTasksConfig } from '@/data/tasksRepo';
 import { defaultTasksConfig, type Task, type TaskList, type TasksConfig, type TaskStatus } from '@/domain/tasks';
+import { withHome } from '@/domain/home';
 import { useSettings } from '@/app/SettingsProvider';
 
 export interface TasksData {
@@ -26,7 +27,7 @@ export function useTasksData(): TasksData {
   const config = useLiveQuery(() => loadTasksConfig(), []);
 
   return useMemo(() => {
-    const tasks = all ?? [];
+    const tasks = lists ? (all ?? []).map((t) => withHome(t, 'listId', lists)) : (all ?? []);
     const active = tasks.filter((t) => !t.deletedAt);
     const cfg = config ?? defaultTasksConfig();
     const tags = [...new Set(active.flatMap((t) => t.tags))].sort();

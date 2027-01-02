@@ -13,6 +13,7 @@ import {
   readBackup,
   recoverFromBackup,
   restoreBackup,
+  restoreEverywhere,
   saveBackupPrefs,
   saveSnapshot,
   snapshotText,
@@ -35,6 +36,7 @@ import {
   type RecoveryPlan,
   type ReminderDays,
 } from '@/domain/backup';
+import { loadSyncState, syncReady } from '@/data/syncRepo';
 import { formatBytes } from '@/services/storage';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
@@ -92,6 +94,9 @@ export function BackupSection() {
     }
   };
 
+  // Arquivo apagado do iCloud, sem permissão ou grande demais para a memória: avisa em vez de não fazer nada.
+  const unreadable = () => toast.show(t('backup.problems.unreadable'), 'error');
+
   // Arquivo protegido por senha: primeiro pede a senha; o texto aberto segue o caminho de sempre (checksum incluso).
   const openPreview = async (text: string, source: string, encrypted = false) => {
     if (!encrypted && isEncryptedBackup(text)) {
@@ -103,6 +108,8 @@ export function BackupSection() {
       const r = await readBackup(text);
       if (r.ok) setPreview({ backup: r.backup, source, ignored: r.ignoredTables, encrypted });
       else toast.show(t(`backup.problems.${r.problem}`), 'error');
+    } catch {
+      unreadable();
     } finally {
       setBusy(null);
     }
@@ -180,7 +187,7 @@ export function BackupSection() {
           onChange={(e) => {
             const f = e.target.files?.[0];
             e.target.value = '';
-            if (f) void f.text().then((text) => openPreview(text, f.name));
+            if (f) void f.text().then((text) => openPreview(text, f.name)).catch(unreadable);
           }}
         />
         <Button variant="secondary" className="w-fit" icon={<FileUp className="h-4 w-4" />} loading={busy === 'read'} onClick={() => fileInput.current?.click()}>
@@ -223,7 +230,8 @@ export function BackupSection() {
                   onClick={() =>
                     void snapshotText(s.id).then((text) => {
                       if (text) void openPreview(text, t(`backup.kinds.${s.kind}`));
-                    })
+                      else unreadable();
+                    }).catch(unreadable)
                   }
                 />
                 <IconButton
@@ -233,7 +241,8 @@ export function BackupSection() {
                   onClick={() =>
                     void snapshotText(s.id).then((text) => {
                       if (text) setExporting({ kind: 'snapshot', text, createdAt: s.createdAt, checksum: s.checksum });
-                    })
+                      else unreadable();
+                    }).catch(unreadable)
                   }
                 />
                 <IconButton size="sm" label={t('backup.deleteThis')} icon={<Trash2 className="h-4 w-4" />} onClick={() => setDeleting(s)} />
@@ -335,10 +344,11 @@ function RestorePreview({ backup, source, ignored, encrypted, current, onClose }
   };
   const created = backup.createdAt ? new Intl.DateTimeFormat(settings.locale, { dateStyle: 'long', timeStyle: 'short' }).format(new Date(backup.createdAt)) : '—';
 
-  const restore = async () => {
+  const [synced] = useState(() => syncReady(loadSyncState()));
+  const restore = async (everywhere = false) => {
     setRunning(true);
     try {
-      await restoreBackup(backup);
+      await (everywhere ? restoreEverywhere : restoreBackup)(backup);
       toast.show(t('backup.restored'));
       // As telas e as configurações recarregam do banco restaurado.
       window.setTimeout(() => window.location.reload(), 1200);
@@ -360,9 +370,14 @@ function RestorePreview({ backup, source, ignored, encrypted, current, onClose }
           <Button variant="ghost" disabled={running} onClick={onClose}>
             {t('common.cancel')}
           </Button>
+          {mode === 'replace' && synced && (
+            <Button variant="secondary" disabled={!agreed || running} onClick={() => void restore()}>
+              {t('backup.restoreHere')}
+            </Button>
+          )}
           {mode === 'replace' ? (
-            <Button variant="danger" disabled={!agreed} loading={running} onClick={() => void restore()}>
-              {t('backup.restoreConfirm')}
+            <Button variant="danger" disabled={!agreed} loading={running} onClick={() => void restore(synced)}>
+              {t(synced ? 'backup.restoreAll' : 'backup.restoreConfirm')}
             </Button>
           ) : (
             <Button variant="primary" disabled={recoverCount === 0} loading={running} onClick={() => void recover()}>
@@ -393,13 +408,13 @@ function RestorePreview({ backup, source, ignored, encrypted, current, onClose }
             { value: 'replace', label: t('backup.modeReplace') },
           ]}
         />
-        {mode === 'recover' ? <RecoverPanel all={all} plan={plan} groups={groups} setGroups={setGroups} /> : <ReplacePanel backup={backup} current={current} ignored={ignored} agreed={agreed} setAgreed={setAgreed} />}
+        {mode === 'recover' ? <RecoverPanel all={all} plan={plan} groups={groups} setGroups={setGroups} /> : <ReplacePanel synced={synced} backup={backup} current={current} ignored={ignored} agreed={agreed} setAgreed={setAgreed} />}
       </div>
     </Dialog>
   );
 }
 
-function ReplacePanel({ backup, current, ignored, agreed, setAgreed }: { backup: BackupFile; current: Record<string, number>; ignored: string[]; agreed: boolean; setAgreed: (v: boolean) => void }) {
+function ReplacePanel({ synced, backup, current, ignored, agreed, setAgreed }: { synced: boolean; backup: BackupFile; current: Record<string, number>; ignored: string[]; agreed: boolean; setAgreed: (v: boolean) => void }) {
   const { t } = useSettings();
   const others = (c: Record<string, number>) => Object.entries(c).reduce((sum, [k, n]) => ((MAIN_TABLES as readonly string[]).includes(k) ? sum : sum + n), 0);
   const rows: { key: string; label: string; from: number; now: number }[] = [
@@ -428,9 +443,16 @@ function ReplacePanel({ backup, current, ignored, agreed, setAgreed }: { backup:
         </table>
         {ignored.length > 0 && <p className="text-xs text-muted">{t('backup.ignored', { tables: ignored.join(', ') })}</p>}
         <div className="rounded-2xl bg-warning/10 p-4 text-sm leading-relaxed text-fg ring-1 ring-warning/30">
-          <p className="font-semibold">{t('backup.consequenceTitle')}</p>
+          <p className="font-semibold">{t(synced ? 'backup.syncAsk' : 'backup.consequenceTitle')}</p>
           <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-muted">
-            <li>{t('backup.consequenceReplace')}</li>
+            {synced ? (
+              <>
+                <li>{t('backup.syncAll')}</li>
+                <li>{t('backup.syncHere')}</li>
+              </>
+            ) : (
+              <li>{t('backup.consequenceReplace')}</li>
+            )}
             <li>{t('backup.consequenceSafety')}</li>
             <li>{t('backup.consequenceSettings')}</li>
             <li>{t('backup.consequencePins')}</li>

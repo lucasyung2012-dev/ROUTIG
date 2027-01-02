@@ -72,6 +72,7 @@ export function sleepLines(input: string): string[] | null {
     let h = Number(m[1]);
     const mm = m[2] === 'meia' ? 30 : Number(m[2] ?? 0);
     if (night && h >= 7 && h < 12) h += 12;
+    else if (night && h === 12) h = 0;
     return h < 24 && mm < 60 ? h * 60 + mm : null;
   };
   const wake = read(/\b(?:eu|geralmente|normalmente|sempre)? ?acordo (?:geralmente |sempre )?(?:as |la pelas )?(\d{1,2})(?:(?:h|:| e )(\d{2}|meia))?\b/, false);

@@ -23,6 +23,7 @@ import { IconButton } from '@/ui/IconButton';
 import { LoadingState } from '@/ui/States';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
+import { dropKept, useKept } from '@/ui/useKept';
 import { weekFacts, weekRoom } from '@/data/planRepo';
 import { saveKnown } from '@/data/knownDayRepo';
 import { KnownAsk, withText, type Draft } from '@/features/plan/KnownAsk';
@@ -41,10 +42,12 @@ export function WeekPage() {
   const navigate = useNavigate();
   const quick = useQuickAdd();
   const today = todayKey();
-  const [step, setStep] = useState(0);
-  const [comment, setComment] = useState('');
-  const [mood, setMood] = useState<number | null>(null);
-  const [picks, setPicks] = useState<string[] | null>(null);
+  // Saiu no meio: o que já foi respondido desta semana continua aqui.
+  const draft = `week.${reportWeek(today).to}.`;
+  const [at, setStep] = useKept(`${draft}step`, '/', () => 0);
+  const [comment, setComment] = useKept(`${draft}comment`, '/', () => '');
+  const [mood, setMood] = useKept<number | null>(`${draft}mood`, '/', () => null);
+  const [picks, setPicks] = useKept<string[] | null>(`${draft}picks`, '/', () => null);
   const note = [mood ? t(`week.moods.m${mood as 1 | 2 | 3 | 4}`) : '', comment.trim()].filter(Boolean).join(' ');
   const report = useReport('week', 0, note || null);
   const plan = useLiveQuery(() => loadWeekPlan(), []);
@@ -55,9 +58,11 @@ export function WeekPage() {
   const facts = useLiveQuery(async () => (shownWeek ? weekFacts(shownWeek) : null), [shownWeek]);
   const room = useLiveQuery(async () => (targetWeek ? weekRoom(targetWeek, settings.weekStartsOn) : []), [targetWeek]);
   const [testing, setTesting] = useState(true);
-  const [drafts, setDrafts] = useState<Draft[]>([]);
-  const [told, setTold] = useState('');
+  const [drafts, setDrafts] = useKept<Draft[]>(`${draft}drafts`, '/', () => []);
+  const [told, setTold] = useKept(`${draft}told`, '/', () => '');
   const [saving, setSaving] = useState(false);
+  const [closed, setClosed] = useState(false);
+  const step = closed ? 4 : at;
   if (!report || !plan || !history || !goals) return <LoadingState label={t('common.loading')} lines={5} />;
   const { range, model, prefs } = report;
   // A mesma semana do relatório, de segunda a domingo.
@@ -94,10 +99,20 @@ export function WeekPage() {
     }
   };
   const finish = async () => {
-    await saveWeekPlan({ ...plan, week: target, goalIds: chosen.filter((id) => goals.some((g) => g.id === id)), days: spread, try: testing ? tryNext : null, closed: range.to, moods: mood ? { ...plan.moods, [range.to]: mood } : plan.moods });
-    if (note) await saveReportPrefs({ ...prefs, comment: note });
+    if (saving) return;
+    setSaving(true);
+    try {
+      await saveWeekPlan({ ...plan, week: target, goalIds: chosen.filter((id) => goals.some((g) => g.id === id)), days: spread, try: testing ? tryNext : null, closed: range.to, moods: mood ? { ...plan.moods, [range.to]: mood } : plan.moods });
+      if (note) await saveReportPrefs({ ...prefs, comment: note });
+    } catch {
+      toast.show(t('today.failed'), 'error');
+      return;
+    } finally {
+      setSaving(false);
+    }
     playSfx('streak');
-    setStep(4);
+    dropKept(draft);
+    setClosed(true);
   };
   const sent = () => {
     if (range.to === reportWeek(today).to) void saveReportPrefs({ ...prefs, lastSentFor: range.to });
@@ -283,7 +298,7 @@ export function WeekPage() {
               </section>
             )}
             {goals.length < 3 && <Button onClick={() => quick.open('goal')}>{t('now.goals.add')}</Button>}
-            <Button variant="primary" size="lg" onClick={() => void finish()}>
+            <Button variant="primary" size="lg" loading={saving} onClick={() => void finish()}>
               {t('week.finish')}
             </Button>
           </>

@@ -5,7 +5,7 @@ import { useSettings } from '@/app/SettingsProvider';
 import { formatClock, phaseElapsed, phaseRemaining } from '@/domain/focus';
 import { fromMinutes } from '@/domain/events';
 import type { Stop } from '@/domain/route';
-import { useFocus } from '@/features/focus/FocusProvider';
+import { useFocus, useFocusNow } from '@/features/focus/FocusProvider';
 import { playSfx } from '@/services/sfx';
 import { cn } from '@/ui/cn';
 import { isGuitar } from '@/domain/guitarPath';
@@ -21,6 +21,7 @@ import { canRide, rideStage, RideSlot } from '@/features/ride/Ride';
 export function FocusJourney({ stop, p = 1, onFinish, onMinimize, onLeave, onLength }: { stop: Stop; /** Onde o ônibus está na estrada. */ p?: number; /** Mudou quanto dura: guarda também na parada. */ onLength: (minutes: number) => void; onFinish: (minutes: number) => void; onMinimize: () => void; onLeave: () => void }) {
   const { t } = useSettings();
   const focus = useFocus();
+  const tick = useFocusNow();
   const main = useRef<HTMLButtonElement>(null);
   const minimize = useRef(onMinimize);
   minimize.current = onMinimize;
@@ -41,7 +42,7 @@ export function FocusJourney({ stop, p = 1, onFinish, onMinimize, onLeave, onLen
   const timer = focus.timer;
   if (!timer) return null;
   const paused = timer.runningSince === null && !focus.ended;
-  const now = paused ? Date.now() : focus.now;
+  const now = paused ? Date.now() : tick;
   const total = (timer.plannedMin ?? stop.minutes) * 60_000;
   const left = focus.ended ? 0 : (phaseRemaining(timer, now) ?? 0);
   const ends = new Date(now + left);

@@ -2,7 +2,9 @@ import { usualMinutes } from './shelf';
 
 /** Quanto leva um passo: o que a pessoa escreveu ("ler 10 min") ou o de costume. */
 export function stepMinutes(text: string): number {
-  const said = /(\d{1,3})\s*(?:min|m\b)/i.exec(text)?.[1];
+  // "Correr 400 m" e "nadar 50 m" são metros.
+  const meters = /\b(?:corr|nad|caminh|and|pedal|rem|run|swim|walk|row)\p{L}*/iu.test(text);
+  const said = /(\d{1,3})\s*min/i.exec(text)?.[1] ?? (meters ? undefined : /\b(\d{1,3})\s*m\b/i.exec(text)?.[1]);
   return said ? Math.min(180, Math.max(1, Number(said))) : usualMinutes(text, 10);
 }
 /** O passo da vez: o que estava correndo, o próximo sem pular e, no fim, os pulados. */

@@ -59,12 +59,20 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, [settings]);
 
   const update = useCallback<SettingsApi['update']>(async (change) => {
-    const next = change(latest.current);
+    const before = latest.current;
+    const next = change(before);
     latest.current = next;
     setSettings(next);
     pending.current++;
     try {
       await saveSettings(next);
+    } catch (e) {
+      // Não guardou: a tela volta ao que vale de verdade.
+      if (latest.current === next) {
+        latest.current = before;
+        setSettings(before);
+      }
+      throw e;
     } finally {
       pending.current--;
     }

@@ -6,6 +6,8 @@
  * registros marcados (`deletedAt`), então também chegam aos outros aparelhos.
  */
 import type { BackupTables } from './backup';
+import type { JournalDay } from './journal';
+import { mergeDays } from './journalMerge';
 import { isPurged, readPurged } from './trash';
 
 /** Tabelas que não viajam: o log local, os arquivos binários (grandes) e o que é do aparelho. */
@@ -48,11 +50,39 @@ export interface MergeResult {
   changed: number;
 }
 
+/** O que cada lado já tinha visto do outro: o que foi escrito depois disso foi escrito sem ver o outro. */
+export interface Known {
+  /** Este aparelho, e a hora (dele) da última cópia que enviou. */
+  me: string;
+  sentAt: string;
+  /** Por aparelho, a hora (dele) da última cópia já juntada aqui antes desta vez. */
+  seenAt: Record<string, string>;
+  /** De que aparelho é cada cópia recebida agora, na mesma ordem. */
+  devices: string[];
+}
+
+/**
+ * A nota que perdeu, escrita por quem não tinha visto a que ganhou, vira uma versão do histórico.
+ * Cópia só atrasada não entra. O id é fixo: os dois aparelhos guardam a mesma versão, uma vez.
+ * `holder`: de qual cópia ela veio (null: deste aparelho). `here`: a que ganhou é deste aparelho.
+ */
+function lostNote(lost: Row, won: Row, holder: string | null, here: boolean, known: Known): Row | null {
+  const at = typeof lost.updatedAt === 'string' ? lost.updatedAt : '';
+  const author = typeof lost.by === 'string' ? lost.by : (holder ?? known.me);
+  if (author === known.me ? holder !== null : holder === null) return null;
+  const limit = author === known.me ? known.sentAt : (known.seenAt[author] ?? '');
+  // Aparelho nunca visto, e as duas versões de fora: não dá para saber. Quem escreveu é que guarda.
+  if (!limit && holder !== null && !here) return null;
+  if (at <= limit || (lost.title === won.title && JSON.stringify(lost.blocks) === JSON.stringify(won.blocks))) return null;
+  return { id: `ver-${String(lost.id)}-${String(lost.rev)}-${at}`, noteId: lost.id, at, title: lost.title, blocks: lost.blocks };
+}
+
 /**
  * Junta as cópias dos outros aparelhos com os dados locais. O que some de um lado continua do outro;
  * exclusões são registros com `deletedAt`. Só sai o que tem bilhete de "apagado de vez" (domain/trash.ts).
+ * A folha do caderno é juntada parte por parte; a nota editada nos dois lados guarda a que perdeu no histórico.
  */
-export function mergeRemote(local: BackupTables, remotes: BackupTables[]): MergeResult {
+export function mergeRemote(local: BackupTables, remotes: BackupTables[], known?: Known): MergeResult {
   const incoming: Record<string, Row[]> = {};
   let changed = 0;
   const best = new Map<string, Map<string, Row>>();
@@ -65,7 +95,12 @@ export function mergeRemote(local: BackupTables, remotes: BackupTables[]): Merge
     best.set(name, m);
   }
   const localKeys = new Map<string, Map<string, Row>>([...best].map(([n, m]) => [n, new Map(m)]));
-  for (const remote of remotes)
+  const lost: Row[] = [];
+  /** De qual cópia veio a melhor versão de cada nota (sem entrada: é a deste aparelho). */
+  const from = new Map<string, string>();
+  // Os bilhetes de todas as cópias primeiro: linha já apagada de vez não disputa com a que foi refeita depois.
+  const dead = readPurged([local, ...remotes].flatMap((t) => t.kv ?? []));
+  for (const [i, remote] of remotes.entries())
     for (const [name, rows] of Object.entries(syncable(remote))) {
       let m = best.get(name);
       if (!m) {
@@ -75,11 +110,28 @@ export function mergeRemote(local: BackupTables, remotes: BackupTables[]): Merge
       for (const r of rows as Row[]) {
         const k = keyOf(name, r);
         if (k === null) continue;
-        const cur = m.get(k);
-        if (!cur || newer(r, cur)) m.set(k, r);
+        if (isPurged(dead, name, r)) continue;
+        const held = m.get(k);
+        const cur = held && !isPurged(dead, name, held) ? held : undefined;
+        if (cur && name === 'journalDays') {
+          m.set(k, mergeDays(cur as unknown as JournalDay, r as unknown as JournalDay) as unknown as Row);
+          continue;
+        }
+        const wins = !cur || newer(r, cur);
+        if (wins) m.set(k, r);
+        if (cur && known && name === 'notes') {
+          const src = from.get(k) ?? null;
+          const v = wins ? lostNote(cur, r, src, false, known) : lostNote(r, cur, known.devices[i]!, src === null, known);
+          if (v) lost.push(v);
+        }
+        if (wins && known && name === 'notes') from.set(k, known.devices[i]!);
       }
     }
-  const dead = readPurged([...(best.get('kv')?.values() ?? [])]);
+  if (lost.length) {
+    const versions = best.get('noteVersions') ?? new Map<string, Row>();
+    best.set('noteVersions', versions);
+    for (const v of lost) if (!versions.has(String(v.id)) && !isPurged(dead, 'notes', best.get('notes')!.get(String(v.noteId))!)) versions.set(String(v.id), v);
+  }
   const purged: Record<string, string[]> = {};
   for (const [name, m] of best) {
     const mine = localKeys.get(name) ?? new Map<string, Row>();

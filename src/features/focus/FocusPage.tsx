@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -31,7 +31,7 @@ import { longTime } from '@/domain/route';
 import { perDay } from '@/domain/songs';
 import { endFocus } from './FocusEnd';
 import { dropLink, loadSetup, saveSetup } from './setup';
-import { useFocus } from './FocusProvider';
+import { useFocus, useFocusNow } from './FocusProvider';
 import { ENVIRONMENT_LOOK, FOCUS_REF_TYPES, KIND_REF, kindOfRef, parseRefKey, REF_PATH, refKeyOf, useFocusRefOptions, type FocusRefType } from './focusUi';
 import { playSfx } from '@/services/sfx';
 import { sound } from './sound';
@@ -260,7 +260,8 @@ function SoundPicker({ value, onChange }: { value: FocusSound; onChange: (s: Foc
 /* ---------- Sessão em andamento ---------- */
 
 function useClock() {
-  const { timer, now } = useFocus();
+  const { timer } = useFocus();
+  const now = useFocusNow();
   if (!timer) return null;
   const remaining = phaseRemaining(timer, now);
   const elapsed = phaseElapsed(timer, now);
@@ -420,16 +421,19 @@ function ActiveSession({ onImmersive, onFinish }: { onImmersive: () => void; onF
 function Immersive({ onClose, onFinish }: { onClose: () => void; onFinish: () => void }) {
   const { t } = useSettings();
   const c = useClock();
+  const close = useRef(onClose);
+  close.current = onClose;
+  // Uma vez só, ao abrir: senão a tela cheia entra e sai enquanto o relógio anda.
   useEffect(() => {
     const el = document.documentElement;
     if (el.requestFullscreen && !document.fullscreenElement) void el.requestFullscreen().catch(() => undefined);
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     };
-  }, [onClose]);
+  }, []);
   if (!c) return null;
   const look = ENVIRONMENT_LOOK[c.timer.environment];
   // Portal no <body>: a animação da página criaria um contêiner e a tela cheia não cobriria o menu.
@@ -438,7 +442,7 @@ function Immersive({ onClose, onFinish }: { onClose: () => void; onFinish: () =>
       <div className="pointer-events-none absolute inset-0" aria-hidden>
         {look.decor}
       </div>
-      <button type="button" onClick={onClose} aria-label={t('focus.exitImmersive')} className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full text-white/70 ring-1 ring-white/20 transition hover:bg-white/10 hover:text-white safe-top">
+      <button type="button" onClick={onClose} aria-label={t('focus.exitImmersive')} className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] flex h-11 w-11 items-center justify-center rounded-full text-white/70 ring-1 ring-white/20 transition hover:bg-white/10 hover:text-white">
         <Minimize2 className="h-5 w-5" />
       </button>
       <div className="relative flex flex-col items-center gap-6">

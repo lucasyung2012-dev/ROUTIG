@@ -52,7 +52,9 @@ export function songForToday(songs: readonly Song[], sessions: readonly Practice
 
 /** "Wonderwall - Oasis" ou "Wonderwall, Oasis". */
 export function parseSong(text: string): { name: string; artist: string } | null {
-  const [name = '', artist = ''] = text.trim().split(/\s+[-–—]\s+|\s*,\s+/, 2);
+  // O traço vale mais que a vírgula: "Hey, Soul Sister - Train".
+  const dash = /\s+[-–—]\s+/;
+  const [name = '', artist = ''] = text.trim().split(dash.test(text.trim()) ? dash : /\s*,\s+/, 2);
   return name.trim() ? { name: name.trim().slice(0, 160), artist: artist.trim().slice(0, 120) } : null;
 }
 

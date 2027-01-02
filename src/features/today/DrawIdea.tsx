@@ -9,6 +9,7 @@ import type { MoodId } from '@/domain/moods';
 import { playSfx, playTap } from '@/services/sfx';
 import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
+import { useToast } from '@/ui/toast';
 import { Dialog } from '@/ui/Dialog';
 import { LoadingState } from '@/ui/States';
 import { lookFor, paint } from './routeLook';
@@ -49,6 +50,7 @@ type Pick = (i: Idea, title: string) => void;
 export function DrawIdea({ today, now, until, onClose, onStart, onLater }: { today: DateKey; now: number; until: { at: number; title: string } | null; onClose: () => void; onStart: Pick; onLater: Pick }) {
   const { t, settings } = useSettings();
   const text = useIdeaText();
+  const toast = useToast();
   const [ideas, setIdeas] = useState<Weighed[] | null>(null);
   const [mood, setMood] = useState<MoodId | null>(null);
   const [cards, setCards] = useState<Array<Idea | null>>([]);
@@ -77,6 +79,10 @@ export function DrawIdea({ today, now, until, onClose, onStart, onLater }: { tod
       setMood(m);
       setIdeas(pool);
       shuffle(pool);
+    }).catch(() => {
+      if (!on) return;
+      toast.show(t('today.failed'), 'error');
+      onClose();
     });
     return () => {
       on = false;

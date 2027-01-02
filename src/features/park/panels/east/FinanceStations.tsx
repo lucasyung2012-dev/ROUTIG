@@ -20,7 +20,7 @@ import { LoadingState } from '@/ui/States';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 import type { FinanceSector } from '../../interiors/east';
 import { Chips, Empty, SectionTitle, Station, rowClass, useStationMemory } from './station';
 
@@ -185,7 +185,7 @@ function Journal() {
     if (!decision) return;
     try {
       await saveJournal(null, { date: today, assetId: draft.assetId || null, decision, justification: '', expectation: '', scenario: '', risks: '', learning: '', reviewOn: draft.reviewOn || null, outcome: '', comparison: null }, today);
-      setDraft({ decision: '', assetId: '', reviewOn: '' });
+      wipe(setDraft, draft, { decision: '', assetId: '', reviewOn: '' });
       toast.show(t('finance.saved'));
     } catch {
       toast.show(t('finance.errors.invalid'), 'error');
@@ -338,7 +338,7 @@ function Planning() {
   const addEntry = lock(async () => {
     try {
       await saveBudgetEntry(null, today, categoryId, num(entry.amount), entry.description, today);
-      setEntry((d) => ({ ...d, amount: '', description: '' }));
+      wipe(setEntry, entry, { ...entry, amount: '', description: '' });
       toast.show(t('finance.saved'));
     } catch {
       toast.show(t('finance.errors.invalid'), 'error');
@@ -347,7 +347,7 @@ function Planning() {
   const addCategory = lock(async () => {
     try {
       await saveBudgetCategory(null, cat.name, cat.kind, cat.planned.trim() === '' ? 0 : num(cat.planned));
-      setCat({ name: '', kind: cat.kind, planned: '' });
+      wipe(setCat, cat, { name: '', kind: cat.kind, planned: '' });
       toast.show(t('finance.saved'));
     } catch (e) {
       toast.show(e instanceof FinanceRuleError && e.code === 'duplicate' ? t('finance.plan.errors.duplicateCategory') : t('finance.errors.invalid'), 'error');
@@ -502,7 +502,7 @@ function Academy() {
     if (!title) return;
     try {
       await saveLearning(null, { ...emptyLearningInput('learning'), title: title.slice(0, 160), date: today });
-      setNote('');
+      wipe(setNote, note);
       toast.show(t('finance.saved'));
     } catch {
       toast.show(t('finance.errors.invalid'), 'error');
@@ -605,7 +605,7 @@ function Market() {
   const create = lock(async () => {
     try {
       await saveMarket(null, { kind: draft.kind, title: draft.title, value: draft.value, date: today, source: draft.source, url: '', nature: draft.nature, notes: '' });
-      setDraft((d) => ({ ...d, title: '', value: '' }));
+      wipe(setDraft, draft, { ...draft, title: '', value: '' });
       toast.show(t('finance.saved'));
     } catch {
       toast.show(t('finance.market.errors.invalid'), 'error');

@@ -12,7 +12,7 @@ import { Field, Input, Select } from '@/ui/Field';
 import { Segmented } from '@/ui/Segmented';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 import { PeriodSwitch, Readout, Row, Screen, SectionTitle, Station, usePeriodRange, type Period } from './station';
 
 /*
@@ -104,10 +104,10 @@ export function SportsAtriumStation() {
     try {
       await saveActivity(null, input, today);
       toast.show(t('sports.saved'));
-      setTitle('');
-      setOutcome(null);
-      setScore('');
-      setOpponent('');
+      wipe(setTitle, title);
+      wipe(setOutcome, outcome, null);
+      wipe(setScore, score);
+      wipe(setOpponent, opponent);
     } catch (e) {
       toast.show(e instanceof SportRuleError && e.code === 'future' ? t('sports.errors.future') : t('sports.errors.invalid'), 'error');
     }

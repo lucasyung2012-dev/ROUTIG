@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { PurgeButton } from '@/features/trash/PurgeButton';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -342,7 +342,8 @@ function TermReview({ terms, onClose }: { terms: FinTerm[]; onClose: () => void 
   const { t } = useSettings();
   const [busy, lock] = useLock();
   const today = todayKey();
-  const queue = useMemo(() => sessionQueue(terms, today, { newLimit: 20, reviewLimit: 100 }), [terms, today]);
+  // A fila é a de quando abriu: o termo respondido sai da lista e não pode puxar os outros.
+  const [queue] = useState(() => sessionQueue(terms, today, { newLimit: 20, reviewLimit: 100 }));
   const [i, setI] = useState(0);
   const [shown, setShown] = useState(false);
   const [done, setDone] = useState(0);

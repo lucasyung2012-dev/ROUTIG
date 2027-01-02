@@ -70,7 +70,7 @@ import { heroBook, heroGoal } from '@/features/library/current';
 import { chapterName, unitWords } from '@/features/library/units';
 import { BackLink } from '@/ui/BackLink';
 import { cn } from '@/ui/cn';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 
 /** Cada módulo abre no que dá para fazer agora: uma ação principal e uma linha para escrever. */
 const CARDS: Partial<Record<NavModuleId, () => JSX.Element | null>> = {
@@ -160,7 +160,7 @@ function QuickLine({ label, placeholder, run }: { label: string; placeholder: st
     try {
       const ok = await run(text.trim());
       setBad(!ok);
-      if (ok) setText('');
+      if (ok) wipe(setText, text);
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     } finally {

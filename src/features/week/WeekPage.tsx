@@ -24,6 +24,7 @@ import { LoadingState } from '@/ui/States';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
 import { dropKept, useKept } from '@/ui/useKept';
+import { wipe } from '@/ui/inFlight';
 import { weekFacts, weekRoom } from '@/data/planRepo';
 import { saveKnown } from '@/data/knownDayRepo';
 import { KnownAsk, withText, type Draft } from '@/features/plan/KnownAsk';
@@ -89,8 +90,8 @@ export function WeekPage() {
         const undo = await saveKnown(items);
         toast.show(t('knownDay.saved'), 'success', { label: t('today.undo'), run: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) });
       }
-      setDrafts([]);
-      setTold('');
+      wipe(setDrafts, drafts, []);
+      wipe(setTold, told);
       setStep(3);
     } catch {
       toast.show(t('today.failed'), 'error');

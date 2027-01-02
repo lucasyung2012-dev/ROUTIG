@@ -14,7 +14,7 @@ import { LoadingState } from '@/ui/States';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 import { ControlRoomLink, Empty, Pane, Station, useStationState } from './station';
 import { handwrittenNotes } from './stationData';
 
@@ -98,8 +98,8 @@ function Reception({ data, onOpen }: { data: NotesData; onOpen: (id: string) => 
   const capture = lock(async () => {
     try {
       await createNote(emptyNoteInput({ title: title.trim(), blocks: textToBlocks(text) }));
-      setTitle('');
-      setText('');
+      wipe(setTitle, title);
+      wipe(setText, text);
       toast.show(t('park.native.north.notes.captured'));
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
@@ -218,7 +218,7 @@ function Organize({ data, onOpen }: { data: NotesData; onOpen: (id: string) => v
   const addNotebook = lock(async () => {
     try {
       await createNotebook(name, LIST_COLORS[data.notebooks.length % LIST_COLORS.length]!);
-      setName('');
+      wipe(setName, name);
     } catch (e) {
       toast.show(t(failKey(e)), 'error');
     }

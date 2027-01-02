@@ -21,7 +21,7 @@ import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
 import { Input } from '@/ui/Field';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 
 /** Quanto da música já sai: as partes marcadas ou, sem partes, o andamento dito. */
 const share = (s: Song) => (s.status === 'mastered' ? 1 : s.parts?.length ? s.parts.reduce((n, p) => n + p.level, 0) / (s.parts.length * 2) : (s.progress ?? 0) / 100);
@@ -87,7 +87,7 @@ export function PracticeHome() {
     const q = parseSong(name) ?? { name: name.trim() };
     const s = await createSong({ ...emptySongInput((await ensureGuitar()).id), ...q, status: 'learning' });
     await patchSong(s.id, { pickedOn: today });
-    setName('');
+    wipe(setName, name);
     setAdding(false);
   });
   const train = (skill: TheorySkill) =>

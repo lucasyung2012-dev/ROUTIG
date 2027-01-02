@@ -19,6 +19,7 @@ import { Button } from '@/ui/Button';
 import { Textarea } from '@/ui/Field';
 import { Segmented } from '@/ui/Segmented';
 import { useToast } from '@/ui/toast';
+import { wipe } from '@/ui/inFlight';
 import type { DashboardSector, ProfileSector, SettingsRoom } from '../interiors/central';
 
 /* ---------- Dashboard — Observatório Central ---------- */
@@ -74,7 +75,7 @@ function QuickActions() {
         onClick={() =>
           void captureText(text).then(
             () => {
-              setText('');
+              wipe(setText, text);
               toast.show(t('inbox.captured'));
             },
             () => toast.show(t('errors.title'), 'error'),

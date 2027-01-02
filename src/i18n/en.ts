@@ -846,6 +846,7 @@ export const en: Messages = {
     movedToday_one: '1 task moved to today',
     occurrenceDone: 'Occurrence of {date} completed. Next: {next}',
     seriesEnded: 'Occurrence of {date} completed. The series has ended.',
+    seriesEndedSkipped: 'Occurrence of {date} skipped. The series has ended.',
     occurrenceSkipped: 'Occurrence of {date} skipped. Next: {next}',
     blockedConfirmTitle: 'This task is still blocked',
     blockedConfirmBody: 'It depends on: {titles}. Complete it anyway?',

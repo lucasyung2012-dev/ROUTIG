@@ -17,7 +17,7 @@ import { LoadingState } from '@/ui/States';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 import type { ProjectsSector } from '../../interiors/east';
 import { Chips, Empty, SectionTitle, Station, rowClass, useStationMemory } from './station';
 
@@ -135,7 +135,7 @@ function ProjectDetail({ p, data, toggle }: { p: Project; data: ProjectsData; to
   const addTask = lock(async () => {
     const title = task.trim();
     if (!title) return;
-    setTask('');
+    wipe(setTask, task);
     try {
       await createTask(emptyTaskInput({ title, projectId: p.id, originModule: 'projects' }));
       toast.show(t('tasks.added'));
@@ -276,7 +276,7 @@ function Studio({ data }: { data: ProjectsData }) {
     setBusy(true);
     try {
       await createProject(emptyProjectInput({ name, category: draft.category, status: draft.status, due: draft.due || null, color: draft.color }));
-      setDraft((d) => ({ ...d, name: '', due: '' }));
+      wipe(setDraft, draft, { ...draft, name: '', due: '' });
       toast.show(t('projects.created'));
     } catch (e) {
       toast.show(t(failKey(e)), 'error');

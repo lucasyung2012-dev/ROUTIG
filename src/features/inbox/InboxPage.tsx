@@ -52,7 +52,7 @@ import { EmptyState, LoadingState } from '@/ui/States';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 
 type Tab = 'open' | 'snoozed' | 'processed' | 'archived';
 const TABS: Tab[] = ['open', 'snoozed', 'processed', 'archived'];
@@ -163,7 +163,7 @@ function CaptureBox() {
     setBusy(true);
     try {
       const r = await captureFile(blob, name, text);
-      setText('');
+      wipe(setText, text);
       toast.show(r.reusedFile ? t('inbox.fileReused') : t('inbox.captured'), r.reusedFile ? 'info' : 'success');
     } catch (e) {
       reportError(e);

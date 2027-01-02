@@ -15,6 +15,7 @@ import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
 import { Input } from '@/ui/Field';
+import { wipe } from '@/ui/inFlight';
 
 /** O botão que abre o microfone, com o motivo; depois de aberto, a tela que ouve. */
 function Ear({ mic, children }: { mic: ReturnType<typeof useMic>; children: ReactNode }) {
@@ -243,7 +244,7 @@ export function SongRun({ song, onClose }: { song: Song; onClose: () => void }) 
     const had = parts.find((p) => p.name.toLowerCase() === n.toLowerCase());
     const id = had?.id ?? newId('part');
     if (!had) await editParts(song.id, (l) => [...l, { id, name: n, level: 0 }]);
-    setName('');
+    wipe(setName, name);
     await at(id, had?.name ?? n);
   };
   const said = async (ok: boolean) => {

@@ -450,7 +450,8 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     await learnKinds(taught).catch(() => undefined);
     if (order.length > 1) await saveOrder(today, order).catch(() => undefined);
     // O que não entrou continua escrito, para corrigir.
-    setText(left.join('\n'));
+    // O que foi escrito enquanto guardava também fica.
+    setText((now) => [...left, ...(now === text ? [] : [now.startsWith(text) ? now.slice(text.length).trim() : now])].filter(Boolean).join('\n'));
     leftover(left.join('\n'));
     if (run && !left.length) await startLive(run);
     else
@@ -469,7 +470,8 @@ function QuickSheet({ asGoal, day, onClose, onForm }: { asGoal: boolean; day: Da
     setSaving(true);
     try {
       const id = await run();
-      setText('');
+      // O que foi guardado sai do campo; o que a pessoa escreveu enquanto guardava fica.
+      setText((now) => (now === text ? '' : now.startsWith(text) ? now.slice(text.length).trim() : now));
       playSfx('added');
       setSaved({ items: [{ item: null, undo: () => softDeleteItem(id) }], kept: true });
     } catch (e) {

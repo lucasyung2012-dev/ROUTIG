@@ -11,6 +11,7 @@ import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 import { Textarea } from '@/ui/Field';
 import { useToast } from '@/ui/toast';
+import { wipe } from '@/ui/inFlight';
 
 /** O caderno da música: o que travou, o que o professor falou e o que mais vier à cabeça. */
 export function SongNotebook({ song }: { song: Song }) {
@@ -27,7 +28,7 @@ export function SongNotebook({ song }: { song: Song }) {
     setBusy(true);
     try {
       const undo = await addSongEntry(song, kind, text, todayKey(), t(`songNotes.${kind}`));
-      setText('');
+      wipe(setText, text);
       playSfx('added');
       toast.show(t(kind === 'stuck' ? 'songNotes.savedStuck' : 'songNotes.saved'), 'success', { label: t('today.undo'), run: () => void undo() });
     } catch {

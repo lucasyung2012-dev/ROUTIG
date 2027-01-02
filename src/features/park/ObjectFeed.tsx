@@ -15,7 +15,7 @@ import { useMusic } from '@/features/music/useMusic';
 import { cn } from '@/ui/cn';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 import type { SignObj, VaultObj } from './interiors/objects3d';
 import { hourLabel, practiceInstrument, vaultLines } from './live';
 
@@ -154,7 +154,7 @@ export function TasksObjects({ onObj, objHandler, project }: ObjProps) {
     try {
       // O mesmo "criar" da estação de criação rápida (título e prazo; o resto fica no padrão do módulo).
       const task = await createTask(emptyTaskInput({ title: name, dueDate: due || null }));
-      setTitle('');
+      wipe(setTitle, title);
       setOpen(false);
       toast.show(t('tasks.added'), 'success', { label: t('notes.undo'), run: () => void softDeleteTask(task.id).catch((e: unknown) => toast.show(t(failKey(e)), 'error')) });
     } catch (e) {
@@ -214,7 +214,7 @@ export function CalendarObjects({ objHandler, project }: ObjProps) {
       const h = Number(ref);
       if (kind !== 'hour' || !Number.isInteger(h) || h < 0 || h > 23) return false;
       setHour(h);
-      setTitle('');
+      wipe(setTitle, title);
       return true;
     },
     title: (kind, ref) => (kind === 'hour' && ref !== '' ? t('park.live.hintHour', { time: hourLabel(Number(ref)) }) : null),

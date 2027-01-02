@@ -18,7 +18,7 @@ import { LoadingState } from '@/ui/States';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 import { ControlRoomLink, Empty, Pane, Station, useStationState } from './station';
 import { grammarToReview, withPronunciation } from './stationData';
 
@@ -299,8 +299,8 @@ function QuickVocab({ lang }: { lang: Language }) {
   const add = lock(async () => {
     try {
       await createVocab({ ...emptyVocabInput(lang.id, lang.profile), term, translation });
-      setTerm('');
-      setTranslation('');
+      wipe(setTerm, term);
+      wipe(setTranslation, translation);
       toast.show(t('park.native.north.languages.wordAdded'));
     } catch (e) {
       toast.show(e instanceof LanguageRuleError && e.code === 'duplicate' ? t('languages.vocab.duplicate') : t('languages.vocab.invalid'), 'error');
@@ -339,7 +339,7 @@ function LogSession({ lang }: { lang: Language }) {
   const save = lock(async () => {
     try {
       await saveLanguageSession(null, { languageId: lang.id, date: todayKey(), activity, durationMin: minutes, content: content.trim(), difficulties: '', result: '', notes: '', noteIds: [] });
-      setContent('');
+      wipe(setContent, content);
       toast.show(t('park.native.north.languages.sessionLogged', { name: lang.name }));
     } catch {
       toast.show(t('academy.errors.invalid'), 'error');

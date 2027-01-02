@@ -36,7 +36,7 @@ import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { unitWords } from '@/features/library/units';
 import { cn } from '@/ui/cn';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 import { GoalDialog, GoalProgressView, StatusBadge } from './goalsUi';
 import { StartFocus } from '@/features/focus/StartFocus';
 import { GoalRhythm, PaceBar, countLogs, useGoalLogs, usePaceText, WeekDots } from './GoalPace';
@@ -228,7 +228,7 @@ function Stages({ goal }: { goal: Goal }) {
   const [, lock] = useLock();
   const add = lock(async () => {
     await addMilestone(goal.id, title, null);
-    setTitle('');
+    wipe(setTitle, title);
   });
   const next = goal.milestones.find((m) => !m.done);
   return (
@@ -278,9 +278,9 @@ function HowItGoes({ goal, data }: { goal: Goal; data: GoalsData }) {
     try {
       const v = measured && value.trim() ? Number(value) : null;
       await addCheckin(goal.id, { date: todayKey(), indicatorId: v === null ? null : (ind?.id ?? null), value: v, level, note });
-      setNote('');
-      setValue('');
-      setLevel(null);
+      wipe(setNote, note);
+      wipe(setValue, value);
+      wipe(setLevel, level, null);
       toast.show(t('goals.checkinSaved'));
     } catch (e) {
       toast.show(e instanceof GoalRuleError && e.code === 'future' ? t('goals.errors.future') : t('goals.errors.checkin'), 'error');

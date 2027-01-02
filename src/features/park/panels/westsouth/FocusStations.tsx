@@ -19,6 +19,7 @@ import { Segmented } from '@/ui/Segmented';
 import { Switch } from '@/ui/Switch';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
+import { wipe } from '@/ui/inFlight';
 import { Meter, Readout, Row, Screen, SectionTitle, Station } from './station';
 
 /*
@@ -141,7 +142,7 @@ function Running() {
     try {
       await focus.finish(notes);
       toast.show(t('focus.saved', { min }));
-      setNotes('');
+      wipe(setNotes, notes);
       setFinishing(false);
     } catch (e) {
       toast.show(t(failKey(e)), 'error');

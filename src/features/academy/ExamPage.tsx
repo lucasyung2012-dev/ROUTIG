@@ -22,7 +22,7 @@ import { Surface } from '@/ui/Surface';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 import { DecimalInput, GradeBadge } from './academyUi';
 import { AssessmentDialog } from './dialogs';
 import { ContentPicker, DistributeDialog, useStudySessions } from './StudyPlanPage';
@@ -58,7 +58,8 @@ function ExamDetail({ assessment, prep, data }: { assessment: Assessment; prep: 
   const [editing, setEditing] = useState(false);
   const contents = useLiveQuery(() => getDb().contents.where('subjectId').equals(subject.id).filter((c) => !c.deletedAt).toArray(), [subject.id]) ?? [];
   const contentById = new Map(contents.map((c) => [c.id, c]));
-  const save = (next: ExamPrep) => saveExamPrep(next).catch(() => toast.show(t('academy.errors.invalid'), 'error'));
+  /** Diz se guardou: quando falha, o que a pessoa escreveu continua no campo. */
+  const save = (next: ExamPrep) => saveExamPrep(next).then(() => true, () => (toast.show(t('academy.errors.invalid'), 'error'), false));
   const model = data.modelOf(subject);
   const g = assessment.periodId ? data.gradeOf(subject, assessment.periodId) : null;
   const days = assessment.date ? Math.round((new Date(`${assessment.date}T12:00:00`).getTime() - new Date(`${todayKey()}T12:00:00`).getTime()) / 86_400_000) : null;
@@ -222,7 +223,7 @@ function ContentSelect({ contents, value, onChange, label }: { contents: Content
   );
 }
 
-function QuestionsTab({ prep, contents, contentById, onSave }: { prep: ExamPrep; contents: Content[]; contentById: Map<string, Content>; onSave: (p: ExamPrep) => Promise<unknown> }) {
+function QuestionsTab({ prep, contents, contentById, onSave }: { prep: ExamPrep; contents: Content[]; contentById: Map<string, Content>; onSave: (p: ExamPrep) => Promise<boolean> }) {
   const { t } = useSettings();
   const [busy, lock] = useLock();
   const [text, setText] = useState('');
@@ -231,9 +232,9 @@ function QuestionsTab({ prep, contents, contentById, onSave }: { prep: ExamPrep;
   const [showAnswers, setShowAnswers] = useState(false);
   const add = lock(async () => {
     if (!text.trim()) return;
-    await onSave({ ...prep, questions: [...prep.questions, { id: newId('q'), text: text.trim(), answer: answer.trim(), contentId, result: 'pending' }] });
-    setText('');
-    setAnswer('');
+    if (!(await onSave({ ...prep, questions: [...prep.questions, { id: newId('q'), text: text.trim(), answer: answer.trim(), contentId, result: 'pending' }] }))) return;
+    wipe(setText, text);
+    wipe(setAnswer, answer);
   });
   const setResult = (id: string, result: 'right' | 'wrong' | 'pending') => void onSave({ ...prep, questions: prep.questions.map((q) => (q.id === id ? { ...q, result } : q)) });
   return (
@@ -286,7 +287,7 @@ function QuestionsTab({ prep, contents, contentById, onSave }: { prep: ExamPrep;
 
 /* ---------- Simulados ---------- */
 
-function MocksTab({ prep, onSave }: { prep: ExamPrep; onSave: (p: ExamPrep) => Promise<unknown> }) {
+function MocksTab({ prep, onSave }: { prep: ExamPrep; onSave: (p: ExamPrep) => Promise<boolean> }) {
   const { t, settings } = useSettings();
   const [busy, lock] = useLock();
   const [date, setDate] = useState(todayKey());
@@ -297,9 +298,9 @@ function MocksTab({ prep, onSave }: { prep: ExamPrep; onSave: (p: ExamPrep) => P
   const ok = score !== null && max !== null && max > 0 && score <= max;
   const add = lock(async () => {
     if (!ok) return;
-    await onSave({ ...prep, mocks: [...prep.mocks, { id: newId('mk'), date, score: score!, maxScore: max!, notes: notes.trim() }] });
-    setScore(null);
-    setNotes('');
+    if (!(await onSave({ ...prep, mocks: [...prep.mocks, { id: newId('mk'), date, score: score!, maxScore: max!, notes: notes.trim() }] }))) return;
+    wipe(setScore, score, null);
+    wipe(setNotes, notes);
   });
   return (
     <div className="flex flex-col gap-4">
@@ -350,15 +351,15 @@ function MocksTab({ prep, onSave }: { prep: ExamPrep; onSave: (p: ExamPrep) => P
 
 /* ---------- Erros ---------- */
 
-function ErrorsTab({ prep, contents, contentById, onSave }: { prep: ExamPrep; contents: Content[]; contentById: Map<string, Content>; onSave: (p: ExamPrep) => Promise<unknown> }) {
+function ErrorsTab({ prep, contents, contentById, onSave }: { prep: ExamPrep; contents: Content[]; contentById: Map<string, Content>; onSave: (p: ExamPrep) => Promise<boolean> }) {
   const { t } = useSettings();
   const [busy, lock] = useLock();
   const [text, setText] = useState('');
   const [contentId, setContentId] = useState<string | null>(null);
   const add = lock(async () => {
     if (!text.trim()) return;
-    await onSave({ ...prep, errors: [...prep.errors, { id: newId('err'), description: text.trim(), contentId, fixed: false }] });
-    setText('');
+    if (!(await onSave({ ...prep, errors: [...prep.errors, { id: newId('err'), description: text.trim(), contentId, fixed: false }] }))) return;
+    wipe(setText, text);
   });
   return (
     <div className="flex flex-col gap-4">
@@ -402,7 +403,7 @@ function ErrorsTab({ prep, contents, contentById, onSave }: { prep: ExamPrep; co
 
 /* ---------- Pós-avaliação ---------- */
 
-function PostTab({ assessment, prep, data, contents, onSave }: { assessment: Assessment; prep: ExamPrep; data: AcademyData; contents: Content[]; onSave: (p: ExamPrep) => Promise<unknown> }) {
+function PostTab({ assessment, prep, data, contents, onSave }: { assessment: Assessment; prep: ExamPrep; data: AcademyData; contents: Content[]; onSave: (p: ExamPrep) => Promise<boolean> }) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);

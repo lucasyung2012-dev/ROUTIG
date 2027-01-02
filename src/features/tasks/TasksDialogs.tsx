@@ -12,7 +12,7 @@ import { IconButton } from '@/ui/IconButton';
 import { EmptyState } from '@/ui/States';
 import { useToast } from '@/ui/toast';
 import { ColorPicker } from '@/ui/ColorPicker';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 import { LIST_COLORS, useStatusName, type TasksData } from './useTasksData';
 
 /* ---------- Lixeira ---------- */
@@ -133,7 +133,7 @@ export function TasksConfigDialog({ open, onClose, data }: { open: boolean; onCl
                 loading={busy}
                 disabled={!newStatus.trim()}
                 onClick={() =>
-                  void add(() => addStatus(newStatus, newKind), () => setNewStatus(''))
+                  void add(() => addStatus(newStatus, newKind), () => wipe(setNewStatus, newStatus))
                 }
               >
                 {t('tasks.config.addStatus')}
@@ -177,7 +177,7 @@ export function TasksConfigDialog({ open, onClose, data }: { open: boolean; onCl
                 icon={<Plus className="h-4 w-4" aria-hidden />}
                 loading={busy}
                 disabled={!newList.trim()}
-                onClick={() => void add(() => createList(newList, LIST_COLORS[data.lists.length % LIST_COLORS.length]!), () => setNewList(''))}
+                onClick={() => void add(() => createList(newList, LIST_COLORS[data.lists.length % LIST_COLORS.length]!), () => wipe(setNewList, newList))}
               >
                 {t('tasks.config.addList')}
               </Button>
@@ -210,7 +210,7 @@ export function TasksConfigDialog({ open, onClose, data }: { open: boolean; onCl
                 onChange={(e) => setNewCategory(e.target.value)}
                 className="min-w-0 flex-1"
               />
-              <Button icon={<Plus className="h-4 w-4" aria-hidden />} loading={busy} disabled={!newCategory.trim()} onClick={() => void add(() => addCategory(newCategory), () => setNewCategory(''))}>
+              <Button icon={<Plus className="h-4 w-4" aria-hidden />} loading={busy} disabled={!newCategory.trim()} onClick={() => void add(() => addCategory(newCategory), () => wipe(setNewCategory, newCategory))}>
                 {t('tasks.config.addCategory')}
               </Button>
             </div>

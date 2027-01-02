@@ -8,6 +8,7 @@ import { normalizeSearch } from '@/domain/tasks';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Input, Textarea } from '@/ui/Field';
+import { wipe } from '@/ui/inFlight';
 import { DEST_COLORS, DESTINATIONS, type InboxSector, type ReceptionData } from '../interiors/inbox';
 
 /** Painéis dos setores da Central de Recepção: leem e gravam os itens reais do Inbox. */
@@ -28,7 +29,7 @@ export function InboxPanel({ id, items, data, today, onError, onDone }: { id: In
           onClick={() =>
             void captureText(text).then(
               () => {
-                setText('');
+                wipe(setText, text);
                 onDone(t('inbox.captured'));
               },
               (e) => onError(e instanceof InboxRuleError && e.code === 'empty' ? t('park.inbox.emptyCapture') : t('errors.title')),

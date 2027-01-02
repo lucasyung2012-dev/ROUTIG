@@ -13,7 +13,7 @@ import { useMusic, type MusicData } from '@/features/music/useMusic';
 import { Button } from '@/ui/Button';
 import { Field, Input, Select } from '@/ui/Field';
 import { useToast } from '@/ui/toast';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 import { PeriodSwitch, Readout, Row, Screen, SectionTitle, Station, usePeriodRange, type Period } from './station';
 
 /*
@@ -84,7 +84,7 @@ export function MusicAtriumStation() {
     try {
       await savePractice(null, { ...emptyPracticeInput(ins.id, today), durationMin: min, practiced: practiced.trim() });
       toast.show(t('music.practiceSaved', { min }));
-      setPracticed('');
+      wipe(setPracticed, practiced);
     } catch {
       toast.show(t('music.errors.invalid'), 'error');
     }

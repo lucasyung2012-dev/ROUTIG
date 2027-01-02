@@ -33,7 +33,7 @@ import { useSports } from '@/features/sports/useSports';
 import { cn } from '@/ui/cn';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 import { useInsightMetrics } from './FloorFeed';
 import { canCompare } from './interiors/boards';
 import type { WallLive, WallRowView } from './interiors/live3d';
@@ -774,8 +774,8 @@ function NotesWall({ onWall, handler, openRoom, onObj, objHandler, project }: Wa
     try {
       // A mesma captura rápida da estação (título e o texto em blocos).
       const n = await createNote(emptyNoteInput({ title: noteTitle.trim(), blocks: textToBlocks(noteText) }));
-      setNoteTitle('');
-      setNoteText('');
+      wipe(setNoteTitle, noteTitle);
+      wipe(setNoteText, noteText);
       setWriting(false);
       toast.show(t('park.native.north.notes.captured'), 'success', { label: t('notes.undo'), run: () => void softDeleteNote(n.id).catch((e: unknown) => toast.show(t(failKey(e)), 'error')) });
     } catch (e) {
@@ -1050,7 +1050,7 @@ function SportsWall({ onWall, handler, onObj, objHandler, project }: WallProps) 
       if (k !== 'court' || !data.sports.some((s) => s.id === ref)) return false;
       setLogFor(ref);
       setType('training');
-      setMinutes('');
+      wipe(setMinutes, minutes);
       return true;
     },
     title: (k, ref) => {

@@ -13,6 +13,7 @@ import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 import { Dialog } from '@/ui/Dialog';
 import { useToast } from '@/ui/toast';
+import { wipe } from '@/ui/inFlight';
 import { KnownAsk, withText, type Draft } from '@/features/plan/KnownAsk';
 import { saveKnown } from '@/data/knownDayRepo';
 import { TimeBox } from '@/features/quick/DayFacts';
@@ -69,8 +70,8 @@ export function PlanSheet({ date, today, titleOf, onClose }: { date: DateKey; to
       try {
         const undo = told ? await saveKnown(withText(drafts, text, date)) : null;
         if (undo) toast.show(t('knownDay.saved'), 'success', { label: t('today.undo'), run: () => void undo().catch(() => toast.show(t('today.failed'), 'error')) });
-        setDrafts([]);
-        setText('');
+        wipe(setDrafts, drafts, []);
+        wipe(setText, text);
         setAsking(false);
       } catch {
         if (closed.current) unsaved.set(date, { drafts, text });

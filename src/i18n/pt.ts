@@ -844,6 +844,7 @@ export const pt = {
     movedToday_one: '1 tarefa passou para hoje',
     occurrenceDone: 'Ocorrência de {date} concluída. Próxima: {next}',
     seriesEnded: 'Ocorrência de {date} concluída. A série terminou.',
+    seriesEndedSkipped: 'Ocorrência de {date} pulada. A série terminou.',
     occurrenceSkipped: 'Ocorrência de {date} pulada. Próxima: {next}',
     blockedConfirmTitle: 'Esta tarefa ainda está bloqueada',
     blockedConfirmBody: 'Ela depende de: {titles}. Concluir mesmo assim?',

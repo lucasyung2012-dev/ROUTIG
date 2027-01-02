@@ -13,6 +13,7 @@ import * as learnRepo from '@/data/financeLearnRepo';
 import * as planRepo from '@/data/financePlanRepo';
 import * as financeRepo from '@/data/financeRepo';
 import * as cardsRepo from '@/data/flashcardsRepo';
+import * as examRepo from '@/data/examPrepRepo';
 import * as focusRepo from '@/data/focusRepo';
 import * as goalsRepo from '@/data/goalsRepo';
 import * as grammarRepo from '@/data/grammarRepo';
@@ -28,6 +29,7 @@ import { loadSettings, saveSettings } from '@/data/settingsRepo';
 import * as sportsRepo from '@/data/sportsRepo';
 import * as studyPlanRepo from '@/data/studyPlanRepo';
 import * as tasksRepo from '@/data/tasksRepo';
+import { emptyAssessmentInput } from '@/domain/academy';
 import { addDays, todayKey } from '@/domain/dates';
 import { emptyAssetInput } from '@/domain/finance';
 import { emptyEventInput } from '@/domain/events';
@@ -39,6 +41,7 @@ import { SPORT_PRESETS } from '@/domain/sports';
 import { emptyTaskInput } from '@/domain/tasks';
 import { AssessmentDialog, SubjectDialog, TeachersDialog, YearDialog } from '@/features/academy/dialogs';
 import { DeckPage, DecksPanel } from '@/features/academy/flashcards';
+import { ExamPage } from '@/features/academy/ExamPage';
 import { StudyPlanPage } from '@/features/academy/StudyPlanPage';
 import { ContentsTab, DoubtsTab, LessonsTab, MaterialsTab, WorkTab } from '@/features/academy/subjectTabs';
 import { useAcademyData } from '@/features/academy/useAcademyData';
@@ -66,6 +69,7 @@ import { ItemDialog, PracticeDialog, SongDialog } from '@/features/music/musicUi
 import { NotesPage } from '@/features/notes/NotesPage';
 import { DrawingBlock } from '@/features/notes/DrawingBlock';
 import { NotificationsProvider, useNotifications } from '@/features/notifications/NotificationsProvider';
+import { TasksStations } from '@/features/park/panels/east/TasksStations';
 import { HistoryTab, InterestsTab } from '@/features/profile/ProfilePage';
 import { ProjectPage } from '@/features/projects/ProjectPage';
 import { ProjectsPage } from '@/features/projects/ProjectsPage';
@@ -202,6 +206,7 @@ const KINDS: Kind[] = [
   { name: 'tarefas: lista', repo: tasksRepo, fn: 'createList', show: async () => shell(<Tasks />), field: 'tasks.config.listName', save: 'tasks.config.addList', rows: count('taskLists') },
 ];
 
+// Conteúdo, dúvida, atividade e história esvaziam o campo antes de gravar: passam mesmo sem a trava.
 describe('dois toques em Salvar guardam uma vez', () => {
   const button = (root: HTMLElement, name: string) => within(root).findAllByRole<HTMLButtonElement>('button', { name: (n) => n.trim() === T(name) || n.trim().startsWith(T(name)) }, { timeout: 15_000 });
   it.each(KINDS)('$name', async (k) => {
@@ -362,5 +367,104 @@ describe('tarefa que se repete: conta a vez que a tela mostrava', () => {
     if (open && !within(d).queryByRole('button', { name: T('tasks.editor.skipNext') })) fireEvent.click(open);
     fireEvent.click(await within(d).findByRole('button', { name: T('tasks.editor.skipNext') }));
     await waitFor(() => expect(skip).toHaveBeenCalledWith(task.id, next));
+  }, LONG);
+});
+
+describe('revisão do glossário', () => {
+  it.each([3, 5])('com %i termos, cada um aparece uma vez', async (n) => {
+    const names = Array.from({ length: n }, (_, i) => `Termo ${i + 1}`);
+    for (const x of names) await learnRepo.saveTerm(null, x, 'o que é', '');
+    shell(<FinanceAcademy />);
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${T('finance.academy.sections.glossary')}`) }, { timeout: 15_000 }));
+    fireEvent.click(await screen.findByRole('button', { name: `Revisar (${n})` }, { timeout: 15_000 }));
+    const d = await screen.findByRole('dialog');
+    const seen: string[] = [];
+    for (let i = 1; i <= n; i++) {
+      await within(d).findByText(`${i} de ${n}`);
+      seen.push(within(d).getByText(/^Termo \d$/).textContent!);
+      fireEvent.click(within(d).getByRole('button', { name: T('finance.academy.showAnswer') }));
+      fireEvent.click(within(d).getByRole('button', { name: new RegExp(`^${T('academy.review.ratings.good')}`) }));
+      await wait(80);
+    }
+    await within(d).findByText(`Revisão concluída: ${n} termos.`);
+    expect(seen.sort()).toEqual(names);
+  }, LONG);
+});
+
+const openExam = async (tab: string) => {
+  const s = await subject();
+  const a = await academyRepo.createAssessment({ ...emptyAssessmentInput(s.id, null), name: 'Prova 1' });
+  shell(<ExamPage />, `/a/${a.id}`, '/a/:id');
+  fireEvent.click(await screen.findByRole('tab', { name: T(`academy.exam.tabs.${tab}`) }, { timeout: 15_000 }));
+};
+
+describe('prova: o banco falhou', () => {
+  it.each([
+    ['questions', 'academy.exam.question', 'academy.exam.addQuestion'],
+    ['mocks', 'academy.assessment.notes', 'academy.exam.addMock'],
+    ['errors', 'academy.exam.error', 'academy.exam.addError'],
+  ])('%s: o texto fica, e depois guarda uma vez', async (tab, field, add) => {
+    await openExam(tab);
+    const box = await screen.findByRole<HTMLInputElement>('textbox', { name: T(field) });
+    if (tab === 'mocks') {
+      const score = screen.getByLabelText(T('academy.assessment.score'));
+      fireEvent.change(score, { target: { value: '7' } });
+      fireEvent.blur(score);
+    }
+    fireEvent.change(box, { target: { value: 'Por que o céu é azul?' } });
+    const spy = vi.spyOn(examRepo, 'saveExamPrep').mockRejectedValue(new Error('cheio'));
+    fireEvent.click(screen.getByRole('button', { name: T(add) }));
+    await screen.findByText(T('academy.errors.invalid'));
+    await wait(30);
+    expect(box.value).toBe('Por que o céu é azul?');
+    spy.mockRestore();
+    fireEvent.click(screen.getByRole('button', { name: T(add) }));
+    await waitFor(() => expect(box.value).toBe(''));
+    const kept = (await getDb().examPreps.toArray())[0]! as unknown as Record<string, unknown[]>;
+    expect(kept[tab]).toHaveLength(1);
+  }, LONG);
+});
+
+describe('escrever outra coisa enquanto guarda', () => {
+  const FORMS: { name: string; repo: object; fn: string; show: () => Promise<unknown>; field: string; save: string }[] = [
+    { ...KINDS.find((k) => k.name === 'objetivo: etapa')!, field: 'goals.newStage' },
+    { ...KINDS.find((k) => k.name === 'livro: diário')!, field: 'bookPage.diary' },
+    { ...KINDS.find((k) => k.name === 'tarefas: lista')!, field: 'tasks.config.listName' },
+    { name: 'prova: questão', repo: examRepo, fn: 'saveExamPrep', show: () => openExam('questions'), field: 'academy.exam.question', save: 'academy.exam.addQuestion' },
+  ];
+  it.each(FORMS)('$name: o segundo texto fica', async (k) => {
+    await k.show();
+    const box = await screen.findByRole<HTMLInputElement>('textbox', { name: T(k.field) }, { timeout: 15_000 });
+    const type = (value: string) => fireEvent.change(box, { target: { value } });
+    const repo = k.repo as Record<string, (...a: unknown[]) => Promise<unknown>>;
+    const real = repo[k.fn]!;
+    let free!: () => void;
+    let gate = new Promise<void>((ok) => (free = ok));
+    const spy = vi.spyOn(repo, k.fn).mockImplementation(async (...a) => (await gate, real(...a)));
+    const save = () => fireEvent.click(screen.getAllByRole('button', { name: T(k.save) }).at(-1)!);
+    type('Primeiro');
+    save();
+    type('Segundo');
+    free();
+    await wait(150);
+    expect(box.value).toBe('Segundo');
+    // Sem escrever por cima, o campo esvazia como antes.
+    gate = Promise.resolve();
+    save();
+    await waitFor(() => expect(box.value).toBe(''));
+    expect(spy).toHaveBeenCalledTimes(2);
+  }, LONG);
+});
+
+describe('parque antigo: pular diz que pulou', () => {
+  it.each([
+    ['com próxima', null, /^Ocorrência de .* pulada\. Próxima: /],
+    ['a última', 0, /^Ocorrência de .* pulada\. A série terminou\.$/],
+  ] as const)('%s', async (_, until, said) => {
+    const due = addDays(todayKey(), 1);
+    await tasksRepo.createTask({ ...emptyTaskInput(), title: 'Pagar a conta', dueDate: due, recurrence: { freq: 'weekly', interval: 1, weekdays: [], pauses: [], exceptions: [], until: until === null ? null : due } as never });
+    shell(<TasksStations id="recurrence" />);
+    fireEvent.click((await screen.findAllByRole('button', { name: T('tasks.editor.skipNext') }, { timeout: 15_000 }))[0]!);
+    await screen.findByText(said);
   }, LONG);
 });

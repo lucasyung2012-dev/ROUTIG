@@ -43,7 +43,7 @@ import { Surface } from '@/ui/Surface';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 import { INTEREST_ICON, INTEREST_STATUS_TONE, InterestBadgeIcon, InterestCover, useInterestCategories } from './interestUi';
 
 const TABS = ['interests', 'evolution', 'history'] as const;
@@ -294,7 +294,7 @@ export function CategorySelect({ id, value, onChange }: { id: string; value: str
       const c = await createCategory(name);
       onChange(c.id);
       setAdding(false);
-      setName('');
+      wipe(setName, name);
     } catch {
       toast.show(t('profile.interests.invalid'), 'error');
     }
@@ -561,7 +561,7 @@ export function HistoryTab() {
       await addHistoryEntry(date, text);
       toast.show(t('profile.history.added'));
     } catch {
-      setTitle(text);
+      setTitle((now) => now || text);
       toast.show(t('errors.saveFailed'), 'error');
     }
   });

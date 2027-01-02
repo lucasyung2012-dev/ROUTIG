@@ -15,7 +15,7 @@ import { Segmented } from '@/ui/Segmented';
 import { LoadingState } from '@/ui/States';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 import { ControlRoomLink, Empty, Pane, Station, useStationState } from './station';
 
 /** Estações da Biblioteca Digital: catálogo, coleções, consulta e pesquisa sobre os materiais da Library. */
@@ -121,8 +121,8 @@ function Atrium({ lib, onOpen }: { lib: Lib; onOpen: (i: LibraryItem) => void })
     };
     try {
       await createItem(meta);
-      setTitle('');
-      setExtra('');
+      wipe(setTitle, title);
+      wipe(setExtra, extra);
       toast.show(t('library.saved'));
     } catch (e) {
       const code = e instanceof LibraryRuleError ? e.code : 'invalid';
@@ -186,7 +186,7 @@ function Collections({ lib, onOpen }: { lib: Lib; onOpen: (i: LibraryItem) => vo
   const create = lock(async () => {
     try {
       const c = await saveCollection(null, name, PALETTE[(lib.collections.length + 10) % PALETTE.length]!);
-      setName('');
+      wipe(setName, name);
       setSelected(c.id);
       toast.show(t('library.saved'));
     } catch {

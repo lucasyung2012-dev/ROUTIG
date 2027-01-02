@@ -49,7 +49,7 @@ import { IconButton } from '@/ui/IconButton';
 import { Switch } from '@/ui/Switch';
 import { failKey } from '@/ui/failKey';
 import { useToast } from '@/ui/toast';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 import { DecimalInput, ModelEditor } from './academyUi';
 import type { AcademyData } from './useAcademyData';
 
@@ -290,7 +290,7 @@ export function TeachersDialog({ data, onClose }: { data: AcademyData; onClose: 
   const [removing, setRemoving] = useState<Teacher | null>(null);
   const fail = (e: unknown) => toast.show(t(failKey(e)), 'error');
   const [busy, lock] = useLock();
-  const add = lock(() => createTeacher(name).then(() => setName(''), fail));
+  const add = lock(() => createTeacher(name).then(() => wipe(setName, name), fail));
   return (
     <Dialog open onClose={onClose} closeLabel={t('common.close')} title={t('academy.teachers.title')} description={t('academy.teachers.privacy')} footer={<Button onClick={onClose}>{t('common.done')}</Button>}>
       <ul className="flex flex-col gap-3">

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { Link } from 'react-router-dom';
 import { Monitor } from 'lucide-react';
 import { useSettings } from '@/app/SettingsProvider';
@@ -29,7 +29,7 @@ export function presetStationState(key: string, value: unknown): void {
   memory.set(key, value);
 }
 
-export function useStationState<T>(key: string, initial: T): [T, (v: T) => void] {
+export function useStationState<T>(key: string, initial: T): [T, Dispatch<SetStateAction<T>>] {
   const [value, setValue] = useState<T>(() => (memory.has(key) ? (memory.get(key) as T) : initial));
   useEffect(() => {
     memory.set(key, value);

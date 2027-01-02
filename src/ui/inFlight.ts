@@ -1,4 +1,4 @@
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react';
 
 /** O que está sendo guardado agora. Vale no app todo: a mesma tarefa aparece em mais de uma tela. */
 let going: ReadonlySet<string> = new Set();
@@ -44,4 +44,11 @@ export function useLock() {
       }
     };
   return [busy, lock] as const;
+}
+
+/** Esvazia o campo depois de guardar, só se ainda tem o que foi guardado: o que a pessoa escreveu enquanto isso fica. */
+export function wipe(...a: [set: Dispatch<SetStateAction<string>>, was: string]): void;
+export function wipe<T>(...a: [set: Dispatch<SetStateAction<T>>, was: T, empty: T]): void;
+export function wipe<T>(set: Dispatch<SetStateAction<T>>, was: T, empty = '' as T): void {
+  set((now) => (now === was ? empty : now));
 }

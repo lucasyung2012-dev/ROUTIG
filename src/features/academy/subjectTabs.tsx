@@ -83,7 +83,7 @@ export function ContentsTab({ subject, data, extras }: { subject: Subject; data:
     try {
       await createContent(subject.id, null, kind, text);
     } catch (e) {
-      setTitle(text);
+      setTitle((now) => now || text);
       fail(e);
     }
   });
@@ -417,7 +417,7 @@ export function DoubtsTab({ subject, extras }: { subject: Subject; extras: Subje
     try {
       await createDoubt(subject.id, q, contentId || null);
     } catch (e) {
-      setQuestion(q);
+      setQuestion((now) => now || q);
       toast.show(e instanceof AcademyRuleError && e.code === 'duplicate' ? t('academy.errors.duplicate') : t('errors.saveFailed'), 'error');
     }
   });
@@ -501,7 +501,7 @@ export function WorkTab({ subject, extras }: { subject: Subject; extras: Subject
     try {
       await createTask(emptyTaskInput({ title, subjectId: subject.id, originModule: 'academy' }));
     } catch {
-      setTaskTitle(title);
+      setTaskTitle((now) => now || title);
       toast.show(t('errors.saveFailed'), 'error');
     }
   });

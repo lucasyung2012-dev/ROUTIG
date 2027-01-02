@@ -22,7 +22,7 @@ import { Surface } from '@/ui/Surface';
 import { WeekBars } from '@/ui/WeekBars';
 import { useToast } from '@/ui/toast';
 import { cn } from '@/ui/cn';
-import { useLock } from '@/ui/inFlight';
+import { useLock, wipe } from '@/ui/inFlight';
 import { FindBook } from './Shelf';
 import { Cover, coverColor } from './Cover';
 import { ItemDialog } from './libraryUi';
@@ -159,7 +159,7 @@ function Pages({ item, s }: { item: LibraryItem; s: BookState }) {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (ok) void mark.go(n).then(() => setPage(''));
+              if (ok) void mark.go(n).then(() => wipe(setPage, page));
             }}
             className="flex items-end gap-2"
           >
@@ -351,7 +351,7 @@ function Diary({ item, unit }: { item: LibraryItem; unit: BookUnit }) {
     if (!text.trim()) return;
     await addThought(item.id, text);
     playSfx('added');
-    setText('');
+    wipe(setText, text);
   });
   return (
     <section className="flex flex-col gap-3" aria-labelledby="book-diary">

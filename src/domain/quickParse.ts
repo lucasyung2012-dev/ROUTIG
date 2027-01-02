@@ -431,7 +431,8 @@ export function parseQuick(input: string, today: DateKey): QuickItem | null {
   const vacation = /\b(ferias|vacation|holidays)\b/.test(all);
   // "Reservar o hotel" e "arrumar a mala da viagem" são tarefas; ficar, dormir ou passar uns dias lá é que tira o dia de casa.
   const chore = new RegExp(`^\\s*(?:(?:hoje|(?:depois de )?amanha|(?:n[ao] )?(?:proxim[ao] )?(?:domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira)?(?: que vem)?|(?:n?o )?dia \\d{1,2}(?:/\\d{1,2})?),? )*(?:(?:eu|a gente|nos) )?(?:(?:vou|vamos|vai|irei|quero|preciso|tenho que|tenho de|devo) )?(?:me )?(?!viajar\\b|ir\\b|ficar\\b|estar\\b|dormir\\b|hospedar\\b|passar (?:[ao]s? |uns |umas |\\d+ )?(?:dias?|semanas?|noites?|feriado|ferias|natal|ano novo|carnaval|pascoa)\\b${weekend ? '|passar\\b' : ''})[a-z]+(?:ar|er|ir)\\b`).test(all.replace(/\s+/g, ' '));
-  const away = !due && (vacation || (icon === 'trip' && !chore) || /\b(feriado|natal|ano novo|ano-novo|reveillon)\b/.test(all));
+  const about = /^\s*(?:(?:[oa]s?|um|uma|meu|minha) )?(?:trabalho|redacao|licao|tarefa|dever|pesquisa|apresentacao|seminario|aula|filme|livro|video|fotos?|album|reuniao|documentario|serie|desenho|texto|relatorio)\b/.test(all.replace(/\s+/g, ' '));
+  const away = !due && (vacation || (icon === 'trip' && !chore && !about) || /\b(feriado|natal|ano novo|ano-novo|reveillon)\b/.test(all));
   // "Passar o fim de semana na praia": sábado e domingo fora.
   if (weekend && away && icon === 'trip' && !endDate && !repeat.length && start === null && date && weekday(date) === 6) endDate = addDays(date, 1);
   // Prova com dia marcado ocupa o dia no calendário, não é uma tarefa de riscar.

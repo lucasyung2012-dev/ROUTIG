@@ -84,6 +84,8 @@ describe('dias fora de casa ditos no "+"', () => {
     ['no fim de semana vou arrumar a mala da viagem', ['task|Arrumar a mala da viagem|2027-01-02']],
     ['check-in no hotel dia 2 às 14h', ['event|Check-in no hotel|2027-01-02|14:00']],
     ['jantar no hotel hoje às 20h', ['event|Jantar no hotel|2027-01-02|20:00']],
+    ['arrumar a mala da viagem dias 5 e 6', ['task|Arrumar a mala da viagem|2027-01-05', 'task|Arrumar a mala da viagem|2027-01-06']],
+    ['redação sobre a viagem dia 5', ['task|Redação sobre a viagem|2027-01-05']],
   ])('o que se faz por causa da viagem continua tarefa ou compromisso: %s', (frase, certo) => expect(lerTudo(frase, SAB)).toEqual(certo));
 
   it.each([

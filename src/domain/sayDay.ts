@@ -188,12 +188,13 @@ function spans(s: string, today: DateKey, monday: DateKey): string {
   // "A viagem é do dia 2 ao dia 9": o "é" só liga, e sai; o "e" que junta duas coisas fica.
   const IS = '(?:(e|eh|sao|sera|serao|vai ser|vao ser) )?';
   const lead = (m: RegExpExecArray, own: string) => (m[1] === 'e' && !/^é/i.test(own) ? own.slice(0, 2) : '');
-  s = swap(s, new RegExp(`(?<![a-z\\d])${IS}(?:(?:d?os|n?os|d[eo]|n?o) )?dias? (\\d{1,2}) (?:ao?|ate)(?: o)?(?: dia)? (\\d{1,2})(?: de (${M})|/(\\d{1,2}))?(?![\\d:/]| ?h\\b| horas?\\b)`), (m, own) => {
+  s = swap(s, new RegExp(`(?<![a-z\\d])${IS}(?:(?:d?os|n?os|d[eo]|n?o) )?dias? (\\d{1,2}) (?:ao?|ate)(?: o)?(?: dia)? (\\d{1,2})(?: de (${M})|/(\\d{1,2}))?(?![\\d:/]| ?(?:h|x|km)\\b| (?:horas?|min|minutos?|paginas?|capitulos?|vezes|reais|pessoas?)\\b)`), (m, own) => {
     const r = monthSpan(+m[2]!, +m[3]!, m[4] ? MONTHS.indexOf(m[4]) + 1 : m[5] ? +m[5] : null, today);
     return r ? `${lead(m, own)}de ${dm(r[0])} a ${dm(r[1])}` : null;
   });
   // "Nos dias 2, 3 e 4 vou ficar no hotel": dias seguidos fora de casa são um período só, não três coisas.
-  if (TRIP.test(flat(s)) && !/\b(?:as|das) \d|\d ?h\b|\d:\d/.test(flat(s)))
+  const verb = /\b([a-z]+(?:ar|er|ir))\b/.exec(flat(s))?.[1];
+  if (TRIP.test(flat(s)) && !/\b(?:as|das) \d|\d ?h\b|\d ?horas?\b|\d:\d/.test(flat(s)) && (!verb || /^(?:viajar|ficar|estar|dormir|hospedar|passar|acampar)$/.test(verb)))
     s = swap(s, new RegExp(`(?<![a-z\\d])${IS}(?:n?os )?dias? (\\d{1,2}(?:(?:, ?(?:e )?| e | )\\d{1,2})+)(?: de (${M})|/(\\d{1,2}))?(?![\\d:h/])`), (m, own) => {
       const list = m[2]!.match(/\d+/g)!.map(Number);
       if (list.some((n, i) => i && n !== list[i - 1]! + 1 && !(n === 1 && list[i - 1]! >= 28))) return null;

@@ -224,6 +224,7 @@ function spans(s: string, today: DateKey, monday: DateKey): string {
   if (stays(flat(s))) {
     const D = `hoje|(?:depois de )?amanha|${W}(?: que vem)?|dia \\d{1,2}(?: de (?:${M})|/\\d{1,2})?`;
     const on = (w: string, from: DateKey, same: boolean): DateKey | null => {
+      if (w === 'semana que vem') return monday > from ? monday : null;
       const n = /^dia (\d{1,2})(?: de ([a-z]+)|\/(\d{1,2}))?/.exec(w);
       if (!n) return at(w, from, same);
       const month = n[2] ? MONTHS.indexOf(n[2]) + 1 : +(n[3] ?? 0);
@@ -234,8 +235,10 @@ function spans(s: string, today: DateKey, monday: DateKey): string {
       return null;
     };
     const p = flat(s);
-    const back = new RegExp(`,? (?:e|mas)(?: (?:so|depois|ai|eu|a gente|nos))* (?:volto|volta|voltam|voltamos|retorno|(?:vou|vai|vamos|vao) voltar)(?: (?:pra|para) casa)?(?: so)? (?:(?:n[ao]|em) )?(${D})(?![a-z\\d/:])(?: (?:pra|para) casa)?`).exec(p);
-    const go = back && new RegExp(`(?<![a-z])(?:(?:n[ao]|em) )?(${D})(?![a-z\\d/:])`).exec(p.slice(0, back.index));
+    // "Volto domingo à noite", "viajo amanhã cedo": o período é de dias inteiros, e a parte do dia sai.
+    const PART = '(?: (?:(?:bem )?cedo|(?:logo )?(?:de|a|na|pela) (?:manha|tarde|noite|madrugada|noitinha)(?: cedo)?))?';
+    const back = new RegExp(`,? (?:e|mas)(?: (?:so|depois|ai|eu|a gente|nos))* (?:volto|volta|voltam|voltamos|retorno|(?:vou|vai|vamos|vao) voltar)(?: (?:pra|para) casa)?(?: so)? (?:(?:n[ao]|em) )?(${D}|semana que vem)(?![a-z\\d/:])${PART}(?: (?:pra|para) casa)?`).exec(p);
+    const go = back && new RegExp(`(?<![a-z])(?:(?:n[ao]|em) )?(${D})(?![a-z\\d/:])${PART}`).exec(p.slice(0, back.index));
     // "Voltamos" também é passado: só vale com "vou", "vai" ou "vamos" antes.
     if (back && go && (!/ voltamos /.test(back[0]) || /\b(?:vou|vai|vamos|vao)\b/.test(p.slice(0, back.index)))) {
       // O dia da semana de hoje, dito pelo nome, é o da semana que vem, como no resto do "+".

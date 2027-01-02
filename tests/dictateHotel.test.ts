@@ -113,6 +113,14 @@ describe('dias fora de casa ditos no "+"', () => {
   ])('a ida e a volta ditas juntas são um período só: %s', (frase, certo) => expect(lerTudo(frase, SAB)).toEqual(certo));
 
   it.each([
+    ['vou viajar sexta e volto domingo à noite', ['span|Viajar|2027-01-08|fim 2027-01-10']],
+    ['vou viajar sexta de manhã e volto domingo', ['span|Viajar|2027-01-08|fim 2027-01-10']],
+    ['viajo amanhã cedo e volto quarta', ['span|Viajo|2027-01-03|fim 2027-01-06']],
+    ['vou viajar hoje à noite e volto domingo', ['span|Viajar|2027-01-02|fim 2027-01-03']],
+    ['vou viajar amanhã e só volto semana que vem', ['span|Viajar|2027-01-03|fim 2027-01-04']],
+  ])('a parte do dia sai do nome, e "semana que vem" é a segunda-feira: %s', (frase, certo) => expect(lerTudo(frase, SAB)).toEqual(certo));
+
+  it.each([
     ['vou viajar sexta e volto domingo', ['span|Viajar|2027-03-12|fim 2027-03-14']],
     ['viajo dia 28 e volto dia 2', ['span|Viajo|2027-03-28|fim 2027-04-02']],
     ['hoje e amanhã vou ficar no hotel', ['span|Ficar no hotel|2027-03-10|fim 2027-03-11']],

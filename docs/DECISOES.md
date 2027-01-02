@@ -200,3 +200,5 @@ Registro das decisões tomadas com o dono do produto. Não mudar sem nova aprova
 ## Dias fora de casa (02/01/2027, ainda não publicado)
 - Dizer no "+" que vai estar fora ("nos dias 2, 3 e 4 vou passar no hotel", "do dia 5 ao dia 9 vou viajar", "vou passar o fim de semana na praia") vira um período só no calendário, como viagem, e a rota desses dias fica como "dia fora".
 - O que se faz por causa da viagem continua tarefa: reservar, pagar, ligar, arrumar a mala.
+- A ida e a volta ditas juntas são um período só: "vou viajar amanhã e volto na quarta", "viajo dia 5 e volto dia 9", "hoje e amanhã vou passar no hotel". Sítio e chácara contam como viagem. Com hora marcada ("às 6") continua compromisso.
+- Em aberto, para o dono decidir: ficar ou dormir na casa de alguém conta como dia fora? "Sábado e domingo" dito no sábado é este fim de semana ou o próximo?

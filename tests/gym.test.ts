@@ -3,6 +3,7 @@ import { getDb, RoutigDB, setDbForTests } from '@/data/db';
 import { addLifts, finishWorkout, gymActs, loadLive, saveLive, savePlans, startWorkout } from '@/data/gymRepo';
 import { createHabit } from '@/data/habitsRepo';
 import { loadHistory } from '@/data/historyRepo';
+import { loadSettings, saveSettings } from '@/data/settingsRepo';
 import { saveActivity } from '@/data/sportsRepo';
 import { todayKey } from '@/domain/dates';
 import { exerciseStats, nextPlan, parseLift, parsePlan, templatePlans } from '@/domain/gym';
@@ -12,6 +13,12 @@ import { activityInputOf } from '@/domain/sports';
 
 const T = todayKey();
 beforeEach(() => setDbForTests(new RoutigDB(`test-gym-${Math.random().toString(36).slice(2)}`)));
+
+it.each([['pt-BR', 'até falhar'], ['en', 'to failure']] as const)('o treino começa na língua do app (%s)', async (locale, aim) => {
+  await saveSettings({ ...(await loadSettings()), locale });
+  await savePlans([{ id: 'p', name: 'A', exercises: [{ name: 'Flexão', sets: 2, reps: 10, kg: null, fail: true }] }]);
+  expect((await startWorkout('p'))!.items[0]!.aim).toBe(aim);
+});
 
 describe('frases de treino', () => {
   it('lê séries, repetições e carga', () => {

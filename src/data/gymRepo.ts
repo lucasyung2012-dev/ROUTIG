@@ -1,5 +1,6 @@
 import { getDb } from './db';
 import { completeStop } from './routeRepo';
+import { loadSettings } from './settingsRepo';
 import { createSport, saveActivity, softDeleteActivity } from './sportsRepo';
 import { doneSets, isGym, newRecords, nextPlan, prepare, type GymExercise, type GymPlan, type GymSet, type LiveWorkout } from '@/domain/gym';
 import { newId, nowIso } from '@/domain/ids';
@@ -46,7 +47,7 @@ export async function startWorkout(planId?: string, from?: LiveWorkout['from']):
   if (!plan) return null;
   // Trocou de ficha no meio: o que já foi feito fica guardado antes.
   if (open && doneSets(open).length) await finishWorkout(open);
-  const w: LiveWorkout = { planId: plan.id, name: plan.name, startedAt: nowIso(), items: prepare(plan.exercises, acts), restUntil: null, ...(from ? { from } : {}) };
+  const w: LiveWorkout = { planId: plan.id, name: plan.name, startedAt: nowIso(), items: prepare(plan.exercises, acts, (await loadSettings()).locale), restUntil: null, ...(from ? { from } : {}) };
   await saveLive(w);
   return w;
 }
